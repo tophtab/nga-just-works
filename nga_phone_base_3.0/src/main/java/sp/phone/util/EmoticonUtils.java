@@ -1,11 +1,13 @@
-package sp.phone.common;
+package sp.phone.util;
+
+import org.apache.commons.io.FilenameUtils;
 
 /**
  * Created by Justwen on 2018/6/8.
  */
-public class EmoticonConstants {
+public class EmoticonUtils {
 
-    public static final String EMOTICON_LABEL[][] = {
+    public static final String[][] EMOTICON_LABEL = {
             {"acniang", "AC娘"},
             {"newacniang", "新版AC娘"},
             {"pg", "企鹅"},
@@ -13,23 +15,18 @@ public class EmoticonConstants {
             {"dt", "外域三人组"},
             {"baozou", "暴走"},
             {"xiongmao", "熊猫"},
-          //  {"taijun", "太君"},
             {"ali", "阿狸"},
-          //  {"dayanmao", "大眼猫"},
             {"luoxiaohei", "罗小黑"},
-        //    {"majianglian", "麻将脸"},
-        //    {"zhaiyin", "宅音"},
             {"yangcongtou", "洋葱头"},
             {"bierde", "彼尔德"},
             {"lindabi", "林大比"},
-          //  {"quniang", "蛆娘"},
             {"niweihezhemediao", "你为什么这么叼"},
 
 
     };
 
 
-    public static final String EMOTICON_URL[][] = {
+    public static final String[][] EMOTICON_URL = {
             {
                     "http://img.nga.178.com/attachments/mon_201209/14/-47218_5052bc4cc6331.png",
                     "http://img.nga.178.com/attachments/mon_201209/14/-47218_5052bc4f51be7.png",
@@ -445,53 +442,6 @@ public class EmoticonConstants {
                     "http://pic3.178.com/1577/15776622/month_1309/1b82eab2748c69a301d176be0ab1d6d7.jpg",
                     "http://pic3.178.com/2017/20174851/month_1401/837b686eee1d1338fb9a1012e00cab80.jpg"
             },
-//            //taijun
-//            {
-//                    "http://pic2.178.com/79/799003/month_1207/28c5e844157dcd4c932427f8c9d3f51a.png",
-//                    "http://pic2.178.com/79/799003/month_1207/ffd6126dfa9a5994fef30f83a60c2650.png",
-//                    "http://pic2.178.com/79/799003/month_1207/8c57d3de7a471cf98e035476b4685579.png",
-//                    "http://pic2.178.com/79/799003/month_1207/f9cc7ce52e6381d468a511b88d34d70c.png",
-//                    "http://pic2.178.com/79/799003/month_1207/4e691d95d3d811a85c55d705df8aced0.png",
-//                    "http://pic2.178.com/79/799003/month_1207/b712d971a5fc63afaaed6354d91e376c.png",
-//                    "http://pic2.178.com/79/799003/month_1207/e70ae1e7346619b4b7266dbd02b73ca7.png",
-//                    "http://pic2.178.com/79/799003/month_1207/38e2db572feae5b33c20ea6f229c3759.png",
-//                    "http://pic2.178.com/79/799003/month_1207/b8169c2bbbe4665b4bf6f586a6ea2717.png",
-//                    "http://pic2.178.com/79/799003/month_1207/c9963cd620e2ff683c5939c071f2746c.png",
-//                    "http://pic2.178.com/79/799003/month_1207/a107ccf5274bf3c837ffb7909bd0d469.png",
-//                    "http://pic2.178.com/79/799003/month_1207/790acfd25773a45e527a723b2f6a40d4.png",
-//                    "http://pic2.178.com/79/799003/month_1207/08eee2e216d922b507eefb3318c64c77.png",
-//                    "http://pic2.178.com/79/799003/month_1207/791175d2f3c7005753c26956e99a9470.png",
-//                    "http://pic2.178.com/79/799003/month_1207/565a693819be4f62e7ee36b02c69ef70.png",
-//                    "http://pic2.178.com/79/799003/month_1207/889bafb318fbe216141eac72e0706f5b.png",
-//                    "http://pic2.178.com/79/799003/month_1207/1070c0f99fa75975e56a99a4f21707f0.png",
-//                    "http://pic2.178.com/130/1301667/month_1207/6cc10a4dba106faa171a36d691dac6bb.gif",
-//                    "http://pic2.178.com/27/278913/month_1207/7a2302f1845a0979df055bdb699cdede.png",
-//                    "http://pic2.178.com/27/278913/month_1207/abefd9e4c03ff38d467b6d771ea2e857.png",
-//                    "http://pic2.178.com/27/278913/month_1207/a0315c1460ff654da9b6e56ac34b5fac.png",
-//                    "http://pic2.178.com/27/278913/month_1207/bde7b8d04f40b2748137801729660a5e.png",
-//                    "http://pic2.178.com/27/278913/month_1207/dd44d413faa2a2e2505837c5fefc4f21.png",
-//                    "http://pic2.178.com/27/278913/month_1207/a43dd40a03c7726f56960123361021aa.png",
-//                    "http://pic2.178.com/27/278913/month_1207/31a3f5da298b101a4fc020ed8cda451b.png",
-//                    "http://pic2.178.com/27/278913/month_1207/ada5425f0263b65ffae1c9348a3c5d30.png",
-//                    "http://pic2.178.com/27/278913/month_1207/ebc20db6eebd5dd7f44106cebd63449f.png",
-//                    "http://pic2.178.com/27/278913/month_1207/4a0809e874350c2b76b251a98569df6a.png",
-//                    "http://pic2.178.com/27/278913/month_1207/4f7b4d5981b1f00ec7923b6eba5a985c.png",
-//                    "http://pic2.178.com/27/278913/month_1207/a165e0caf3ec1cccacb6dc3031ac9662.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/12/-7_4ffe8f28503c0.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffbda6559fd.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffbdad17999.png",
-//                    "http://pic2.178.com/27/278913/month_1207/243ea3433f225fe948dbb8c1c3462a70.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffa1319197d.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffa4c03caa1.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffaa9d30dac.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffaaa52673e.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/13/-7_4fffc468eb93e.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/16/-7_5003c666c1113.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/30/-7_501674e61bdc7.png",
-//                    "http://img.nga.178.com/attachments/mon_201207/30/-7_50167f81bba1c.gif",
-//                    "http://img.nga.178.com/attachments/mon_201207/16/-7_5003ceb826aa6.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/862cbe0df668b5df0d4a08f20960c810.gif"
-//            },
             // /ali
             {
                     "http://img.nga.178.com/attachments/mon_201210/20/-1324875_5082810882c15.gif",
@@ -610,35 +560,6 @@ public class EmoticonConstants {
                     "http://img.nga.178.com/attachments/mon_201212/07/-1324875_50c155b5e8605.gif",
                     "http://img.nga.178.com/attachments/mon_201212/07/-1324875_50c155bc49e23.gif",
                     "http://img.nga.178.com/attachments/mon_201212/07/-1324875_50c155c106357.gif"},
-//            // dayanmao
-//            {
-//                    "http://pic1.178.com/36/364011/month_1001/78aa7a031f2f880692ba41047cf0efd4.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/e979814adb039319e185c0693f70ac19.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/c71b0666ae7360fb57ca7e4746d77180.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/65a10d35bae4a645c4e1fdd0c4a72b7c.jpg",
-//                    "http://pic1.178.com/36/364011/month_1001/fd4d129f46c9d45265fa548aae1e1a46.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/88f65c29aab14a27613e64b77a1ce787.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/7dc7db2cbc60e4b69e5616f344f81de4.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/9a530ab7c625abf240a4683622c8835c.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/f88ac0bc61e839d578269e193710a926.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/86fbc79540b5b76225d910d7324e6dcc.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/6b6fb853e8ec2c96ad5fab40610f27a7.gif",
-//                    "http://pic1.178.com/36/364011/month_1001/bbf7db0849de605351c2493db50e0043.gif",
-//                    "http://pic2.178.com/132/1324875/month_1206/8379f982088ed8ddd2c9d19a67cb5c73.gif",
-//                    "http://pic2.178.com/132/1324875/month_1206/54bb6b6331125af57b67884117d202c7.gif",
-//                    "http://pic2.178.com/132/1324875/month_1206/83eddfc33830e9325fc69fc60e782861.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/ab7d2da8db56b8477031b089c94c2042.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/0aca3c8ecb51090c14ee9a3e3330e293.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/3d125f40932a525e0a0049a675c70776.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/96dad75c7889dddb47f03058437412f0.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/08cb2c1a86e85f77824510e31266dca6.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/806b7c7e3e036d6373605e88ed2e3370.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/b8e7f7ed55260626d179c375c709abc5.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/e84f7a8605042643c0a67462187b0e92.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/103cbe0ee09a2dcbe476c5b48056c3b4.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/7b2bcfa3c2a30c32915fbd5d9f746156.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/2afc2006a6a817ec1dd577956450c72c.gif",
-//                    "http://pic2.178.com/132/1324875/month_1207/60f602c812c5d9b0f88f5b78a89e914e.gif"},
             // luoxiaohei
             {
                     "http://pic2.178.com/825/8256664/month_1206/5c0de79888729eff15d9e987fbba4c25.gif",
@@ -679,244 +600,6 @@ public class EmoticonConstants {
                     "http://pic2.178.com/825/8256664/month_1206/768dc8efd0b5e2539f8591ecff8357a9.gif",
                     "http://pic2.178.com/825/8256664/month_1206/56b3ffe62f4beaa13d41a239d1c8a51f.gif",
                     "http://pic2.178.com/825/8256664/month_1206/64824c081c08d2cdf410a2c91b0ac548.gif"},
-
-//            {//majianglian
-//                    "http://pic3.178.com/2017/20174851/month_1401/caa6df4b0f82676c26300d9542abf82a.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/b5fa8e6da7ce3f2748260708649e5a11.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/dd04f5ee5b7cdd86f91d9b3ad1551a14.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/5afe1f73395e672b3946083edd295027.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/7296341b5b290aa1fcf0531ec336cb15.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/6cae036669044cceedc728c70be8e59c.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/068b5c8b38d5ec5bc0c5f352b1b06292.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ce2364ae39222f45d1de0c815a19a682.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9679b2ec0e49d8be434770e7c0a82405.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/57ad58205015d695c63945fa547ad9a5.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/fe3cab568f86be3c124b0c32cfc8d801.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/a6938f03bbe51c7686f72ecf46f452da.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e698f968bdda2992ef778ee4ffe0aae0.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c8ac5ebb9eb400f6f21a482d3d8e8cbe.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2a992902cf6c239fb6795f0b197bab5d.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/d6141315cacfe5db2e3bad2058592550.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c6104a3f942d1c7e025f18fa41ab39c9.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/969219293b34f3f3d071fda404694360.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e831a03a67156d3c59991aa622587dd4.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/59e35ecc35136368fd567465c7a5927a.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/4791c224c7c987e060e4bad7dcda105d.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/907570000055b47bc77251cea7fdf213.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c0657c3919425efbd551a4654e55318f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/039e60ba55e2dcc8d85d34bae5efd124.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c9d6b6e9f87b42bb4ec2b6e577f42dca.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/7d8f97a53a6c546d8d3e32663dea6979.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/30cfb0c81a99ca0b68f93d174962ec63.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/a27bfa18447eabe48be757618a9887e1.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/5961d647ca7ae189c10f84a5399d373f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9af298e19a0554ee3e42e9295e615c8b.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/7b3d69d67c220abf313315e30f403330.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/96492ce64764f47db967adafcc3a6dd6.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/deb59821362115e0086608fe3f37d424.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/7f533e530a4278c533232efe752a023f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/08aa99c1441943739d56d4b134fc64c1.png",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/af14a4ccb391b82a872c5a9d298c9b16.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c32f5775665ca7d2f8525aa89a6afe3e.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2873ea8e0423fdc60f61a2eb6b2490da.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/7e012f98dbcd27cc7fa3e0fe1831faa8.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c8338fa2d566741cc023280cdac751ec.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/17cfda0a4e86dfd5f9ec61da5a0cb4f3.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9f15447600acf57bfcb4c0e981f22052.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c0e52f7dfb2fe4265aa7b285045a630e.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9ba3a6b2de32eaf71d94dda0be5201b0.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/3e1a055c9c88e74de43214bb6bbcffe2.jpg",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/d5753f2faa13348450f46db3b420165a.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/b5bb4a7b22dff444daba672207c7b95b.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/a6210b4c8896703f61f187cbe79b8f7e.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/08c3c6083dc42914d666467acf2e0f34.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/df1b0ded60cdc1c7807b066bce64d539.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/4c112508085c3632e4d2641f47b00266.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9dfe6defc609a4cc77040558b4406059.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/eb337a8b7c22f5f554ef37cd4efeab71.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2581945bf6941e687247117f451dac77.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/1ce8c09e4a6835a511633030d9d4afc5.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/ef196007e2fbb962b8145310335358ba.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/70931902c39a54a811b68b46e9924fce.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/76cc4d9232a949aca3acae612972b22a.jpg",
-//                    "http://pic3.178.com/2017/20174851/month_1401/26935e5856c9afde706b613e3250f40d.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2c09e35e1b54672978a0fadd7f9d6c19.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/8ff6b1a12a935d57c20e13bac69ed6ca.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/037e47e6b70bd4b80e9543b5796a2ce5.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/a7a89fac8135151d07cd8d80a1c13dce.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/d888f51e458fbb0d4a392ad51f17f3fb.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c98bdda67bbdc0671afad97fe96fbca1.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/a4876ad50e60959a65ecc2df4b1b7f90.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/f0ef0599d9bc56d6ed813ae5ce8ab324.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9ec153752357fd05644fc42c96e474f5.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c191f4a418dbf72a4c901df77cebbc8a.jpg",
-//                    "http://pic3.178.com/2017/20174851/month_1401/08ccdd3faa4e50c91bc79e032f573f1f.jpg",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/c747031b97b7a341dc2f42c2dcf1b7bb.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/f8007f9cd0e9e53f3a93d7ffa2860d0c.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/be54336d04818ddc6aa08e80d39275c8.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/d6019ce66bffc1517d2592b43a8fab66.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/5ad844429f41d28c9db502c89e7e2368.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/f35f2300372a60d7ae64066c49872db8.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/3ff1a4cdae27c15856805bdc079070df.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/01ed38ac1efa4baad55a30be495a0ff0.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/7d54257052ab4bca1d76bd9ed484a0d8.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/fe25db0f43d8465b562a69d4b2eed6ef.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/215d893cfaafa7d2727c0e3710090df3.jpg",
-//                    "http://pic3.178.com/2017/20174851/month_1401/fbfe3d1c32081167790fe2a3a0b42329.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/406820fa28c4d6fcd0082826f56c62e6.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/39a32f4f95153e6c93d2a864958d11be.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/b6906dba0a308af6b5ca68e1909d5c16.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/bb02b765604af8ff63f0ac5f10fbb13b.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/d08e6ab6700b8810ae2f682a1ca2721c.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/dda1d4a470ddea3b4a16b98fa695944d.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/f72bd314d54d0e4ce474e00cabff633d.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/be777847e32ac98b3a5f1dfb78863916.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/90f19f75e3ca3fa4edb81f0510c15ab8.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/781f1557ccff7ea746edd1273b43e0fc.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/f3d9bb6f62e945bc49ba57f59c93a428.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/7ecaf42ff515600ad3b59ce2c6836071.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/8d8a53d03428eec24c6e01f2d486ae43.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/4e812bb0a7122a3f67dd9ac442ed17c5.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/1834f206790d65d49c4b68498df706cf.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ca37bdd7c1fd75b580f914dc843fdc30.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ca49172fd0716074ddb733e66b96d281.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/dc7ba532f148ccc11e635df64990f919.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/34ce0c93ce15bb789447107137d47649.png",
-//                    "http://pic3.178.com/2017/20174851/month_1401/1925a29cde4fef591be111d01c155648.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/6934ce5ae38b4a2e2ee2a5fb69b7af4c.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/294ed0bdd68f6da92df7099e7835d7c1.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/eea6ce5b6e069cb3d503e352d8bf08ab.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/3f0bab7bc6656b129e5d1af314ac211f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/dd07f2c0d0842c98522898a4a2abe168.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/8a8eb0c23eda82b23e85ca297e39336a.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e2173f2407d29c8ad3221c5f41a8b7c9.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ea4e1763e91ec89951b4ec2412a6012c.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/2325675e289251c042bc533962cb3b9a.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e150f59e8b0a8218e88acf8e0244b551.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/f8a13bf00021a6a3ab91cd75e7518ce9.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/637b798072deb44f1dbff729b3d96811.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9e15f88816cffde2008e8186adb1dba2.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/db04596872d266a7af410cb3bd5691ac.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/501ff06eea4ca4cd50a3279830e8dc8f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/29db2e90032ddf0b9a8356e6906d387f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e11c75e0bd84f9315db56fdd670790ad.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/4985c21a8f33070ca672bd228ebdf54d.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/4f315fbe486f8e887de6ad30738e2f0e.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/94cf97e57faab55e28e0afa78c07a68d.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/78abd28654c645a078656cb5cd021bfb.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/75d7a2f595d42f37671987683755067f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2e3653e0cbb0125b5da717d45128c6fe.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/64bba4b8fe0c5cb95408036fcbb3d4cf.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ebc71c35cf4a64b83b02f8ff18e69d04.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/91a3a857a5144d5cb075bcbf82ece6fb.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/d9206fe0605ec242a34f41db179fbba1.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/a7772a85205a87b7505d86604094a532.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/ca8c016dce69b952ee67ef8c96f11d75.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/686c9978487b6b981ceafc2268fb1386.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/bcccd45f2a631b828baa58d2eadfe292.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/980e37d088ba632435bab57b4aa3c928.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/6a9093503ebe2432f94ea9901c761ded.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/d3a4213c7f05b879780b7e26ecf41a51.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/91f9a6715ac94a4d2ab450c0c929903f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/477a7a0607fc72e2754971ae2c4977a4.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/53c18e43c1021b9e466de2e9cea8559f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e73425ef52625a04ac78923b0574e57f.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/77a58b5dc65f94882ee491103a68c4c8.png",
-//                    "http://pic3.178.com/2017/20174851/month_1401/cf1b6729b8be98feff1bdef872e91360.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ac1c13582b510d968b47e38c04f64881.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/335b7df5aebd0e026f18eb80716dbc02.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/1793e739a178b98bbef49d292c684337.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/530fc330d8687ab7ff6c79fa8d878d08.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/58a225dd06489b2149a2649823621e36.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/087d31157a27c107ed205b0a273c57e3.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/1040e831e09ab10887a77834882951fe.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/a5a8514a7009fdb2bc058257129e6c3c.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/6b17d42bf9b00877397fa3872b925b1a.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9e76992d14b3140e06319cad00f2e62e.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/9d5bcf3ba95acb7c511521fa7b42ca92.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/41440c941999d86897c8d806ea9b96fa.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/73f7d6f6fbff564a0627fbadfa9ff2b0.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/6bd41c37dac393e6ef88773bec73b947.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2b8b7f881f61487cade8856ab3c9c43f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/61573328a35627a31472638113704b3d.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/e0244f7fa7f524c33cce3732e123a917.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c122d4f0228dce712a8069e120428fa2.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/c5c2892147b63f97d1d95eccd444e9b4.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/4da81be9ba39fcac31761af15f3fb362.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/49137f565cd01bdd5f024a3ef4c25be1.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/db839e9f7f6895cea3bf333f6f275f75.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/5a214e2ce31905c928fe35562511d255.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/d4bd8710f46bf6c2e78c785be819b5f8.jpg",
-//                    "http://pic3.178.com/2017/20174851/month_1401/ed92bff02c840a3784478356cf35692f.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/6a71f821c35afc0536d941c55db4bdbd.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/03688233babaaa0df31652c68f17edef.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/2acebb6f6ab32c998be88f27adb22d59.gif",
-//
-//                    "http://pic3.178.com/2017/20174851/month_1401/03a67e2ae536d2e2708768bc96a6ed56.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/0ab2d0e94db2bd79c4a4bade55e42edb.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/10d36d0dde3c0455a33c482b06464da3.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/00f08a402806a29a34af1d9f15f25694.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/fa0f619dea97c0705fadfa959c2304e8.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/02259ffc781f4ab0c56647e494495e63.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/02259ffc781f4ab0c56647e494495e63.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/dceecb7aac17b82b05c88343cb4d0358.gif",
-//                    "http://pic3.178.com/2017/20174851/month_1401/c22cfe4ae18c10b3a69d9b57e3884ffe.gif",//179
-//            },
-//            {// zhaiyin
-//                    "http://pic2.178.com/724/7247152/month_1201/614d41768bfa6ccfd5f09b94d38350ae.png",
-//                    "http://pic2.178.com/344/3445603/month_1202/f267d6e1e968b22829ae84def74383ee.gif",
-//                    "http://pic2.178.com/344/3445603/month_1202/8b30432cf1e996e5d54da1ce73ddf412.gif",
-//                    "http://pic2.178.com/344/3445603/month_1202/e27d85f225459a81190c7c4f88d8a059.gif",
-//                    "http://pic2.178.com/724/7247152/month_1201/86c8a51602d075a094b99b12e990df3b.png",
-//                    "http://pic2.178.com/130/1301667/month_1203/a2e39025c4b1616529d25139db825c51.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/c7757f253cebf2b6852740dcdd2c2577.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/8fb244b66fbe432e7c8057fabe25a92b.gif",
-//                    "http://pic2.178.com/724/7247152/month_1201/0844552367c35f2441e9cd311cbd1907.png",
-//                    "http://pic2.178.com/724/7247152/month_1201/14549eb96bb1cc17b56ced51950b86ef.png",
-//                    "http://pic2.178.com/130/1301667/month_1203/9fc702d34f09d0e5a34a7e91826105ca.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/c60351097d3766dcea25cdb4d73f5924.gif",
-//                    "http://pic2.178.com/724/7247152/month_1201/c1310062db8df7a975cbebd7c81e8061.png",
-//                    "http://pic2.178.com/344/3445603/month_1202/71c4d2261a4c3e76fea0ab6a1355baf3.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/ac28b3cc5dbd85e96a09ee347a2e8f54.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/0bf39dd8614dd1d240eadc426038ac15.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/cb995a1b73d741db306318c3c37101aa.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/55c354f3cf70e2c383cfad743c7e2a1e.gif",
-//                    "http://pic2.178.com/724/7247152/month_1202/b138b30c679345c54770f6a053e5f964.png",
-//                    "http://pic2.178.com/130/1301667/month_1203/e475039c32aee23393517cffba66cdd8.gif",
-//                    "http://pic2.178.com/130/1301667/month_1203/7765fb6834a209365dd14cad527f8540.gif"},
             // yangcongtou
             {
                     "http://pic1.178.com/36/364011/month_1009/58f2e9793ffee208f3d7a81817402792.gif",
@@ -1214,48 +897,6 @@ public class EmoticonConstants {
                     "http://pic3.178.com/1577/15776622/month_1308/61e64369603d7d3eb9c637d57afee311.jpg",
                     "http://pic3.178.com/1577/15776622/month_1309/d87860e60a1fe9d44fa750435c6a149a.jpg"
             },
-//            //quniang
-//            {
-//                    "http://pic3.178.com/1577/15776622/month_1306/ea2f9d128a284def829a02a687b04b77.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/e7e67050de36eecdd0c19c42fefc5958.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/e7aa411ac295327ff8a8d3f946644f70.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/a75455de1122c123b6e0e25c396f376d.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/d3fb8e68b4d776d8b63b264db767f641.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/96512f879bcd0b44982a68ef530dc97f.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/ed5dd8f43913ab2cbc541a27644be006.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/60bbfd49f879726edc034683ca4d4104.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/e8c87e0810073a24d42f40b2b8944d88.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/f06f168c45153953c7b0d28c7e53c08b.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/15f63d80e273f7dc8ff2dd196f63b58e.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/9e54e20d5a14d57ea4ab2aa3780125b2.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/3eb0d0de31565a7ea03937aa80c0e615.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/cfe64d88068a7b0d9dd2f98d80b339c9.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/327723dc4addec81a607b76d85abaaa4.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/9d77e5a8c619db46d0b83e2e41fbc4bf.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/5d3438cc28b4c038ea6259bcd72ed91a.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/049873d17decb1047a75c6b38799ada7.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/53f219ee1736262e001b81d51cf01b92.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/24a4407cd6bfa3ceaeea1728aa78ea8a.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/8704c2f49aaf8921717208490e771b44.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/5e1918dada14426c3b0406f386424f07.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/dfdb2be6736765f9cc44a4866f5772c7.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/580c5b001d3bd3a1e0f5ce990bd60423.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/1d335af517d698faaa2b2c0ad10bdc31.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/8b13de2cffeb6f745afde59e39f5011f.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/fb456dcdda2a9d01ed8779e5f07ab13d.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/a4f93948d16509bb12681d09c8a867ed.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/b627258fa63a9bc463245c0c608ca7af.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/9c7b128153e7bd3a7f536cbf3e78148f.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/347b571c9a47b85bd99a684296f301c8.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/0ac64d6e09ecf6a2d48805361ff3032d.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/160e3c5fb954a5a772394f85080b2361.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/0756697a363f5fd512b3ee15b6224acd.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/dee53b28ab6f82dc1f1ff50376360085.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/8d3b8d6342536a2af90019e918bea646.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/12d5f57cdff1bba0288700e45e02bcdd.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/4e91d21ac033c880ea0718af83e1119b.jpg",
-//                    "http://pic3.178.com/1577/15776622/month_1306/1b6c0af06888b3980de2988e74f40181.jpg"
-//            },
             //niweihezhemediao
             {
                     "http://pic3.178.com/1577/15776622/month_1309/3f7a3b2e0dad638cb996667b5a49a8c0.jpg",
@@ -1348,4 +989,20 @@ public class EmoticonConstants {
 
 
     };
+
+    public static String getPathByURI(String uri) {
+        for (int category = 0; category < EMOTICON_URL.length; category++) {
+            for (int index = 0; index < EMOTICON_URL[category].length; index++) {
+                if (EMOTICON_URL[category][index].equals(uri)) {
+                    return getFilePath(category, index);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String getFilePath(int category, int position) {
+        String httpUri = EMOTICON_URL[category][position];
+        return EMOTICON_LABEL[category][0] + "/" + FilenameUtils.getName(httpUri);
+    }
 }
