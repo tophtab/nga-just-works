@@ -43,5 +43,12 @@ img {
     max-width: 100%;
 }
 
+video {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+
 img.invertFilter {
 }
