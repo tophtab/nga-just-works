@@ -12,6 +12,16 @@ import org.junit.Test;
 public class LikeVoteStateTest {
 
     @Test
+    public void rejectsUnconfirmedOrContradictoryDeltas() {
+        for (String value : new String[]{"0", "3", "-3", "1.5", "true", "[]", "{}"}) {
+            assertNull("not a confirmed vote delta: " + value,
+                    LikeTask.decodeDelta("{\"data\":{\"0\":\"ok\",\"1\":" + value + "}}"));
+        }
+        assertNull(LikeTask.decodeDelta("{\"error\":[\"denied\"],\"data\":{\"0\":\"ok\",\"1\":1}}"));
+        assertNull(LikeTask.decodeDelta("{\"__error\":[\"denied\"],\"data\":{\"0\":\"ok\",\"1\":1}}"));
+    }
+
+    @Test
     public void decodesTheScoreDelta() {
         assertEquals(Integer.valueOf(1), LikeTask.decodeDelta("{\"data\":{\"0\":\"ok\",\"1\":1}}"));
         assertEquals(Integer.valueOf(-2), LikeTask.decodeDelta("{\"data\":{\"0\":\"ok\",\"1\":\"-2\"}}"));

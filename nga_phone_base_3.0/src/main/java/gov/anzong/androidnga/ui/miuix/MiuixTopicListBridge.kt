@@ -24,6 +24,7 @@ class MiuixTopicListBridge(
     }
 
     private var adapter: BaseAppendableAdapter<*, *>? = null
+    private var detached = false
 
     private val observer = object : RecyclerView.AdapterDataObserver() {
         override fun onChanged() = publish()
@@ -45,6 +46,9 @@ class MiuixTopicListBridge(
             onDelete = { host.onMiuixDelete(MiuixTopicRows.info(it)) },
             onTitleClick = host::onMiuixTitleClick,
             fab = host.miuixFabAction()?.let { action -> { action.run() } },
+            onScroll = { consumedY, userInput, atTop ->
+                if (!detached) host.onMiuixFabScroll(consumedY, userInput, atTop)
+            },
         ),
     )
 
@@ -54,6 +58,8 @@ class MiuixTopicListBridge(
         adapter.registerAdapterDataObserver(observer)
         publish()
     }
+
+    fun isRefreshing(): Boolean = state.refreshing
 
     fun setRefreshing(refreshing: Boolean) {
         state.refreshing = refreshing
@@ -65,6 +71,16 @@ class MiuixTopicListBridge(
     }
 
     fun scrollToTop() = state.requestScrollToTop()
+
+    fun setFabVisible(visible: Boolean) {
+        if (state.fabVisible != visible) state.fabVisible = visible
+    }
+
+    fun detach() {
+        detached = true
+        adapter?.unregisterAdapterDataObserver(observer)
+        adapter = null
+    }
 
     /** For local lists that are complete on attach (no network load to wait for). */
     fun markLoaded() {

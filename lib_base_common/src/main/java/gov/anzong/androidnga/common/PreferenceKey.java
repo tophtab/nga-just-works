@@ -6,6 +6,8 @@ import gov.anzong.androidnga.base.util.ContextUtils;
 
 public class PreferenceKey {
 
+    public static final String HIDE_POST_REPLY_ON_SCROLL = "key_hide_post_reply_on_scroll";
+
     public static final String PREFERENCE_AVATAR = "avatar";
 
     public static final String PREFERENCE_SETTINGS = "perference";
@@ -36,6 +38,9 @@ public class PreferenceKey {
     public static final String BOOKMARK_BOARD = "bookmark_board";
 
     public static final String KEY_HOME_BOARD_ORDER = "key_home_board_order";
+
+    public static final String KEY_MIUIX_HOME_NAV = "key_miuix_home_nav";
+    public static final String KEY_MIUIX_BOTTOM_BAR_STYLE = "key_miuix_bottom_bar_style";
 
     public static final String CHECK_IN_LAST_TIME = "check_in_last_time";
 

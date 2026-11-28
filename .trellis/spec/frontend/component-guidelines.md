@@ -156,10 +156,10 @@ surface.
 ### 1. Scope / Trigger
 
 Use this contract when changing the home board Pager, the favorite page's
-leading direction, drawer gestures, or favorite reorder arbitration. The drawer
-is logically adjacent to the favorite page, but it is an overlay rather than a
-Pager page. It follows a leading drag that begins inside the favorite Pager
-content.
+leading direction, adaptive sidebars, drawer gestures, or favorite reorder
+arbitration. On phones/narrow panes the drawer is an overlay, not a Pager page.
+It follows a leading drag that begins inside the favorite Pager content. On
+wide tablet panes it is a persistent sidebar that reserves content width.
 
 ### 2. Signatures
 
@@ -181,19 +181,34 @@ ForumBoardView(
 )
 
 HomeNavigationDrawer(
-    drawerState: HomeDrawerState,
+    drawerWidth: Dp,
     gestureState: HomeDrawerGestureState,
-    drawerContent: @Composable BoxScope.() -> Unit,
-    content: @Composable BoxScope.() -> Unit,
+    drawerContent: @Composable BoxScope.(HomeDrawerState, isPersistent: Boolean) -> Unit,
+    content: @Composable BoxScope.(HomeDrawerState, isPersistent: Boolean) -> Unit,
 )
 ```
 
 `TopAppBarData` still defaults to `TopAppBarNavigationIcon.Back`. The home
 screen explicitly selects `TopAppBarNavigationIcon.Menu` with the accessible
-label `打开侧边栏`.
+label `打开侧边栏` in overlay mode. `showNavigationIcon` defaults to true so
+other screens retain Back; only the persistent home hides its Menu affordance.
 
 ### 3. Contracts
 
+- Determine the adaptive mode from the host's **unreserved** parent constraints
+  and `TabletSplit.isTabletDevice`. The sidebar is persistent only at
+  `width >= max(600dp, drawerWidth + 360dp)`: classic width 280dp needs 640dp,
+  Miuix width 300dp needs 660dp. This is independent of the split preference.
+- Keep the same content/sheet composition positions across modes. Reserve
+  space with logical start padding that shrinks the actual content constraints,
+  not translation or a scrim. Persistent placement uses logical start, so RTL
+  puts the sidebar on the right and content on the left.
+- Persistent mode has no opening/closing animation, pointer-input drawer owner,
+  scrim, dismiss action or drawer BackHandler. Sidebar entries remain usable.
+- Key only `rememberHomeDrawerState` by the layout mode. Returning to overlay
+  creates Closed state, isolating any old non-cancellable drag rollback, while
+  the home/Pager/scroll composition remains at the same position.
+- The remaining gesture contracts apply only to overlay mode.
 - Attach `pagerModifier` directly to `HorizontalPager`. Report its bounds in
   the same root coordinate space as the home drawer; the toolbar and tab row
   must remain outside the opening region.
@@ -241,6 +256,9 @@ label `打开侧边栏`.
 | Favorite reorder active | Reorder only; no drawer or Pager transition |
 | Drawer visible | Horizontal drag, scrim, dismiss, Menu state, and Back share the same anchors |
 | Sheet width or layout direction changes | Preserve target and mirror physical placement exactly once |
+| Persistent tablet sidebar | Visible next to, not over, the home; no scrim/dismiss/Back/drag owner |
+| Pane narrows below its theme's threshold | Closed overlay; Menu affordance returns |
+| Crossing thresholds or LTR/RTL changes | Content composition retained; sidebar and content do not overlap |
 
 ### 5. Good/Base/Bad Cases
 
@@ -270,6 +288,11 @@ label `打开侧边栏`.
   APIs and reflection; do not scan the entire product tree in a unit test.
 - Keep physical device/emulator playback as the final gate for continuous
   pixels, first-frame ownership, Pager/reorder interaction, scrim/Back, and RTL.
+- `HomeDrawerLayoutTest` freezes the pure eligibility/geometry policy;
+  `HomeDrawerLayoutInstrumentedTest` exercises the actual production Compose
+  layout, content identity, RTL adjacency and Open-to-persistent-to-Closed state
+  transitions on an explicitly authorized tablet-sized target. It does not
+  establish OEM Activity Embedding support.
 
 ### 7. Wrong vs Correct
 
@@ -427,19 +450,23 @@ reorderableTabRange = 1..tabs.lastIndex
 ## Contextual floating action buttons
 
 - A topic list contains one Material `FloatingActionButton` that directly
-  opens new-topic composition. It remains visible while scrolling and never
+  opens new-topic composition. By default it remains visible while scrolling and never
   changes icon, label, or click behavior based on scroll direction.
 - An article view contains one Material `FloatingActionButton` that directly
-  opens reply composition. It also remains visible while scrolling and never
+  opens reply composition. By default it also remains visible while scrolling and never
   changes semantics. The cached article activity hides that button.
 - Both FABs additionally carry a hold-to-refresh gesture; see
   *Post/reply FAB long-press refresh*. That gesture never alters the tap action,
   the icon, or the label.
 - Do not restore `FloatingActionsMenu`, `fab_refresh`,
   `ScrollAwareFamBehavior`, or the bundled `floatingactionmenu.aar`.
-- Do not attach `ScrollAwareFabBehavior` or another nested-scroll hide/show or
-  action-swapping behavior to either direct-action FAB. The legacy behavior
-  class may remain unused while other callers are audited.
+- Do not attach `ScrollAwareFabBehavior` or action-swapping behavior to either
+  direct-action FAB. The legacy behavior class stays unused. The sole optional
+  visibility policy is `key_hide_post_reply_on_scroll` (default `false`), shared
+  by classic and Miuix. It hides after about 24dp of downward consumed user
+  scroll and restores on upward scroll, top, page change or settings-off. It
+  never grants an absent/permission-hidden post/reply action. See the
+  [FAB visibility owner and tests contract](./fab-scroll-visibility-contract.md).
 - Topic-list and article floating action buttons use their layout-default
   `end|bottom` placement. Do not add a handedness preference or runtime
   gravity override.

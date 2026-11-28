@@ -175,7 +175,7 @@ print(json.loads(Path(os.environ["WORKFLOW_FIXTURE_MANIFEST"]).read_text())[sys.
 ''')
         # Synthetic APK bytes are never assembled or signed; only metadata and
         # signer responses are replaced while staging/checksums run unchanged.
-        self.executable(self.root / "sdk/build-tools/35.0.0/apksigner", '''
+        self.executable(self.root / "sdk/build-tools/36.0.0/apksigner", '''
 import os
 import sys
 assert sys.argv[1:4] == ["verify", "--verbose", "--print-certs"]
@@ -691,8 +691,8 @@ print(json.dumps(sys.argv[1:]))
         script = re.search(r"^        run: (.+)$", install, re.MULTILINE)[1]
         result = self.command("bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script)
         installed_packages = json.loads(result.stdout)
-        self.assertIn("platforms;android-36", installed_packages)
-        self.assertIn("build-tools;35.0.0", installed_packages)
+        self.assertIn("platforms;android-37.2", installed_packages)
+        self.assertIn("build-tools;36.0.0", installed_packages)
         self.assertNotIn("tools", installed_packages)
 
     def test_ref_key_hashes_the_exact_full_ref_without_a_checkout(self) -> None:

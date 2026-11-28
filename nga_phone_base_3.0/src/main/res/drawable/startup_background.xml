@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/miuix_surface" />
+    <!-- A real starting-window identity, not an extra Activity or timed loading page. -->
+    <item android:width="72dp" android:height="72dp" android:gravity="center"
+        android:drawable="@mipmap/ic_launcher" />
+</layer-list>

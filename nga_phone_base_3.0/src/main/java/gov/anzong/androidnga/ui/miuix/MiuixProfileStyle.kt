@@ -109,6 +109,12 @@ object MiuixProfileStyle {
         }
     }
 
+    /** Theme-selected divider colour for the signature's inner HTML border. */
+    @JvmStatic
+    fun signatureBorderHex(view: View): String = Integer.toHexString(
+        ContextCompat.getColor(view.context, R.color.miuix_divider_line) and 0xFFFFFF,
+    ).padStart(6, '0')
+
     /** Background and text colours for the profile's HTML sections (sign, admin, fame). */
     @JvmStatic
     fun webColors(view: View): IntArray {

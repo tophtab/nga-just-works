@@ -27,6 +27,7 @@ import java.util.Objects;
 import butterknife.BindView;
 import com.justwen.androidnga.ui.compose.miuix.MiuixViewShellKt;
 import gov.anzong.androidnga.ui.miuix.MiuixProfileStyle;
+import gov.anzong.androidnga.ui.miuix.MiuixSignatureHtml;
 
 import butterknife.ButterKnife;
 import butterknife.OnClick;
@@ -562,18 +563,9 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     public String signatureToHtmlText(final ProfileData ret, final String fgColorStr, final String bgcolorStr) {
         String ngaHtml = ForumDecoder.decode(ret.getSign(), HtmlData.create(ret.getSign(), Utils.getNGAHost()));
 
-        ngaHtml = "<HTML> <HEAD><META   http-equiv=Content-Type   content= \"text/html;   charset=utf-8 \">"
-                + "<body bgcolor= '#"
-                + bgcolorStr
-                + "'>"
-                + "<font color='#"
-                + fgColorStr
-                + "' size='2'>"
-                + "<div style=\"border: 3px solid rgb(204, 204, 204);padding: 2px; \">"
-                + ngaHtml + "</div>" + "</font></body>"
-                + "<script type=\"text/javascript\" src=\"file:///android_asset/html/script.js\"></script>";
-
-        return ngaHtml;
+        boolean miuix = isMiuixPage();
+        return MiuixSignatureHtml.wrap(ngaHtml, fgColorStr, bgcolorStr, miuix,
+                miuix ? MiuixProfileStyle.signatureBorderHex(mSignWebView) : null);
     }
 
     private void handleAvatar(ProfileData row) {

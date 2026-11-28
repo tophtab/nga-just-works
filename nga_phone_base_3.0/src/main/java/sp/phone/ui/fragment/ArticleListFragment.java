@@ -11,6 +11,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.PopupMenu;
 
+import sp.phone.vote.PostVoteService;
+import sp.phone.ui.scroll.FabRecyclerScrollBinding;
+
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu;
 
 import androidx.recyclerview.widget.DividerItemDecoration;
@@ -64,6 +67,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @BindView(R.id.list)
     public RecyclerViewEx mListView;
+    private FabRecyclerScrollBinding mFabScrollBinding;
 
     @BindView(R.id.loading_view)
     public LoadingLayout mLoadingView;
@@ -81,6 +85,8 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     protected ArticleListParam mRequestParam;
     private ThreadData mDisplayedData;
+    private PostVoteService mPostVotes;
+    private long mVoteViewGeneration;
     private String mDisplayedTopicOwner;
 
     private AiSummaryDialog mAiSummaryDialog;
@@ -255,6 +261,31 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
         if (position >= 0) mArticleAdapter.notifyItemChanged(position, ArticleListAdapter.PAYLOAD_VOTE);
     }
 
+    public long getVoteViewGeneration() { return mVoteViewGeneration; }
+
+    public ThreadData getVoteDataSnapshot() { return mDisplayedData; }
+
+    public boolean isVoteModelRetained(ThreadData snapshot, ThreadRowInfo row) {
+        // onDestroyView retains mDeliveredData. Its rows still need the once-only server delta,
+        // even without a live adapter; a separately loaded snapshot must never inherit that delta.
+        return snapshot != null && (mDeliveredData == snapshot || mDisplayedData == snapshot)
+                && isCurrentData(snapshot) && snapshot.getRowList() != null
+                && snapshot.getRowList().contains(row);
+    }
+
+    public boolean isVoteTargetCurrent(ThreadRowInfo row, long generation) {
+        return generation == mVoteViewGeneration && getView() != null && mArticleAdapter != null
+                && isCurrentData(mDisplayedData) && mDisplayedData.getRowList() != null
+                && mDisplayedData.getRowList().contains(row);
+    }
+
+    private void mergeVoteChoices(ThreadData data) {
+        if (mPostVotes == null || data == null) return;
+        for (ThreadRowInfo changed : mPostVotes.merge(data.getRowList())) {
+            if (mDisplayedData == data) onVoteChanged(changed);
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         NLog.d(TAG, "onCreate");
@@ -369,7 +400,10 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
                         && getReaderViewModel().getReaderSession() == reader
                         && mRequestParam.readerGeneration == reader.state().generation
                         && anchor.find(displayed.getRowList()) == index
-                        && reader.consumeAnchor(anchor)) mListView.scrollToPosition(index);
+                        && reader.consumeAnchor(anchor)) {
+                    if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
+                    mListView.scrollToPosition(index);
+                }
             });
         } else if (reader.consumeAnchor(anchor)) {
             showToast("未找到目标回复或楼层，阅读位置未能保留");
@@ -395,6 +429,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
+        mVoteViewGeneration++;
         mViewBindings = ButterKnife.bind(this, view);
         mLoadingView.bindToLifecycle(getViewLifecycleOwner());
         ((BaseActivity) getActivity()).setupToolbar();
@@ -405,6 +440,14 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
         mListView.setLayoutManager(new LinearLayoutManager(getContext()));
         mListView.setItemViewCacheSize(20);
         mListView.setAdapter(mArticleAdapter);
+        mFabScrollBinding = new FabRecyclerScrollBinding(mListView, (dy, userInput, atTop) -> {
+            if (getView() == view && isResumed() && getParentFragment() instanceof ArticleTabFragment) {
+                ((ArticleTabFragment) getParentFragment()).onArticleFabScroll(
+                        this, view, dy, userInput, atTop);
+            }
+        });
+        mPostVotes = PostVoteService.get(requireContext());
+        mPostVotes.observe(getViewLifecycleOwner(), () -> mergeVoteChoices(mDisplayedData));
         mAuthorLocations = AuthorLocationService.bind(getContext(), requireActivity(), getViewLifecycleOwner(),
                 mArticleAdapter::setAuthorLocations);
         mListView.setEmptyView(view.findViewById(R.id.empty_view));
@@ -437,6 +480,9 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @Override
     public void onDestroyView() {
+        if (mFabScrollBinding != null) mFabScrollBinding.close();
+        mFabScrollBinding = null;
+        mVoteViewGeneration++;
         dismissAiSummary();
         if (mAuthorLocations != null) {
             mAuthorLocations.close();
@@ -467,6 +513,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
     }
 
     public void loadPage() {
+        resetFabScroll();
         dismissAiSummary();
         mPresenter.loadPage(mRequestParam);
     }
@@ -495,12 +542,14 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @Override
     public void onPause() {
+        if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
         // ArticlePagerAdapter keeps adjacent pages STARTED; they leave RESUMED on a page switch.
         dismissAiSummary();
         super.onPause();
     }
 
     public void scrollToTop() {
+        resetFabScroll();
         if (mListView != null && mListView.getLayoutManager() instanceof LinearLayoutManager) {
             ((LinearLayoutManager) mListView.getLayoutManager()).scrollToPositionWithOffset(0, 0);
         }
@@ -542,6 +591,8 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
     }
 
     private void renderData(ThreadData data) {
+        // Shared model behavior only: neither reader gets a different visual treatment.
+        mergeVoteChoices(data);
         ArticleShareViewModel viewModel = getReaderViewModel();
         if (isResumed() && mRequestParam.title == null && data.getThreadInfo() != null) {
             getActivity().setTitle(data.getThreadInfo().getSubject());
@@ -589,6 +640,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @Override
     public void setRefreshing(boolean refreshing) {
+        if (refreshing) resetFabScroll();
         if (mSwipeRefreshLayout != null) mSwipeRefreshLayout.setRefreshing(refreshing);
     }
 
@@ -596,6 +648,13 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
     public boolean isRefreshing() {
         return mSwipeRefreshLayout != null && (mSwipeRefreshLayout.isShown()
                 ? mSwipeRefreshLayout.isRefreshing() : mLoadingView != null && mLoadingView.isShown());
+    }
+
+    private void resetFabScroll() {
+        if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
+        if (getParentFragment() instanceof ArticleTabFragment) {
+            ((ArticleTabFragment) getParentFragment()).resetArticleFabScroll(this, getView());
+        }
     }
 
     @Override

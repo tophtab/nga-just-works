@@ -8,6 +8,39 @@ ForumDecoder chain; source text and editable content remain separate outputs.
 
 ## 2. Signatures
 
+### Native reader viewport boundary
+
+Miuix's AndroidView hosting the reader/container must use the bounded
+`readerContentViewport()` modifier. AndroidView does not clip native WebView
+hardware drawing by default; image invalidations can repaint an already drawn
+toolbar/other sibling outside the native viewport. Clip the screen-sized host,
+not each potentially very tall post. Do not use whole-document drawing,
+software layers, offscreen preraster or disable recycling as a substitute.
+
+Keep the existing same-HTML guard and retained per-page body ownership. The
+viewport clip must not change DOM, image requests, click/long-click callbacks,
+WebView lifetime, collapsibles, GIFs or classic rendering. Assert actual decoded
+images and expected image pixels with a differently coloured host guard outside
+the viewport. A plain background cannot count as a loaded image. Include a
+negative-control run with the clip removed and preserve its actual pixel failure.
+Static review and offline fixture success are not a claim that all OEM flicker
+has been eliminated on the user's live thread.
+
+### Native body backdrop replay boundary
+
+Miuix reader hosts pass `captureContentForBlur=false` to `MiuixPage`. The native
+body still draws normally once; only its second draw into the backdrop recording
+is suppressed. Record the opaque theme surface instead, so the reader toolbar
+uses uniform page colour and no longer dynamically samples article text/images.
+This is a deliberate reader-only visual downgrade; ordinary Compose pages and
+home OS4 keep dynamic sampling. API29–32 keep their existing opaque fallback.
+
+Keep this separate from the viewport clip above: the clip fixes out-of-bounds
+drawing, whereas suppressing native backdrop replay addresses the reproduced
+large-area reader white flash. Validate the latter through the actual reported
+URL input route and source-frame video, with capture restored as a negative
+control. Offline Canvas draw counts alone do not prove live WebView stability.
+
 ```java
 ForumBasicDecoder.decode(String content, HtmlData htmlData)
 ```

@@ -26,8 +26,8 @@ import sp.phone.common.User
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.extra.SuperArrow
-import top.yukonga.miuix.kmp.extra.SuperRadioButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -56,7 +56,7 @@ internal fun MiuixUserManagerPage(
             SmallTitle(text = "已登录账号")
             MiuixGroupCard {
                 users.forEachIndexed { index, user ->
-                    SuperRadioButton(
+                    RadioButtonPreference(
                         title = user.mNickName.orEmpty(),
                         summary = "UID ${user.userId}",
                         selected = activeIndex == index,
@@ -76,7 +76,7 @@ internal fun MiuixUserManagerPage(
             }
         }
         MiuixGroupCard {
-            SuperArrow(title = "登录新账号", onClick = onAddAccount)
+            ArrowPreference(title = "登录新账号", onClick = onAddAccount)
         }
         Spacer(Modifier.size(padding.calculateBottomPadding()))
     }
