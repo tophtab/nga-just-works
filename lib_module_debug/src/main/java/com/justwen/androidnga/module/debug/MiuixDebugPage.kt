@@ -13,8 +13,8 @@ import androidx.compose.ui.Modifier
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import gov.anzong.androidnga.base.util.ToastUtils
-import top.yukonga.miuix.kmp.extra.SuperArrow
-import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 /** Miuix debug page; DebugManager keeps owning the debug switch and log files. */
 @Composable
@@ -27,7 +27,7 @@ internal fun MiuixDebugPage(page: MiuixPageContent, onShare: () -> Unit) {
     ) {
         Spacer(Modifier.height(page.padding.calculateTopPadding()))
         MiuixGroupCard {
-            SuperSwitch(
+            SwitchPreference(
                 title = "调试模式",
                 checked = debugMode,
                 onCheckedChange = {
@@ -36,8 +36,8 @@ internal fun MiuixDebugPage(page: MiuixPageContent, onShare: () -> Unit) {
                     ToastUtils.show(if (it) "调试模式开启" else "调试模式关闭")
                 },
             )
-            SuperArrow(title = "分享日志", onClick = onShare)
-            SuperArrow(
+            ArrowPreference(title = "分享日志", onClick = onShare)
+            ArrowPreference(
                 title = "清除日志",
                 onClick = {
                     if (DebugManager.debugMode) {

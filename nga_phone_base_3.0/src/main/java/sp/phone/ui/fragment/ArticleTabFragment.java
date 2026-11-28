@@ -55,6 +55,9 @@ import sp.phone.param.ParamKey;
 import sp.phone.task.BookmarkTask;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.adapter.ArticlePagerAdapter;
+import sp.phone.ui.scroll.FabScrollController;
+import sp.phone.ui.scroll.FabScrollPreferenceBinding;
+import sp.phone.ui.scroll.FabScrollVisibility;
 import sp.phone.ui.fragment.dialog.GotoDialogFragment;
 import sp.phone.util.ARouterUtils;
 import sp.phone.util.ActivityUtils;
@@ -98,6 +101,9 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
 
     /** Page tabs of the Miuix shell; null in the classic appearance. */
     private MiuixReaderTabsState mMiuixTabs;
+    private FabScrollController mReplyFabScroll;
+    private FabScrollPreferenceBinding mReplyFabPreference;
+    private long mFabReaderGeneration;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -156,6 +162,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     @Override
     public void onViewCreated(View view, @Nullable Bundle savedInstanceState) {
         ButterKnife.bind(this, view);
+        bindReplyFabScroll(view);
         mPagerAdapter = new ArticlePagerAdapter(getChildFragmentManager(), mRequestParam);
         mPagerAdapter.updateReaderState(getActivityViewModel().getReaderSession().state());
         mViewPager.setAdapter(mPagerAdapter);
@@ -165,6 +172,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
             @Override
             public void onPageSelected(int position) {
                 if (mApplyingState) return;
+                resetReplyFabScroll();
                 mCurrentPage = mPagerAdapter.getActualPage(position);
                 getActivityViewModel().selectPage(mCurrentPage);
                 publishPrefetchPages();
@@ -187,6 +195,11 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     }
 
     private void renderReaderState(ArticleReaderState state) {
+        // Reader-driven selection suppresses onPageSelected; reset this second path too.
+        if (mCurrentPage != state.currentPage || mFabReaderGeneration != state.generation) {
+            resetReplyFabScroll();
+        }
+        mFabReaderGeneration = state.generation;
         mApplyingState = true;
         mPagerAdapter.updateReaderState(state);
         int selected = mPagerAdapter.positionOfPage(state.currentPage);
@@ -232,7 +245,47 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     @Override
     public void onResume() {
         registerRxBus(FragmentEvent.PAUSE);
+        resetReplyFabScroll();
         super.onResume();
+    }
+
+    private void bindReplyFabScroll(View view) {
+        boolean available = !mRequestParam.loadCache && FabScrollVisibility.isActionAvailable(mFab);
+        if (mMiuixTabs != null) mMiuixTabs.setReplyVisible(available);
+        mReplyFabScroll = new FabScrollController(24f * view.getResources().getDisplayMetrics().density,
+                available, visible -> {
+                    if (mMiuixTabs != null) mMiuixTabs.setReplyVisible(visible);
+                    else FabScrollVisibility.render(mFab, visible);
+                });
+        mReplyFabPreference = new FabScrollPreferenceBinding(mReplyFabScroll);
+    }
+
+    private void resetReplyFabScroll() {
+        if (mReplyFabScroll != null) {
+            mReplyFabScroll.setOwner(null);
+            mReplyFabScroll.reset();
+        }
+    }
+
+    /** Retained/offscreen/destroyed page callbacks cannot control the selected page. */
+    void onArticleFabScroll(ArticleListFragment source, View sourceView, float consumedY,
+                            boolean userInput, boolean atTop) {
+        if (mReplyFabScroll == null || !isResumed() || mPagerAdapter == null
+                || sourceView == null || source.getView() != sourceView
+                || mPagerAdapter.getCurrentFragment() != source
+                || mPagerAdapter.getActualPage(mViewPager.getCurrentItem()) != source.mRequestParam.page
+                || mFabReaderGeneration != source.mRequestParam.readerGeneration) return;
+        mReplyFabScroll.setOwner(sourceView);
+        mReplyFabScroll.onScroll(sourceView, consumedY, userInput, atTop, source.isRefreshing());
+    }
+
+    void resetArticleFabScroll(ArticleListFragment source, View sourceView) {
+        if (mPagerAdapter != null && mPagerAdapter.getCurrentFragment() == source
+                && source.getView() == sourceView && mViewPager != null
+                && mPagerAdapter.getActualPage(mViewPager.getCurrentItem()) == source.mRequestParam.page
+                && mFabReaderGeneration == source.mRequestParam.readerGeneration) {
+            resetReplyFabScroll();
+        }
     }
 
     @OnClick(R.id.fab_post)
@@ -298,6 +351,11 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
 
     @Override
     public void onDestroyView() {
+        if (mReplyFabPreference != null) mReplyFabPreference.close();
+        if (mReplyFabScroll != null) mReplyFabScroll.close();
+        mReplyFabPreference = null;
+        mReplyFabScroll = null;
+        mMiuixTabs = null;
         mTabLayout.setOnCurrentTabLongPressListener(null, 0L);
         if (mFabRefreshRepeater != null) {
             mFabRefreshRepeater.detach(mFab);

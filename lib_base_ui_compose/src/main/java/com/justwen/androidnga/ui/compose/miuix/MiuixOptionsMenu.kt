@@ -9,9 +9,19 @@ import androidx.annotation.DrawableRes
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.appcompat.widget.PopupMenu
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -21,11 +31,18 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.get
 import androidx.lifecycle.Lifecycle
@@ -34,10 +51,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.extra.WindowListPopup
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
+import top.yukonga.miuix.kmp.window.WindowComponentFrame
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.theme.LocalDismissState
@@ -83,6 +103,8 @@ class MiuixAction(
     @param:DrawableRes val iconRes: Int? = null,
     val alwaysShow: Boolean = false,
     val enabled: Boolean = true,
+    // null preserves a normal action; non-null (including zero) reserves the fixed badge hit box.
+    val badgeCount: Int? = null,
     val onClick: () -> Unit,
 )
 
@@ -176,12 +198,12 @@ fun RowScope.MiuixHostMenuActions(
 
 /** Renders plain [MiuixAction]s with the same icon/overflow split as host menus. */
 @Composable
-fun RowScope.MiuixActions(actions: List<MiuixAction>) {
-    MiuixActionRow(actions.map { it.toHostAction() })
+fun RowScope.MiuixActions(actions: List<MiuixAction>, fitAllItems: Boolean = false) {
+    MiuixActionRow(actions.map { it.toHostAction() }, fitAllItems)
 }
 
 private fun MiuixAction.toHostAction() =
-    HostAction(title, icon, MiuixMenuIcons.forIcon(iconRes), null, alwaysShow, enabled, onClick)
+    HostAction(title, icon, MiuixMenuIcons.forIcon(iconRes), null, alwaysShow, enabled, badgeCount, onClick)
 
 private class HostAction(
     val title: String,
@@ -190,23 +212,48 @@ private class HostAction(
     val drawable: Drawable?,
     val asIcon: Boolean,
     val enabled: Boolean,
+    val badgeCount: Int? = null,
     val onClick: () -> Unit,
 ) {
     val hasIcon: Boolean get() = vector != null || iconRes != null || drawable != null
 }
 
 @Composable
-private fun RowScope.MiuixActionRow(actions: List<HostAction>) {
+private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Boolean = false) {
     val icons = actions.filter { it.asIcon && it.hasIcon }
     val overflow = actions.filterNot { it in icons }
     icons.forEach { action ->
         key(action.title) {
-            IconButton(
-                onClick = action.onClick,
-                enabled = action.enabled,
-                modifier = Modifier.padding(end = if (overflow.isEmpty() && action === icons.last()) 16.dp else 0.dp),
+            // One fixed hit box regardless of count. Badge is a sibling, never inside the
+            // IconButton's circular clip and never a new Row item that displaces overflow.
+            Box(
+                modifier = Modifier
+                    .padding(end = if (overflow.isEmpty() && action === icons.last()) 16.dp else 0.dp)
+                    .then(if (action.badgeCount != null) Modifier.size(48.dp) else Modifier),
+                contentAlignment = Alignment.Center,
             ) {
-                ActionIcon(action)
+                IconButton(
+                    onClick = action.onClick,
+                    enabled = action.enabled,
+                    modifier = if (action.badgeCount != null) Modifier.size(48.dp) else Modifier,
+                    minWidth = if (action.badgeCount != null) 44.dp else 40.dp,
+                    minHeight = if (action.badgeCount != null) 44.dp else 40.dp,
+                ) {
+                    ActionIcon(action)
+                }
+                miuixActionBadgeLabel(action.badgeCount ?: 0)?.let { label ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clearAndSetSemantics { }
+                            .background(Color(0xFFE53935), CircleShape)
+                            .sizeIn(minWidth = 16.dp, minHeight = 16.dp)
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = label, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp)
+                    }
+                }
             }
         }
     }
@@ -214,6 +261,7 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>) {
         MiuixOverflowMenu(
             items = overflow.map { it.title },
             enabled = overflow.map { it.enabled },
+            fitAllItems = fitAllItems,
             onItemClick = { index -> overflow[index].onClick() },
         )
     }
@@ -222,16 +270,17 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>) {
 @Composable
 private fun ActionIcon(action: HostAction) {
     val tint = MiuixTheme.colorScheme.onBackground
+    val description = miuixActionBadgeDescription(action.title, action.badgeCount ?: 0)
     val vector = action.vector
     if (vector != null) {
-        Icon(imageVector = vector, contentDescription = action.title, tint = tint)
+        Icon(imageVector = vector, contentDescription = description, tint = tint)
         return
     }
     val iconRes = action.iconRes
     if (iconRes != null) {
         Icon(
             painter = painterResource(iconRes),
-            contentDescription = action.title,
+            contentDescription = description,
             tint = tint,
             modifier = Modifier.size(24.dp),
         )
@@ -242,7 +291,7 @@ private fun ActionIcon(action: HostAction) {
     val bitmap = remember(drawable, sizePx) {
         drawable.mutate().toBitmap(sizePx, sizePx).asImageBitmap()
     }
-    Icon(bitmap = bitmap, contentDescription = action.title, tint = tint, modifier = Modifier.size(24.dp))
+    Icon(bitmap = bitmap, contentDescription = description, tint = tint, modifier = Modifier.size(24.dp))
 }
 
 /** The HyperOS "more" button with a context-menu style popup. */
@@ -252,6 +301,7 @@ fun MiuixOverflowMenu(
     onItemClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: List<Boolean> = emptyList(),
+    fitAllItems: Boolean = false,
 ) {
     var showPopup by remember { mutableStateOf(false) }
     var holdDown by remember { mutableStateOf(false) }
@@ -269,29 +319,47 @@ fun MiuixOverflowMenu(
             tint = MiuixTheme.colorScheme.onBackground,
         )
     }
-    WindowListPopup(
-        show = showPopup,
-        popupPositionProvider = ListPopupDefaults.ContextMenuPositionProvider,
-        alignment = PopupPositionProvider.Align.TopEnd,
-        onDismissRequest = { showPopup = false },
-        onDismissFinished = { holdDown = false },
-    ) {
-        val dismiss = LocalDismissState.current
-        ListPopupColumn {
-            items.forEachIndexed { index, title ->
-                key(index) {
-                    DropdownImpl(
-                        text = title,
-                        optionSize = items.size,
-                        isSelected = false,
-                        index = index,
-                        onSelectedIndexChange = { selected ->
-                            dismiss?.invoke()
-                            if (enabled.getOrElse(selected) { true }) onItemClick(selected)
-                        },
-                    )
+    // Keep the official popup host; give only Home safe drawing/IME bounds.
+    val inheritedFrame = LocalWindowComponentFrame.current
+    val frame = if (fitAllItems) WindowComponentFrame(
+        insets = (inheritedFrame?.insets ?: WindowInsets(0, 0, 0, 0))
+            .union(WindowInsets.safeDrawing).union(WindowInsets.ime),
+        topCornerRadius = inheritedFrame?.topCornerRadius ?: 0.dp,
+        bottomCornerRadius = inheritedFrame?.bottomCornerRadius ?: 0.dp,
+    ) else inheritedFrame
+    CompositionLocalProvider(LocalWindowComponentFrame provides frame) {
+        WindowListPopup(
+            show = showPopup,
+            popupPositionProvider = ListPopupDefaults.ContextMenuPositionProvider,
+            alignment = PopupPositionProvider.Align.TopEnd,
+            onDismissRequest = { showPopup = false },
+            onDismissFinished = { holdDown = false },
+        ) {
+            val dismiss = LocalDismissState.current
+            val rows: @Composable () -> Unit = {
+                items.forEachIndexed { index, title ->
+                    key(index) {
+                        val item: @Composable () -> Unit = {
+                            DropdownImpl(
+                                text = title,
+                                optionSize = items.size,
+                                isSelected = false,
+                                index = index,
+                                enabled = if (fitAllItems) enabled.getOrElse(index) { true } else true,
+                                onSelectedIndexChange = { selected ->
+                                    dismiss?.invoke()
+                                    if (enabled.getOrElse(selected) { true }) onItemClick(selected)
+                                },
+                            )
+                        }
+                        if (fitAllItems) {
+                            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = index.toFloat() },
+                                propagateMinConstraints = true) { item() }
+                        } else item()
+                    }
                 }
             }
+            if (fitAllItems) HomeOverflowLayout(rows) else ListPopupColumn(content = rows)
         }
     }
 }

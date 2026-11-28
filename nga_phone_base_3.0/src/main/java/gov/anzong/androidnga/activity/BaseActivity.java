@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.justwen.androidnga.cloud.CloudServerManager;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner;
+import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState;
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions;
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack;
@@ -68,19 +69,33 @@ public abstract class BaseActivity extends AppCompatActivity implements MiuixChr
     private final MiuixChromeState mMiuixChrome = new MiuixChromeState();
 
     private boolean mMiuixStyle;
+    private boolean mNativeSplitTransition;
+    private int mNotificationResumeGeneration;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         mConfig = PhoneConfiguration.getInstance();
         mMiuixStyle = ThemeManager.getInstance().isMiuixStyle();
         updateThemeUi();
+        if (this instanceof MainActivity) getTheme().applyStyle(R.style.NgaOpaqueRootWindow, true);
+        mNativeSplitTransition = mMiuixStyle && gov.anzong.androidnga.ui.TabletSplit.ownsPageTransition(this);
+        if (mNativeSplitTransition) {
+            // Be opaque before window creation, rather than converting an already
+            // launched translucent surface while the system starts its first split.
+            getTheme().applyStyle(R.style.NgaNativeSplitWindow, true);
+        }
         super.onCreate(savedInstanceState);
         // First back callback, so page-specific callbacks added later still run before it.
         PredictiveBack.install(this);
         ThemeManager.getInstance().initializeWebTheme(this);
 
         setupSwipeBack();
-        if (mMiuixStyle) {
+        if (mNativeSplitTransition && android.os.Build.VERSION.SDK_INT >= 30) {
+            // A client theme alone does not update system_server's ActivityRecord.
+            // Synchronize opacity, but leave all motion to native embedding alone.
+            setTranslucent(false);
+        }
+        if (mMiuixStyle && !mNativeSplitTransition && !(this instanceof MainActivity)) {
             // The swipe back reveals the page underneath, which needs a translucent window.
             MiuixTransitions.apply(this, mSwipeBackHelper == null);
         }
@@ -99,7 +114,7 @@ public abstract class BaseActivity extends AppCompatActivity implements MiuixChr
      * Subclasses opt out by calling {@link #setSwipeBackEnable(boolean)} before super.onCreate.
      */
     private void setupSwipeBack() {
-        if (!mSwipeBackEnabled || !DeviceUtils.hasNavigationButtons(this)) {
+        if (mNativeSplitTransition || !mSwipeBackEnabled || !DeviceUtils.hasNavigationButtons(this)) {
             return;
         }
         try {
@@ -392,10 +407,35 @@ public abstract class BaseActivity extends AppCompatActivity implements MiuixChr
     @Override
     protected void onResume() {
         checkUpgrade();
-        NotificationController.getInstance().checkNotificationDelay();
         super.onResume();
+        final int resumeGeneration = ++mNotificationResumeGeneration;
+        final View decor = getWindow().getDecorView();
+        androidx.core.view.OneShotPreDrawListener.add(decor, () -> decor.post(() -> {
+            // Optional badge/network work starts after a submitted frame, never ahead
+            // of the cold-start traversal. A stale or finishing page cannot dispatch it.
+            if (resumeGeneration == mNotificationResumeGeneration && !isFinishing() && !isDestroyed()
+                    && getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                gov.anzong.androidnga.StartupTiming.stage("notifications-after-draw",
+                        () -> NotificationController.getInstance().checkNotificationDelay());
+            }
+        }));
         // 外观在别的页面被切换时，返回栈里的页面回到前台再按新外观重建。
-        if (!isFinishing() && mMiuixStyle != ThemeManager.getInstance().isMiuixStyle()) {
+        if (!isFinishing() && !NgaUiStyle.getAppearanceExitInProgress()
+                && mMiuixStyle != ThemeManager.getInstance().isMiuixStyle()) {
+            recreate();
+        } else if (!isFinishing() && !NgaUiStyle.getAppearanceExitInProgress()
+                && mMiuixStyle && gov.anzong.androidnga.ui.TabletSplit.ownsPageTransition(this) != mNativeSplitTransition) {
+            recreate();
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        final boolean nextOwner = mMiuixStyle && gov.anzong.androidnga.ui.TabletSplit.ownsPageTransition(this);
+        if (nextOwner != mNativeSplitTransition && !isFinishing()
+                && !NgaUiStyle.getAppearanceExitInProgress()) {
+            // Symmetrically release/restore helper listeners and Activity overrides.
             recreate();
         }
     }
@@ -413,6 +453,7 @@ public abstract class BaseActivity extends AppCompatActivity implements MiuixChr
     @Override
     public void startActivityForResult(Intent intent, int requestCode, @Nullable Bundle options) {
         try {
+            gov.anzong.androidnga.ui.TabletSplit.preparePageTransition(this, intent);
             super.startActivityForResult(intent, requestCode, options);
         } catch (ActivityNotFoundException e) {
             e.printStackTrace();

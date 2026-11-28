@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.alibaba.android.arouter.launcher.ARouter;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment;
 
@@ -45,6 +46,10 @@ import sp.phone.util.ARouterUtils;
 import sp.phone.util.StringUtils;
 import sp.phone.view.LoadingLayout;
 import sp.phone.view.RecyclerViewEx;
+import sp.phone.ui.scroll.FabScrollController;
+import sp.phone.ui.scroll.FabRecyclerScrollBinding;
+import sp.phone.ui.scroll.FabScrollPreferenceBinding;
+import sp.phone.ui.scroll.FabScrollVisibility;
 
 public class TopicSearchFragment extends BaseFragment implements View.OnClickListener, MiuixFragment,
         MiuixTopicListHost {
@@ -173,6 +178,7 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
         if (mMiuix != null) {
             mMiuix.attach(mAdapter);
         }
+        bindFabScroll(view);
         if (PhoneConfiguration.getInstance().useSolidColorBackground()) {
             int padding = PhoneConfiguration.getInstance().useSolidColorBackground() ? ContextUtils.getDimension(R.dimen.topic_list_item_padding) : 0;
             mListView.addItemDecoration(new DividerItemDecorationEx(view.getContext(), padding, DividerItemDecoration.VERTICAL));
@@ -263,6 +269,60 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
         onTitleClick();
     }
 
+    private FabScrollController mFabScroll;
+    private FabRecyclerScrollBinding mFabScrollBinding;
+    private FabScrollPreferenceBinding mFabScrollPreference;
+
+    private void bindFabScroll(View view) {
+        FloatingActionButton fab = view.findViewById(R.id.fab_post);
+        // Search/cache/local-list pages without an action must remain actionless.
+        boolean available = mMiuix != null ? miuixFabAction() != null
+                : FabScrollVisibility.isActionAvailable(fab);
+        mFabScroll = new FabScrollController(24f * view.getResources().getDisplayMetrics().density,
+                available, visible -> {
+                    if (mMiuix != null) mMiuix.setFabVisible(visible);
+                    else FabScrollVisibility.render(fab, visible);
+                });
+        mFabScroll.setOwner(this);
+        mFabScrollPreference = new FabScrollPreferenceBinding(mFabScroll);
+        if (mMiuix == null) {
+            mFabScrollBinding = new FabRecyclerScrollBinding(mListView,
+                    (dy, userInput, atTop) -> onMiuixFabScroll(dy, userInput, atTop));
+        }
+    }
+
+    @Override
+    public void onMiuixFabScroll(float consumedY, boolean userInput, boolean atTop) {
+        if (mFabScroll != null && isResumed()) {
+            boolean refreshing = mMiuix != null ? mMiuix.isRefreshing() : isRefreshing();
+            mFabScroll.onScroll(this, consumedY, userInput, atTop, refreshing);
+        }
+    }
+
+    protected void resetFabScroll() {
+        if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
+        if (mFabScroll != null) mFabScroll.reset();
+    }
+
+    @Override
+    public void onPause() {
+        if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (mFabScrollBinding != null) mFabScrollBinding.close();
+        if (mFabScrollPreference != null) mFabScrollPreference.close();
+        if (mFabScroll != null) mFabScroll.close();
+        mFabScrollBinding = null;
+        mFabScrollPreference = null;
+        mFabScroll = null;
+        if (mMiuix != null) mMiuix.detach();
+        mMiuix = null;
+        super.onDestroyView();
+    }
+
     /** Row tap on the Miuix page; the classic adapter passes the item through the view tag. */
     @Override
     public void onMiuixItemClick(ThreadPageInfo info) {
@@ -294,6 +354,7 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
 
 
     public void scrollTo(int position) {
+        resetFabScroll();
         mListView.scrollToPosition(position);
         if (position == 0 && mMiuix != null) {
             mMiuix.scrollToTop();
@@ -320,6 +381,7 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     }
 
     public void setRefreshing(boolean refreshing) {
+        if (refreshing) resetFabScroll();
         if (mSwipeRefreshLayout.getVisibility() == View.VISIBLE) {
             mSwipeRefreshLayout.setRefreshing(refreshing);
         }

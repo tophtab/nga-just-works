@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <style name="AppTheme.Launch" parent="@style/AppTheme">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@drawable/startup_background</item>
+    </style>
+
+    <!-- The root has no swipe-back or page-behind transition. Let the platform
+         splash own launch instead of a second 500ms whole-window slide. -->
+    <style name="NgaOpaqueRootWindow">
+        <item name="android:windowIsTranslucent">false</item>
+    </style>
+
+    <!-- Native Activity Embedding animates its panes; it must not first launch
+         our legacy translucent swipe-back window and then convert its surface. -->
+    <style name="NgaNativeSplitWindow">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@color/miuix_surface</item>
+    </style>
+
     <style name="AppTheme.AppBarOverlay" parent="ThemeOverlay.AppCompat.Dark.ActionBar"/>
 
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light"/>

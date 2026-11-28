@@ -15,6 +15,13 @@ import sp.phone.util.ImageUtils;
 
 public class AvatarDialogFragment extends BaseDialogFragment {
 
+    @Override
+    protected boolean onPositiveClick() {
+        // BaseDialogFragment owns the button listener after onResume. This preview has
+        // no form validation and must allow its Close button to dismiss the fragment.
+        return true;
+    }
+
     @NonNull
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {

@@ -49,6 +49,19 @@ request.
 
 ## 3. Contracts
 
+### Presentation-only FAB state ownership
+
+`ArticleTabFragment` owns the view-scoped `FabScrollController`; it accepts
+consumed-scroll reports only from the selected child/page/source View/reader
+generation. Both `onPageSelected` and reader-state-driven selection reset it.
+`ArticleListFragment` only owns/disposes its RecyclerView scroll binding. This
+presentation state must not enter `ArticleReaderState`, prefetch/request state,
+anchor selection, or reply permission. The complete file-owner map and primary
+behavioral test owner are in the
+[FAB visibility contract](../frontend/fab-scroll-visibility-contract.md).
+
+### Paging and prefetch invariants
+
 - Page numbers are 1-based. The planner considers only `currentPage + 1` and
   `currentPage + 2`, and returns a candidate only when
   `candidatePage < totalPages`. The known final page is never prefetched.

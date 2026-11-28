@@ -28,7 +28,7 @@ class ReleaseWorkflowContractTest {
 
         assertTrue(release.contains("debuggable false"))
         assertTrue(release.contains("jniDebuggable false"))
-        assertTrue(release.contains("renderscriptDebuggable false"))
+        assertFalse("AGP 9 removed RenderScript build type configuration", release.contains("renderscriptDebuggable"))
         assertTrue(release.contains("minifyEnabled true"))
         assertTrue(release.contains("signingConfig signingConfigs.release"))
     }
@@ -49,16 +49,18 @@ class ReleaseWorkflowContractTest {
     }
 
     @Test
-    fun sharedSdkAndModuleConfigurationStayPinnedToApi29And36() {
+    fun installAndTargetSdkStayPinnedWhileCompileSdkMeetsMiuixRequirements() {
         val rootGradle = File(repositoryRoot, "build.gradle").readText()
         val appGradle = File(repositoryRoot, "nga_phone_base_3.0/build.gradle").readText()
 
         assertTrue(rootGradle.contains("minSdkVersion = 29"))
         assertTrue(rootGradle.contains("targetSdkVersion = 36"))
-        assertTrue(rootGradle.contains("compileSdkVersion = 36"))
+        assertTrue(rootGradle.contains("compileSdkVersion = 37"))
+        assertTrue(rootGradle.contains("compileSdkMinor = 2"))
         assertTrue(appGradle.contains("minSdkVersion project.minSdkVersion"))
         assertTrue(appGradle.contains("targetSdkVersion project.targetSdkVersion"))
         assertTrue(appGradle.contains("compileSdk project.compileSdkVersion"))
+        assertTrue(appGradle.contains("compileSdkMinor project.compileSdkMinor"))
         assertTrue(appGradle.contains("abiFilters 'arm64-v8a'"))
         val androidModuleGradles = requireNotNull(repositoryRoot.listFiles())
             .map { File(it, "build.gradle") }

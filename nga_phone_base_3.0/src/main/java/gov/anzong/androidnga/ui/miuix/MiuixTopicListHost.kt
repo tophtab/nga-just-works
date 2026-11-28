@@ -26,4 +26,7 @@ interface MiuixTopicListHost {
 
     /** Primary action button (board lists post a topic), or null for none. */
     fun miuixFabAction(): Runnable?
+
+    /** Consumed list motion; Compose Y is normalized to positive downward browsing. */
+    fun onMiuixFabScroll(consumedY: Float, userInput: Boolean, atTop: Boolean) = Unit
 }

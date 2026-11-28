@@ -16,9 +16,9 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.extra.SuperArrow
-import top.yukonga.miuix.kmp.extra.SuperDropdown
-import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 /**
  * Renders a live androidx [PreferenceGroup] with Miuix components.
@@ -74,7 +74,7 @@ private fun PreferenceRow(preference: Preference, revision: Int, onClick: (Prefe
     val title = preference.title?.toString().orEmpty()
     val enabled = preference.isEnabled
     when (preference) {
-        is TwoStatePreference -> SuperSwitch(
+        is TwoStatePreference -> SwitchPreference(
             title = title,
             summary = preference.summary?.toString()?.takeIf(String::isNotEmpty),
             checked = preference.isChecked,
@@ -91,14 +91,14 @@ private fun PreferenceRow(preference: Preference, revision: Int, onClick: (Prefe
             val values = preference.entryValues?.map(CharSequence::toString).orEmpty()
             val selected = preference.findIndexOfValue(preference.value).coerceAtLeast(0)
             if (entries.isEmpty() || entries.size != values.size || preference.hasCustomDialog()) {
-                SuperArrow(
+                ArrowPreference(
                     title = title,
                     summary = preference.entry?.toString(),
                     enabled = enabled,
                     onClick = { onClick(preference) },
                 )
             } else {
-                SuperDropdown(
+                WindowDropdownPreference(
                     title = title,
                     items = entries,
                     selectedIndex = selected,
@@ -113,7 +113,7 @@ private fun PreferenceRow(preference: Preference, revision: Int, onClick: (Prefe
             }
         }
 
-        else -> SuperArrow(
+        else -> ArrowPreference(
             title = title,
             summary = preference.summary?.toString()?.takeIf(String::isNotEmpty),
             enabled = enabled,

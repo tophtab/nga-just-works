@@ -7,10 +7,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -24,6 +28,8 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -31,9 +37,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import gov.anzong.androidnga.ui.TabletSplit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -128,10 +136,40 @@ private data class HomeDrawerDragSession(
 
 @Composable
 internal fun HomeNavigationDrawer(
+    drawerWidth: Dp,
+    gestureState: HomeDrawerGestureState,
+    drawerContent: @Composable BoxScope.(drawerState: HomeDrawerState, isPersistent: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(drawerState: HomeDrawerState, isPersistent: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    // A fold/configuration change must re-read device identity, not retain the first result.
+    val isTabletDevice = LocalConfiguration.current.let { TabletSplit.isTabletDevice(context) }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // This is the full parent pane, before the content host reserves the drawer width.
+        val layout = homeDrawerLayout(isTabletDevice, maxWidth.value, drawerWidth.value)
+        // Isolate obsolete drag rollback/animation jobs without replacing the home or sheet.
+        val drawerState = key(layout.mode) {
+            rememberHomeDrawerState(initialValue = HomeDrawerValue.Closed)
+        }
+        HomeNavigationDrawerContent(
+            drawerState = drawerState,
+            gestureState = gestureState,
+            layout = layout,
+            drawerWidth = drawerWidth,
+            drawerContent = { drawerContent(drawerState, layout.isPersistent) },
+            content = { content(drawerState, layout.isPersistent) },
+        )
+    }
+}
+
+@Composable
+private fun HomeNavigationDrawerContent(
     drawerState: HomeDrawerState,
     gestureState: HomeDrawerGestureState,
+    layout: HomeDrawerLayout,
+    drawerWidth: Dp,
     drawerContent: @Composable BoxScope.() -> Unit,
-    modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -142,11 +180,14 @@ internal fun HomeNavigationDrawer(
     val scrimColor = DrawerDefaults.scrimColor
     val scrimInteractionSource = remember { MutableInteractionSource() }
 
-    BackHandler(enabled = drawerState.isVisible, onBack = closeDrawer)
+    if (!layout.isPersistent) {
+        BackHandler(enabled = drawerState.isVisible, onBack = closeDrawer)
+    }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
+    val drawerGestureModifier = if (layout.isPersistent) {
+        Modifier
+    } else {
+        Modifier
             .pointerInput(drawerState, layoutDirection, directionJitter) {
                 coroutineScope {
                     while (isActive) {
@@ -292,11 +333,18 @@ internal fun HomeNavigationDrawer(
                         }
                     }
                 }
-            },
+            }
+    }
+    Box(
+        modifier = Modifier.fillMaxSize().then(drawerGestureModifier),
     ) {
-        Box(modifier = Modifier.fillMaxSize(), content = content)
+        // Keep this host and its children at the same composition position in both modes.
+        Box(
+            modifier = Modifier.fillMaxSize().padding(start = layout.contentStartPaddingDp.dp),
+            content = content,
+        )
 
-        if (drawerState.isVisible) {
+        if (!layout.isPersistent && drawerState.isVisible) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -310,7 +358,9 @@ internal fun HomeNavigationDrawer(
             )
         }
 
-        val drawerSemantics = if (drawerState.isVisible) {
+        val drawerSemantics = if (layout.isPersistent) {
+            Modifier.semantics { paneTitle = "侧边栏" }
+        } else if (drawerState.isVisible) {
             Modifier.semantics {
                 paneTitle = "侧边栏"
                 dismiss {
@@ -321,15 +371,10 @@ internal fun HomeNavigationDrawer(
         } else {
             Modifier.clearAndSetSemantics { }
         }
-        Box(
-            modifier = Modifier
-                .align(
-                    if (layoutDirection == LayoutDirection.Ltr) {
-                        Alignment.CenterStart
-                    } else {
-                        Alignment.CenterEnd
-                    }
-                )
+        val drawerPlacement = if (layout.isPersistent) {
+            Modifier
+        } else {
+            Modifier
                 .onSizeChanged { drawerState.updateSheetWidth(it.width.toFloat()) }
                 .absoluteOffset {
                     IntOffset(
@@ -340,6 +385,12 @@ internal fun HomeNavigationDrawer(
                         y = 0,
                     )
                 }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(drawerWidth)
+                .then(drawerPlacement)
                 .then(drawerSemantics),
             content = drawerContent,
         )

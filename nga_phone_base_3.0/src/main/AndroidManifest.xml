@@ -6,6 +6,11 @@
     android:installLocation="auto"
     android:largeHeap="true">
 
+    <!-- Official Glass integration: its transitive blur artifact declares API33.
+         The app keeps API29; our OS4 host is SDK33-gated and older devices use
+         the basic floating bar without loading/recording a blur backdrop. -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -43,21 +48,44 @@
         <activity
             android:name=".activity.MainActivity"
             android:configChanges="orientation|screenSize|locale|screenLayout|smallestScreenSize"
+            android:enabled="true"
             android:label="@string/app_name"
-            android:theme="@style/AppTheme"
-            android:exported="true">
+            android:theme="@style/AppTheme.Launch"
+            android:exported="true" />
 
-            <!-- add static shortcut -->
+        <!-- Stable launcher identities. Keep both aliases in future releases: Android stores
+             per-component enabled overrides. Never disable the real MainActivity above;
+             direct intents and static shortcut back stacks must continue to target it. -->
+        <activity-alias
+            android:name=".launcher.ClassicLauncher"
+            android:targetActivity=".activity.MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/static_shortcuts" />
-
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.MiuixLauncher"
+            android:targetActivity=".activity.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_miuix_launcher"
+            android:label="@string/app_name">
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/static_shortcuts" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity android:name=".activity.ProfileActivity" />
         <activity

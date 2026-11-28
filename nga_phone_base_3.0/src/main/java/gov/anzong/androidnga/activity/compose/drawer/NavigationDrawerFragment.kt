@@ -12,16 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
@@ -107,16 +103,16 @@ class NavigationDrawerFragment : BaseComposeFragment() {
     @Composable
     private fun MiuixHome() {
         val activity = requireActivity()
-        val replyCount by viewModel.replyCount.observeAsState()
         val users by UserManager.getUserListLiveData().observeAsState(emptyList())
+        val notificationCount by sp.phone.common.NotificationController.getInstance()
+            .unreadReplyCount.observeAsState(0)
         // Accounts logged in on this device have no avatar until their profile is fetched.
         LaunchedEffect(users.map { it.userId to it.avatarUrl }) { DrawerAvatarLoader.loadMissing() }
         MiuixHomeScreen(
             title = activity.title.toString(),
-            menu = getOptionMenuData(),
+            menu = getOptionMenuData(includeSettings = false),
             forumBoardViewModel = forumBoardViewModel,
             entries = listOf(
-                MiuixDrawerEntry("登录账号", MiuixIcons.Contacts) { viewModel.startLoginPage(activity) },
                 MiuixDrawerEntry("添加版面ID", MiuixIcons.AddCircle) {
                     viewModel.showAddBoardDialog(this@NavigationDrawerFragment)
                 },
@@ -126,17 +122,14 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 MiuixDrawerEntry("清理收藏板块", MiuixIcons.Delete) {
                     viewModel.showClearFavoriteBoards(requireContext())
                 },
-                MiuixDrawerEntry(
-                    "最近被喷",
-                    MiuixIcons.Community,
-                    badge = replyCount?.takeIf { it > 0 }?.toString(),
-                ) {
-                    viewModel.startNotificationActivity(activity)
-                },
+                MiuixDrawerEntry("设置", MiuixIcons.Info) { viewModel.startSettingsPage(activity) },
             ),
             footer = MiuixDrawerEntry("关于", MiuixIcons.Info) {
                 viewModel.startAboutNgaClient(activity)
             },
+            onNotifications = { viewModel.startNotificationActivity(activity) },
+            notificationCount = notificationCount,
+            onLogin = { viewModel.startLoginPage(activity) },
             onAccountClick = { user, count ->
                 if (count > 0 && user != null) {
                     viewModel.startProfilePage(activity, user)
@@ -155,8 +148,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         return topAppBarData
     }
 
-    private fun getOptionMenuData(): List<OptionMenuData> {
-        return arrayListOf(
+    private fun getOptionMenuData(includeSettings: Boolean = true): List<OptionMenuData> {
+        val result = arrayListOf(
             OptionMenuData(title = "搜索用户", action = {
                 viewModel.startSearchActivity(requireActivity())
             }, type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW, icon = R.drawable.btn_ic_search),
@@ -175,10 +168,11 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             OptionMenuData(title = "收藏夹", action = {
                 viewModel.startFavoriteTopicPage(requireContext())
             }),
-            OptionMenuData(title = "设置", action = {
-                viewModel.startSettingsPage(requireActivity())
-            }),
         )
+        if (includeSettings) result.add(OptionMenuData(title = "设置", action = {
+                viewModel.startSettingsPage(requireActivity())
+            }))
+        return result
     }
 
     @Composable
@@ -349,18 +343,15 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
     @Composable
     fun NavigationDrawerView() {
-        val paddingValues = WindowInsets.statusBars.asPaddingValues()
-        val top = paddingValues.calculateTopPadding()
-        val drawerState = rememberHomeDrawerState()
         val scope = rememberCoroutineScope()
         val drawerGestureState = remember { HomeDrawerGestureState() }
         HomeNavigationDrawer(
-            drawerState = drawerState,
+            drawerWidth = 280.dp,
             gestureState = drawerGestureState,
-            drawerContent = {
+            drawerContent = { _, _ ->
                 ModalDrawerSheet(
                     drawerContainerColor = Color.Transparent,
-                    modifier = Modifier.width(280.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -409,12 +400,12 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
                 }
             },
-        ) {
+        ) { drawerState, isPersistent ->
             ScaffoldApp(getTopAppBarData(navigationIconAction = {
                 scope.launch {
                     drawerState.open()
                 }
-            })) {
+            }).apply { showNavigationIcon = !isPersistent }) {
                 ForumBoardView(
                     forumBoardViewModel = forumBoardViewModel,
                     pagerModifier = Modifier.onGloballyPositioned {

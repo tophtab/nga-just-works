@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModelProvider
@@ -32,7 +31,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.theme.miuixShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import gov.anzong.androidnga.base.util.ToastUtils
 
 @Route(path = ARouterConstants.ACTIVITY_LOGIN)
@@ -82,7 +81,7 @@ class LoginActivity : BaseComposeActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(12.dp)
-                        .clip(miuixShape(16.dp)),
+                        .squircleClip(16.dp),
                 ) {
                     LoginWebView(
                         url = LoginViewModel.URL_LOGIN,
