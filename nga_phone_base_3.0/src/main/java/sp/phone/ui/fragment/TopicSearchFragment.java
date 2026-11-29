@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -42,14 +43,13 @@ import sp.phone.param.TopicListParam;
 import sp.phone.ui.adapter.BaseAppendableAdapter;
 import sp.phone.ui.adapter.ReplyListAdapter;
 import sp.phone.ui.adapter.TopicListAdapter;
+import sp.phone.ui.scroll.FabScrollController;
+import sp.phone.ui.scroll.FabScrollPreferenceBinding;
 import sp.phone.util.ARouterUtils;
 import sp.phone.util.StringUtils;
 import sp.phone.view.LoadingLayout;
 import sp.phone.view.RecyclerViewEx;
-import sp.phone.ui.scroll.FabScrollController;
-import sp.phone.ui.scroll.FabRecyclerScrollBinding;
-import sp.phone.ui.scroll.FabScrollPreferenceBinding;
-import sp.phone.ui.scroll.FabScrollVisibility;
+import sp.phone.view.behavior.ScrollAwareFabBehavior;
 
 public class TopicSearchFragment extends BaseFragment implements View.OnClickListener, MiuixFragment,
         MiuixTopicListHost {
@@ -270,25 +270,23 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     }
 
     private FabScrollController mFabScroll;
-    private FabRecyclerScrollBinding mFabScrollBinding;
+    private ScrollAwareFabBehavior mFabBehavior;
     private FabScrollPreferenceBinding mFabScrollPreference;
 
     private void bindFabScroll(View view) {
-        FloatingActionButton fab = view.findViewById(R.id.fab_post);
+        if (mMiuix == null) {
+            // The XML-declared behavior owns the classic FAB; it receives nested pre-scroll directly.
+            FloatingActionButton fab = view.findViewById(R.id.fab_post);
+            mFabBehavior = (ScrollAwareFabBehavior)
+                    ((CoordinatorLayout.LayoutParams) fab.getLayoutParams()).getBehavior();
+            mFabScrollPreference = new FabScrollPreferenceBinding(mFabBehavior);
+            return;
+        }
         // Search/cache/local-list pages without an action must remain actionless.
-        boolean available = mMiuix != null ? miuixFabAction() != null
-                : FabScrollVisibility.isActionAvailable(fab);
-        mFabScroll = new FabScrollController(24f * view.getResources().getDisplayMetrics().density,
-                available, visible -> {
-                    if (mMiuix != null) mMiuix.setFabVisible(visible);
-                    else FabScrollVisibility.render(fab, visible);
-                });
+        mFabScroll = new FabScrollController(miuixFabAction() != null,
+                visible -> mMiuix.setFabVisible(visible));
         mFabScroll.setOwner(this);
         mFabScrollPreference = new FabScrollPreferenceBinding(mFabScroll);
-        if (mMiuix == null) {
-            mFabScrollBinding = new FabRecyclerScrollBinding(mListView,
-                    (dy, userInput, atTop) -> onMiuixFabScroll(dy, userInput, atTop));
-        }
     }
 
     @Override
@@ -300,24 +298,17 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     }
 
     protected void resetFabScroll() {
-        if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
         if (mFabScroll != null) mFabScroll.reset();
-    }
-
-    @Override
-    public void onPause() {
-        if (mFabScrollBinding != null) mFabScrollBinding.cancelUserScroll();
-        super.onPause();
+        if (mFabBehavior != null) mFabBehavior.reset();
     }
 
     @Override
     public void onDestroyView() {
-        if (mFabScrollBinding != null) mFabScrollBinding.close();
         if (mFabScrollPreference != null) mFabScrollPreference.close();
         if (mFabScroll != null) mFabScroll.close();
-        mFabScrollBinding = null;
         mFabScrollPreference = null;
         mFabScroll = null;
+        mFabBehavior = null;
         if (mMiuix != null) mMiuix.detach();
         mMiuix = null;
         super.onDestroyView();

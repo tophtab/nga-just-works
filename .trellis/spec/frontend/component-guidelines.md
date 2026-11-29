@@ -458,15 +458,16 @@ reorderableTabRange = 1..tabs.lastIndex
 - Both FABs additionally carry a hold-to-refresh gesture; see
   *Post/reply FAB long-press refresh*. That gesture never alters the tap action,
   the icon, or the label.
-- Do not restore `FloatingActionsMenu`, `fab_refresh`,
-  `ScrollAwareFamBehavior`, or the bundled `floatingactionmenu.aar`.
-- Do not attach `ScrollAwareFabBehavior` or action-swapping behavior to either
-  direct-action FAB. The legacy behavior class stays unused. The sole optional
-  visibility policy is `key_hide_post_reply_on_scroll` (default `false`), shared
-  by classic and Miuix. It hides after about 24dp of downward consumed user
-  scroll and restores on upward scroll, top, page change or settings-off. It
-  never grants an absent/permission-hidden post/reply action. See the
-  [FAB visibility owner and tests contract](./fab-scroll-visibility-contract.md).
+- Do not restore `FloatingActionsMenu`, `fab_refresh`, `ScrollAwareFamBehavior`,
+  or the bundled `floatingactionmenu.aar`.
+- The two direct-action FABs keep `ScrollAwareFabBehavior` mounted from
+  `fragment_topic_list_board.xml` and `fragment_article_tab.xml`; those are the
+  only layouts allowed to reference it, and it never swaps the action. The sole
+  optional visibility policy is `key_hide_post_reply_on_scroll` (default
+  `false`), shared by classic and Miuix. One vertical scroll event past 10px
+  slides the button out; one past -10px slides it back. It never accumulates
+  small deltas and never grants an absent/permission-hidden post/reply action.
+  See the [FAB visibility owner and tests contract](./fab-scroll-visibility-contract.md).
 - Topic-list and article floating action buttons use their layout-default
   `end|bottom` placement. Do not add a handedness preference or runtime
   gravity override.
@@ -1089,6 +1090,9 @@ rg -n "FloatingActionsMenu|fab_refresh|ScrollAwareFamBehavior|floatingactionmenu
   nga_phone_base_3.0
 rg -n 'layout_behavior=.*ScrollAwareFabBehavior' \
   nga_phone_base_3.0/src/main/res
+# Expect exactly fragment_topic_list_board.xml and fragment_article_tab.xml.
+rg -n "FabScrollController\(|FabRecyclerScrollBinding\(|FabScrollVisibility" \
+  nga_phone_base_3.0/src/main
 rg -n "fab_post|SwipeRefreshLayout|article_list_reply_fab_clearance|setOnCurrentTabLongPressListener" \
   nga_phone_base_3.0/src/main
 rg -n "item_refresh" \
