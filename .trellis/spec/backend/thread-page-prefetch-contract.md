@@ -51,13 +51,16 @@ request.
 
 ### Presentation-only FAB state ownership
 
-`ArticleTabFragment` owns the view-scoped `FabScrollController`; it accepts
-consumed-scroll reports only from the selected child/page/source View/reader
-generation. Both `onPageSelected` and reader-state-driven selection reset it.
-`ArticleListFragment` only owns/disposes its RecyclerView scroll binding. This
-presentation state must not enter `ArticleReaderState`, prefetch/request state,
-anchor selection, or reply permission. The complete file-owner map and primary
-behavioral test owner are in the
+In the classic appearance the XML-declared `ScrollAwareFabBehavior` on the two
+active FAB layouts owns the reply button's slide; in the Miuix appearance
+`ArticleTabFragment` owns the view-scoped `FabScrollController`. The controller
+accepts consumed-scroll reports only from the selected child/page/source
+View/reader generation. Both `onPageSelected` and reader-state-driven selection
+reset that visibility. `ArticleListFragment` only owns/disposes its RecyclerView
+scroll binding, and creates it only for a Miuix host. This presentation state
+must not enter `ArticleReaderState`, prefetch/request state, anchor selection, or
+reply permission. The complete file-owner map and primary behavioral test owner
+are in the
 [FAB visibility contract](../frontend/fab-scroll-visibility-contract.md).
 
 ### Paging and prefetch invariants

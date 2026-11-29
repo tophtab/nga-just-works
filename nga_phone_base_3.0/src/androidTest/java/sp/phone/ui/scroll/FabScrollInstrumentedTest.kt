@@ -1,20 +1,22 @@
 package sp.phone.ui.scroll
-
+import android.annotation.SuppressLint
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
@@ -25,14 +27,16 @@ import gov.anzong.androidnga.ui.miuix.miuixTopicListView
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import sp.phone.view.behavior.ScrollAwareFabBehavior
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** Explicit test rows exercise real Recycler/Compose consumed-gesture adapters, no forum requests. */
 @RunWith(AndroidJUnit4::class)
 class FabScrollInstrumentedTest {
-    @Test fun realRecyclerGesturesAndPreferenceBindingRespectDefaultOffAndRestore() = withPreference { prefs ->
-        var controller: FabScrollController? = null
-        var binding: FabRecyclerScrollBinding? = null
+    @SuppressLint("RestrictedApi")
+    @Test fun classicBehaviorSlidesTheRealFabAndObeysPreferenceAndHiddenActions() = withPreference { prefs ->
+        var behavior: ScrollAwareFabBehavior? = null
         var preference: FabScrollPreferenceBinding? = null
         var recycler: RecyclerView? = null
         var button: FloatingActionButton? = null
@@ -40,48 +44,68 @@ class FabScrollInstrumentedTest {
             try {
                 scenario.onActivity { activity ->
                     activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    val owner = Any()
-                    val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                    val margin = activity.resources.getDimensionPixelSize(R.dimen.fab_margin)
+                    val root = CoordinatorLayout(activity)
                     val rv = RecyclerView(activity).apply {
                         layoutManager = LinearLayoutManager(activity)
                         adapter = Rows()
                     }
                     val fab = FloatingActionButton(activity).apply { contentDescription = "测试回复按钮" }
-                    root.addView(rv, LinearLayout.LayoutParams(-1, 0, 1f))
-                    root.addView(fab, LinearLayout.LayoutParams(64, 64))
+                    root.addView(rv, CoordinatorLayout.LayoutParams(-1, -1))
+                    val params = CoordinatorLayout.LayoutParams(-2, -2).apply {
+                        gravity = Gravity.END or Gravity.BOTTOM
+                        setMargins(margin, margin, margin, margin)
+                        behavior = ScrollAwareFabBehavior(activity, null)
+                    }
+                    root.addView(fab, params)
                     activity.setContentView(root)
                     recycler = rv; button = fab
-                    controller = FabScrollController(24f * activity.resources.displayMetrics.density, true) { visible ->
-                        FabScrollVisibility.render(fab, visible)
-                    }.apply { setOwner(owner) }
-                    binding = FabRecyclerScrollBinding(rv) { dy, user, top -> controller!!.onScroll(owner, dy, user, top, false) }
-                    preference = FabScrollPreferenceBinding(controller!!)
+                    behavior = params.behavior as ScrollAwareFabBehavior
+                    preference = FabScrollPreferenceBinding(behavior!!)
                 }
                 await { read { recycler!!.height > 200 } }
+                val slideY = query {
+                    (button!!.height + (button!!.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin).toFloat()
+                }
+                assertTrue(slideY > 0f)
+
                 swipe(rect(recycler!!), down = true)
                 await { read { recycler!!.computeVerticalScrollOffset() > 20 } }
-                assertTrue(read { button!!.visibility == View.VISIBLE })
+                assertTrue("Default-off must leave the button at rest with no scroll hide", query { button!!.translationY == 0f })
+
                 main { prefs.edit().putBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, true).commit() }
                 swipe(rect(recycler!!), down = true)
-                await { read { !controller!!.isVisible } }
-                assertTrue(read { button!!.visibility != View.VISIBLE })
-                assertTrue("A transient hide must not erase action availability", read { FabScrollVisibility.isActionAvailable(button) })
+                await { read { button!!.translationY == slideY } }
+                assertTrue("The slide keeps the button VISIBLE",
+                        query { button!!.visibility == View.VISIBLE })
+                assertTrue("A transient slide must not erase action availability",
+                        query { button!!.userSetVisibility == View.VISIBLE })
+
                 swipe(rect(recycler!!), down = false)
-                await { read { controller!!.isVisible } }
-                main { binding!!.cancelUserScroll(); controller!!.reset(); recycler!!.scrollToPosition(40) }
-                await { read { recycler!!.computeVerticalScrollOffset() > 0 } }
-                assertTrue(read { controller!!.isVisible })
+                await { read { button!!.translationY == 0f } }
+
                 swipe(rect(recycler!!), down = true)
-                await { read { !controller!!.isVisible } }
+                await { read { button!!.translationY == slideY } }
                 main { prefs.edit().putBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false).commit() }
-                await { read { controller!!.isVisible && button!!.visibility == View.VISIBLE } }
+                await { read { button!!.translationY == 0f } }
+
+                main { prefs.edit().putBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, true).commit() }
+                swipe(rect(recycler!!), down = true)
+                await { read { button!!.translationY == slideY } }
+                main { button!!.visibility = View.GONE }
+                val offset = query { recycler!!.computeVerticalScrollOffset() }
+                swipe(rect(recycler!!), down = false)
+                await { read { recycler!!.computeVerticalScrollOffset() < offset } }
+                assertTrue("A cached page's GONE reply action must never be revived",
+                        query { button!!.visibility == View.GONE })
+                assertTrue("A GONE button keeps its hidden offset", query { button!!.translationY == slideY })
             } finally {
-                main { preference?.close(); binding?.close(); controller?.close() }
+                main { preference?.close() }
             }
         }
     }
 
-    @Test fun actualMiuixLazyListConsumptionControlsTheRealPostButton() = withPreference { prefs ->
+    @Test fun actualMiuixLazyListConsumptionSlidesTheRealPostButton() = withPreference { prefs ->
         var controller: FabScrollController? = null
         var preference: FabScrollPreferenceBinding? = null
         val state = MiuixTopicListState().apply {
@@ -94,7 +118,7 @@ class FabScrollInstrumentedTest {
                 scenario.onActivity { activity ->
                     activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     val owner = Any()
-                    controller = FabScrollController(24f * activity.resources.displayMetrics.density, true) { state.fabVisible = it }
+                    controller = FabScrollController(true) { state.fabVisible = it }
                         .apply { setOwner(owner) }
                     preference = FabScrollPreferenceBinding(controller!!)
                     val callbacks = MiuixTopicListCallbacks(null, {}, {}, fab = {}, onScroll = { dy, user, top ->
@@ -155,6 +179,9 @@ class FabScrollInstrumentedTest {
     }
     private fun read(condition: () -> Boolean): Boolean {
         val value = AtomicBoolean(); main { value.set(condition()) }; return value.get()
+    }
+    private fun <T> query(block: () -> T): T {
+        val value = AtomicReference<T>(); main { value.set(block()) }; return value.get()
     }
     private fun main(action: () -> Unit) { InstrumentationRegistry.getInstrumentation().runOnMainSync(action) }
     private fun withPreference(block: (android.content.SharedPreferences) -> Unit) {
