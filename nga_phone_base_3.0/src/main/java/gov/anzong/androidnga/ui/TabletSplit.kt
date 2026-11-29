@@ -1,12 +1,18 @@
 package gov.anzong.androidnga.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.res.Configuration
 import androidx.core.content.ContextCompat
 import androidx.window.WindowSdkExtensions
 import androidx.window.embedding.DividerAttributes
+import androidx.window.embedding.ActivityEmbeddingController
+import androidx.window.embedding.EmbeddingAnimationBackground
+import androidx.window.embedding.EmbeddingAnimationParams
 import androidx.window.embedding.EmbeddingAspectRatio
 import androidx.window.embedding.RuleController
 import androidx.window.embedding.SplitAttributes
@@ -14,6 +20,7 @@ import androidx.window.embedding.SplitController
 import androidx.window.embedding.SplitPairFilter
 import androidx.window.embedding.SplitPairRule
 import androidx.window.embedding.SplitRule
+import androidx.window.layout.WindowMetricsCalculator
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.ArticleListActivity
 import gov.anzong.androidnga.activity.LauncherSubActivity
@@ -30,8 +37,8 @@ import sp.phone.theme.ThemeManager
  * Tablet two-pane layout with Jetpack Activity Embedding (the mechanism HyperOS 平行窗口 uses):
  * opening the next level shows it on the right and keeps its parent on the left —
  * home | board, board (or search / favourites / notifications / history) | thread,
- * thread | reply or author profile, board | new topic. The system draws the divider; from
- * WindowManager extensions 6 it is draggable to resize both panes.
+ * thread | reply or author profile, board | new topic. Both panes are fixed at 1:1,
+ * with no application divider, drag handle or ratio-resize gesture.
  *
  * Splits only on landscape tablets (window at least 840dp wide, smallest width 600dp, never in
  * portrait), so phones and portrait tablets keep the stacked pages. The manifest opts out of the
@@ -73,12 +80,37 @@ object TabletSplit {
     internal fun isTabletSmallestWidth(smallestScreenWidthDp: Int): Boolean =
         smallestScreenWidthDp >= MIN_SMALLEST_WIDTH_DP
 
-    /** Whether the device itself is tablet-sized (the sw600dp resource qualifier). */
+    /**
+     * Classify the current display by its maximum window, not an embedded pane's resources.
+     * Recompute rather than caching: folding or moving to another display can change its class.
+     * Non-UI callers retain the configuration fallback; split eligibility still uses [canSplit].
+     */
     @JvmStatic
-    fun isTabletDevice(context: Context): Boolean =
-        isTabletSmallestWidth(
+    fun isTabletDevice(context: Context): Boolean {
+        val activity = context.findActivity()
+        if (activity != null) {
+            try {
+                val maximum = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(activity)
+                val shortSideDp = minOf(maximum.widthDp, maximum.heightDp)
+                if (shortSideDp > 0f) {
+                    return shortSideDp >= MIN_SMALLEST_WIDTH_DP
+                }
+            } catch (_: IllegalArgumentException) {
+                // Some OEMs cannot provide maximum metrics for a detached activity.
+            } catch (_: IllegalStateException) {
+                // Fall back during early attachment instead of breaking settings/home.
+            }
+        }
+        return isTabletSmallestWidth(
             context.applicationContext.resources.configuration.smallestScreenWidthDp,
         )
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> if (baseContext === this) null else baseContext.findActivity()
+        else -> null
+    }
 
     /**
      * As [apply], with the configuration to take the day/night state from. From
@@ -109,6 +141,8 @@ object TabletSplit {
             setOf(
                 // home | board (also search results and favourites, which are topic lists)
                 pair(app, MainActivity::class.java, TopicListActivity::class.java, attributes),
+                pair(app, "gov.anzong.androidnga.launcher.ClassicLauncher", TopicListActivity::class.java, attributes),
+                pair(app, "gov.anzong.androidnga.launcher.MiuixLauncher", TopicListActivity::class.java, attributes),
                 // topic list | thread, and the other lists that open threads: notifications and
                 // the sub-page lists hosted by LauncherSubActivity (browsing history ...)
                 pair(app, TopicListActivity::class.java, ArticleListActivity::class.java, attributes),
@@ -125,6 +159,39 @@ object TabletSplit {
     @JvmStatic
     fun isEnabled(): Boolean = PreferenceUtils.getData(PreferenceKey.KEY_TABLET_SPLIT, true)
 
+    private const val EXPECTED_NATIVE_TRANSITION = "gov.anzong.androidnga.expected_native_split_transition"
+
+    internal fun matchesTransitionPair(primary: String, secondary: String): Boolean = when (secondary) {
+        TopicListActivity::class.java.name -> primary == MainActivity::class.java.name
+        ArticleListActivity::class.java.name -> primary in setOf(TopicListActivity::class.java.name,
+            RecentNotificationActivity::class.java.name, LauncherSubActivity::class.java.name)
+        PostActivity::class.java.name -> primary == ArticleListActivity::class.java.name || primary == TopicListActivity::class.java.name
+        ProfileActivity::class.java.name -> primary == ArticleListActivity::class.java.name
+        else -> false
+    }
+
+    @JvmStatic
+    fun preparePageTransition(source: Activity, intent: Intent) {
+        val target = intent.component ?: return
+        if (target.packageName != source.packageName) return
+        intent.putExtra(EXPECTED_NATIVE_TRANSITION, matchesTransitionPair(source.javaClass.name, target.className))
+    }
+
+    /** Embedding owns secondary-page bounds/motion; do not also animate the whole window. */
+    @JvmStatic
+    fun ownsPageTransition(activity: Activity): Boolean {
+        if (!isEnabled() || lastAppliedSignature?.startsWith("on:") != true) return false
+        if (SplitController.getInstance(activity).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) return false
+        val secondary = activity is TopicListActivity || activity is ArticleListActivity ||
+            activity is PostActivity || activity is ProfileActivity
+        if (!secondary) return false
+        if (ActivityEmbeddingController.getInstance(activity).isActivityEmbedded(activity)) return true
+        if (!activity.intent.getBooleanExtra(EXPECTED_NATIVE_TRANSITION, false)) return false
+        val bounds = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity).bounds
+        val density = activity.resources.displayMetrics.density
+        return canSplit((bounds.width() / density).toInt(), (bounds.height() / density).toInt())
+    }
+
     // Every extension-level API below is guarded by the extensionVersion check right above it;
     // lint's RequiresWindowSdk check does not recognise these guards (androidx disables it too).
     @SuppressLint("RequiresWindowSdk")
@@ -133,16 +200,24 @@ object TabletSplit {
             .setSplitType(SplitAttributes.SplitType.ratio(SPLIT_RATIO))
             .setLayoutDirection(SplitAttributes.LayoutDirection.LOCALE)
         val extension = WindowSdkExtensions.getInstance().extensionVersion
+        if (extension >= 5) {
+            // The system paints a separate transition surface. A divider colour alone does
+            // not cover the black band exposed while changing from full screen to two panes.
+            val animation = EmbeddingAnimationParams.Builder()
+                .setAnimationBackground(EmbeddingAnimationBackground.createColorBackground(color))
+            if (extension >= 7) {
+                // Keep native open/close/resize motion; only embedding transitions are set.
+                animation
+                    .setOpenAnimation(EmbeddingAnimationParams.AnimationSpec.DEFAULT)
+                    .setCloseAnimation(EmbeddingAnimationParams.AnimationSpec.DEFAULT)
+                    .setChangeAnimation(EmbeddingAnimationParams.AnimationSpec.DEFAULT)
+            }
+            builder.setAnimationParams(animation.build())
+        }
         if (extension >= 6) {
-            // The system draggable divider in the page background colour, so only its drag handle
-            // in the middle stands out and the two panes read as one surface. (HyperOS leaves the
-            // divider band black for a moment while a pane opens or closes.)
-            val divider = DividerAttributes.DraggableDividerAttributes.Builder()
-                .setColor(color)
-                .setWidthDp(DividerAttributes.WIDTH_SYSTEM_DEFAULT)
-                .setDragRange(DividerAttributes.DragRange.DRAG_RANGE_SYSTEM_DEFAULT)
-            if (extension >= 7) divider.setDraggingToFullscreenAllowed(true)
-            builder.setDividerAttributes(divider.build())
+            // Fixed 1:1 split has no line, drag handle, drag range or fullscreen gesture.
+            // This is not a zero-width draggable divider: its resizing affordance is retired.
+            builder.setDividerAttributes(DividerAttributes.NO_DIVIDER)
         }
         return builder.build()
     }
@@ -168,8 +243,16 @@ object TabletSplit {
         primary: Class<*>,
         secondary: Class<*>,
         attributes: SplitAttributes,
+    ): SplitPairRule = pair(context, primary.name, secondary, attributes)
+
+    private fun pair(
+        context: Context,
+        primary: String,
+        secondary: Class<*>,
+        attributes: SplitAttributes,
     ): SplitPairRule {
-        val filter = SplitPairFilter(ComponentName(context, primary), ComponentName(context, secondary), null)
+        // Activity Embedding matches the launch alias, not just its targetActivity.
+        val filter = SplitPairFilter(ComponentName(context.packageName, primary), ComponentName(context, secondary), null)
         return SplitPairRule.Builder(setOf(filter))
             .setDefaultSplitAttributes(attributes)
             .setMinWidthDp(MIN_WIDTH_DP)

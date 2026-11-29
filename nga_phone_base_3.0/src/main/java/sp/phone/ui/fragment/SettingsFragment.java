@@ -21,6 +21,7 @@ import gov.anzong.androidnga.activity.BaseActivity;
 import gov.anzong.androidnga.activity.LauncherSubActivity;
 import gov.anzong.androidnga.activity.SettingsActivity;
 import gov.anzong.androidnga.activity.compose.TemplateComposeActivity;
+import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository;
 import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.PreferenceUtils;
 import gov.anzong.androidnga.base.util.ThreadUtils;
@@ -54,6 +55,7 @@ public class SettingsFragment extends BasePreferenceFragment
         // 图片域名的选择页带输入框，Miuix 外观下也沿用它，而不是普通下拉。
         findPreference(PreferenceKey.KEY_IMAGE_DOMAIN).getExtras().putBoolean(MiuixPreferencesKt.EXTRA_CUSTOM_DIALOG, true);
         updateTabletOnlyPreferences();
+        addMiuixBottomBarStylePreference();
 
         findPreference(PreferenceKey.KEY_CLEAR_CACHE).setOnPreferenceClickListener(preference -> {
             showClearCacheDialog();
@@ -65,6 +67,37 @@ public class SettingsFragment extends BasePreferenceFragment
             return true;
         });
 
+    }
+
+    /** Only the bar appearance is configurable; the three destinations are fixed. */
+    private void addMiuixBottomBarStylePreference() {
+        if (!ThemeManager.getInstance().isMiuixStyle()) {
+            return;
+        }
+        if (findPreference(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE) != null) return;
+        ListPreference navigation = new ListPreference(requireContext());
+        navigation.setKey(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE);
+        navigation.setTitle("底栏样式");
+        navigation.setEntries(new CharSequence[]{"常规底栏", "悬浮底栏", "OS4 底栏"});
+        navigation.setEntryValues(new CharSequence[]{"classic", "floating", "os4"});
+        navigation.setDefaultValue(MiuixHomeNavigationRepository.initialStyle());
+        navigation.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
+        Preference appearance = findPreference(PreferenceKey.KEY_UI_STYLE);
+        if (appearance != null && appearance.getParent() != null) {
+            androidx.preference.PreferenceGroup group = appearance.getParent();
+            int insertionOrder = appearance.getOrder() + 1;
+            java.util.List<Preference> snapshot = new java.util.ArrayList<>();
+            for (int index = 0; index < group.getPreferenceCount(); index++) snapshot.add(group.getPreference(index));
+            // Keep bar style immediately after Appearance; preserve the order of the
+            // existing night-mode pair without equal-order title sorting.
+            for (Preference item : snapshot) if (item.getOrder() >= insertionOrder && item.getOrder() < Integer.MAX_VALUE) {
+                item.setOrder(item.getOrder() + 1);
+            }
+            navigation.setOrder(insertionOrder);
+            group.addPreference(navigation);
+        } else {
+            getPreferenceScreen().addPreference(navigation);
+        }
     }
 
     /**
@@ -176,11 +209,13 @@ public class SettingsFragment extends BasePreferenceFragment
                 ThreadUtils.postOnMainThreadDelay(() -> TabletSplit.apply(ContextUtils.getContext()), 50);
                 break;
             case PreferenceKey.KEY_UI_STYLE:
+                // Persistence triggers the single animated task-exit owner, not recreation.
+                break;
             case PreferenceKey.MATERIAL_THEME:
                 SettingsActivity.sRecreated = true;
                 ThreadUtils.postOnMainThreadDelay(() -> TabletSplit.apply(ContextUtils.getContext()), 50);
                 ThreadUtils.postOnMainThreadDelay(() -> {
-                    if (getActivity() != null) {
+                    if (getActivity() != null && !com.justwen.androidnga.ui.compose.miuix.NgaUiStyle.getAppearanceExitInProgress()) {
                         getActivity().recreate();
                     }
                 }, 200);

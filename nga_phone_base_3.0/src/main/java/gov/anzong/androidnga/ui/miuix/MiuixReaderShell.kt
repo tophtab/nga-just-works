@@ -42,12 +42,14 @@ import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.miuixCapsuleShape
+import androidx.compose.foundation.shape.CircleShape
 
 /** Page tabs state the reader fragment publishes to its Miuix shell. */
 class MiuixReaderTabsState {
     var pages by mutableStateOf<List<String>>(emptyList())
     var selected by mutableIntStateOf(0)
+    /** Presentation only; a null onReply callback still means no reply permission. */
+    var replyVisible by mutableStateOf(true)
 }
 
 /** Callbacks from the Miuix reader shell to the classic reader fragment. */
@@ -115,6 +117,7 @@ private fun MiuixReaderPage(
         },
         actions = { MiuixHostMenuActions(activity, menu) },
         onTitleClick = callbacks.onTitleClick,
+        captureContentForBlur = false,
         topBarExtra = {
             if (tabs.pages.size > 1) {
                 TabRow(
@@ -131,7 +134,7 @@ private fun MiuixReaderPage(
         },
         floatingActionButton = {
             val reply = callbacks.onReply
-            if (reply != null) {
+            if (reply != null && tabs.replyVisible) {
                 ReplyButton(
                     onClick = reply,
                     onLongPressRepeat = callbacks.onReplyLongPressRepeat,
@@ -151,7 +154,7 @@ private fun MiuixReaderPage(
                     content.visibility = View.VISIBLE
                     content
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().readerContentViewport(),
             )
         }
     }
@@ -188,7 +191,7 @@ private fun ReplyButton(onClick: () -> Unit, onLongPressRepeat: (() -> Unit)?, r
                     },
                 )
             },
-        shape = miuixCapsuleShape(),
+        shape = CircleShape,
         color = MiuixTheme.colorScheme.primary,
         shadowElevation = FloatingActionButtonDefaults.ShadowElevation,
     ) {

@@ -48,6 +48,26 @@ class MiuixApiBoundaryContractTest {
     }
 
     @Test
+    fun nativeViewShellDoesNotReplayWebViewsForBackdropBlur() {
+        val source = File(root, viewFacing.first().first).readText()
+        val page = source.substringAfter("private fun MiuixViewShellPage(")
+        assertTrue(
+            "Native View shells, including the built-in browser, must disable backdrop replay",
+            page.contains("captureContentForBlur = false"),
+        )
+    }
+
+    @Test
+    fun nativeViewShellClipsTheAndroidViewViewport() {
+        val source = File(root, viewFacing.first().first).readText()
+        val androidView = source.substringAfter("            AndroidView(")
+        assertTrue(
+            "Native WebView invalidations must not repaint outside the AndroidView viewport",
+            androidView.contains("modifier = Modifier.fillMaxSize().clipToBounds()"),
+        )
+    }
+
+    @Test
     fun nonComposeModulesDoNotEnableTheComposeCompilerSilently() {
         // lib_base_ui calls miuixViewShell; if it ever gains the Compose plugin the boundary
         // above becomes irrelevant, so keep the assumption explicit.

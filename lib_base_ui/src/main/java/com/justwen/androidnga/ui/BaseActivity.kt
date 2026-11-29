@@ -158,7 +158,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     override fun onResume() {
         super.onResume()
         // The appearance may have been switched on another screen; rebuild with the new one.
-        if (!isFinishing && isMiuixStyle != NgaUiStyle.isMiuix()) {
+        if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && isMiuixStyle != NgaUiStyle.isMiuix()) {
             recreate()
         }
     }

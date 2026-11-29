@@ -7,6 +7,26 @@ that preserves the installed application's data. The authorization and Windows
 ADB rules in [Android Quality and Instrumentation](./android-quality-guidelines.md)
 still apply; discovering a key does not authorize building or operating a device.
 
+## Delivery Artifact Runtime Gate
+
+Build success and a non-minified Debug run do not validate a minified delivery
+APK. Before sending a locally signed update, install and cold-launch the exact
+final SHA-256 artifact on the explicitly authorized target. Never silently
+replace an existing production-ID install; obtain permission and back up its
+APK first. Preserve application data.
+
+- Resolve the real enabled launcher alias, then verify at least three COLD
+  launches, visible home UI, delayed PID survival, and no fatal exception for
+  each new PID. Exercise settings, return, and primary navigation.
+- Pull the installed base APK back and require its hash to match the file sent.
+- Legacy reflection consumers require explicit R8 full-mode metadata: Room
+  database implementations and ARouter providers need their public no-argument
+  constructors; Retrofit's generic return types need the upstream keep rules.
+  Keep those rules with the owning module. Do not clear databases, swallow
+  initialization failures, or disable minification to hide a missing contract.
+- When API29-32, OEM transitions, or live forum access have not been exercised,
+  preserve that boundary instead of calling the entire application verified.
+
 ## 2. Signatures
 
 The maintainer's WSL signing configuration was verified on 2026-09-06:

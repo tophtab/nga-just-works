@@ -139,7 +139,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -193,7 +193,7 @@ jobs:
           test "$(apkanalyzer manifest min-sdk "$release_apk")" = "29"
           test "$(apkanalyzer manifest target-sdk "$release_apk")" = "36"
           test "$(apkanalyzer manifest debuggable "$release_apk")" = "$EXPECTED_DEBUGGABLE"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$release_apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$release_apk"
           (cd dist && sha256sum "$(basename "$release_apk")" > "$(basename "$release_apk").sha256")
           if [[ "$APK_DIR" == "release" ]]; then
             # Stable releases carry a version-free asset name so the README's

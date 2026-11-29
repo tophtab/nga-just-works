@@ -44,14 +44,30 @@ endorsed by NGA or the upstream author.
   existing `lib_core_data` models and ARouter routes, and both the default
   Compose and Miuix appearances share one ViewModel.
 - An optional Miuix appearance is built on
-  [compose-miuix-ui](https://github.com/compose-miuix-ui/miuix) `0.8.8`
-  (Apache License 2.0), declared as Maven dependencies. Vector drawables named
+  [compose-miuix-ui](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc01`
+  (Apache License 2.0), declared as the `miuix-ui`, `miuix-preference`,
+  `miuix-icons` and `miuix-glass` Maven modules. The OS4 glass host is API33-gated;
+  older platforms retain the basic floating navigation bar. The earlier monolithic
+  `miuix-android` dependency
+  is no longer used. Vector drawables named
   `ic_miuix_*` that carry a "from compose-miuix-ui miuix-icons 0.8.8" header
   are converted from `MiuixIcons` path data of the same release; the thumb
   up/down, globe, text format and emoticon drawables are original outline icons
   drawn for this app.
   `miuix_alert_dialog*.xml` layouts are derived from AndroidX AppCompat 1.7.1
   `abc_alert_dialog_*_material.xml` (Apache License 2.0) and keep its view ids.
+
+## Miuix notification bell
+
+- Source: [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix),
+  commit `542463a0863b393a3d6052237daae6c3da217e70`.
+- Imported asset: `miuix-glass-icons/src/commonMain/kotlin/top/yukonga/miuix/kmp/icon/glass/NotificationOutline.kt`,
+  **Regular** variant only (`NotificationOutline.Glass.Regular`). Copyright 2026,
+  compose-miuix-ui contributors; Apache License 2.0 (upstream `LICENSE`).
+- Local file: `nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/activity/compose/drawer/MiuixNotificationBell.kt`.
+  Changed only package/accessor; retained the Regular path data, fill, transform,
+  viewport and 28dp optical size. Search/More continue to use Miuix's Regular
+  icons; no new icon dependency, Material notification glyph or launcher change.
 
 No credentials, cookies, keystores, local Android SDKs, build output, or user
 content are part of the imported source.

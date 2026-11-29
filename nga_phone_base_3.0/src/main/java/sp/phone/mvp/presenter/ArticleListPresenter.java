@@ -2,6 +2,10 @@ package sp.phone.mvp.presenter;
 
 import androidx.annotation.Nullable;
 
+import sp.phone.vote.PostVoteRepository;
+import sp.phone.vote.PostVoteRows;
+import sp.phone.vote.PostVoteService;
+
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -437,27 +441,50 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
      * Votes on [row]'s floor. The icon changes right away to the expected state (voting toggles:
      * the same vote again cancels), so the change animation plays on the tap; the server's score
      * change then sets the real score and state, and a failed request restores the old state.
-     * [row] may be null (no visual update).
+     * Legacy ID-only callers must resolve an actual loaded row with known identity.
      */
     public void postVote(int tid, int pid, int like, @Nullable ThreadRowInfo row) {
+        if (mBaseView == null) return;
+        // pid=0 is never a guessed root; request metadata comes from the actual loaded row.
+        if (row == null && mThreadData != null && mThreadData.getRowList() != null) {
+            for (ThreadRowInfo candidate : mThreadData.getRowList()) {
+                if (candidate.getTid() == tid && candidate.getPid() == pid) {
+                    row = candidate;
+                    break;
+                }
+            }
+        }
+        if (row == null || row.getTid() != tid || row.getPid() != pid) return;
+        ArticleListFragment view = mBaseView;
+        long binding = view.getVoteViewGeneration();
+        if (!view.isVoteTargetCurrent(row, binding)) return;
+        ThreadData snapshot = view.getVoteDataSnapshot();
+        if (!view.isVoteModelRetained(snapshot, row)) return;
+        PostVoteService votes = PostVoteService.get(view.requireContext());
+        PostVoteRepository.Request request = votes.begin(row, like);
+        if (request == null) return; // Unknown/settling account, invalid identity or same-key single flight.
+        ThreadRowInfo target = row;
         if (mLikeTask == null) {
             mLikeTask = new LikeTask();
         }
-        final int before = row == null ? LikeTask.STATE_NONE : row.getVoteState();
-        if (row != null) {
-            row.setVoteState(LikeTask.expectedState(before, like));
-            if (mBaseView != null) mBaseView.onVoteChanged(row);
-        }
-        mLikeTask.vote(tid, pid, like, (message, delta, state) -> {
-            ToastUtils.success(message);
-            if (row == null) return;
-            if (delta != null) {
-                row.setScore(row.getScore() + delta);
-                row.setVoteState(state);
-            } else {
-                row.setVoteState(before);
-            }
-            if (mBaseView != null) mBaseView.onVoteChanged(row);
+        view.onVoteChanged(target);
+        mLikeTask.vote(request, (message, delta, state) -> {
+            votes.complete(request, delta, result -> {
+                // The retained model outlives its View. Apply only to the captured snapshot/row,
+                // not a reloaded row with the same IDs, and only after the account epoch is valid.
+                if (result == null || !view.isVoteModelRetained(snapshot, target)) return;
+                PostVoteRows.apply(target, result);
+                ArticleListFragment currentView = mBaseView;
+                if (currentView != null && currentView.isVoteModelRetained(snapshot, target)
+                        && currentView.isVoteTargetCurrent(target, currentView.getVoteViewGeneration())) {
+                    // A rebuilt View may show that same retained model. Rebind its score, without
+                    // sending an old callback's UI notification or toast to a destroyed/new page.
+                    currentView.onVoteChanged(target);
+                }
+                if (currentView == view && view.isVoteTargetCurrent(target, binding)) {
+                    ToastUtils.success(result.success ? message : view.getString(R.string.network_error));
+                }
+            });
         });
     }
 

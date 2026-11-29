@@ -3,6 +3,9 @@ package com.justwen.androidnga.ui.compose.widget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.ContentAlpha
@@ -43,6 +46,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,6 +118,9 @@ fun TabLayoutWithPager(
     onTabReorderCommit: (() -> Unit)? = null,
     onTabReorderCancel: (() -> Unit)? = null,
     onTabReorderActiveChanged: (Boolean) -> Unit = {},
+    overlayTabs: Boolean = false,
+    tabsTopPadding: Dp = 0.dp,
+    overlayPageContent: (@Composable (index: Int, headerHeight: Dp) -> Unit)? = null,
     content: @Composable ((index: Int) -> Unit)? = null,
 ) {
     val pagerState = rememberPagerState(pageCount = { tabs.size }, initialPage = initialPage)
@@ -407,7 +415,7 @@ fun TabLayoutWithPager(
         }
     }
 
-    Column {
+    val tabsHeader: @Composable () -> Unit = {
         if (miuixTabs != null) {
             // Miuix TabRow takes only strings, so it cannot carry the per-tab reorder gestures,
             // bounds tracking and accessibility actions above. This row reproduces its look (rounded
@@ -446,11 +454,35 @@ fun TabLayoutWithPager(
                 tabRowItems()
             }
         }
+    }
+    val pagerContent: @Composable (Dp) -> Unit = { headerHeight ->
         HorizontalPager(
             state = pagerState,
             modifier = pagerModifier,
             userScrollEnabled = userScrollEnabled && draggedTabKey == null,
-            key = { pageIndex -> effectiveTabKeys[pageIndex] },
-        ) { pageIndex -> content?.invoke(pageIndex) }
+            key = { pageIndex -> currentTabKeys.getOrNull(pageIndex) ?: "__pending_tab_$pageIndex" },
+        ) { pageIndex ->
+            if (overlayTabs && overlayPageContent != null) overlayPageContent(pageIndex, headerHeight)
+            else content?.invoke(pageIndex)
+        }
+    }
+    if (overlayTabs) {
+        // Measure the fixed header before composing page content in the same frame.
+        // No zero-height first composition or post-layout state write can hide its first row.
+        SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+            val header = subcompose("tabs") {
+                Box(Modifier.padding(top = tabsTopPadding)) { tabsHeader() }
+            }.map { it.measure(constraints.copy(minHeight = 0)) }
+            val headerHeight = (header.maxOfOrNull { it.height } ?: 0).toDp()
+            val pages = subcompose("pages") { pagerContent(headerHeight) }
+                .map { it.measure(constraints) }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                pages.forEach { it.placeRelative(0, 0) }
+                header.forEach { it.placeRelative(0, 0) }
+            }
+        }
+    } else {
+        // Default/classic layout keeps its original measured header above the pager.
+        Column { tabsHeader(); pagerContent(0.dp) }
     }
 }

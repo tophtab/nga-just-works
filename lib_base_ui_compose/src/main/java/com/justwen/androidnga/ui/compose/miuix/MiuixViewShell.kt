@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,6 +64,8 @@ private fun MiuixViewShellPage(
     MiuixPage(
         title = chrome?.title.orEmpty(),
         largeTitle = largeTitle,
+        // Native View/WebView display lists must not be replayed by backdrop sampling.
+        captureContentForBlur = false,
         navIcon = MiuixNavIcon.Back,
         onNavigationClick = {
             (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish()
@@ -80,7 +83,7 @@ private fun MiuixViewShellPage(
                     content.visibility = View.VISIBLE
                     content
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clipToBounds(),
             )
         }
     }

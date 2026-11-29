@@ -215,6 +215,12 @@ public class PhoneConfiguration extends PreferenceKey implements SharedPreferenc
         return getTopicContentSize();
     }
 
+    /** This optional presentation preference is read live, never cached across settings. */
+    public boolean isHidePostReplyOnScroll() {
+        return ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
+                .getBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false);
+    }
+
     public String getCookie() {
         return UserManagerImpl.getInstance().getCookie();
     }

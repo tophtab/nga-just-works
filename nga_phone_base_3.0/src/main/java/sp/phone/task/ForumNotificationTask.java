@@ -6,9 +6,11 @@ import com.trello.rxlifecycle2.LifecycleProvider;
 import com.trello.rxlifecycle2.android.FragmentEvent;
 
 import java.util.List;
+import java.util.Collections;
 
 import gov.anzong.androidnga.Utils;
 import gov.anzong.androidnga.http.OnHttpCallBack;
+import io.reactivex.Observable;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
@@ -29,8 +31,12 @@ public class ForumNotificationTask {
     private String mNotificationUrl =  Utils.getNGAHost() + "nuke.php?__lib=noti&__output=8&__act=get_all";
 
     public ForumNotificationTask(LifecycleProvider<FragmentEvent> lifecycleProvider) {
+        this(lifecycleProvider, RetrofitHelper.getInstance().getService());
+    }
+
+    ForumNotificationTask(LifecycleProvider<FragmentEvent> lifecycleProvider, RetrofitService service) {
         mLifecycleProvider = lifecycleProvider;
-        mService = RetrofitHelper.getInstance().getService();
+        mService = service;
     }
 
 
@@ -63,14 +69,25 @@ public class ForumNotificationTask {
 
     // 返回最近被喷和短信的信息
     public void queryNotification(@NonNull OnHttpCallBack<List<NotificationInfo>> callBack) {
+        queryNotificationFrom(mService.get(mNotificationUrl), callBack, false);
+    }
 
-        mService.get(mNotificationUrl)
+    /** Freeze the selected account's Cookie instead of reading a later global account in the interceptor. */
+    public void queryNotification(@NonNull OnHttpCallBack<List<NotificationInfo>> callBack,
+                                  @NonNull String cookie) {
+        queryNotificationFrom(mService.get(mNotificationUrl, Collections.singletonMap("Cookie", cookie)), callBack, true);
+    }
+
+    private void queryNotificationFrom(Observable<String> response,
+                                       OnHttpCallBack<List<NotificationInfo>> callBack, boolean owned) {
+        response
                 .subscribeOn(Schedulers.io())
                 .observeOn(Schedulers.io())
                 .map(new Function<String, List<NotificationInfo>>() {
                     @Override
                     public List<NotificationInfo> apply(String s) throws Exception {
-                        return ForumNotificationFactory.buildNotificationList(s);
+                        return owned ? ForumNotificationFactory.buildOwnedNotificationList(s)
+                                : ForumNotificationFactory.buildNotificationList(s);
                     }
                 })
                 .observeOn(AndroidSchedulers.mainThread())

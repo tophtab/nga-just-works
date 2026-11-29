@@ -33,7 +33,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.extra.SuperDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private sealed interface FilterDialog {
@@ -147,7 +147,7 @@ private fun filterLabel(item: Any): String = when (item) {
 @Composable
 private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
     var input by remember(dialog) { mutableStateOf("") }
-    SuperDialog(
+    WindowDialog(
         show = dialog is FilterDialog.Add,
         title = "新增屏蔽项",
         summary = "用户请输入\"用户ID/用户名\"，关键词直接输入",
@@ -170,7 +170,7 @@ private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
             },
         )
     }
-    SuperDialog(
+    WindowDialog(
         show = dialog is FilterDialog.Delete,
         title = "删除屏蔽项",
         summary = (dialog as? FilterDialog.Delete)?.let { "确定要删除屏蔽项 “${it.label}” 吗？" },

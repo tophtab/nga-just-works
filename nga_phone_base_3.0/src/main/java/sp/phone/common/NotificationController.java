@@ -8,10 +8,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.preference.PreferenceManager;
 
 import androidx.core.app.NotificationCompat;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 
 import com.justwen.androidnga.base.activity.ARouterConstants;
 
@@ -41,24 +44,22 @@ public class NotificationController {
 
     private long mLastQueryTime;
 
-    private Handler mHandler = new Handler(new Handler.Callback() {
+    private final OwnedNotificationBadge mOwnedBadge = new OwnedNotificationBadge();
+    private final MutableLiveData<Integer> mUnreadReplyCount = new MutableLiveData<>(0);
+
+    private final Handler mHandler = new Handler(Looper.getMainLooper(), new Handler.Callback() {
         @Override
         public boolean handleMessage(Message msg) {
-
-            mNotificationTask.queryNotification(new OnHttpCallBack<List<NotificationInfo>>() {
-                @Override
-                public void onError(String text) {
-
-                }
-
-                @Override
-                public void onSuccess(List<NotificationInfo> data) {
-                    showNotification(data);
-                }
-            });
+            queryNotification();
             return false;
         }
     });
+
+    private boolean mAccountPending;
+    private final Runnable mSettleAccount = () -> {
+        mAccountPending = false;
+        syncAccount(UserManagerImpl.getInstance().getActiveUser());
+    };
 
     private static class SingleTonHolder {
         static NotificationController sInstance = new NotificationController();
@@ -69,12 +70,86 @@ public class NotificationController {
     }
 
     private NotificationController() {
-        mNotificationTask = new ForumNotificationTask(null);
+        // Observing a badge during the first composition must not initialize Retrofit
+        // or a WebView User-Agent. Create the transport only for an eligible query.
         mConfiguration = PhoneConfiguration.getInstance();
         createNotificationChannel(ContextUtils.getContext());
+        // This singleton intentionally observes for the application lifetime. Index is emitted
+        // before UserManager assigns activeUser; snapshot the selected row immediately so even
+        // A -> B -> A in the same main-loop batch revokes both old request generations.
+        com.justwent.androidnga.bu.UserManager.INSTANCE.getActiveIndexLiveData().observeForever(index -> {
+            List<User> users = com.justwent.androidnga.bu.UserManager.INSTANCE.getUserList();
+            syncAccount(index != null && users != null && index >= 0 && index < users.size()
+                    ? users.get(index) : null);
+            settleAccount();
+        });
+        com.justwent.androidnga.bu.UserManager.INSTANCE.getUserListLiveData().observeForever(users -> {
+            syncAccount(UserManagerImpl.getInstance().getActiveUser());
+            settleAccount();
+        });
+    }
+
+    private void settleAccount() {
+        mAccountPending = true;
+        mHandler.removeCallbacks(mSettleAccount);
+        mHandler.post(mSettleAccount);
+    }
+
+    private void syncAccount(User user) {
+        mOwnedBadge.select(user == null ? null : user.getUserId(), user == null ? null
+                : com.justwent.androidnga.bu.UserManager.INSTANCE.getCookie(user));
+        publishBadge();
+    }
+
+    private void publishBadge() {
+        if (!Integer.valueOf(mOwnedBadge.count()).equals(mUnreadReplyCount.getValue())) {
+            mUnreadReplyCount.setValue(mOwnedBadge.count());
+        }
+    }
+
+    public LiveData<Integer> getUnreadReplyCount() { return mUnreadReplyCount; }
+
+    /** Local inbox entry only: do not call the server's delete-all endpoint. */
+    public void clearBadgeForCurrentAccount() {
+        syncAccount(UserManagerImpl.getInstance().getActiveUser());
+        mOwnedBadge.clear();
+        publishBadge();
+    }
+
+    private void queryNotification() {
+        if (mAccountPending) {
+            // Defer this existing query, never schedule another poll.
+            mHandler.post(this::queryNotification);
+            return;
+        }
+        syncAccount(UserManagerImpl.getInstance().getActiveUser());
+        final OwnedNotificationBadge.Request request = mOwnedBadge.begin();
+        if (request == null) return;
+        if (mNotificationTask == null) mNotificationTask = new ForumNotificationTask(null);
+        mNotificationTask.queryNotification(new OnHttpCallBack<List<NotificationInfo>>() {
+            @Override public void onError(String text) {
+                syncAccount(UserManagerImpl.getInstance().getActiveUser());
+                mOwnedBadge.error(request);
+            }
+
+            @Override public void onSuccess(List<NotificationInfo> data) {
+                syncAccount(UserManagerImpl.getInstance().getActiveUser());
+                int unreadReplies = 0;
+                for (NotificationInfo info : data) {
+                    if (info instanceof RecentReplyInfo && info.isUnread()) unreadReplies++;
+                }
+                // Empty/zero successes clear this owner's badge too. Stale responses must not
+                // update either the new UI or the legacy global preferences/system notification.
+                if (mOwnedBadge.success(request, unreadReplies)) {
+                    publishBadge();
+                    showNotification(data);
+                }
+            }
+        }, request.cookie());
     }
 
     public void checkNotificationDelay() {
+        if (!mAccountPending) syncAccount(UserManagerImpl.getInstance().getActiveUser());
         if (mConfiguration.isNotificationEnabled()
                 && UserManagerImpl.getInstance().hasValidUser()
                 && (System.currentTimeMillis() - mLastQueryTime) > DELAY_TIME) {

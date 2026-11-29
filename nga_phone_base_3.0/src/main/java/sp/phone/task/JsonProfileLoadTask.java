@@ -16,6 +16,7 @@ import gov.anzong.androidnga.common.PreferenceKey;
 import gov.anzong.androidnga.http.OnHttpCallBack;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.annotations.NonNull;
+import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import sp.phone.http.bean.AdminForumsData;
 import sp.phone.http.bean.ProfileData;
@@ -33,18 +34,36 @@ public class JsonProfileLoadTask {
 
     private String mErrorMsg;
 
-    private RetrofitService mService = RetrofitHelper.getInstance().getService();
+    private final RetrofitService mService;
+
+    private final boolean mQuiet;
+
+    private Disposable mQuietDisposable;
 
     private Subscription mSubscription;
 
     public JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback) {
+        this(callback, false);
+    }
+
+    public JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback, boolean quiet) {
+        this(callback, quiet, RetrofitHelper.getInstance().getService());
+    }
+
+    JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback, boolean quiet, RetrofitService service) {
         mCallback = callback;
+        mService = service;
+        mQuiet = quiet;
     }
 
     public void execute(String url) {
+        execute(url, Utils.getNGAHost());
+    }
+
+    void execute(String url, String host) {
         Map<String, String> headers = new HashMap<>();
-        headers.put("Referer",Utils.getNGAHost() + "nuke.php?func=ucp&lite=jsx&" + url);
-        url = Utils.getNGAHost() + "nuke.php?__lib=ucp&__act=get&lite=js&noprefix&" + url;
+        headers.put("Referer", host + "nuke.php?func=ucp&lite=jsx&" + url);
+        url = host + "nuke.php?__lib=ucp&__act=get&lite=js&noprefix&" + url;
         mService.get(url, headers)
                 .subscribeOn(Schedulers.io())
                 .observeOn(Schedulers.io())
@@ -54,14 +73,14 @@ public class JsonProfileLoadTask {
 
                     @Override
                     public void onNext(@NonNull ProfileData profileData) {
-                        ActivityUtils.getInstance().dismiss();
+                        if (!mQuiet) ActivityUtils.getInstance().dismiss();
                         mCallback.onSuccess(profileData);
                         mSubscription = null;
                     }
 
                     @Override
                     public void onError(@NonNull Throwable throwable) {
-                        ActivityUtils.getInstance().dismiss();
+                        if (!mQuiet) ActivityUtils.getInstance().dismiss();
                         mCallback.onError(StringUtils.isEmpty(mErrorMsg) ? throwable.getMessage() : mErrorMsg);
                         mSubscription = null;
                     }
@@ -71,10 +90,22 @@ public class JsonProfileLoadTask {
                         mSubscription = subscription;
                         super.onSubscribe(subscription);
                     }
+
+                    @Override
+                    public void onSubscribe(@NonNull Disposable disposable) {
+                        super.onSubscribe(disposable);
+                        // Observable uses Disposable, not Subscription. Preserve classic
+                        // behaviour; quiet embedded owners must really cancel their request.
+                        if (mQuiet) mQuietDisposable = disposable;
+                    }
                 });
     }
 
     public void cancel() {
+        if (mQuietDisposable != null) {
+            mQuietDisposable.dispose();
+            mQuietDisposable = null;
+        }
         if (mSubscription != null) {
             mSubscription.cancel();
         }

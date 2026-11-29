@@ -56,7 +56,13 @@ public class ThemeManager implements SharedPreferences.OnSharedPreferenceChangeL
             mNightModeFollowSystem = sp.getBoolean(key, Constants.NIGHT_MODE_FOLLOW_SYSTEM_DEFAULT);
             applyDayNight();
         } else if (key.equals(PreferenceKey.KEY_UI_STYLE)) {
-            mMiuixStyle = readMiuixStyle(sp);
+            boolean desired = readMiuixStyle(sp);
+            if (desired != mMiuixStyle) {
+                // Keep the rendered appearance stable while its task exits. Changing the
+                // launcher alias here can make ActivityTaskManager remove the task first.
+                gov.anzong.androidnga.appearance.AppearanceExitController.request();
+            }
+            return;
         }
         mWebViewTheme = null;
     }
@@ -79,6 +85,13 @@ public class ThemeManager implements SharedPreferences.OnSharedPreferenceChangeL
 
     private static boolean readMiuixStyle(SharedPreferences sp) {
         return Constants.UI_STYLE_MIUIX.equals(sp.getString(PreferenceKey.KEY_UI_STYLE, Constants.UI_STYLE_DEFAULT));
+    }
+
+    /** Called after the old UI has left, or reconciled on the next process start. */
+    public void applySavedAppearance() {
+        mMiuixStyle = readMiuixStyle(mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE));
+        mWebViewTheme = null;
+        gov.anzong.androidnga.ui.TabletSplit.apply(mContext);
     }
 
     public static ThemeManager getInstance() {

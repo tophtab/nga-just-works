@@ -1,3 +1,11 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
 include ':lib_bu_statistics'
 include ':nga_phone_base_3.0'
 include ':lib_core'

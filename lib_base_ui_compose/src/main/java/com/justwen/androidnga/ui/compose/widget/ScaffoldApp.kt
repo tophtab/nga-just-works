@@ -109,20 +109,22 @@ fun TopAppBarEx(
                 topAppBarData.customTopBar!!.invoke()
             }
         },
-        navigationIcon = {
-            IconButton(onClick = {
-                topAppBarData.navigationIconAction?.invoke()
-            }) {
-                Icon(
-                    imageVector = when (topAppBarData.navigationIcon) {
-                        TopAppBarNavigationIcon.Back -> Icons.AutoMirrored.Filled.ArrowBack
-                        TopAppBarNavigationIcon.Menu -> Icons.Default.Menu
-                    },
-                    tint = Color.White,
-                    contentDescription = topAppBarData.navigationIcon.contentDescription,
-                )
+        navigationIcon = if (topAppBarData.showNavigationIcon) {
+            {
+                IconButton(onClick = {
+                    topAppBarData.navigationIconAction?.invoke()
+                }) {
+                    Icon(
+                        imageVector = when (topAppBarData.navigationIcon) {
+                            TopAppBarNavigationIcon.Back -> Icons.AutoMirrored.Filled.ArrowBack
+                            TopAppBarNavigationIcon.Menu -> Icons.Default.Menu
+                        },
+                        tint = Color.White,
+                        contentDescription = topAppBarData.navigationIcon.contentDescription,
+                    )
+                }
             }
-        },
+        } else null,
         actions = {
             OptionActionMenu(optionActions = topAppBarData.optionMenuData)
         })
@@ -131,6 +133,7 @@ fun TopAppBarEx(
 data class TopAppBarData(val title: String) {
     var navigationIconAction: (() -> Unit)? = null
     var navigationIcon: TopAppBarNavigationIcon = TopAppBarNavigationIcon.Back
+    var showNavigationIcon: Boolean = true
     var optionMenuData: List<OptionMenuData>? = null
     var customTopBar: @Composable (() -> Unit)? = null
 }

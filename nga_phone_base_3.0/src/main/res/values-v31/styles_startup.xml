@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme.Launch" parent="@style/AppTheme">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@drawable/startup_background</item>
+        <item name="android:windowSplashScreenBackground">@color/miuix_surface</item>
+        <!-- Android uses the actual launching alias icon for the system splash. -->
+    </style>
+</resources>

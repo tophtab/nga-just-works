@@ -25,10 +25,12 @@ fun MiuixScaffoldApp(
     MiuixPage(
         title = topAppBarData.title,
         largeTitle = largeTitle,
-        navIcon = when (topAppBarData.navigationIcon) {
-            TopAppBarNavigationIcon.Back -> MiuixNavIcon.Back
-            TopAppBarNavigationIcon.Menu -> MiuixNavIcon.Menu
-        },
+        navIcon = if (topAppBarData.showNavigationIcon) {
+            when (topAppBarData.navigationIcon) {
+                TopAppBarNavigationIcon.Back -> MiuixNavIcon.Back
+                TopAppBarNavigationIcon.Menu -> MiuixNavIcon.Menu
+            }
+        } else MiuixNavIcon.None,
         onNavigationClick = topAppBarData.navigationIconAction,
         actions = {
             MiuixActions(topAppBarData.optionMenuData.orEmpty().map { it.toMiuixAction() })

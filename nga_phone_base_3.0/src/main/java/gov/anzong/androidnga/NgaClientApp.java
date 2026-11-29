@@ -30,10 +30,12 @@ import gov.anzong.androidnga.common.PreferenceKey;
 import gov.anzong.androidnga.common.util.NLog;
 import gov.anzong.androidnga.common.util.ReflectUtils;
 import gov.anzong.androidnga.db.AppDatabase;
+import gov.anzong.androidnga.launcher.LauncherIconManager;
 import gov.anzong.androidnga.ui.TabletSplit;
 import sp.phone.common.UserManagerImpl;
 import sp.phone.common.VersionUpgradeHelper;
 import sp.phone.task.CheckInTask;
+import sp.phone.theme.ThemeManager;
 
 public class NgaClientApp extends Application {
 
@@ -58,19 +60,22 @@ public class NgaClientApp extends Application {
 
     @Override
     public void onCreate() {
+        StartupTiming.begin();
         ContextUtils.setApplication(this);
+        gov.anzong.androidnga.appearance.AppearanceExitController.install(this);
         initLogger();
-        PreferenceUtils.transfer(this);
-        checkNewVersion();
-        VersionUpgradeHelper.upgrade();
-        AppDatabase.init(this);
-        initCoreModule();
-        initRouter();
+        StartupTiming.stage("preferences", () -> PreferenceUtils.transfer(this));
+        StartupTiming.stage("version", this::checkNewVersion);
+        StartupTiming.stage("upgrade", VersionUpgradeHelper::upgrade);
+        StartupTiming.stage("launcher", () -> LauncherIconManager.sync(this, ThemeManager.getInstance().isMiuixStyle()));
+        StartupTiming.stage("database", () -> AppDatabase.init(this));
+        StartupTiming.stage("core", this::initCoreModule);
+        StartupTiming.stage("router", this::initRouter);
         registerMiuixIcons();
         MiuixTransitions.register(R.anim.miuix_open_enter, R.anim.miuix_open_exit,
                 R.anim.miuix_close_enter, R.anim.miuix_close_exit);
         // Tablet two-pane layout (Activity Embedding); registered before the first activity starts.
-        TabletSplit.apply(this);
+        StartupTiming.stage("split", () -> TabletSplit.apply(this));
         // Miuix appearance: every ToastUtils message (info/success/error/warn/show) as a Miuix toast.
         ToastUtils.setOverride(text -> {
             if (!NgaUiStyle.isMiuix()) {
@@ -79,12 +84,13 @@ public class NgaClientApp extends Application {
             MiuixToast.show(this, text, false);
             return true;
         });
-        checkIn();
+        StartupTiming.stage("checkin", this::checkIn);
         super.onCreate();
 
         // fixWebViewMultiProcessException();
-        CloudServerManager.init(this);
+        StartupTiming.stage("cloud", () -> CloudServerManager.init(this));
         Thread.setDefaultUncaughtExceptionHandler(new ExceptionHandlerProxy(Thread.getDefaultUncaughtExceptionHandler()));
+        StartupTiming.applicationReady();
     }
 
     /**

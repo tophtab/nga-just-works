@@ -114,6 +114,7 @@ public class TopicListFragment extends TopicSearchFragment {
     @Override
     public void onResume() {
         super.onResume();
+        resetFabScroll();
     }
 
     @OnClick(R.id.fab_post)
