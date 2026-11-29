@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed launcher mask uses the same seven-part geometry as the colour foreground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="532"
+        android:pivotY="511"
+        android:scaleX="1.2"
+        android:scaleY="1.2"
+        android:translateX="-20"
+        android:translateY="1">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M390,301 L440,351 L398,388 Z M483,298 L494,369 L455,363 Z M564,321 L564,386 L518,370 Z M635,376 L629,436 L594,409 Z M700,416 L682,476 L655,442 Z M402,418 L482,384 L631,469 L619,555 L535,609 L545,541 L518,494 L463,513 L421,494 Z M366,658 L404,624 L468,634 L482,634 L517,622 L438,724 L391,704 Z" />
+    </group>
+</vector>

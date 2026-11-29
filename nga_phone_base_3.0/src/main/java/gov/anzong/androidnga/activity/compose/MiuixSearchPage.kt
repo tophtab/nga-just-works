@@ -38,12 +38,12 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.extra.SuperCheckbox
-import top.yukonga.miuix.kmp.extra.SuperRadioButton
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.miuixCapsuleShape
+import androidx.compose.foundation.shape.CircleShape
 
 /**
  * Miuix search page: capsule search field in the top bar, contour tabs for the search scope,
@@ -109,7 +109,7 @@ private fun SearchOptions(viewModel: SearchViewModel, mode: Int) {
             SmallTitle(text = "搜索选项")
             MiuixGroupCard {
                 viewModel.searchTopicData.forEach { (title, value) ->
-                    SuperRadioButton(
+                    RadioButtonPreference(
                         title = title,
                         selected = selected == value,
                         onClick = {
@@ -118,7 +118,7 @@ private fun SearchOptions(viewModel: SearchViewModel, mode: Int) {
                         },
                     )
                 }
-                SuperCheckbox(
+                CheckboxPreference(
                     title = "包括正文",
                     checked = withContent,
                     onCheckedChange = {
@@ -134,7 +134,7 @@ private fun SearchOptions(viewModel: SearchViewModel, mode: Int) {
             SmallTitle(text = "搜索选项")
             MiuixGroupCard {
                 viewModel.searchUserData.forEach { (title, value) ->
-                    SuperRadioButton(
+                    RadioButtonPreference(
                         title = title,
                         selected = selected == value,
                         onClick = {
@@ -184,7 +184,7 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
     val colors = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
-            .clip(miuixCapsuleShape())
+            .clip(CircleShape)
             .background(colors.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -198,7 +198,7 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
             modifier = Modifier
                 .padding(start = 6.dp)
                 .size(16.dp)
-                .clip(miuixCapsuleShape())
+                .clip(CircleShape)
                 .clickable(onClick = onDelete),
         )
     }

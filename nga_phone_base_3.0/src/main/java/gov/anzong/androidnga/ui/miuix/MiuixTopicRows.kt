@@ -19,14 +19,20 @@ object MiuixTopicRows {
     fun replies(list: List<ThreadPageInfo>?): List<MiuixTopicRow> =
         keyed(list).mapNotNull { (info, key) -> reply(info, key) }
 
-    private fun topic(info: ThreadPageInfo, key: String) = MiuixTopicRow(
+    private fun topic(info: ThreadPageInfo, key: String): MiuixTopicRow {
+        val title = TopicTitleHelper.handleTitleFormat(info)
+        return MiuixTopicRow(
         source = info,
         key = key,
-        title = TopicTitleHelper.handleTitleFormat(info),
+        // Null for reply rows, even when their content contains bracket pairs.
+        // The appended [sub-board] label is part of the displayed title, too.
+        subjectLength = if (info.pid == 0) title.length else null,
+        title = title,
         author = info.author,
         lastReply = info.lastPoster,
         replies = info.replies.toString(),
     )
+    }
 
     private fun reply(info: ThreadPageInfo, key: String): MiuixTopicRow? {
         val reply = info.replyInfo ?: return null

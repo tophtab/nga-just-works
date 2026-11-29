@@ -82,24 +82,30 @@ fun MiuixPage(
     topBarExtra: (@Composable () -> Unit)? = null,
     /** Tap on the top app bar title, like the classic toolbar title click. */
     onTitleClick: (() -> Unit)? = null,
+    /** False for native WebView bodies; keep their renderer out of backdrop replay. */
+    captureContentForBlur: Boolean = true,
     content: @Composable (page: MiuixPageContent) -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    val chrome = rememberMiuixChromeSurface(captureContent = captureContentForBlur)
     Scaffold(
         modifier = modifier,
+        containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             val navigation: @Composable () -> Unit = {
                 if (navIcon != MiuixNavIcon.None && onNavigationClick != null) {
                     MiuixNavigationIcon(navIcon, onNavigationClick)
                 }
             }
-            Column {
+            MiuixChromeTopBar(chrome) {
+              Column {
                 // The bar consumes taps on its empty area, so title taps are observed on the
                 // initial pass without consuming them; navigation and action buttons keep theirs.
                 val titleTap = if (onTitleClick == null) Modifier else Modifier.titleTap(onTitleClick)
                 if (largeTitle) {
                     TopAppBar(
                         title = title,
+                        color = chrome.topBarColor,
                         modifier = titleTap,
                         scrollBehavior = scrollBehavior,
                         navigationIcon = navigation,
@@ -108,6 +114,7 @@ fun MiuixPage(
                 } else {
                     SmallTopAppBar(
                         title = title,
+                        color = chrome.topBarColor,
                         modifier = titleTap,
                         scrollBehavior = scrollBehavior,
                         navigationIcon = navigation,
@@ -115,6 +122,7 @@ fun MiuixPage(
                     )
                 }
                 topBarExtra?.invoke()
+              }
             }
         },
         floatingActionButton = floatingActionButton,
@@ -124,7 +132,7 @@ fun MiuixPage(
         // Miuix top app bars pad the display cutout and side navigation bars horizontally; the
         // page body takes the same insets so cards line up with the title in landscape.
         Box(
-            Modifier.windowInsetsPadding(
+            Modifier.fillMaxSize().then(chrome.contentModifier).windowInsetsPadding(
                 WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
             ),
         ) {

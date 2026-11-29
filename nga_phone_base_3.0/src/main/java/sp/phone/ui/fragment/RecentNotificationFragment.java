@@ -50,6 +50,7 @@ public class RecentNotificationFragment extends BaseRxFragment implements OnHttp
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         setHasOptionsMenu(true);
+        sp.phone.common.NotificationController.getInstance().clearBadgeForCurrentAccount();
         mNotificationTask = new ForumNotificationTask(getLifecycleProvider());
         mNotificationAdapter = new RecentNotificationAdapter(getContext());
         mNotificationAdapter.setClickListener(this);

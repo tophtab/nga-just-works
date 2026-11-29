@@ -36,6 +36,7 @@
             android:key="key_ui_style"
             android:title="@string/setting_title_ui_style" />
 
+
         <SwitchPreference
             android:defaultValue="false"
             android:key="key_predictive_back"

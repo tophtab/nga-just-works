@@ -1,16 +1,15 @@
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
     alias(libs.plugins.compose.compiler)
 }
 
 android {
     namespace 'com.justwen.androidnga.ui.compose'
     compileSdk project.compileSdkVersion
+    compileSdkMinor project.compileSdkMinor
 
     defaultConfig {
         minSdkVersion project.minSdkVersion
-        targetSdkVersion project.targetSdkVersion
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"
@@ -26,9 +25,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
     buildFeatures {
         compose true
     }
@@ -37,6 +33,10 @@ android {
         // plain JVM android.jar stubs would otherwise throw from during composition tests.
         unitTests.returnDefaultValues = true
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
 }
 
 dependencies {
@@ -57,8 +57,10 @@ dependencies {
     // paging
     implementation "androidx.paging:paging-compose:$paging_version"
 
-    api "top.yukonga.miuix.kmp:miuix-android:$miuix_version"
-    api "top.yukonga.miuix.kmp:miuix-icons-android:$miuix_version"
+    api "top.yukonga.miuix.kmp:miuix-ui:$miuix_version"
+    api "top.yukonga.miuix.kmp:miuix-glass:$miuix_version"
+    api "top.yukonga.miuix.kmp:miuix-preference:$miuix_version"
+    api "top.yukonga.miuix.kmp:miuix-icons:$miuix_version"
     // Builds the host options menu for Miuix top app bars with the same item semantics as the
     // classic AppCompat toolbar.
     implementation "androidx.appcompat:appcompat:$appcompat_version"

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Deliberately fixed white in both day and night; classic launcher colours stay unchanged. -->
+    <color name="ic_miuix_launcher_background">#FFFFFF</color>
+</resources>

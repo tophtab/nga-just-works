@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="setting_title_hide_post_reply_on_scroll">下滑时自动隐藏发帖或回复按键</string>
+    <string name="setting_summary_hide_post_reply_on_scroll">向下浏览时隐藏，向上浏览或回到顶部时恢复；默认关闭。</string>
     <string name="title_show_with_app_api">帖子详情兼容模式</string>
     <string name="summary_show_with_app_api">普通方式无法解析帖子时，尝试兼容方式阅读。</string>
 

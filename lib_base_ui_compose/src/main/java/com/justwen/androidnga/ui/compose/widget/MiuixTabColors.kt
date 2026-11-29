@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -41,14 +40,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.miuixShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
 
 /**
  * Miuix TabRow look for the shared reorderable tab row; null outside the Miuix appearance.
@@ -61,7 +60,7 @@ internal class MiuixTabColors(
     val selectedBackground: Color,
     val selectedContent: Color,
     val unselectedContent: Color,
-    val shape: Shape,
+    val cornerRadius: Dp,
     val textStyle: TextStyle,
     val selectedTextStyle: TextStyle,
 )
@@ -76,7 +75,7 @@ internal fun rememberMiuixTabColors(): MiuixTabColors? {
         selectedBackground = colors.surfaceContainer,
         selectedContent = colors.onBackground,
         unselectedContent = colors.onSurfaceVariantSummary,
-        shape = miuixShape(TabRowDefaults.TabRowCornerRadius),
+        cornerRadius = TabRowDefaults.TabRowCornerRadius,
         textStyle = body.copy(fontWeight = FontWeight.Normal),
         selectedTextStyle = body.copy(fontWeight = FontWeight.Bold),
     )
@@ -114,7 +113,7 @@ internal fun MiuixReorderableTabRow(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .height(TabRowDefaults.TabRowHeight)
-            .clip(tabs.shape)
+            .squircleClip(tabs.cornerRadius)
             .background(tabs.track)
             .onSizeChanged { viewport = it.width },
     ) {
@@ -125,7 +124,7 @@ internal fun MiuixReorderableTabRow(
                         .offset { IntOffset(left, 0) }
                         .width(with(density) { width.toDp() })
                         .fillMaxHeight()
-                        .clip(tabs.shape)
+                        .squircleClip(tabs.cornerRadius)
                         .background(tabs.selectedBackground),
                 )
             }
@@ -163,7 +162,7 @@ internal fun MiuixTab(
             .onPlaced { coordinates ->
                 bounds?.set(index, coordinates.positionInParent().x.toInt() to coordinates.size.width)
             }
-            .clip(tabs.shape)
+            .squircleClip(tabs.cornerRadius)
             .then(if (dragging) Modifier.background(tabs.selectedBackground) else Modifier)
             .semantics { role = Role.Tab; this.selected = selected }
             .clickable(onClick = onClick)

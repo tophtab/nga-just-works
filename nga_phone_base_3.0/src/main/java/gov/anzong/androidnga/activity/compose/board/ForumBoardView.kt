@@ -8,11 +8,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.PaddingValues
+import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -51,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
 import coil.compose.rememberAsyncImagePainter
@@ -142,6 +147,25 @@ fun ForumBoardView(
                 }
             }
         }
+    }
+}
+
+/** Content-only Miuix host; category/scroll/reorder state stays with the caller and its grid. */
+@Composable
+fun MiuixAdaptiveHomePage(content: @Composable () -> Unit) {
+    val compactSetting = rememberHomeLayoutCompact()
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val tablet = remember(context, configuration) { TabletSplit.isTabletDevice(context) }
+    val fillsScreen = homeFillsScreen()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = compactMiuixHomeLayout(
+            compactSetting = compactSetting,
+            isTabletDevice = tablet,
+            fillsScreen = fillsScreen,
+            availableWidthDp = maxWidth.value,
+        )
+        HomePage(compact, content)
     }
 }
 
@@ -304,6 +328,8 @@ private fun getResId(board: BoardEntity): Int {
 fun ForumBoardBookmarkContent(
     bookmark: BoardEntity,
     forumBoardViewModel: ForumBoardViewModel,
+    includeSystemBottomInset: Boolean = true,
+    contentBottomPadding: Dp = 0.dp,
     onReorderActiveChanged: (Boolean) -> Unit = {},
 ) {
     val bookmarks by forumBoardViewModel.bookmarkBoardsLiveData.observeAsState(
@@ -350,9 +376,11 @@ fun ForumBoardBookmarkContent(
         }
     }
 
+    val inlineAccountHint = isMiuixComposition && UserManager.getUserList().size == 1
+    val gridItemOffset = if (inlineAccountHint) 1 else 0
     Column (Modifier.fillMaxSize()) {
 
-        if (UserManager.getUserList().size == 1) {
+        if (!isMiuixComposition && UserManager.getUserList().size == 1) {
             Text(
                 modifier = Modifier.padding(if (isMiuixComposition) 16.dp else 8.dp),
                 text = "建议登录多个账号，可有效改善跳转系统浏览器问题",
@@ -363,10 +391,20 @@ fun ForumBoardBookmarkContent(
         LazyVerticalGrid(
             columns = boardGridColumns(),
             state = gridState,
+            contentPadding = PaddingValues(top = LocalMiuixHomeContentTopPadding.current, bottom = contentBottomPadding),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = 8.dp, end = 8.dp)
         ) {
+            if (inlineAccountHint) {
+                item(key = "__account_hint", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "建议登录多个账号，可有效改善跳转系统浏览器问题",
+                        color = miuixBoardHintColor(),
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
             itemsIndexed(
                 items = bookmarks,
                 key = { _, board -> bookmarkStableKey(board) },
@@ -457,7 +495,7 @@ fun ForumBoardBookmarkContent(
                                     val target = layoutInfo.visibleItemsInfo
                                         .asSequence()
                                         .filter {
-                                            it.index in forumBoardViewModel
+                                            (it.index - gridItemOffset) in forumBoardViewModel
                                                 .bookmarkBoardsLiveData.value.orEmpty().indices
                                         }
                                         .firstOrNull {
@@ -466,7 +504,8 @@ fun ForumBoardBookmarkContent(
                                                 draggedCenterY >= it.offset.y &&
                                                 draggedCenterY <= it.offset.y + it.size.height
                                         }
-                                    val targetIndex = target?.index ?: return@detectDragGesturesAfterLongPress
+                                    val targetIndex = target?.index?.minus(gridItemOffset)
+                                        ?: return@detectDragGesturesAfterLongPress
                                     if (targetIndex != draggedIndex &&
                                         forumBoardViewModel.moveBookmark(draggedIndex, targetIndex)
                                     ) {
@@ -481,9 +520,11 @@ fun ForumBoardBookmarkContent(
                         },
                 )
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val paddingValues = WindowInsets.navigationBars.asPaddingValues()
-                Spacer(modifier = Modifier.height(paddingValues.calculateBottomPadding()))
+            if (includeSystemBottomInset) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val paddingValues = WindowInsets.navigationBars.asPaddingValues()
+                    Spacer(modifier = Modifier.height(paddingValues.calculateBottomPadding()))
+                }
             }
         }
     }
@@ -493,6 +534,8 @@ fun ForumBoardBookmarkContent(
 fun ForumBoardContent(
     index: Int,
     forumBoardViewModel: ForumBoardViewModel,
+    includeSystemBottomInset: Boolean = true,
+    contentBottomPadding: Dp = 0.dp,
     onReorderActiveChanged: (Boolean) -> Unit = {},
 ) {
     val boardData = forumBoardViewModel.getBoardData(index)
@@ -500,6 +543,8 @@ fun ForumBoardContent(
         ForumBoardBookmarkContent(
             bookmark = boardData,
             forumBoardViewModel = forumBoardViewModel,
+            includeSystemBottomInset = includeSystemBottomInset,
+            contentBottomPadding = contentBottomPadding,
             onReorderActiveChanged = onReorderActiveChanged,
         )
     } else {
@@ -507,6 +552,7 @@ fun ForumBoardContent(
         val boardList = remember(boardData.id, revision) { boardRenderSnapshot(boardData) }
         LazyVerticalGrid(
             columns = boardGridColumns(),
+            contentPadding = PaddingValues(top = LocalMiuixHomeContentTopPadding.current, bottom = contentBottomPadding),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = 8.dp, end = 8.dp)
@@ -528,9 +574,11 @@ fun ForumBoardContent(
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val paddingValues = WindowInsets.navigationBars.asPaddingValues()
-                Spacer(modifier = Modifier.height(paddingValues.calculateBottomPadding()))
+            if (includeSystemBottomInset) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val paddingValues = WindowInsets.navigationBars.asPaddingValues()
+                    Spacer(modifier = Modifier.height(paddingValues.calculateBottomPadding()))
+                }
             }
         }
     }

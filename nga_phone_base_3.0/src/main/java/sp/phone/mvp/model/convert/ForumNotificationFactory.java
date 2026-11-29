@@ -68,6 +68,67 @@ public class ForumNotificationFactory {
 
     }
 
+    /** Owned badge reads need a strict success boundary; the legacy caller remains unchanged. */
+    public static List<NotificationInfo> buildOwnedNotificationList(String content) {
+        if (content == null) throw new IllegalArgumentException("Missing notification response");
+        String prefix = "window.script_muti_get_var_store=";
+        if (content.startsWith(prefix)) content = content.substring(prefix.length());
+        JSONObject root = JSON.parseObject(content, JSONReader.Feature.AllowUnQuotedFieldNames);
+        if (root == null || root.get("error") != null || !(root.get("data") instanceof JSONObject)) {
+            throw new IllegalArgumentException("Notification query was not successful");
+        }
+        Object rawData = ((JSONObject) root.get("data")).get("0");
+        if (!(rawData instanceof JSONObject)) throw new IllegalArgumentException("Missing notification data");
+        JSONObject data = (JSONObject) rawData;
+        int unread = ownedNonnegativeInt(data.get("unread"));
+        List<NotificationInfo> result = new ArrayList<>();
+        for (String key : new String[]{"0", "1"}) {
+            Object value = data.get(key);
+            if (value == null) continue;
+            if (!(value instanceof JSONArray)) throw new IllegalArgumentException("Invalid notification list");
+            JSONArray array = (JSONArray) value;
+            for (Object item : array) {
+                if (!(item instanceof JSONObject)) throw new IllegalArgumentException("Invalid notification entry");
+                JSONObject entry = (JSONObject) item;
+                ownedNonnegativeInt(entry.get("0"));
+                if (!(entry.get("2") instanceof String)) throw new IllegalArgumentException("Invalid notification author");
+                NotificationInfo info;
+                if (key.equals("0")) {
+                    if (!(entry.get("5") instanceof String)) throw new IllegalArgumentException("Invalid notification title");
+                    ownedIdentifier(entry.get("1"));
+                    ownedIdentifier(entry.get("6"));
+                    ownedIdentifier(entry.get(entry.containsKey("7") ? "7" : "8"));
+                    ownedIdentifier(entry.get("9"));
+                    info = buildRecentReplyInfo(entry);
+                } else {
+                    info = buildMessageInfo(entry);
+                }
+                info.setUnread(unread > 0);
+                result.add(info);
+            }
+        }
+        if (unread > 0 && result.isEmpty()) throw new IllegalArgumentException("Unread snapshot has no entries");
+        return result;
+    }
+
+    private static int ownedNonnegativeInt(Object value) {
+        if (!(value instanceof Number) && !(value instanceof String)) {
+            throw new IllegalArgumentException("Missing notification count or type");
+        }
+        try {
+            int number = new java.math.BigDecimal(value.toString()).intValueExact();
+            if (number < 0) throw new IllegalArgumentException("Negative notification count or type");
+            return number;
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            throw new IllegalArgumentException("Invalid notification count or type", invalid);
+        }
+    }
+
+    private static void ownedIdentifier(Object value) {
+        if (!(value instanceof Number) && !(value instanceof String)) throw new IllegalArgumentException("Missing notification identifier");
+        if (!value.toString().matches("[0-9]+")) throw new IllegalArgumentException("Invalid notification identifier");
+    }
+
     public static List<NotificationInfo> buildNotificationList(String content) {
 
         if (content.startsWith("window.script_muti_get_var_store=")) {

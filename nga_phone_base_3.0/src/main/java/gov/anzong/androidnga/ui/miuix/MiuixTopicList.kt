@@ -33,10 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.Typeface
 import android.text.Spanned
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
@@ -72,7 +78,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.extra.SuperDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -94,7 +100,10 @@ class MiuixTopicRow(
     val replies: String?,
     /** Shown instead of author/last reply for reply search results. */
     val summary: String? = null,
+    /** Decoded top-level subject length, excluding classic suffix markers; null for replies. */
+    val subjectLength: Int? = null,
 ) {
+    internal val titleTagRanges = MiuixTitleTagRanges.subjectRanges(title.toString(), subjectLength)
     /** Author and last replier as shown in the meta row, built once per row. */
     val people: String = listOfNotNull(author, lastReply?.let { "· $it" }).joinToString(" ")
 
@@ -123,6 +132,7 @@ class MiuixTopicListState {
     /** Title size in sp from the existing topic-title-size preference. */
     var titleSizeSp by mutableFloatStateOf(17f)
     var refreshing by mutableStateOf(false)
+    var fabVisible by mutableStateOf(true)
 
     /** True until the first page arrived (or failed). */
     var initialLoading by mutableStateOf(true)
@@ -149,6 +159,7 @@ class MiuixTopicListCallbacks(
     val onTitleClick: (() -> Unit)? = null,
     val fab: (() -> Unit)? = null,
     val fabLongPressRepeat: (() -> Unit)? = null,
+    val onScroll: ((consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit)? = null,
 )
 
 /**
@@ -199,7 +210,7 @@ private fun MiuixTopicListPage(
         actions = { MiuixHostMenuActions(activity, menu) },
         floatingActionButton = {
             val fab = callbacks.fab
-            if (fab != null) {
+            if (fab != null && state.fabVisible) {
                 MiuixAddButton(onClick = fab, contentDescription = "发帖")
             }
         },
@@ -213,7 +224,7 @@ private fun MiuixTopicListPage(
         TopicListBody(page, state, callbacks, listState) { row, message -> pendingDelete = row to message }
     }
     val delete = pendingDelete
-    SuperDialog(
+    WindowDialog(
         show = delete != null,
         title = "删除",
         summary = delete?.second,
@@ -278,6 +289,19 @@ private fun TopicLazyList(
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
     val rows = state.rows
+    val fabScroll = remember(callbacks, listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Actual child consumption only; negative Compose Y means browsing downward.
+                callbacks.onScroll?.invoke(
+                    -consumed.y,
+                    source == NestedScrollSource.UserInput && consumed.y != 0f,
+                    !listState.canScrollBackward,
+                )
+                return Offset.Zero
+            }
+        }
+    }
     // Same trigger as RecyclerViewEx: reaching the last item while a next page exists.
     LaunchedEffect(listState, rows.size, state.hasNextPage) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -289,7 +313,8 @@ private fun TopicLazyList(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .then(page.scrollModifier),
+            .then(page.scrollModifier)
+            .nestedScroll(fabScroll),
         contentPadding = miuixListPadding(page.padding, extraBottom = if (callbacks.fab != null) 96.dp else 12.dp),
     ) {
         item(key = "top-gap") { Box(Modifier.padding(top = 12.dp)) }
@@ -341,6 +366,8 @@ private fun TopicRowContent(
 ) {
     val colors = MiuixTheme.colorScheme
     val summaryColor = colors.onSurfaceVariantSummary
+    val title = row.styledTitle(colors.onSurfaceVariantSummary, colors.primary)
+    var titleLayout by remember(title, titleSizeSp) { mutableStateOf<TextLayoutResult?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -348,11 +375,17 @@ private fun TopicRowContent(
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
-            text = row.styledTitle(colors.onSurfaceVariantSummary, colors.primary),
+            text = title,
             style = MiuixTheme.textStyles.body1.copy(fontSize = titleSizeSp.sp),
             color = colors.onSurfaceContainer,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.miuixTitleTagBackgrounds(
+                layout = { titleLayout },
+                ranges = row.titleTagRanges,
+                color = colors.surfaceContainerHighest,
+            ),
+            onTextLayout = { titleLayout = it },
         )
         if (row.summary != null) {
             Text(
@@ -429,6 +462,8 @@ private fun CharSequence.toAnnotatedString(miuix: MiuixTitleColors): AnnotatedSt
             val end = spanned.getSpanEnd(span)
             if (start < 0 || end <= start) return@forEach
             val style = when (span) {
+                // Search highlights remain on the text layer, above the Miuix tag underlay.
+                is BackgroundColorSpan -> SpanStyle(background = Color(span.backgroundColor))
                 is ForegroundColorSpan -> SpanStyle(
                     color = when (span.foregroundColor) {
                         in ClassicSubtleColors -> miuix.subtle
