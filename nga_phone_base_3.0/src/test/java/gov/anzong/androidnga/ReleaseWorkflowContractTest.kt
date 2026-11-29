@@ -34,6 +34,43 @@ class ReleaseWorkflowContractTest {
     }
 
     @Test
+    fun roomConsumerRulesPreserveReflectiveDatabaseConstruction() {
+        val accountGradle = File(repositoryRoot, "lib_bu_account/build.gradle").readText()
+        assertTrue(accountGradle.contains("consumerProguardFiles \"consumer-rules.pro\""))
+        val rules = File(repositoryRoot, "lib_bu_account/consumer-rules.pro").readLines()
+            .map { it.substringBefore('#') }.joinToString("\n")
+        assertTrue(
+            "Room uses Class.newInstance: class-only keep must also preserve public no-arg constructors",
+            Regex("-keep\\s+class\\s+\\*\\s+extends\\s+androidx\\.room\\.RoomDatabase\\s*\\{\\s*public\\s+<init>\\(\\);\\s*}")
+                .containsMatchIn(rules),
+        )
+    }
+
+    @Test
+    fun routerProvidersKeepTheirReflectiveConstructors() {
+        val rules = File(repositoryRoot, "nga_phone_base_3.0/proguard.cfg").readLines()
+            .map { it.substringBefore('#') }.joinToString("\n")
+        assertTrue(
+            "ARouter instantiates providers with getConstructor().newInstance()",
+            Regex("-keepclassmembers\\s+class\\s+\\*\\s+implements\\s+com\\.alibaba\\.android\\.arouter\\.facade\\.template\\.IProvider\\s*\\{\\s*public\\s+<init>\\(\\);\\s*}")
+                .containsMatchIn(rules),
+        )
+    }
+
+    @Test
+    fun retrofitConsumerRulesPreserveReturnTypeGenericSignatures() {
+        val gradle = File(repositoryRoot, "lib_base_network/build.gradle").readText()
+        assertTrue(gradle.contains("consumerProguardFiles \"consumer-rules.pro\""))
+        val rules = File(repositoryRoot, "lib_base_network/consumer-rules.pro").readLines()
+            .map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+        assertTrue(
+            "Retrofit's official R8 full-mode return-type rule must accompany the legacy adapter",
+            rules.contains("-if interface * { @retrofit2.http.* public *** *(...); }\n" +
+                "-keep,allowoptimization,allowshrinking,allowobfuscation class <3>"),
+        )
+    }
+
+    @Test
     fun checkoutKeepsBranchHistoryAndUsesShallowTagsWithBloblessPartialClone() {
         val workflow = File(repositoryRoot, ".github/workflows/build.yml").readText()
         val checkout = stepBody(workflow, "Checkout project sources", "Derive release identity")

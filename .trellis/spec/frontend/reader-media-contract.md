@@ -28,12 +28,25 @@ has been eliminated on the user's live thread.
 
 ### Native body backdrop replay boundary
 
-Miuix reader hosts pass `captureContentForBlur=false` to `MiuixPage`. The native
-body still draws normally once; only its second draw into the backdrop recording
-is suppressed. Record the opaque theme surface instead, so the reader toolbar
-uses uniform page colour and no longer dynamically samples article text/images.
-This is a deliberate reader-only visual downgrade; ordinary Compose pages and
-home OS4 keep dynamic sampling. API29–32 keep their existing opaque fallback.
+Miuix reader hosts and the generic native `miuixViewShell` pass
+`captureContentForBlur=false` to `MiuixPage`. The native body still draws normally
+once; only its second draw into the backdrop recording is suppressed. Record
+the opaque theme surface instead, so native-host toolbars use uniform page
+colour and no longer dynamically sample WebView content. This is a deliberate
+native-host visual downgrade; ordinary Compose pages and home OS4 keep dynamic
+sampling. API29–32 keep their existing opaque fallback.
+
+The thread's `menu_open_by_browser` action routes through
+`FragmentTemplateActivity` / `ForumWebFragment`, not the dedicated reader shell.
+Its generic `AndroidView` host must also use `clipToBounds()`. Review other
+native view-shell consumers when changing this shared boundary; preserve the
+non-Compose-facing entry-point signature, native lifecycle, and network logic.
+
+For browser regression tests, distinguish an offline document rendered by the
+real fragment from the live menu route. A 403 or zero-image response is blocked
+online verification, not success. Settled-image scrolling checks do not cover
+the entry transition or image-decoding phase; do not claim first-frame or all
+OEM flicker is fixed from those checks.
 
 Keep this separate from the viewport clip above: the clip fixes out-of-bounds
 drawing, whereas suppressing native backdrop replay addresses the reproduced

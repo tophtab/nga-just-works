@@ -41,6 +41,7 @@ public class ReportedThread47998558InstrumentedTest {
 
     @Test public void actualUrlDialogLoadsImagesThenRecordsContinuousScrolling() throws Exception {
         org.junit.Assume.assumeTrue("Live forum read is opt-in", "true".equals(InstrumentationRegistry.getArguments().getString("ngaLiveThread47998558")));
+        boolean builtIn = "true".equals(InstrumentationRegistry.getArguments().getString("ngaBuiltinBrowser"));
         File dir = new File(instrumentation.getTargetContext().getExternalFilesDir(null), "thread47998558-diagnosis");
         assertTrue(dir.isDirectory() || dir.mkdirs());
         JSONObject evidence = new JSONObject().put("url", URL).put("forumWrites", false);
@@ -69,14 +70,19 @@ public class ReportedThread47998558InstrumentedTest {
                         }
                     }
                 });
-                if (reader.get() != null && !bodies.isEmpty()) break;
+                if (reader.get() != null && (builtIn || !bodies.isEmpty())) break;
                 SystemClock.sleep(100);
             } while (SystemClock.uptimeMillis() < deadline);
             assertNotNull("URL dialog did not reach ArticleListActivity", reader.get());
             evidence.put("actualTid", reader.get().getIntent().getData().getQueryParameter("tid"));
             assertEquals("47998558", evidence.getString("actualTid"));
-            assertFalse("No actual attached body exists", bodies.isEmpty());
-            LocalWebView body = bodies.get(0);
+            android.webkit.WebView body;
+            if (builtIn) {
+                body = openBuiltinBrowser();
+            } else {
+                assertFalse("No actual attached body exists", bodies.isEmpty());
+                body = bodies.get(0);
+            }
             JSONObject ready = null;
             int stableSamples = 0;
             String lastDocumentSize = null;
@@ -107,6 +113,16 @@ public class ReportedThread47998558InstrumentedTest {
             assertNotNull("The actual body returned no document stats", ready);
             assertTrue("The reported thread did not reach its observed settled images: "+ready,
                     ready.optInt("images") >= 4 && ready.optInt("loaded") >= 4 && ready.optInt("height") > 0 && stableSamples >= 3);
+            if (builtIn) {
+                final android.webkit.WebView browserBody = body;
+                instrumentation.runOnMainSync(() -> {
+                    assertTrue(browserBody.getGlobalVisibleRect(viewport));
+                    int[] root = new int[2]; browserBody.getRootView().getLocationOnScreen(root); viewport.offset(root[0], root[1]);
+                });
+                evidence.put("entryRoute", "thread-overflow-built-in-browser").put("browserReady", ready).put("viewport", viewport.toShortString());
+                SystemClock.sleep(1500);
+                saveScreenshot(dir, "builtin-browser-loaded.png", viewport);
+            }
             String video = "/sdcard/nga-thread47998558-scroll.mp4";
             android.os.ParcelFileDescriptor recording = instrumentation.getUiAutomation().executeShellCommand("screenrecord --bit-rate 6000000 --time-limit 18 " + video);
             try {
@@ -123,6 +139,14 @@ public class ReportedThread47998558InstrumentedTest {
                 try (java.io.FileInputStream done = new java.io.FileInputStream(recording.getFileDescriptor())) { while(done.read()!=-1){} }
             } finally { recording.close(); }
             evidence.put("video",video).put("completedSwipes",12);
+            if (builtIn) {
+                clickNode("返回");
+                SystemClock.sleep(500);
+                AtomicReference<Boolean> back = new AtomicReference<>(false);
+                instrumentation.runOnMainSync(() -> back.set(ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).stream().anyMatch(a -> a instanceof ArticleListActivity)));
+                assertTrue("Back from built-in browser must return to the native thread", back.get());
+                evidence.put("returnedToReader", true);
+            }
             try(java.io.FileWriter out=new java.io.FileWriter(json)) { out.write(evidence.toString(2)); }
             System.out.println("NGA_REPORTED_THREAD_47998558="+evidence);
         }
@@ -135,7 +159,32 @@ public class ReportedThread47998558InstrumentedTest {
         }
         return null;
     }
-    private JSONObject inspect(LocalWebView body) throws Exception {
+    private android.webkit.WebView openBuiltinBrowser() throws Exception {
+        clickNode("使用内置浏览器打开");
+        AtomicReference<android.webkit.WebView> browser = new AtomicReference<>();
+        long deadline = SystemClock.uptimeMillis() + 35000;
+        do {
+            instrumentation.runOnMainSync(() -> {
+                for (Activity active : ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)) {
+                    if (!(active instanceof com.justwen.androidnga.ui.FragmentTemplateActivity)) continue;
+                    android.webkit.WebView candidate = findBrowser(active.getWindow().getDecorView());
+                    if (candidate != null && candidate.getUrl() != null && candidate.getUrl().contains("tid=47998558")) browser.set(candidate);
+                }
+            });
+            if (browser.get() != null) return browser.get();
+            SystemClock.sleep(150);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("The real thread menu did not open the exact thread in the built-in browser");
+        return null;
+    }
+    private static android.webkit.WebView findBrowser(View view) {
+        if (view instanceof android.webkit.WebView && view.isShown()) return (android.webkit.WebView) view;
+        if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) {
+            android.webkit.WebView found = findBrowser(((ViewGroup)view).getChildAt(i)); if (found != null) return found;
+        }
+        return null;
+    }
+    private JSONObject inspect(android.webkit.WebView body) throws Exception {
         CountDownLatch done=new CountDownLatch(1);AtomicReference<String> result=new AtomicReference<>();
         instrumentation.runOnMainSync(()->body.evaluateJavascript("JSON.stringify({images:document.images.length,loaded:Array.from(document.images).filter(i=>i.complete&&i.naturalWidth>0).length,height:document.documentElement.scrollHeight,width:innerWidth,ready:document.readyState})",s->{result.set(s);done.countDown();}));
         if(!done.await(5,TimeUnit.SECONDS))return null;
