@@ -1,6 +1,15 @@
 package com.justwen.androidnga.ui.compose.miuix
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
@@ -55,6 +64,32 @@ fun MiuixAddButton(onClick: () -> Unit, contentDescription: String = "Add") {
         )
     }
 }
+
+/**
+ * Slides a Miuix FAB out of and back into the page instead of removing it: the same
+ * `translationY(height + fab_margin)` move and 300ms Material easing the classic
+ * `ScrollAwareFabBehavior` performs. Callers decide whether the action exists at all; this only
+ * animates the presentation of an action that is already there.
+ */
+@Composable
+fun MiuixSlidingFabVisibility(
+    visible: Boolean,
+    content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
+    val bottomMarginPx = with(LocalDensity.current) { FAB_MARGIN.roundToPx() }
+    val spec = tween<IntOffset>(durationMillis = FAB_SLIDE_MILLIS, easing = FastOutSlowInEasing)
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(animationSpec = spec) { fullHeight -> fullHeight + bottomMarginPx },
+        exit = slideOutVertically(animationSpec = spec) { fullHeight -> fullHeight + bottomMarginPx },
+        content = content,
+    )
+}
+
+/** `@dimen/fab_margin` of the classic FAB layouts. */
+private val FAB_MARGIN = 16.dp
+
+private const val FAB_SLIDE_MILLIS = 300
 
 fun OptionMenuData.toMiuixAction(): MiuixAction = MiuixAction(
     title = title.orEmpty(),

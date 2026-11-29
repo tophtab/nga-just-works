@@ -32,6 +32,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import kotlinx.coroutines.delay
@@ -134,12 +135,14 @@ private fun MiuixReaderPage(
         },
         floatingActionButton = {
             val reply = callbacks.onReply
-            if (reply != null && tabs.replyVisible) {
-                ReplyButton(
-                    onClick = reply,
-                    onLongPressRepeat = callbacks.onReplyLongPressRepeat,
-                    repeatMillis = callbacks.longPressRepeatMillis,
-                )
+            if (reply != null) {
+                MiuixSlidingFabVisibility(tabs.replyVisible) {
+                    ReplyButton(
+                        onClick = reply,
+                        onLongPressRepeat = callbacks.onReplyLongPressRepeat,
+                        repeatMillis = callbacks.longPressRepeatMillis,
+                    )
+                }
             }
         },
     ) { page ->

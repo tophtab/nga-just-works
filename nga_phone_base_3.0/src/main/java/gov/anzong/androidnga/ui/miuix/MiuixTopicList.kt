@@ -57,6 +57,7 @@ import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import androidx.compose.ui.graphics.Color
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
@@ -210,8 +211,10 @@ private fun MiuixTopicListPage(
         actions = { MiuixHostMenuActions(activity, menu) },
         floatingActionButton = {
             val fab = callbacks.fab
-            if (fab != null && state.fabVisible) {
-                MiuixAddButton(onClick = fab, contentDescription = "发帖")
+            if (fab != null) {
+                MiuixSlidingFabVisibility(state.fabVisible) {
+                    MiuixAddButton(onClick = fab, contentDescription = "发帖")
+                }
             }
         },
         onTitleClick = callbacks.onTitleClick?.let { titleClick ->
