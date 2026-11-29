@@ -1,23 +1,21 @@
 package sp.phone.ui.scroll;
 
 /** Presentation-only visibility policy; positive consumed Y means browsing downward. */
-public final class FabScrollController implements AutoCloseable {
+public final class FabScrollController implements AutoCloseable, FabScrollPreferenceBinding.Target {
+
     public interface Listener { void onVisibilityChanged(boolean visible); }
-    private final float thresholdPixels;
+
+    /** Same per-event pixel threshold the classic {@code ScrollAwareFabBehavior} uses. */
+    private static final float SCROLL_AXIS_VERTICAL = 10f;
+
     private final boolean actionAvailable;
     private Listener listener;
     private Object owner;
     private boolean enabled;
     private boolean visible;
     private boolean closed;
-    private float distance;
-    private int direction;
 
-    public FabScrollController(float thresholdPixels, boolean actionAvailable, Listener listener) {
-        if (Float.isNaN(thresholdPixels) || Float.isInfinite(thresholdPixels) || thresholdPixels <= 0f) {
-            throw new IllegalArgumentException("A finite positive threshold is required");
-        }
-        this.thresholdPixels = thresholdPixels;
+    public FabScrollController(boolean actionAvailable, Listener listener) {
         this.actionAvailable = actionAvailable;
         this.listener = listener;
         visible = actionAvailable;
@@ -25,6 +23,7 @@ public final class FabScrollController implements AutoCloseable {
 
     public boolean isVisible() { return visible; }
 
+    @Override
     public void setEnabled(boolean enabled) {
         if (closed || this.enabled == enabled) return;
         this.enabled = enabled;
@@ -40,7 +39,6 @@ public final class FabScrollController implements AutoCloseable {
 
     public void reset() {
         if (closed) return;
-        clearDistance();
         setVisible(actionAvailable);
     }
 
@@ -52,21 +50,11 @@ public final class FabScrollController implements AutoCloseable {
         }
         if (!enabled || !actionAvailable) return;
         if (Float.isNaN(consumedY) || Float.isInfinite(consumedY)) return;
-        if (!userInput) {
-            clearDistance();
-            return;
-        }
-        if (consumedY == 0f) return;
-        int nextDirection = consumedY > 0f ? 1 : -1;
-        if (nextDirection != direction) {
-            direction = nextDirection;
-            distance = 0f;
-        }
-        distance = Math.min(thresholdPixels, distance + Math.abs(consumedY));
-        if (distance >= thresholdPixels) setVisible(direction < 0);
+        if (!userInput) return;
+        // Each event stands alone: small deltas never accumulate into a hide.
+        if (consumedY > SCROLL_AXIS_VERTICAL) setVisible(false);
+        else if (consumedY < -SCROLL_AXIS_VERTICAL) setVisible(true);
     }
-
-    private void clearDistance() { distance = 0f; direction = 0; }
 
     private void setVisible(boolean visible) {
         if (this.visible == visible) return;
@@ -78,6 +66,5 @@ public final class FabScrollController implements AutoCloseable {
         closed = true;
         owner = null;
         listener = null;
-        clearDistance();
     }
 }

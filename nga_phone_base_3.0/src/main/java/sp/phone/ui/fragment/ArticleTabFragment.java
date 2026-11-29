@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.Nullable;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -55,13 +56,13 @@ import sp.phone.param.ParamKey;
 import sp.phone.task.BookmarkTask;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.adapter.ArticlePagerAdapter;
+import sp.phone.ui.fragment.dialog.GotoDialogFragment;
 import sp.phone.ui.scroll.FabScrollController;
 import sp.phone.ui.scroll.FabScrollPreferenceBinding;
-import sp.phone.ui.scroll.FabScrollVisibility;
-import sp.phone.ui.fragment.dialog.GotoDialogFragment;
 import sp.phone.util.ARouterUtils;
 import sp.phone.util.ActivityUtils;
 import sp.phone.util.StringUtils;
+import sp.phone.view.behavior.ScrollAwareFabBehavior;
 
 /**
  * 帖子详情Fragment
@@ -102,6 +103,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     /** Page tabs of the Miuix shell; null in the classic appearance. */
     private MiuixReaderTabsState mMiuixTabs;
     private FabScrollController mReplyFabScroll;
+    private ScrollAwareFabBehavior mReplyFabBehavior;
     private FabScrollPreferenceBinding mReplyFabPreference;
     private long mFabReaderGeneration;
 
@@ -162,7 +164,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     @Override
     public void onViewCreated(View view, @Nullable Bundle savedInstanceState) {
         ButterKnife.bind(this, view);
-        bindReplyFabScroll(view);
+        bindReplyFabScroll();
         mPagerAdapter = new ArticlePagerAdapter(getChildFragmentManager(), mRequestParam);
         mPagerAdapter.updateReaderState(getActivityViewModel().getReaderSession().state());
         mViewPager.setAdapter(mPagerAdapter);
@@ -249,14 +251,18 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
         super.onResume();
     }
 
-    private void bindReplyFabScroll(View view) {
-        boolean available = !mRequestParam.loadCache && FabScrollVisibility.isActionAvailable(mFab);
-        if (mMiuixTabs != null) mMiuixTabs.setReplyVisible(available);
-        mReplyFabScroll = new FabScrollController(24f * view.getResources().getDisplayMetrics().density,
-                available, visible -> {
-                    if (mMiuixTabs != null) mMiuixTabs.setReplyVisible(visible);
-                    else FabScrollVisibility.render(mFab, visible);
-                });
+    private void bindReplyFabScroll() {
+        if (mMiuixTabs == null) {
+            // The XML-declared behavior owns the classic FAB; the cached reader keeps it GONE.
+            mReplyFabBehavior = (ScrollAwareFabBehavior)
+                    ((CoordinatorLayout.LayoutParams) mFab.getLayoutParams()).getBehavior();
+            mReplyFabPreference = new FabScrollPreferenceBinding(mReplyFabBehavior);
+            return;
+        }
+        boolean available = !mRequestParam.loadCache;
+        mMiuixTabs.setReplyVisible(available);
+        mReplyFabScroll = new FabScrollController(available,
+                visible -> mMiuixTabs.setReplyVisible(visible));
         mReplyFabPreference = new FabScrollPreferenceBinding(mReplyFabScroll);
     }
 
@@ -265,6 +271,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
             mReplyFabScroll.setOwner(null);
             mReplyFabScroll.reset();
         }
+        if (mReplyFabBehavior != null) mReplyFabBehavior.reset();
     }
 
     /** Retained/offscreen/destroyed page callbacks cannot control the selected page. */
@@ -355,6 +362,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
         if (mReplyFabScroll != null) mReplyFabScroll.close();
         mReplyFabPreference = null;
         mReplyFabScroll = null;
+        mReplyFabBehavior = null;
         mMiuixTabs = null;
         mTabLayout.setOnCurrentTabLongPressListener(null, 0L);
         if (mFabRefreshRepeater != null) {

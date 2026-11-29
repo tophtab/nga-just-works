@@ -440,12 +440,16 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
         mListView.setLayoutManager(new LinearLayoutManager(getContext()));
         mListView.setItemViewCacheSize(20);
         mListView.setAdapter(mArticleAdapter);
-        mFabScrollBinding = new FabRecyclerScrollBinding(mListView, (dy, userInput, atTop) -> {
-            if (getView() == view && isResumed() && getParentFragment() instanceof ArticleTabFragment) {
-                ((ArticleTabFragment) getParentFragment()).onArticleFabScroll(
-                        this, view, dy, userInput, atTop);
-            }
-        });
+        // Classic appearance reaches the CoordinatorLayout through RecyclerView's own nested
+        // scrolling; only the Miuix shell moves this list into Compose and needs manual reports.
+        if (MiuixChromeKt.isMiuixHost(getActivity())) {
+            mFabScrollBinding = new FabRecyclerScrollBinding(mListView, (dy, userInput, atTop) -> {
+                if (getView() == view && isResumed() && getParentFragment() instanceof ArticleTabFragment) {
+                    ((ArticleTabFragment) getParentFragment()).onArticleFabScroll(
+                            this, view, dy, userInput, atTop);
+                }
+            });
+        }
         mPostVotes = PostVoteService.get(requireContext());
         mPostVotes.observe(getViewLifecycleOwner(), () -> mergeVoteChoices(mDisplayedData));
         mAuthorLocations = AuthorLocationService.bind(getContext(), requireActivity(), getViewLifecycleOwner(),
