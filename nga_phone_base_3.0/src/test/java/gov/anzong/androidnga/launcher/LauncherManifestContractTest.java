@@ -40,10 +40,10 @@ public class LauncherManifestContractTest {
     }
 
     @Test
-    public void permanentAliasesTargetMainAndDeclareBothShortcutMetadataAndLauncherFilter() throws Exception {
+    public void permanentAliasesTargetTheirDeclaredVariantAndNeverDeclareUnsupportedThemes() throws Exception {
         Element app = application();
         NodeList children = app.getChildNodes();
-        boolean mainDeclared = false;
+        List<String> declaredActivities = new ArrayList<>();
         int aliases = 0;
         for (int i = 0; i < children.getLength(); i++) {
             Node node = children.item(i);
@@ -51,19 +51,23 @@ public class LauncherManifestContractTest {
                 continue;
             }
             Element element = (Element) node;
-            if ("activity".equals(element.getTagName())
-                    && ".activity.MainActivity".equals(attr(element, "name"))) {
-                mainDeclared = true;
+            if ("activity".equals(element.getTagName())) {
+                declaredActivities.add(attr(element, "name"));
             }
             if (!"activity-alias".equals(element.getTagName())) {
                 continue;
             }
             aliases++;
-            assertTrue("alias target must be declared first", mainDeclared);
-            assertEquals(".activity.MainActivity", attr(element, "targetActivity"));
+            boolean miuix = ".launcher.MiuixLauncher".equals(attr(element, "name"));
+            assertEquals(miuix ? ".activity.MiuixMainActivity" : ".activity.MainActivity",
+                    attr(element, "targetActivity"));
+            assertTrue("alias target must be declared first",
+                    declaredActivities.contains(attr(element, "targetActivity")));
+            assertTrue("Android ignores theme on activity-alias", attr(element, "theme").isEmpty());
             assertEquals("true", attr(element, "exported"));
             Element metadata = namedChild(element, "meta-data", "android.app.shortcuts");
-            assertEquals("@xml/static_shortcuts", attr(metadata, "resource"));
+            assertEquals(miuix ? "@xml/static_shortcuts_miuix" : "@xml/static_shortcuts",
+                    attr(metadata, "resource"));
             assertEquals(1, element.getElementsByTagName("intent-filter").getLength());
             assertNotNull(namedDescendant(element, "action", "android.intent.action.MAIN"));
             assertNotNull(namedDescendant(element, "category", "android.intent.category.LAUNCHER"));
@@ -75,6 +79,76 @@ public class LauncherManifestContractTest {
         Element miuix = namedChild(app, "activity-alias", ".launcher.MiuixLauncher");
         assertEquals("false", attr(miuix, "enabled"));
         assertEquals("@mipmap/ic_miuix_launcher", attr(miuix, "icon"));
+    }
+
+    @Test
+    public void miuixRealTargetIsPermanentlyEnabledAndKeepsTheClassicActivityContract() throws Exception {
+        Element app = application();
+        Element main = namedChild(app, "activity", ".activity.MainActivity");
+        Element miuix = namedChild(app, "activity", ".activity.MiuixMainActivity");
+        assertEquals("@style/AppTheme.Launch", attr(main, "theme"));
+        assertEquals("@style/AppTheme.Launch.Miuix", attr(miuix, "theme"));
+        assertEquals(attr(main, "configChanges"), attr(miuix, "configChanges"));
+        for (String attribute : Arrays.asList("enabled", "exported")) {
+            assertEquals("true", attr(miuix, attribute));
+        }
+        assertTrue(attr(miuix, "launchMode").isEmpty()
+                || "standard".equals(attr(miuix, "launchMode")));
+        assertEquals(0, miuix.getElementsByTagName("intent-filter").getLength());
+        assertEquals(0, miuix.getElementsByTagName("meta-data").getLength());
+        String source = Files.readString(modulePath(
+                "src/main/java/gov/anzong/androidnga/activity/MiuixMainActivity.java"));
+        assertTrue(source.contains("class MiuixMainActivity extends MainActivity"));
+    }
+
+    @Test
+    public void miuixShortcutsUseTheEnabledMiuixRealTargetWithUnchangedIdsAndTopicData() throws Exception {
+        Element classic = parse(modulePath("src/main/res/xml/static_shortcuts.xml")).getDocumentElement();
+        Element miuix = parse(modulePath("src/main/res/xml/static_shortcuts_miuix.xml")).getDocumentElement();
+        NodeList classicItems = classic.getElementsByTagName("shortcut");
+        NodeList miuixItems = miuix.getElementsByTagName("shortcut");
+        assertEquals(2, miuixItems.getLength());
+        for (int i = 0; i < classicItems.getLength(); i++) {
+            Element oldItem = (Element) classicItems.item(i);
+            Element newItem = (Element) miuixItems.item(i);
+            for (String attribute : Arrays.asList("enabled", "icon", "shortcutId",
+                    "shortcutLongLabel", "shortcutShortLabel")) {
+                assertEquals(attr(oldItem, attribute), attr(newItem, attribute));
+            }
+            NodeList intents = newItem.getElementsByTagName("intent");
+            assertEquals(2, intents.getLength());
+            assertEquals("gov.anzong.androidnga.activity.MiuixMainActivity",
+                    attr((Element) intents.item(0), "targetClass"));
+            Element topic = (Element) intents.item(1);
+            Element oldTopic = (Element) oldItem.getElementsByTagName("intent").item(1);
+            assertEquals(attr(oldTopic, "targetClass"), attr(topic, "targetClass"));
+            assertEquals(attr(oldTopic, "data"), attr(topic, "data"));
+            for (int j = 0; j < intents.getLength(); j++) {
+                Element intent = (Element) intents.item(j);
+                assertEquals("android.intent.action.MAIN", attr(intent, "action"));
+                assertEquals("com.github.tophtab.ngajustworks", attr(intent, "targetPackage"));
+                assertFalse(attr(intent, "targetClass").contains("Launcher"));
+            }
+        }
+    }
+
+    @Test
+    public void debugShortcutOverlaysResolveInsideTheDebugApplicationRatherThanTheReleasePackage() throws Exception {
+        for (String resource : Arrays.asList("static_shortcuts", "static_shortcuts_miuix")) {
+            NodeList release = parse(modulePath("src/main/res/xml/" + resource + ".xml"))
+                    .getElementsByTagName("intent");
+            NodeList debug = parse(modulePath("src/debug/res/xml/" + resource + ".xml"))
+                    .getElementsByTagName("intent");
+            assertEquals(4, debug.getLength());
+            for (int i = 0; i < release.getLength(); i++) {
+                assertEquals("com.github.tophtab.ngajustworks.debug",
+                        attr((Element) debug.item(i), "targetPackage"));
+                for (String attribute : Arrays.asList("action", "targetClass", "data")) {
+                    assertEquals(attr((Element) release.item(i), attribute),
+                            attr((Element) debug.item(i), attribute));
+                }
+            }
+        }
     }
 
     @Test

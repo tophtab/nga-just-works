@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:accessibilityPaneTitle="@string/github_updater_accessibility"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <Space
+            android:layout_width="48dp"
+            android:layout_height="1dp" />
+        <TextView
+            android:id="@+id/updater_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:accessibilityHeading="true"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="@string/github_updater_title"
+            android:textColor="@color/github_updater_on_surface"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/updater_more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/github_updater_more_actions"
+            android:padding="12dp"
+            android:src="@drawable/ic_github_updater_more"
+            app:tint="@color/github_updater_on_surface" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/updater_version"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/github_updater_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/updater_date"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/github_updater_summary"
+        android:textSize="13sp" />
+    <TextView
+        android:id="@+id/updater_details"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:accessibilityHeading="true"
+        android:text="@string/github_updater_notes_heading"
+        android:textColor="@color/github_updater_on_surface"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+    <ScrollView
+        android:id="@+id/updater_notes_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="16dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
+        <TextView
+            android:id="@+id/updater_notes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:lineSpacingExtra="3dp"
+            android:textColor="@color/github_updater_on_surface"
+            android:textSize="14sp" />
+    </ScrollView>
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/github_updater_divider" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/updater_cancel"
+            style="@style/Widget.GithubUpdater.SecondaryButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/github_updater_accessibility_cancel"
+            android:text="@string/github_updater_cancel" />
+        <Button
+            android:id="@+id/updater_update"
+            style="@style/Widget.GithubUpdater.PrimaryButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/github_updater_accessibility_update"
+            android:text="@string/github_updater_update" />
+    </LinearLayout>
+</LinearLayout>

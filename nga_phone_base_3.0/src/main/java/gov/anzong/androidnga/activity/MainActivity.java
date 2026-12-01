@@ -42,6 +42,7 @@ public class MainActivity extends BaseActivity {
         mIsNightMode = ThemeManager.getInstance().isNightMode();
         setTitle(R.string.start_title);
         fixMultiMainActivityIssue();
+        gov.anzong.androidnga.update.GithubUpdateDialog.attach(this);
     }
 
     private void fixMultiMainActivityIssue() {
@@ -84,9 +85,8 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onResume() {
         if (mIsNightMode != ThemeManager.getInstance().isNightMode()) {
-            // getIntent() can still name the appearance alias that has since been disabled.
-            // Keep its data/extras, but always restart the real, permanently enabled activity.
-            Intent restart = new Intent(getIntent()).setClass(this, MainActivity.class);
+            // Preserve the real appearance-specific target instead of a disabled alias.
+            Intent restart = new Intent(getIntent()).setClass(this, getClass());
             finish();
             startActivity(restart);
         }

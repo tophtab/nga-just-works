@@ -14,7 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Changes only stable launcher aliases, never the real MainActivity or its task mode.
+ * Changes only stable launcher aliases, never either real MainActivity target or its task mode.
  *
  * These component names are persisted by Android and launchers: keep both aliases in
  * every future manifest, even if the icon design or appearance setting changes again.
@@ -24,6 +24,7 @@ public final class LauncherIconManager {
     private static final String CLASSIC_ALIAS = "gov.anzong.androidnga.launcher.ClassicLauncher";
     private static final String MIUIX_ALIAS = "gov.anzong.androidnga.launcher.MiuixLauncher";
     private static final String MAIN_ACTIVITY = "gov.anzong.androidnga.activity.MainActivity";
+    private static final String MIUIX_MAIN_ACTIVITY = "gov.anzong.androidnga.activity.MiuixMainActivity";
 
     /** Call after ThemeManager has read the stored preference, including on a cold start. */
     public static synchronized void sync(Context context, boolean miuixStyle) {
@@ -54,6 +55,7 @@ public final class LauncherIconManager {
         private final ComponentName classic;
         private final ComponentName miuix;
         private final ComponentName main;
+        private final ComponentName miuixMain;
 
         AndroidComponents(Context context) {
             Context app = context.getApplicationContext();
@@ -65,6 +67,7 @@ public final class LauncherIconManager {
             classic = new ComponentName(packageName, CLASSIC_ALIAS);
             miuix = new ComponentName(packageName, MIUIX_ALIAS);
             main = new ComponentName(packageName, MAIN_ACTIVITY);
+            miuixMain = new ComponentName(packageName, MIUIX_MAIN_ACTIVITY);
         }
 
         @Override
@@ -79,6 +82,11 @@ public final class LauncherIconManager {
 
         @Override
         public boolean resolvesToMain(LauncherIconPolicy.Alias alias) {
+            ComponentName expectedTarget = alias == LauncherIconPolicy.Alias.CLASSIC ? main : miuixMain;
+            // An enabled alias alone does not prove its real launch target is available.
+            if (!componentEnabled(expectedTarget) || !activityInfo(expectedTarget).applicationInfo.enabled) {
+                return false;
+            }
             // Do not use an explicit-component intent: that could resolve an alias without
             // a MAIN/LAUNCHER filter and would not prove it appears in the actual launcher.
             Intent launcher = new Intent(Intent.ACTION_MAIN)
@@ -90,7 +98,7 @@ public final class LauncherIconManager {
                 if (info != null && expectedName.equals(info.name)
                         && packageName.equals(info.packageName)
                         && componentEnabled(component(alias))
-                        && MAIN_ACTIVITY.equals(info.targetActivity)
+                        && expectedTarget.getClassName().equals(info.targetActivity)
                         && info.applicationInfo.enabled) {
                     return true;
                 }

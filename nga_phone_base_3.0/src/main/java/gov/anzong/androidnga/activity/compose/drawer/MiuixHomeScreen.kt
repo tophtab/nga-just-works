@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
+import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -143,6 +144,7 @@ internal fun MiuixHomeScreen(
                     SmallTopAppBar(
                         title = title,
                         color = navigationSurface.chrome.topBarColor,
+                        actionIconPadding = MiuixCardHorizontalMargin,
                         navigationIcon = {
                             if (!persistentRail) MiuixHomeAccount(onAccountClick, onLogin, false,
                                 accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })

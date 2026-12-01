@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,7 +38,6 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -47,8 +45,22 @@ import androidx.compose.foundation.shape.CircleShape
 
 /** Page tabs state the reader fragment publishes to its Miuix shell. */
 class MiuixReaderTabsState {
-    var pages by mutableStateOf<List<String>>(emptyList())
-    var selected by mutableIntStateOf(0)
+    internal var pagination by mutableStateOf(ReaderPaginationSelection())
+        private set
+
+    var pages: List<String>
+        get() = pagination.pages
+        set(value) { pagination = pagination.withPages(value) }
+
+    /** Pager/reader publication is a sync, not a second navigation request. */
+    var selected: Int
+        get() = pagination.selected
+        set(value) { pagination = pagination.syncSelected(value) }
+
+    internal fun selectFromUser(index: Int) {
+        pagination = pagination.selectFromUser(index)
+    }
+
     /** Presentation only; a null onReply callback still means no reply permission. */
     var replyVisible by mutableStateOf(true)
 }
@@ -114,18 +126,30 @@ private fun MiuixReaderPage(
         largeTitle = false,
         navIcon = MiuixNavIcon.Back,
         onNavigationClick = {
-            (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish()
+            if (activity is gov.anzong.androidnga.activity.BaseActivity) {
+                activity.navigateBackFromReaderToolbar()
+            } else {
+                (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish()
+            }
         },
         actions = { MiuixHostMenuActions(activity, menu) },
         onTitleClick = callbacks.onTitleClick,
         captureContentForBlur = false,
         topBarExtra = {
             if (tabs.pages.size > 1) {
-                TabRow(
-                    tabs = tabs.pages,
-                    selectedTabIndex = tabs.selected.coerceIn(0, tabs.pages.lastIndex),
+                MiuixReaderPageTabs(
+                    selection = tabs.pagination,
                     onTabSelected = { index ->
-                        if (index == tabs.selected) callbacks.onTabReselected() else callbacks.onTabSelected(index)
+                        // Resolve against live state: an old lazy callback can outlive its pages.
+                        if (index in tabs.pages.indices) {
+                            if (index == tabs.selected) {
+                                callbacks.onTabReselected()
+                            } else {
+                                // Publish before the native callback's synchronous observer echo.
+                                tabs.selectFromUser(index)
+                                callbacks.onTabSelected(index)
+                            }
+                        }
                     },
                     modifier = Modifier
                         .padding(horizontal = 12.dp)

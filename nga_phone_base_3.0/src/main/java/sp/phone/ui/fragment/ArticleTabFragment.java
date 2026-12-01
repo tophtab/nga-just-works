@@ -129,7 +129,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
         mMiuixTabs = new MiuixReaderTabsState();
         MiuixReaderCallbacks callbacks = new MiuixReaderCallbacks(
                 index -> {
-                    mViewPager.setCurrentItem(index, false);
+                    mViewPager.setCurrentItem(index, true);
                     return Unit.INSTANCE;
                 },
                 () -> {
@@ -207,7 +207,9 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
         int selected = mPagerAdapter.positionOfPage(state.currentPage);
         // Move through the tab layout so its highlight follows the pager even when the
         // library's scroll-offset threshold cannot see this non-animated jump.
-        if (selected >= 0) mTabLayout.setCurrentItem(selected, false);
+        if (selected >= 0 && selected != mViewPager.getCurrentItem()) {
+            mTabLayout.setCurrentItem(selected, false);
+        }
         mCurrentPage = mPagerAdapter.getActualPage(mViewPager.getCurrentItem());
         mTotalPages = state.paging == null || state.paging.totalPages == null ? 0 : state.paging.totalPages;
         mReplyCount = state.paging == null || state.paging.totalRows == null ? 0 : state.paging.totalRows;

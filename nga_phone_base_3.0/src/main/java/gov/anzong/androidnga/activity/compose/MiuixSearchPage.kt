@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,9 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
+import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
@@ -37,7 +45,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -61,7 +71,7 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                         .fillMaxWidth()
                         .background(MiuixTheme.colorScheme.surface)
                         .statusBarsPadding()
-                        .padding(end = 16.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = MiuixCardHorizontalMargin, end = MiuixCardHorizontalMargin, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MiuixNavigationIcon(MiuixNavIcon.Back, onBack)
@@ -150,22 +160,52 @@ private fun SearchOptions(viewModel: SearchViewModel, mode: Int) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+internal data class SearchHistoryHeaderPlacement(
+    val titleY: Int,
+    val clearX: Int,
+    val clearY: Int,
+    val height: Int,
+)
+
+internal fun searchHistoryHeaderPlacement(
+    width: Int,
+    title: IntSize,
+    clear: IntSize,
+    gap: Int,
+): SearchHistoryHeaderPlacement {
+    if (title.width + gap + clear.width > width) {
+        return SearchHistoryHeaderPlacement(
+            titleY = 0,
+            clearX = width - clear.width,
+            clearY = title.height + gap,
+            height = title.height + gap + clear.height,
+        )
+    }
+    val height = maxOf(title.height, clear.height)
+    return SearchHistoryHeaderPlacement(
+        titleY = (height - title.height) / 2,
+        clearX = width - clear.width,
+        clearY = (height - clear.height) / 2,
+        height = height,
+    )
+}
+
 @Composable
 private fun SearchHistory(viewModel: SearchViewModel, onSearch: (String) -> Unit) {
     val history by viewModel.keyList.observeAsState(emptyList())
+    SearchHistoryContent(history, onSearch, viewModel::deleteHistory, viewModel::clearHistory)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SearchHistoryContent(
+    history: List<String>,
+    onSearch: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onClear: () -> Unit,
+) {
     if (history.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
-        TextButton(
-            text = "全部清除",
-            onClick = { viewModel.clearHistory() },
-            modifier = Modifier.padding(end = 16.dp),
-        )
-    }
+    SearchHistoryHeader(onClear)
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -174,7 +214,57 @@ private fun SearchHistory(viewModel: SearchViewModel, onSearch: (String) -> Unit
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         history.forEach { key ->
-            HistoryChip(key, onClick = { onSearch(key) }, onDelete = { viewModel.deleteHistory(key) })
+            HistoryChip(key, onClick = { onSearch(key) }, onDelete = { onDelete(key) })
+        }
+    }
+}
+
+@Composable
+private fun SearchHistoryHeader(onClear: () -> Unit) {
+    Layout(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 28.dp, end = 16.dp, bottom = 8.dp),
+        content = {
+            SmallTitle(text = "搜索历史", insideMargin = PaddingValues(vertical = 8.dp))
+            // Keep one 48dp click owner; only the inner surface and text are visually compact.
+            Button(
+                onClick = onClear,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+                cornerRadius = 10.dp,
+                insideMargin = PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(color = Color.Transparent),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .testTag("search-history-clear-visual")
+                        .squircleBackground(MiuixTheme.colorScheme.secondaryVariant, 10.dp)
+                        .heightIn(min = 28.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "全部清除",
+                        color = MiuixTheme.colorScheme.onSecondaryVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                    )
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val title = measurables[0].measure(childConstraints)
+        val clear = measurables[1].measure(childConstraints)
+        val placement = searchHistoryHeaderPlacement(
+            constraints.maxWidth,
+            IntSize(title.width, title.height),
+            IntSize(clear.width, clear.height),
+            8.dp.roundToPx(),
+        )
+        layout(constraints.maxWidth, placement.height) {
+            title.placeRelative(0, placement.titleY)
+            clear.placeRelative(placement.clearX, placement.clearY)
         }
     }
 }

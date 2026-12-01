@@ -25,6 +25,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.ArticleListActivity
 import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.activity.MainActivity
+import gov.anzong.androidnga.activity.MiuixMainActivity
 import gov.anzong.androidnga.activity.PostActivity
 import gov.anzong.androidnga.activity.ProfileActivity
 import gov.anzong.androidnga.activity.RecentNotificationActivity
@@ -141,6 +142,7 @@ object TabletSplit {
             setOf(
                 // home | board (also search results and favourites, which are topic lists)
                 pair(app, MainActivity::class.java, TopicListActivity::class.java, attributes),
+                pair(app, MiuixMainActivity::class.java, TopicListActivity::class.java, attributes),
                 pair(app, "gov.anzong.androidnga.launcher.ClassicLauncher", TopicListActivity::class.java, attributes),
                 pair(app, "gov.anzong.androidnga.launcher.MiuixLauncher", TopicListActivity::class.java, attributes),
                 // topic list | thread, and the other lists that open threads: notifications and
@@ -162,7 +164,8 @@ object TabletSplit {
     private const val EXPECTED_NATIVE_TRANSITION = "gov.anzong.androidnga.expected_native_split_transition"
 
     internal fun matchesTransitionPair(primary: String, secondary: String): Boolean = when (secondary) {
-        TopicListActivity::class.java.name -> primary == MainActivity::class.java.name
+        TopicListActivity::class.java.name -> primary == MainActivity::class.java.name ||
+            primary == MiuixMainActivity::class.java.name
         ArticleListActivity::class.java.name -> primary in setOf(TopicListActivity::class.java.name,
             RecentNotificationActivity::class.java.name, LauncherSubActivity::class.java.name)
         PostActivity::class.java.name -> primary == ArticleListActivity::class.java.name || primary == TopicListActivity::class.java.name

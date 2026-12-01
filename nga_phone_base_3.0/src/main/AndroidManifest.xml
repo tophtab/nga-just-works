@@ -53,9 +53,18 @@
             android:theme="@style/AppTheme.Launch"
             android:exported="true" />
 
+        <activity
+            android:name=".activity.MiuixMainActivity"
+            android:configChanges="orientation|screenSize|locale|screenLayout|smallestScreenSize"
+            android:enabled="true"
+            android:icon="@mipmap/ic_miuix_launcher"
+            android:label="@string/app_name"
+            android:theme="@style/AppTheme.Launch.Miuix"
+            android:exported="true" />
+
         <!-- Stable launcher identities. Keep both aliases in future releases: Android stores
-             per-component enabled overrides. Never disable the real MainActivity above;
-             direct intents and static shortcut back stacks must continue to target it. -->
+             per-component enabled overrides. Never disable either real MainActivity target;
+             direct intents and static shortcut back stacks must keep resolving to their variant. -->
         <activity-alias
             android:name=".launcher.ClassicLauncher"
             android:targetActivity=".activity.MainActivity"
@@ -73,14 +82,14 @@
         </activity-alias>
         <activity-alias
             android:name=".launcher.MiuixLauncher"
-            android:targetActivity=".activity.MainActivity"
+            android:targetActivity=".activity.MiuixMainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_miuix_launcher"
             android:label="@string/app_name">
             <meta-data
                 android:name="android.app.shortcuts"
-                android:resource="@xml/static_shortcuts" />
+                android:resource="@xml/static_shortcuts_miuix" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

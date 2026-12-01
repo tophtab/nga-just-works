@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="github_updater_title">New version %1$s available</string>
+    <string name="github_updater_version">Version %1$s</string>
+    <string name="github_updater_date">Published %1$s</string>
+    <string name="github_updater_notes_heading">What’s new</string>
+    <string name="github_updater_empty_notes">No release notes provided</string>
+    <string name="github_updater_more_actions">More update actions</string>
+    <string name="github_updater_view_release">View GitHub release</string>
+    <string name="github_updater_skip">Skip this version</string>
+    <string name="github_updater_cancel">Cancel</string>
+    <string name="github_updater_update">Update</string>
+    <string name="github_updater_accessibility">Update details; scroll to read the release notes</string>
+    <string name="github_updater_accessibility_cancel">Close update notice</string>
+    <string name="github_updater_accessibility_update">Open this version’s APK download</string>
+    <string name="github_updater_open_failed">No app can open this link</string>
+    <string name="github_updater_skip_failed">Could not save the skipped version. Try again.</string>
+</resources>

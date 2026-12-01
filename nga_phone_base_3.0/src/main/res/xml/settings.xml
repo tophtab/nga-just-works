@@ -178,4 +178,16 @@
         android:key="pref_ai_settings"
         android:title="@string/ai_settings_title" />
 
+    <PreferenceCategory>
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="github_auto_check_updates"
+            android:summary="@string/github_updater_auto_check_summary"
+            android:title="@string/github_updater_auto_check" />
+
+        <Preference
+            android:key="github_check_updates"
+            android:title="@string/github_updater_check" />
+    </PreferenceCategory>
+
 </PreferenceScreen>
