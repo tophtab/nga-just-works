@@ -5,8 +5,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.test.core.app.ActivityScenario
@@ -89,7 +87,7 @@ class MiuixThreeTabsInstrumentedTest {
                     setContent {
                         Box(Modifier.fillMaxSize()) {
                             MiuixHomeScreen("NGA Just Works", emptyList(), ForumBoardViewModel,
-                                emptyList(), MiuixDrawerEntry("设置", Icons.Outlined.Notifications) {}, {}, {}, { _, _ -> })
+                                emptyList(), {}, {}, { _, _ -> })
                         }
                     }
                 })

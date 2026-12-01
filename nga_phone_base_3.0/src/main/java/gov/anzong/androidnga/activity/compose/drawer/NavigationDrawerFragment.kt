@@ -124,9 +124,6 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 },
                 MiuixDrawerEntry("设置", MiuixIcons.Info) { viewModel.startSettingsPage(activity) },
             ),
-            footer = MiuixDrawerEntry("关于", MiuixIcons.Info) {
-                viewModel.startAboutNgaClient(activity)
-            },
             onNotifications = { viewModel.startNotificationActivity(activity) },
             notificationCount = notificationCount,
             onLogin = { viewModel.startLoginPage(activity) },
@@ -392,10 +389,6 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                             extra = extra
                         )
                         Spacer(modifier = Modifier.weight(1f))
-                        NavigationItem(
-                            label = "关于",
-                            iconId = R.drawable.ic_action_about,
-                            onClick = { viewModel.startAboutNgaClient(requireActivity()) })
                     }
 
                 }
