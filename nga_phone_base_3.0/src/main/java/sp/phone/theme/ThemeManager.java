@@ -92,6 +92,7 @@ public class ThemeManager implements SharedPreferences.OnSharedPreferenceChangeL
         mMiuixStyle = readMiuixStyle(mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE));
         mWebViewTheme = null;
         gov.anzong.androidnga.ui.TabletSplit.apply(mContext);
+        gov.anzong.androidnga.appearance.stats.AppearanceStatisticsReporter.onEffectiveAppearanceChanged();
     }
 
     public static ThemeManager getInstance() {
