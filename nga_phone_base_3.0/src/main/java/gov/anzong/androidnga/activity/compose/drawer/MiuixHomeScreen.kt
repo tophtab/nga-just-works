@@ -94,7 +94,6 @@ internal fun MiuixHomeScreen(
     menu: List<OptionMenuData>,
     forumBoardViewModel: ForumBoardViewModel,
     entries: List<MiuixDrawerEntry>,
-    footer: MiuixDrawerEntry,
     onNotifications: () -> Unit,
     onLogin: () -> Unit,
     onAccountClick: (User?, Int) -> Unit,
@@ -156,7 +155,6 @@ internal fun MiuixHomeScreen(
                                     badgeCount = notificationCount, onClick = onNotifications))
                                 menu.filter { it.type != OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
                                 entries.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
-                                add(MiuixAction(footer.title, onClick = footer.onClick))
                             }, fitAllItems = true)
                         },
                     )

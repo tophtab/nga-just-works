@@ -20,13 +20,13 @@ class GithubUpdateSettingsContractTest {
             .map { document.getElementsByTagName("*").item(it) as Element }
             .firstOrNull { it.getAttribute("android:key") == key }
 
-    @Test fun bottomGroupContainsAutoThenManualWithNoFollowingSettings() {
+    @Test fun bottomGroupContainsAutoThenManualThenAbout() {
         val document = xml("xml/settings.xml")
         val topLevel = children(document.documentElement)
         val lastGroup = topLevel.last()
         assertEquals("PreferenceCategory", lastGroup.tagName)
         assertFalse(lastGroup.hasAttribute("android:title"))
-        assertEquals(listOf("github_auto_check_updates", "github_check_updates"),
+        assertEquals(listOf("github_auto_check_updates", "github_check_updates", "about"),
             children(lastGroup).map { it.getAttribute("android:key") })
 
     }

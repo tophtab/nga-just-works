@@ -188,6 +188,11 @@
         <Preference
             android:key="github_check_updates"
             android:title="@string/github_updater_check" />
+
+        <Preference
+            android:key="about"
+            android:persistent="false"
+            android:title="@string/about" />
     </PreferenceCategory>
 
 </PreferenceScreen>

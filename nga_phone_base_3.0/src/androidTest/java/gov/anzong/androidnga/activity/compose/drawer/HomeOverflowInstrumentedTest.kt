@@ -55,7 +55,7 @@ class HomeOverflowInstrumentedTest {
                         origin[0] + decor.width - (insets?.right ?: 0), origin[1] + decor.height - (insets?.bottom ?: 0))
                 }
             }
-            val labels = listOf("我的主题", "我的回复", "我的缓存", "短消息", "收藏夹", "添加版面ID", "由URL读取", "清理收藏板块", "设置", "关于")
+            val labels = listOf("我的主题", "我的回复", "我的缓存", "短消息", "收藏夹", "添加版面ID", "由URL读取", "清理收藏板块", "设置")
             val more = awaitNodes { nodes -> nodes.any { it.contentDescription == "更多选项" } }.single { it.contentDescription == "更多选项" }
             assertTrue(clickable(more).performAction(AccessibilityNodeInfo.ACTION_CLICK))
             awaitNodes { nodes -> labels.all { label -> nodes.any { it.text?.toString() == label } } }

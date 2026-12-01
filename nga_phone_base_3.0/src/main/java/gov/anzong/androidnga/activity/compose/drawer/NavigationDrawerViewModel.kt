@@ -13,7 +13,6 @@ import androidx.lifecycle.ViewModel
 import com.alibaba.android.arouter.launcher.ARouter
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.activity.AboutActivity
 import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.TopicCacheActivity
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel.addBookmarkBoard
@@ -80,10 +79,6 @@ class NavigationDrawerViewModel : ViewModel() {
 
     fun forwardWithUrl(fragment: Fragment) {
         UrlInputDialogFragment().show(fragment.childFragmentManager)
-    }
-
-    fun startAboutNgaClient(activity: Activity) {
-        activity.startActivity(Intent(activity, AboutActivity::class.java))
     }
 
     fun startNotificationActivity(activity: Activity) {

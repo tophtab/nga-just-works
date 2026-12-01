@@ -8,8 +8,6 @@ import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -47,7 +45,7 @@ class MiuixUpgradeInstrumentedTest {
                             Box(Modifier.fillMaxSize()) {
                                 Box(Modifier.width(width.value.dp)) {
                                     MiuixHomeScreen("Miuix lifecycle regression", emptyList(), model, emptyList(),
-                                        MiuixDrawerEntry("设置", Icons.Outlined.Notifications) {}, {}, {}, { _, _ -> })
+                                        {}, {}, { _, _ -> })
                                 }
                             }
                         }
