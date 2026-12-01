@@ -20,6 +20,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.SettingsActivity
 import java.io.File
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -28,6 +29,8 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class GithubUpdateSheetRenderingInstrumentedTest {
+    @get:Rule val classicAppearance = GithubUpdateAppearanceFixture(miuix = false)
+
     @Test fun lightAppCompatHostShowsPrimaryActionAndRoundCorners() = verifyCase("light", false, 1f, false)
     @Test fun darkAppCompatHostShowsPrimaryActionAndRoundCorners() = verifyCase("dark", true, 1f, false)
     @Test fun largeFontShortWindowKeepsActionsAndScrollableNotes() = verifyCase("large-short", false, 1.3f, true)
