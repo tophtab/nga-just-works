@@ -228,7 +228,6 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Bool
             // IconButton's circular clip and never a new Row item that displaces overflow.
             Box(
                 modifier = Modifier
-                    .padding(end = if (overflow.isEmpty() && action === icons.last()) 16.dp else 0.dp)
                     .then(if (action.badgeCount != null) Modifier.size(48.dp) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
@@ -236,8 +235,8 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Bool
                     onClick = action.onClick,
                     enabled = action.enabled,
                     modifier = if (action.badgeCount != null) Modifier.size(48.dp) else Modifier,
-                    minWidth = if (action.badgeCount != null) 44.dp else 40.dp,
-                    minHeight = if (action.badgeCount != null) 44.dp else 40.dp,
+                    minWidth = 44.dp,
+                    minHeight = 44.dp,
                 ) {
                     ActionIcon(action)
                 }
@@ -306,7 +305,9 @@ fun MiuixOverflowMenu(
     var showPopup by remember { mutableStateOf(false) }
     var holdDown by remember { mutableStateOf(false) }
     IconButton(
-        modifier = modifier.padding(end = 16.dp),
+        modifier = modifier,
+        minWidth = 44.dp,
+        minHeight = 44.dp,
         onClick = {
             showPopup = true
             holdDown = true

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The target activity owns this theme: activity-alias cannot override a launch theme. -->
+    <style name="AppTheme.Launch.Miuix" parent="@style/AppTheme.Launch">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/ic_miuix_launcher_background</item>
+        <item name="android:navigationBarColor">@color/ic_miuix_launcher_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@drawable/startup_background_miuix</item>
+    </style>
+</resources>

@@ -1,0 +1,378 @@
+package gov.anzong.androidnga.update
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.format.DateFormat
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.TextView
+import android.widget.Toast
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.FragmentOnAttachListener
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.MainActivity
+import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.PreferenceKey
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Date
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Minimal MainActivity integration hook. Parent calls this after MainActivity.onCreate completes. */
+object GithubUpdateDialog {
+    /** Kept for the existing home-screen integration. */
+    @JvmStatic fun attach(activity: MainActivity) { GithubUpdateHostBinding.bind(activity, triggerAutomaticCheck = true) }
+
+    /** Settings owns no automatic check; its retained binding services explicit user actions only. */
+    @JvmStatic fun checkManually(activity: FragmentActivity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        // Start the explicit request even if FragmentManager is briefly state-saved;
+        // the retained ViewModel keeps it until the host binding can be reinstalled.
+        val owner = ViewModelProvider(activity).get(GithubUpdateViewModel::class.java)
+        owner.controller.requestManually()
+        if (GithubUpdateHostBinding.bind(activity, triggerAutomaticCheck = false) == null) {
+            val retry = object : LifecycleEventObserver {
+                override fun onStateChanged(source: androidx.lifecycle.LifecycleOwner, event: Lifecycle.Event) {
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        GithubUpdateHostBinding.bind(activity, triggerAutomaticCheck = false)
+                        activity.lifecycle.removeObserver(this)
+                    } else if (event == Lifecycle.Event.ON_DESTROY) activity.lifecycle.removeObserver(this)
+                }
+            }
+            activity.lifecycle.addObserver(retry)
+        }
+    }
+}
+
+/** Activity-retained request owner. Holds only application-scoped dependencies, never an Activity. */
+class GithubUpdateViewModel(application: android.app.Application) : AndroidViewModel(application) {
+    private val repository = GithubReleaseRepository()
+    private val skipped = PreferenceSkippedTagStore(application)
+    val changes = MutableStateFlow(0)
+    val controller = GithubUpdateController(
+        installedVersion = application.packageManager.getPackageInfo(application.packageName, 0).versionName.orEmpty(),
+        loader = repository,
+        store = skipped,
+        shown = GithubShownTagsProcess.instance,
+        dispatch = { task -> android.os.Handler(android.os.Looper.getMainLooper()).post(task) },
+        onChanged = { changes.value++ },
+    )
+    override fun onCleared() = controller.close()
+}
+
+/** No Activity references: this gate lasts exactly as long as the process. */
+private object GithubShownTagsProcess { val instance = GithubShownTags() }
+
+internal fun isAllowedGithubUpdateUrl(release: GithubRelease, candidate: String): Boolean =
+    candidate == release.apkUrl || candidate == release.releasePageUrl
+
+private class PreferenceSkippedTagStore(private val context: android.content.Context) : GithubSkippedTagStore {
+    private val preferences get() = context.getSharedPreferences("github_updater", android.content.Context.MODE_PRIVATE)
+    override fun read(): String? = preferences.getString(KEY_LAST_SKIPPED, null)
+    override fun write(tag: String): Boolean = preferences.edit().putString(KEY_LAST_SKIPPED, tag).commit()
+    companion object { const val KEY_LAST_SKIPPED = "last_skipped_stable_tag" }
+}
+
+/** Arbitrates against the restored legacy upgrade DialogFragment; listener is removed on teardown. */
+internal class GithubUpdateHostBinding(
+    private val activity: FragmentActivity,
+    private val triggerAutomaticCheck: Boolean,
+) : FragmentManager.FragmentLifecycleCallbacks() {
+    private val closed = AtomicBoolean(false)
+    internal val owner = ViewModelProvider(activity).get(GithubUpdateViewModel::class.java)
+    private val host = AndroidUpdateHost(activity)
+    private val dialogManager get() = activity.supportFragmentManager
+    private val preferences get() = PreferenceUtils.getDefaultPreferences()
+    private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES) syncAutoPreference()
+    }
+    private val fragmentListener = FragmentOnAttachListener { _, fragment ->
+        if (fragment is androidx.fragment.app.DialogFragment && fragment !is GithubUpdateSheetFragment && owner.controller.pending != null) {
+            // Retry arbitration after a blocking dialog is attached; never dismiss the old UI.
+            owner.changes.value = owner.changes.value + 1
+        }
+    }
+    private val lifecycleObserver = LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_RESUME -> {
+                syncAutoPreference()
+                if (triggerAutomaticCheck) owner.controller.requestAutomaticOnce()
+            activity.window.decorView.post { consumePendingResult() }
+            }
+            Lifecycle.Event.ON_DESTROY -> close()
+            else -> Unit
+        }
+    }
+
+    init {
+        preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
+        activity.lifecycle.addObserver(lifecycleObserver)
+        syncAutoPreference()
+        dialogManager.addFragmentOnAttachListener(fragmentListener)
+        dialogManager.registerFragmentLifecycleCallbacks(this, true)
+        dialogManager.findFragmentByTag(GithubUpdateSheetFragment.TAG)?.arguments?.getString(GithubUpdateSheetFragment.visibleTagKey())?.let {
+            owner.controller.rememberVisible(it)
+            GithubShownTagsProcess.instance.activate(it)
+        }
+        activity.lifecycleScope.launch {
+            activity.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                owner.changes.collect { activity.window.decorView.post { consumePendingResult() } }
+            }
+        }
+        if (triggerAutomaticCheck) owner.controller.requestAutomaticOnce()
+    }
+
+    private fun syncAutoPreference() {
+        if (!closed.get()) owner.controller.setAutoEnabled(PreferenceUtils.getData(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, true))
+        if (!closed.get() && triggerAutomaticCheck) owner.controller.requestAutomaticOnce()
+    }
+
+    private fun consumePendingResult() {
+        if (!closed.get() && host.canPresent) {
+            owner.controller.present(host)
+            when (owner.controller.takeFeedback()) {
+                GithubUpdateFeedback.LATEST -> host.showFeedback(GithubUpdateFeedback.LATEST)
+                GithubUpdateFeedback.CHECK_FAILED -> host.showFeedback(GithubUpdateFeedback.CHECK_FAILED)
+                null -> Unit
+            }
+        }
+    }
+
+    override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
+        if (f is GithubUpdateSheetFragment) f.visibleTag()?.let(GithubShownTagsProcess.instance::dismiss)
+        if (owner.controller.pending != null) owner.changes.value = owner.changes.value + 1
+    }
+
+    fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        activity.lifecycle.removeObserver(lifecycleObserver)
+        preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        dialogManager.removeFragmentOnAttachListener(fragmentListener)
+        dialogManager.unregisterFragmentLifecycleCallbacks(this)
+    }
+
+    companion object {
+        private const val TAG = "GithubUpdateHostBinding"
+        fun bind(activity: FragmentActivity, triggerAutomaticCheck: Boolean): GithubUpdateHostBinding? {
+            if (activity.isFinishing || activity.isDestroyed) return null
+            val fm = activity.supportFragmentManager
+            val existingFragment = fm.findFragmentByTag(TAG)
+            if (existingFragment != null) return (existingFragment as? GithubUpdateBindingFragment)?.binding
+            // Settings clicks may happen after state save: don't install listeners or transact UI.
+            return try {
+                fm.beginTransaction().add(GithubUpdateBindingFragment.newInstance(triggerAutomaticCheck), TAG).commitNow()
+                (fm.findFragmentByTag(TAG) as? GithubUpdateBindingFragment)?.binding
+            } catch (_: IllegalStateException) {
+                null
+            }
+        }
+    }
+
+}
+
+/** Public no-arg Fragment class so FragmentManager can restore the host after process recreation. */
+class GithubUpdateBindingFragment : Fragment() {
+    internal var binding: GithubUpdateHostBinding? = null
+    private var triggerAutomaticCheck = false
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        triggerAutomaticCheck = arguments?.getBoolean(ARG_AUTO, false) ?: false
+    }
+    override fun onAttach(context: android.content.Context) {
+        super.onAttach(context)
+        triggerAutomaticCheck = arguments?.getBoolean(ARG_AUTO, false) ?: false
+        binding = (activity as? FragmentActivity)?.let { GithubUpdateHostBinding(it, triggerAutomaticCheck) }
+    }
+    override fun onDetach() {
+        binding?.close()
+        binding = null
+        super.onDetach()
+    }
+    override fun onDestroy() {
+        binding?.close()
+        binding = null
+        super.onDestroy()
+    }
+    companion object {
+        private const val ARG_AUTO = "github_auto_check_binding"
+        fun newInstance(triggerAutomaticCheck: Boolean) = GithubUpdateBindingFragment().apply {
+            arguments = Bundle().apply { putBoolean(ARG_AUTO, triggerAutomaticCheck) }
+        }
+    }
+}
+
+private class AndroidUpdateHost(private val activity: FragmentActivity) : GithubUpdateHost {
+    override val canPresent: Boolean
+        get() = !activity.isFinishing && !activity.isDestroyed &&
+            activity.lifecycle.currentState == Lifecycle.State.RESUMED &&
+            !activity.supportFragmentManager.isDestroyed && !activity.supportFragmentManager.isStateSaved
+    override val hasBlockingDialog: Boolean
+        get() = GithubShownTagsProcess.instance.hasActive() || hasBlockingDialogs(activity.supportFragmentManager)
+
+    private fun hasBlockingDialogs(manager: FragmentManager): Boolean = manager.fragments.any { fragment ->
+        fragment.isAdded && ((fragment is androidx.fragment.app.DialogFragment && fragment !is GithubUpdateSheetFragment) ||
+            hasBlockingDialogs(fragment.childFragmentManager))
+    }
+    override fun show(release: GithubRelease): Boolean {
+        if (!canPresent || hasBlockingDialog) return false
+        val manager = activity.supportFragmentManager
+        if (manager.findFragmentByTag(GithubUpdateSheetFragment.TAG) != null) return true
+        return try {
+            val fragment = GithubUpdateSheetFragment.newInstance(release)
+            fragment.showNow(manager, GithubUpdateSheetFragment.TAG)
+            val shown = manager.findFragmentByTag(GithubUpdateSheetFragment.TAG) != null
+            if (shown) {
+                GithubShownTagsProcess.instance.activate(release.version.tag)
+                fragment.setOnDismissListener { GithubShownTagsProcess.instance.dismiss(release.version.tag) }
+            }
+            shown
+        } catch (_: IllegalStateException) { false }
+    }
+    override fun showFeedback(feedback: GithubUpdateFeedback) {
+        if (!canPresent) return
+        val message = when (feedback) {
+            GithubUpdateFeedback.LATEST -> R.string.github_updater_latest
+            GithubUpdateFeedback.CHECK_FAILED -> R.string.github_updater_check_failed
+        }
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+    }
+}
+
+class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
+    private var release: GithubRelease? = null
+    private var popupMenu: androidx.appcompat.widget.PopupMenu? = null
+    private var dismissListener: (() -> Unit)? = null
+    internal fun visibleTag(): String? = arguments?.getString(ARG_TAG)
+    internal fun setOnDismissListener(listener: () -> Unit) { dismissListener = listener }
+    override fun getTheme(): Int = R.style.Theme_GithubUpdater_BottomSheet
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val tag = requireArguments().getString(ARG_TAG) ?: return
+        release = GithubReleaseParser.parse(requireArguments().getString(ARG_JSON).orEmpty())
+            ?.takeIf { it.version.tag == tag }
+        if (release == null) dismissAllowingStateLoss()
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View = inflater.inflate(R.layout.dialog_github_update, parent, false)
+
+    override fun onViewCreated(view: View, state: Bundle?) {
+        super.onViewCreated(view, state)
+        val current = release ?: return
+        view.findViewById<TextView>(R.id.updater_title).text = getString(R.string.github_updater_title, current.version.tag)
+        view.findViewById<TextView>(R.id.updater_version).text = getString(R.string.github_updater_version, current.version.tag)
+        view.findViewById<TextView>(R.id.updater_date).text = getString(R.string.github_updater_date, DateFormat.getMediumDateFormat(requireContext()).format(Date.from(current.publishedAt)))
+        view.findViewById<TextView>(R.id.updater_notes).text = current.notes.ifBlank { getString(R.string.github_updater_empty_notes) }
+        view.findViewById<ImageButton>(R.id.updater_more).setOnClickListener { showMoreActions(current) }
+        view.findViewById<Button>(R.id.updater_cancel).setOnClickListener { markDismissed(); dismiss() }
+        view.findViewById<Button>(R.id.updater_update).setOnClickListener { open(current.apkUrl) }
+    }
+
+    private fun showMoreActions(current: GithubRelease) {
+        popupMenu?.dismiss()
+        val menu = androidx.appcompat.widget.PopupMenu(requireContext(), requireView().findViewById(R.id.updater_more))
+        popupMenu = menu
+        menu.menu.add(0, MENU_RELEASE, 0, R.string.github_updater_view_release)
+        menu.menu.add(0, MENU_SKIP, 1, R.string.github_updater_skip)
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_RELEASE -> open(current.releasePageUrl)
+                MENU_SKIP -> {
+                    val saved = ViewModelProvider(requireActivity()).get(GithubUpdateViewModel::class.java).controller.skip(current.version.tag)
+                    if (!saved) {
+                        Toast.makeText(requireContext(), R.string.github_updater_skip_failed, Toast.LENGTH_SHORT).show()
+                        return@setOnMenuItemClickListener false
+                    }
+                    markDismissed()
+                    dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+        menu.show()
+    }
+
+    override fun onDestroyView() {
+        popupMenu?.setOnMenuItemClickListener(null)
+        popupMenu?.dismiss()
+        popupMenu = null
+        super.onDestroyView()
+    }
+
+    private fun markDismissed() {
+        release?.let { current ->
+            GithubShownTagsProcess.instance.dismiss(current.version.tag)
+            dismissListener?.invoke()
+        }
+    }
+
+    override fun onDismiss(dialog: android.content.DialogInterface) {
+        markDismissed()
+        super.onDismiss(dialog)
+    }
+
+    private fun open(url: String): Boolean {
+        val allowed = release?.let { isAllowedGithubUpdateUrl(it, url) } == true
+        if (!allowed) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            markDismissed()
+            dismiss()
+            true
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(requireContext(), R.string.github_updater_open_failed, Toast.LENGTH_SHORT).show()
+            false
+        } catch (_: SecurityException) {
+            Toast.makeText(requireContext(), R.string.github_updater_open_failed, Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.let { window ->
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            val sheet = window.decorView.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return@let
+            val metrics = resources.displayMetrics
+            val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0 else 0
+            val maxHeight = (metrics.heightPixels - topInset - (24 * metrics.density).toInt()).coerceAtLeast(1)
+            sheet.layoutParams = sheet.layoutParams.apply { height = minOf((metrics.heightPixels * 0.82f).toInt(), maxHeight) }
+            sheet.setBackgroundResource(R.drawable.github_updater_sheet_bg)
+            BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+        }
+    }
+
+    companion object {
+        const val TAG = "GithubUpdateSheetFragment"
+        private const val ARG_TAG = "github_update_tag"
+        private const val ARG_JSON = "github_update_json"
+        private const val ARG_VISIBLE_TAG = "github_update_visible_tag"
+        internal fun visibleTagKey() = ARG_VISIBLE_TAG
+        private const val MENU_RELEASE = 1
+        private const val MENU_SKIP = 2
+        fun newInstance(release: GithubRelease) = GithubUpdateSheetFragment().apply {
+            arguments = Bundle().apply {
+                putString(ARG_TAG, release.version.tag)
+                putString(ARG_VISIBLE_TAG, release.version.tag)
+                putString(ARG_JSON, GithubReleaseSavedJson.serialize(release))
+            }
+        }
+    }
+}

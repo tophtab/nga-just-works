@@ -260,6 +260,7 @@ private fun ForumBoardGridItemView(
     val paddingValue = 4.dp
     val imageSize = 48.dp
     val miuix = isMiuixComposition
+    val sourceActivity = LocalActivity.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -268,8 +269,8 @@ private fun ForumBoardGridItemView(
             .fillMaxWidth()
             .then(if (miuix) Modifier.miuixBoardTile() else Modifier)
             .clickable {
-                if (clickEnabled) {
-                    forumBoardViewModel.showTopicList(child)
+                if (clickEnabled && sourceActivity != null) {
+                    forumBoardViewModel.showTopicList(child, sourceActivity)
                 }
             }
     ) {

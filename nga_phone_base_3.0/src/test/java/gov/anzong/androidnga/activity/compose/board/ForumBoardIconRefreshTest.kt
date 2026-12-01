@@ -244,7 +244,7 @@ class ForumBoardIconRefreshTest {
         assertTrue(source.contains("error = painterResource(id = R.drawable.default_board_icon)"))
         assertTrue(source.contains("remember(boardData.id, revision) { boardRenderSnapshot(boardData) }"))
         assertFalse(source.contains("key(revision)"))
-        assertTrue(source.contains("forumBoardViewModel.showTopicList(child)"))
+        assertTrue(source.contains("forumBoardViewModel.showTopicList(child, sourceActivity)"))
         assertTrue(source.contains("bookmarkStableKey"))
         assertTrue(source.contains("customActions"))
     }

@@ -6,6 +6,12 @@ import gov.anzong.androidnga.base.util.ContextUtils;
 
 public class PreferenceKey {
 
+    public static final String KEY_GITHUB_AUTO_CHECK_UPDATES = "github_auto_check_updates";
+
+    public static final String KEY_GITHUB_CHECK_UPDATES = "github_check_updates";
+
+    public static final String KEY_ABOUT = "about";
+
     public static final String HIDE_POST_REPLY_ON_SCROLL = "key_hide_post_reply_on_scroll";
 
     public static final String PREFERENCE_AVATAR = "avatar";

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
+import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -93,7 +94,6 @@ internal fun MiuixHomeScreen(
     menu: List<OptionMenuData>,
     forumBoardViewModel: ForumBoardViewModel,
     entries: List<MiuixDrawerEntry>,
-    footer: MiuixDrawerEntry,
     onNotifications: () -> Unit,
     onLogin: () -> Unit,
     onAccountClick: (User?, Int) -> Unit,
@@ -143,6 +143,7 @@ internal fun MiuixHomeScreen(
                     SmallTopAppBar(
                         title = title,
                         color = navigationSurface.chrome.topBarColor,
+                        actionIconPadding = MiuixCardHorizontalMargin,
                         navigationIcon = {
                             if (!persistentRail) MiuixHomeAccount(onAccountClick, onLogin, false,
                                 accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })
@@ -154,7 +155,6 @@ internal fun MiuixHomeScreen(
                                     badgeCount = notificationCount, onClick = onNotifications))
                                 menu.filter { it.type != OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
                                 entries.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
-                                add(MiuixAction(footer.title, onClick = footer.onClick))
                             }, fitAllItems = true)
                         },
                     )

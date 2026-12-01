@@ -121,18 +121,6 @@ public class AboutActivity extends MaterialAboutActivity {
                 .icon(R.drawable.ic_license)
                 .build());
 
-        builder.addItem(new MaterialAboutActionItem.Builder()
-                .text("检测更新")
-                .setOnClickAction(() -> {
-                    ARouterUtils.build(ARouterConstants.ACTIVITY_FRAGMENT_TEMPLATE)
-                            .withString("url", RELEASES_URL)
-                            .withString("fragment", WebViewFragment.class.getName())
-                            .navigation(this);
-
-                })
-                .icon(R.drawable.ic_update_24dp)
-                .build());
-
         return builder.build();
     }
 
