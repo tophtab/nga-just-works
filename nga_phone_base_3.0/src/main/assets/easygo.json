@@ -22,6 +22,12 @@
           },{
             "from": "gov.anzong.androidnga.activity.MainActivity",
             "to": "gov.anzong.androidnga.activity.LoginActivity"
+          },{
+            "from": "gov.anzong.androidnga.activity.MiuixMainActivity",
+            "to": "gov.anzong.androidnga.activity.TopicListActivity"
+          },{
+            "from": "gov.anzong.androidnga.activity.MiuixMainActivity",
+            "to": "gov.anzong.androidnga.activity.LoginActivity"
           }
         ],
         "UX": {

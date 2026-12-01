@@ -125,7 +125,7 @@ public class TabLayoutEx extends RecyclerTabLayout {
                             mOnTabReselectedListener.onTabReselected(pos);
                         }
                     } else {
-                        getViewPager().setCurrentItem(pos, false);
+                        getViewPager().setCurrentItem(pos, true);
                     }
                 }
             });

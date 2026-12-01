@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.activity.compose.board
 
+import android.app.Activity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -199,7 +200,7 @@ object ForumBoardViewModel : ViewModel() {
         boardLiveData.value = forumBoardModel.loadBoardData()
     }
 
-    fun showTopicList(board: BoardEntity) {
+    fun showTopicList(board: BoardEntity, sourceActivity: Activity) {
         val fid = board.fid
         val stid = board.stid
         ARouterUtils.build(ARouterConstants.ACTIVITY_TOPIC_LIST)
@@ -207,7 +208,8 @@ object ForumBoardViewModel : ViewModel() {
             .withInt(ParamKey.KEY_STID, stid)
             .withString(ParamKey.BOARD_HEAD, board.head)
             .withString(ParamKey.KEY_TITLE, board.name)
-            .navigation()
+            // The source Activity lets embedding prepare the first split before target creation.
+            .navigation(sourceActivity)
         // todo 先临时放在这里，后面再统一定时处理
         requestRemoteBoardList()
     }

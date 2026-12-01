@@ -110,6 +110,8 @@ fun MiuixPage(
                         scrollBehavior = scrollBehavior,
                         navigationIcon = navigation,
                         actions = actions,
+                        navigationIconPadding = MiuixCardHorizontalMargin,
+                        actionIconPadding = MiuixCardHorizontalMargin,
                     )
                 } else {
                     SmallTopAppBar(
@@ -119,6 +121,8 @@ fun MiuixPage(
                         scrollBehavior = scrollBehavior,
                         navigationIcon = navigation,
                         actions = actions,
+                        navigationIconPadding = MiuixCardHorizontalMargin,
+                        actionIconPadding = MiuixCardHorizontalMargin,
                     )
                 }
                 topBarExtra?.invoke()
@@ -159,11 +163,13 @@ private fun Modifier.titleTap(onTap: () -> Unit): Modifier = pointerInput(onTap)
     }
 }
 
+/** The host owns the start gutter; custom rows must supply it just like official top bars. */
 @Composable
 fun MiuixNavigationIcon(navIcon: MiuixNavIcon, onClick: () -> Unit) {
     val layoutDirection = LocalLayoutDirection.current
     IconButton(
-        modifier = Modifier.padding(start = 16.dp),
+        minWidth = 44.dp,
+        minHeight = 44.dp,
         onClick = onClick,
     ) {
         Icon(
