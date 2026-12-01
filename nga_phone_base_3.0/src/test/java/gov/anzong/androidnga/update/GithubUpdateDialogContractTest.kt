@@ -106,8 +106,8 @@ class GithubUpdateDialogContractTest {
     @Test fun surfaceUsesDedicatedRoundedLightDarkSheetResources() {
         val layout = source("res/layout/dialog_github_update.xml")
         val styles = source("res/values/github_updater_styles.xml")
-        val light = source("res/drawable/github_updater_sheet_bg.xml")
-        val dark = source("res/drawable-night/github_updater_sheet_bg.xml")
+        val light = source("res/values/github_updater_colors.xml")
+        val dark = source("res/values-night/github_updater_colors.xml")
         listOf("title", "version", "date", "notes", "more", "cancel", "update").forEach { assertTrue("Missing layout id $it", layout.contains("@+id/updater_$it")) }
         assertTrue(source("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt").contains("val maxHeight"))
         assertTrue(layout.contains("ScrollView"))
@@ -116,7 +116,16 @@ class GithubUpdateDialogContractTest {
         assertTrue("Center the release title with a symmetric overflow slot", layout.contains("android:gravity=\"center\""))
         assertFalse(layout.contains("android:tint="))
         assertTrue(styles.contains("Theme.MaterialComponents.DayNight.BottomSheetDialog"))
-        assertTrue(light.contains("28dp"))
-        assertTrue(dark.contains("github_updater_surface"))
+        assertTrue(styles.contains("28dp"))
+        assertTrue(styles.contains("shapeAppearanceOverlay"))
+        assertTrue(light.contains("github_updater_on_primary"))
+        assertTrue(dark.contains("github_updater_on_primary"))
+        assertEquals(2, Regex("<com\\.google\\.android\\.material\\.button\\.MaterialButton").findAll(layout).count())
+        val host = source("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt")
+        assertTrue(host.contains("setShouldRemoveExpandedCorners(false)"))
+        assertFalse(host.contains("sheet.setBackgroundResource"))
+        assertFalse(host.contains("metrics.heightPixels"))
+        assertTrue(host.contains("setGithubReleaseNotes"))
+        assertTrue(host.contains("removeOnLayoutChangeListener(sheetLayoutListener)"))
     }
 }

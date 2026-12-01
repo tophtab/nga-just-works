@@ -4,6 +4,7 @@
     <color name="github_updater_on_surface">#FFF5F5F5</color>
     <color name="github_updater_summary">#FFB0B0B0</color>
     <color name="github_updater_primary">#FF82ABFF</color>
+    <color name="github_updater_on_primary">#FF102348</color>
     <color name="github_updater_divider">#FF414141</color>
     <color name="github_updater_secondary_button">#FF383838</color>
 </resources>

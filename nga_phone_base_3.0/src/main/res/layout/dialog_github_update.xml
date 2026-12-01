@@ -29,7 +29,7 @@
             android:maxLines="2"
             android:text="@string/github_updater_title"
             android:textColor="@color/github_updater_on_surface"
-            android:textSize="22sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
         <ImageButton
             android:id="@+id/updater_more"
@@ -76,6 +76,8 @@
         android:layout_marginBottom="16dp"
         android:layout_weight="1"
         android:fillViewport="true"
+        android:scrollbars="vertical"
+        android:fadeScrollbars="false"
         android:overScrollMode="ifContentScrolls">
         <TextView
             android:id="@+id/updater_notes"
@@ -84,6 +86,7 @@
             android:accessibilityLiveRegion="polite"
             android:lineSpacingExtra="3dp"
             android:textColor="@color/github_updater_on_surface"
+            android:textStyle="normal"
             android:textSize="14sp" />
     </ScrollView>
     <View
@@ -95,7 +98,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:orientation="horizontal">
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/updater_cancel"
             style="@style/Widget.GithubUpdater.SecondaryButton"
             android:layout_width="0dp"
@@ -104,7 +107,7 @@
             android:layout_weight="1"
             android:contentDescription="@string/github_updater_accessibility_cancel"
             android:text="@string/github_updater_cancel" />
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/updater_update"
             style="@style/Widget.GithubUpdater.PrimaryButton"
             android:layout_width="0dp"
