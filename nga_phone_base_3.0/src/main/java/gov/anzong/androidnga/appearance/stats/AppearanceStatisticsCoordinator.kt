@@ -1,0 +1,173 @@
+package gov.anzong.androidnga.appearance.stats
+
+import java.util.UUID
+import java.util.concurrent.Executor
+
+internal data class AppearanceStatisticsEvent(val installationId: String, val sequence: Long, val appearance: String?) {
+    companion object { const val MAX_SEQUENCE = 9007199254740991L }
+}
+internal data class AppearanceStatisticsPending(val event: AppearanceStatisticsEvent, val attempts: Int, val nextAttemptAt: Long)
+internal data class AppearanceStatisticsState(
+    val installationId: String,
+    val sequence: Long,
+    val enabled: Boolean, // V1 file compatibility; false is migrated on the next valid foreground.
+    val lastAppearance: String?,
+    val lastReportAt: Long,
+    val lastObservedAt: Long,
+    val pending: AppearanceStatisticsPending?,
+)
+internal interface AppearanceStatisticsStore {
+    /** null means no identity yet; corruption/read errors must throw, not reset identity. */
+    fun read(): AppearanceStatisticsState?
+    fun write(state: AppearanceStatisticsState)
+}
+internal fun interface AppearanceStatisticsRequest { fun cancel() }
+internal interface AppearanceStatisticsTransport {
+    fun send(event: AppearanceStatisticsEvent, callback: (Boolean) -> Unit): AppearanceStatisticsRequest
+}
+
+/** One executor owns state, durable sequence allocation, dispatch and callback fencing. No timers. */
+internal class AppearanceStatisticsCoordinator(
+    private val store: AppearanceStatisticsStore,
+    private val transport: AppearanceStatisticsTransport,
+    private val owner: Executor,
+    private val clock: () -> Long,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
+    private var loaded = false
+    private var blocked = false
+    private var state: AppearanceStatisticsState? = null
+    private var request: AppearanceStatisticsRequest? = null
+    private var inFlight: AppearanceStatisticsEvent? = null
+
+    fun start() = owner.execute {
+        if (!load()) return@execute
+        normalizeClock()
+    }
+
+    fun onForeground(appearance: String) = owner.execute {
+        if (!load() || appearance !in APPEARANCES) return@execute
+        normalizeClock()
+        if (blocked) return@execute
+        val current = state
+        if (current == null) {
+            val id = newId()
+            if (!validAppearanceStatisticsId(id)) { fail(); return@execute }
+            event(AppearanceStatisticsState(id, 0, false, null, 0, now(), null), appearance)
+        } else if (!current.enabled || current.lastAppearance != appearance) {
+            // A higher sequence supersedes any legacy opt-out, including a pending withdrawal.
+            event(current, appearance)
+        } else if (current.pending != null) {
+            dispatch()
+        } else if (now() - current.lastReportAt >= DAY_MS) {
+            event(current, appearance)
+        }
+    }
+
+    private fun load(): Boolean {
+        if (blocked) return false
+        if (!loaded) {
+            try {
+                state = store.read()
+                loaded = true
+            } catch (_: Exception) {
+                fail()
+            }
+        }
+        return loaded && !blocked
+    }
+
+    /** A rollback rebases remaining waits once, rather than bypassing or freezing the throttle. */
+    private fun normalizeClock() {
+        val current = state ?: return
+        val time = now()
+        if (time >= current.lastObservedAt) return
+        val pending = current.pending?.let {
+            val remaining = (it.nextAttemptAt - current.lastObservedAt).coerceIn(0L, RETRY_MAX_MS)
+            it.copy(nextAttemptAt = addTime(time, remaining))
+        }
+        save(current.copy(lastObservedAt = time,
+            lastReportAt = if (current.lastReportAt > time) time else current.lastReportAt, pending = pending))
+    }
+
+    /** Superseding events allocate and persist their higher sequence before any network send. */
+    private fun event(current: AppearanceStatisticsState, appearance: String) {
+        request?.cancel()
+        request = null
+        inFlight = null // cancelled callbacks cannot acknowledge a newer event
+        if (current.sequence >= AppearanceStatisticsEvent.MAX_SEQUENCE) {
+            // Never wrap sequence or rotate identity (which would double-count an installation).
+            return
+        }
+        val event = AppearanceStatisticsEvent(current.installationId, current.sequence + 1, appearance)
+        if (save(current.copy(sequence = event.sequence, enabled = true, lastAppearance = appearance,
+                lastObservedAt = now(), pending = AppearanceStatisticsPending(event, 0, 0)))) dispatch()
+    }
+
+    private fun dispatch() {
+        if (blocked) return
+        val current = state ?: return
+        val pending = current.pending ?: return
+        if (inFlight == pending.event || pending.nextAttemptAt > now()) return
+        if (!current.enabled || pending.event.appearance !in APPEARANCES) return
+        inFlight = pending.event
+        try {
+            val sent = transport.send(pending.event) { success -> owner.execute { finish(pending.event, success) } }
+            if (inFlight == pending.event) request = sent else sent.cancel()
+        } catch (_: Exception) {
+            finish(pending.event, false)
+        }
+    }
+
+    private fun finish(event: AppearanceStatisticsEvent, success: Boolean) {
+        if (blocked || inFlight != event || state?.pending?.event != event) return
+        inFlight = null
+        request = null
+        val current = state ?: return
+        val time = now()
+        if (success) {
+            save(current.copy(pending = null, lastObservedAt = time,
+                lastReportAt = if (event.appearance != null) time else current.lastReportAt))
+        } else {
+            val pending = current.pending ?: return
+            val attempts = (pending.attempts + 1).coerceAtMost(30)
+            val delay = RETRY_DELAYS[(attempts - 1).coerceAtMost(RETRY_DELAYS.lastIndex)]
+            save(current.copy(lastObservedAt = time, pending = pending.copy(attempts = attempts, nextAttemptAt = addTime(time, delay))))
+            // No timer or immediate resubmission: another foreground must trigger retry.
+        }
+    }
+
+    private fun save(next: AppearanceStatisticsState): Boolean {
+        return try {
+            store.write(next)
+            state = next
+            true
+        } catch (_: Exception) {
+            fail()
+            false
+        }
+    }
+
+    private fun fail() {
+        blocked = true
+        request?.cancel()
+        request = null
+        inFlight = null
+        // Retain the last durable state; a later process may retry from its saved sequence.
+    }
+
+    private fun now() = clock().coerceAtLeast(0L)
+    private fun addTime(value: Long, delta: Long) = if (Long.MAX_VALUE - value < delta) Long.MAX_VALUE else value + delta
+
+    companion object {
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val RETRY_MAX_MS = 6 * 60 * 60 * 1000L
+        private val RETRY_DELAYS = longArrayOf(60_000, 300_000, 1_800_000, RETRY_MAX_MS)
+        private val APPEARANCES = setOf("classic", "miuix")
+    }
+}
+
+internal fun validAppearanceStatisticsId(value: String): Boolean = try {
+    val id = UUID.fromString(value)
+    id.version() == 4 && id.variant() == 2 && id.toString() == value
+} catch (_: IllegalArgumentException) { false }

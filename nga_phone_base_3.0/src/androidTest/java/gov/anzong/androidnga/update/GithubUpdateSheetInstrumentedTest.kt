@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -16,6 +17,8 @@ import org.junit.runner.RunWith
  * A local release fixture is rendered. No GitHub request, skip preference or external action is executed. */
 @RunWith(AndroidJUnit4::class)
 class GithubUpdateSheetInstrumentedTest {
+    @get:Rule val classicAppearance = GithubUpdateAppearanceFixture(miuix = false)
+
     @Test fun releaseSheetInflatesAndRestoresWithFixedReachableActions() {
         val payload = """{
             "tag_name":"release-fixture-6.3.8", "draft":false, "prerelease":false,
