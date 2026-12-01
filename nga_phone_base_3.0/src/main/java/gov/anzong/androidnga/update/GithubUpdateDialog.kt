@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -256,6 +257,11 @@ private class AndroidUpdateHost(private val activity: FragmentActivity) : Github
 class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
     private var release: GithubRelease? = null
     private var popupMenu: androidx.appcompat.widget.PopupMenu? = null
+    private var sheetSurface: View? = null
+    private var sheetContainer: View? = null
+    private val sheetLayoutListener = View.OnLayoutChangeListener { parent, _, _, _, _, _, _, _, _ ->
+        sizeSheetToWindow(parent)
+    }
     private var dismissListener: (() -> Unit)? = null
     internal fun visibleTag(): String? = arguments?.getString(ARG_TAG)
     internal fun setOnDismissListener(listener: () -> Unit) { dismissListener = listener }
@@ -277,7 +283,7 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         view.findViewById<TextView>(R.id.updater_title).text = getString(R.string.github_updater_title, current.version.tag)
         view.findViewById<TextView>(R.id.updater_version).text = getString(R.string.github_updater_version, current.version.tag)
         view.findViewById<TextView>(R.id.updater_date).text = getString(R.string.github_updater_date, DateFormat.getMediumDateFormat(requireContext()).format(Date.from(current.publishedAt)))
-        view.findViewById<TextView>(R.id.updater_notes).text = current.notes.ifBlank { getString(R.string.github_updater_empty_notes) }
+        view.findViewById<TextView>(R.id.updater_notes).setGithubReleaseNotes(current.notes.ifBlank { getString(R.string.github_updater_empty_notes) })
         view.findViewById<ImageButton>(R.id.updater_more).setOnClickListener { showMoreActions(current) }
         view.findViewById<Button>(R.id.updater_cancel).setOnClickListener { markDismissed(); dismiss() }
         view.findViewById<Button>(R.id.updater_update).setOnClickListener { open(current.apkUrl) }
@@ -312,6 +318,9 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         popupMenu?.setOnMenuItemClickListener(null)
         popupMenu?.dismiss()
         popupMenu = null
+        sheetContainer?.removeOnLayoutChangeListener(sheetLayoutListener)
+        sheetContainer = null
+        sheetSurface = null
         super.onDestroyView()
     }
 
@@ -350,12 +359,29 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
             window.setBackgroundDrawableResource(android.R.color.transparent)
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             val sheet = window.decorView.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return@let
-            val metrics = resources.displayMetrics
-            val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0 else 0
-            val maxHeight = (metrics.heightPixels - topInset - (24 * metrics.density).toInt()).coerceAtLeast(1)
-            sheet.layoutParams = sheet.layoutParams.apply { height = minOf((metrics.heightPixels * 0.82f).toInt(), maxHeight) }
-            sheet.setBackgroundResource(R.drawable.github_updater_sheet_bg)
-            BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+            val parent = sheet.parent as? View ?: return@let
+            sheetContainer?.removeOnLayoutChangeListener(sheetLayoutListener)
+            sheetSurface = sheet
+            sheetContainer = parent
+            // Material owns the surface and its interpolation; do not replace its drawable.
+            BottomSheetBehavior.from(sheet).apply {
+                setShouldRemoveExpandedCorners(false)
+                state = BottomSheetBehavior.STATE_EXPANDED
+                skipCollapsed = true
+            }
+            parent.addOnLayoutChangeListener(sheetLayoutListener)
+            parent.doOnLayout { sizeSheetToWindow(it) }
+        }
+    }
+
+    private fun sizeSheetToWindow(parent: View) {
+        val sheet = sheetSurface ?: return
+        if (parent.height <= 0) return
+        // The laid-out Coordinator is the actual dialog viewport, including multi-window resize.
+        val maxHeight = (parent.height - (24 * parent.resources.displayMetrics.density).toInt()).coerceAtLeast(1)
+        val height = minOf((parent.height * 0.86f).toInt(), maxHeight)
+        if (sheet.layoutParams.height != height) {
+            sheet.layoutParams = sheet.layoutParams.apply { this.height = height }
         }
     }
 
