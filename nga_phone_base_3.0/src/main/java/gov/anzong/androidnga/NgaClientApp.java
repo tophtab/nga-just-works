@@ -68,6 +68,7 @@ public class NgaClientApp extends Application {
         StartupTiming.stage("version", this::checkNewVersion);
         StartupTiming.stage("upgrade", VersionUpgradeHelper::upgrade);
         StartupTiming.stage("launcher", () -> LauncherIconManager.sync(this, ThemeManager.getInstance().isMiuixStyle()));
+        gov.anzong.androidnga.appearance.stats.AppearanceStatisticsReporter.install(this);
         StartupTiming.stage("database", () -> AppDatabase.init(this));
         StartupTiming.stage("core", this::initCoreModule);
         StartupTiming.stage("router", this::initRouter);

@@ -12,6 +12,8 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -25,6 +27,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.base.util.PreferenceUtils
@@ -255,6 +259,10 @@ private class AndroidUpdateHost(private val activity: FragmentActivity) : Github
 }
 
 class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
+    private lateinit var presentation: GithubUpdatePresentation
+    private var miuixHostParent: ViewGroup? = null
+    private var miuixDismissed = false
+    private var miuixSheetState = GithubUpdateSheetState()
     private var release: GithubRelease? = null
     private var popupMenu: androidx.appcompat.widget.PopupMenu? = null
     private var sheetSurface: View? = null
@@ -269,16 +277,58 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        presentation = GithubUpdatePresentation.capture(
+            if (savedInstanceState?.containsKey(STATE_MIUIX) == true) {
+                savedInstanceState.getBoolean(STATE_MIUIX)
+            } else NgaUiStyle.isMiuix(),
+        )
+        // The official sheet owns the only sheet window; never nest it in Material's dialog.
+        setShowsDialog(presentation.showsDialog)
+        if (presentation.usesMiuix) {
+            miuixSheetState = GithubUpdateSheetState(savedInstanceState?.getBoolean(STATE_PENDING_DISMISS, false) == true)
+        }
         val tag = requireArguments().getString(ARG_TAG) ?: return
         release = GithubReleaseParser.parse(requireArguments().getString(ARG_JSON).orEmpty())
             ?.takeIf { it.version.tag == tag }
         if (release == null) dismissAllowingStateLoss()
     }
 
-    override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View = inflater.inflate(R.layout.dialog_github_update, parent, false)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_MIUIX, presentation.usesMiuix)
+        if (presentation.usesMiuix) outState.putBoolean(STATE_PENDING_DISMISS, miuixSheetState.pendingDismiss)
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View {
+        if (!presentation.usesMiuix) return inflater.inflate(R.layout.dialog_github_update, parent, false)
+        miuixDismissed = false
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            // Freeze this decision per view: normal exit recomposition must keep the popup mounted.
+            if (miuixSheetState.pendingDismiss) return@apply
+            setContent {
+                val current = release ?: return@setContent
+                NgaMiuixTheme {
+                    MiuixGithubUpdateSheet(
+                        release = current,
+                        state = miuixSheetState,
+                        publishedDate = DateFormat.getMediumDateFormat(context).format(Date.from(current.publishedAt)),
+                        onOpen = { openExternal(it) },
+                        onSkip = {
+                            val saved = ViewModelProvider(requireActivity()).get(GithubUpdateViewModel::class.java).controller.skip(current.version.tag)
+                            if (!saved) Toast.makeText(context, R.string.github_updater_skip_failed, Toast.LENGTH_SHORT).show()
+                            saved
+                        },
+                        onDismissFinished = ::finishMiuixDismiss,
+                    )
+                }
+            }
+        }
+    }
 
     override fun onViewCreated(view: View, state: Bundle?) {
         super.onViewCreated(view, state)
+        if (presentation.usesMiuix) return
         val current = release ?: return
         view.findViewById<TextView>(R.id.updater_title).text = getString(R.string.github_updater_title, current.version.tag)
         view.findViewById<TextView>(R.id.updater_version).text = getString(R.string.github_updater_version, current.version.tag)
@@ -315,6 +365,14 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
+        miuixHostParent?.let { decor ->
+            if (view?.parent === decor) decor.removeView(view)
+        }
+        miuixHostParent = null
+        // Non-dialog Fragments do not receive DialogFragment.onDismiss on view destruction.
+        if (this::presentation.isInitialized && presentation.usesMiuix &&
+            (isRemoving || activity?.isFinishing == true)
+        ) markMiuixDismissed()
         popupMenu?.setOnMenuItemClickListener(null)
         popupMenu?.dismiss()
         popupMenu = null
@@ -331,18 +389,36 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         }
     }
 
+    private fun markMiuixDismissed() {
+        if (miuixDismissed) return
+        miuixDismissed = true
+        markDismissed()
+    }
+
+    private fun finishMiuixDismiss() {
+        miuixSheetState.finishDismiss {
+            markMiuixDismissed()
+            dismissAllowingStateLoss()
+        }
+    }
+
     override fun onDismiss(dialog: android.content.DialogInterface) {
         markDismissed()
         super.onDismiss(dialog)
     }
 
     private fun open(url: String): Boolean {
+        if (!openExternal(url)) return false
+        markDismissed()
+        dismiss()
+        return true
+    }
+
+    private fun openExternal(url: String): Boolean {
         val allowed = release?.let { isAllowedGithubUpdateUrl(it, url) } == true
         if (!allowed) return false
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            markDismissed()
-            dismiss()
             true
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(requireContext(), R.string.github_updater_open_failed, Toast.LENGTH_SHORT).show()
@@ -355,6 +431,23 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
 
     override fun onStart() {
         super.onStart()
+        if (presentation.usesMiuix) {
+            if (miuixSheetState.pendingDismiss && miuixHostParent == null) {
+                // A recreated view has no popup/animation; a still-mounted normal exit keeps waiting.
+                finishMiuixDismiss()
+                return
+            }
+            // Fragment has installed lifecycle/saved-state/ViewModel owners by onStart.
+            // NgaMiuixTheme supplies NavigationEventDispatcherOwner to the official popup.
+            val host = requireView()
+            if (host.parent == null) {
+                requireActivity().initializeViewTreeOwners()
+                val decor = requireActivity().window.decorView as ViewGroup
+                decor.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                miuixHostParent = decor
+            }
+            return
+        }
         dialog?.window?.let { window ->
             window.setBackgroundDrawableResource(android.R.color.transparent)
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -387,6 +480,8 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
 
     companion object {
         const val TAG = "GithubUpdateSheetFragment"
+        private const val STATE_MIUIX = "github_update_miuix_presentation"
+        private const val STATE_PENDING_DISMISS = "github_update_pending_dismiss"
         private const val ARG_TAG = "github_update_tag"
         private const val ARG_JSON = "github_update_json"
         private const val ARG_VISIBLE_TAG = "github_update_visible_tag"
