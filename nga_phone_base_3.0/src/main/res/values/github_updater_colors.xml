@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="github_updater_surface">#FFFFFFFF</color>
+    <color name="github_updater_on_surface">#FF191919</color>
+    <color name="github_updater_summary">#FF747474</color>
+    <color name="github_updater_primary">#FF3478F6</color>
+    <color name="github_updater_divider">#FFE7E7E7</color>
+    <color name="github_updater_secondary_button">#FFF1F2F4</color>
+</resources>

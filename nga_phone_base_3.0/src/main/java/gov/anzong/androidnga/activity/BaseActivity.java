@@ -130,6 +130,14 @@ public abstract class BaseActivity extends AppCompatActivity implements MiuixChr
         }
     }
 
+    /** Only the reader toolbar uses this; system/gesture back keeps its existing owner. */
+    public final void navigateBackFromReaderToolbar() {
+        if (isFinishing() || isDestroyed()) return;
+        ReaderToolbarBackAction.dispatch(mNativeSplitTransition, Build.VERSION.SDK_INT,
+                () -> getOnBackPressedDispatcher().onBackPressed(), this::isFinishing,
+                () -> { if (mMiuixStyle) MiuixTransitions.applyClose(this); });
+    }
+
     protected void setSwipeBackEnable(boolean enable) {
         mSwipeBackEnabled = enable;
     }

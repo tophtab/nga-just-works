@@ -12,8 +12,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
@@ -58,7 +56,7 @@ class MiuixHomeNavigationPerformanceTest {
                             Box(Modifier.fillMaxSize()) {
                                 Box(Modifier.width(500.dp)) {
                                     MiuixHomeScreen("Navigation performance", emptyList(), ForumBoardViewModel,
-                                        emptyList(), MiuixDrawerEntry("关于", Icons.Outlined.Notifications) {}, {}, {}, { _, _ -> })
+                                        emptyList(), {}, {}, { _, _ -> })
                                 }
                             }
                         }

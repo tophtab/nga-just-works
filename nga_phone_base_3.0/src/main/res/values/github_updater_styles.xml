@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GithubUpdater.BottomSheet" parent="Theme.MaterialComponents.DayNight.BottomSheetDialog">
+        <item name="android:colorAccent">@color/github_updater_primary</item>
+        <item name="colorPrimary">@color/github_updater_primary</item>
+        <item name="bottomSheetStyle">@style/Widget.GithubUpdater.BottomSheet</item>
+    </style>
+    <style name="Widget.GithubUpdater.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="android:background">@drawable/github_updater_sheet_bg</item>
+    </style>
+    <style name="Widget.GithubUpdater.PrimaryButton" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/github_updater_primary</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="cornerRadius">24dp</item>
+    </style>
+    <style name="Widget.GithubUpdater.SecondaryButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="backgroundTint">@color/github_updater_secondary_button</item>
+        <item name="strokeColor">@color/github_updater_secondary_button</item>
+        <item name="android:textColor">@color/github_updater_on_surface</item>
+        <item name="cornerRadius">24dp</item>
+    </style>
+</resources>

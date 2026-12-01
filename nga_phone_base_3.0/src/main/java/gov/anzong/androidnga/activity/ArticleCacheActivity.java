@@ -71,7 +71,7 @@ public class ArticleCacheActivity extends BaseActivity {
             ViewPager pager = classic.findViewById(R.id.pager);
             MiuixReaderCallbacks callbacks = new MiuixReaderCallbacks(
                     index -> {
-                        pager.setCurrentItem(index, false);
+                        pager.setCurrentItem(index, true);
                         return Unit.INSTANCE;
                     },
                     () -> Unit.INSTANCE, null, null, null, 1L);

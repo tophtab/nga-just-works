@@ -17,11 +17,13 @@ import org.apache.commons.io.FileUtils;
 import java.io.IOException;
 
 import gov.anzong.androidnga.R;
+import gov.anzong.androidnga.activity.AboutActivity;
 import gov.anzong.androidnga.activity.BaseActivity;
 import gov.anzong.androidnga.activity.LauncherSubActivity;
 import gov.anzong.androidnga.activity.SettingsActivity;
 import gov.anzong.androidnga.activity.compose.TemplateComposeActivity;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository;
+import gov.anzong.androidnga.update.GithubUpdateDialog;
 import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.PreferenceUtils;
 import gov.anzong.androidnga.base.util.ThreadUtils;
@@ -239,6 +241,14 @@ public class SettingsFragment extends BasePreferenceFragment
 
     @Override
     public boolean onPreferenceTreeClick(Preference preference) {
+        if (PreferenceKey.KEY_GITHUB_CHECK_UPDATES.equals(preference.getKey())) {
+            GithubUpdateDialog.checkManually(requireActivity());
+            return true;
+        }
+        if (PreferenceKey.KEY_ABOUT.equals(preference.getKey())) {
+            startActivity(new Intent(requireContext(), AboutActivity.class));
+            return true;
+        }
         Intent intent;
         if (preference.getFragment() != null && (preference.getFragment().contains("compose") || preference.getKey() != null && preference.getKey().contains("compose"))) {
             intent = new Intent(getActivity(), TemplateComposeActivity.class);

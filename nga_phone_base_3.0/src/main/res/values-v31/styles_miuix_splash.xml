@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme.Launch.Miuix" parent="@style/AppTheme.Launch">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/ic_miuix_launcher_background</item>
+        <item name="android:navigationBarColor">@color/ic_miuix_launcher_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@drawable/startup_background_miuix</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_miuix_launcher_background</item>
+        <!-- A non-adaptive icon uses the 288dp system slot with a 192dp safe circle. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_miuix_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>
