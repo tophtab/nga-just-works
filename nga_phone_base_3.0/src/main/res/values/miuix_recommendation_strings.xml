@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_recommendation_title">尝试新版miuix风格？</string>
+    <string name="miuix_recommendation_dont_remind">不再提醒</string>
+    <string name="miuix_recommendation_confirm">确定</string>
+    <string name="miuix_recommendation_save_failed">保存失败，请重试</string>
+</resources>
