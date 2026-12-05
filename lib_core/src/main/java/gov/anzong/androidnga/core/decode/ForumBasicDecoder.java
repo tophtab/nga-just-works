@@ -31,6 +31,9 @@ public class ForumBasicDecoder implements IForumDecoder {
         if (StringUtils.isEmpty(content)) {
             return "";
         }
+        MiuixPostMetadata.Prepared metadata = htmlData != null && htmlData.isMiuixStyle()
+                ? MiuixPostMetadata.prepare(content, htmlData.getNGAHost()) : null;
+        if (metadata != null) content = metadata.content;
         // 旧的无上下文入口也要得到固定安全前缀；THREAD.PAGE 会在 HtmlData 上设置页面值。
         String attachmentsPrefix = htmlData == null
                 ? NgaImageHost.attachmentsPrefix()
@@ -248,7 +251,8 @@ public class ForumBasicDecoder implements IForumDecoder {
         // [flash=audio][/flash]"
         content = StringUtils.replaceAll(content, "\\[flash=audio].(.*?)\\[/flash]", "<audio src='" + attachmentsPrefix + "$1&filename=nga_audio.mp3' controls='controls'></audio>");
 
-        return decodeRelativeFlash(content, attachmentsPrefix);
+        content = decodeRelativeFlash(content, attachmentsPrefix);
+        return metadata == null ? content : metadata.restore(content);
     }
 
     private static String decodeRelativeFlash(String content, String attachmentsPrefix) {

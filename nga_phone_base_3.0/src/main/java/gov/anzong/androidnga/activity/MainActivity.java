@@ -8,19 +8,43 @@ import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.Lifecycle;
+
+import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle;
 
 import gov.anzong.androidnga.NgaClientApp;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.compose.drawer.NavigationDrawerFragment;
+import gov.anzong.androidnga.appearance.MiuixRecommendationDialog;
+import gov.anzong.androidnga.appearance.MiuixRecommendationPolicy;
 import gov.anzong.androidnga.base.util.PermissionUtils;
+import gov.anzong.androidnga.base.util.PreferenceUtils;
 import gov.anzong.androidnga.base.util.ThemeUtils;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.fragment.dialog.VersionUpgradeDialogFragment;
 import sp.phone.util.ActivityUtils;
 
 public class MainActivity extends BaseActivity {
+
+    private static final MiuixRecommendationPolicy MIUIX_RECOMMENDATION_POLICY =
+            new MiuixRecommendationPolicy();
+
+    private boolean mMiuixRecommendationPending;
+    private final Runnable mShowMiuixRecommendation = this::maybeShowMiuixRecommendation;
+    private final FragmentManager.FragmentLifecycleCallbacks mStartupDialogCallbacks =
+            new FragmentManager.FragmentLifecycleCallbacks() {
+                @Override
+                public void onFragmentDetached(@NonNull FragmentManager manager,
+                                               @NonNull Fragment fragment) {
+                    if (mMiuixRecommendationPending) {
+                        getWindow().getDecorView().post(mShowMiuixRecommendation);
+                    }
+                }
+            };
 
     private boolean mIsNightMode;
 
@@ -34,6 +58,13 @@ public class MainActivity extends BaseActivity {
         EdgeToEdge.enable((ComponentActivity) this);
         installStartupExitTransition();
         super.onCreate(savedInstanceState);
+        mMiuixRecommendationPending = MIUIX_RECOMMENDATION_POLICY.onMainCreated(
+                savedInstanceState != null,
+                ThemeManager.getInstance().isMiuixStyle(),
+                PreferenceUtils.getData(MiuixRecommendationPolicy.KEY_DONT_REMIND, false));
+        if (mMiuixRecommendationPending) {
+            getSupportFragmentManager().registerFragmentLifecycleCallbacks(mStartupDialogCallbacks, true);
+        }
         gov.anzong.androidnga.StartupTiming.observeFirstMainDraw(this);
         ThemeUtils.init(this);
         checkPermission();
@@ -43,6 +74,60 @@ public class MainActivity extends BaseActivity {
         setTitle(R.string.start_title);
         fixMultiMainActivityIssue();
         gov.anzong.androidnga.update.GithubUpdateDialog.attach(this);
+    }
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        // API 29+ dispatches Activity ON_RESUME only after this callback returns.
+        getWindow().getDecorView().post(mShowMiuixRecommendation);
+    }
+
+    private void maybeShowMiuixRecommendation() {
+        if (!mMiuixRecommendationPending || isFinishing() || isDestroyed()
+                || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+            return;
+        }
+        if (!MiuixRecommendationPolicy.isEligible(
+                ThemeManager.getInstance().isMiuixStyle(),
+                PreferenceUtils.getData(MiuixRecommendationPolicy.KEY_DONT_REMIND, false),
+                NgaUiStyle.getAppearanceExitInProgress())) {
+            mMiuixRecommendationPending = false;
+            return;
+        }
+        FragmentManager manager = getSupportFragmentManager();
+        if (manager.isStateSaved()) {
+            return;
+        }
+        // Let upgrade/update dialogs finish first, rather than stacking startup modals.
+        if (hasBlockingDialog(manager)) {
+            return;
+        }
+        mMiuixRecommendationPending = false;
+        new MiuixRecommendationDialog().showNow(manager, MiuixRecommendationDialog.TAG);
+    }
+
+    private static boolean hasBlockingDialog(FragmentManager manager) {
+        for (Fragment fragment : manager.getFragments()) {
+            if (!fragment.isAdded()) {
+                continue;
+            }
+            if (fragment instanceof DialogFragment && ((DialogFragment) fragment).getShowsDialog()) {
+                return true;
+            }
+            if (hasBlockingDialog(fragment.getChildFragmentManager())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    protected void onDestroy() {
+        mMiuixRecommendationPending = false;
+        getWindow().getDecorView().removeCallbacks(mShowMiuixRecommendation);
+        getSupportFragmentManager().unregisterFragmentLifecycleCallbacks(mStartupDialogCallbacks);
+        super.onDestroy();
     }
 
     private void fixMultiMainActivityIssue() {
