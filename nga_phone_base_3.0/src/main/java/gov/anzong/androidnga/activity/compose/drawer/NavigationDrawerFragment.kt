@@ -12,14 +12,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
@@ -236,7 +241,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
 
     @Composable
-    fun UserHeaderView() {
+    fun UserHeaderView(isPersistent: Boolean = false) {
         var activeIndex by remember { mutableIntStateOf(0) }
         UserManager.getActiveIndexLiveData().observe(requireActivity()) {
             activeIndex = it
@@ -244,12 +249,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         val userList = UserManager.getUserListLiveData().observeAsState(emptyList())
         val userCount = userList.value.size
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .background(MaterialTheme.colors.primary)
-        ) {
+        ClassicUserHeaderFrame(isPersistent = isPersistent) {
             AnimatedContent(
                 targetState = activeIndex,
                 modifier = Modifier
@@ -345,17 +345,22 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         HomeNavigationDrawer(
             drawerWidth = 280.dp,
             gestureState = drawerGestureState,
-            drawerContent = { _, _ ->
+            drawerContent = { _, isPersistent ->
                 ModalDrawerSheet(
                     drawerContainerColor = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    windowInsets = if (isPersistent) {
+                        DrawerDefaults.windowInsets.exclude(WindowInsets.statusBars)
+                    } else {
+                        DrawerDefaults.windowInsets
+                    },
                 ) {
                     Column(
                         modifier = Modifier
                             .background(MaterialTheme.colors.background)
                             .fillMaxHeight()
                     ) {
-                        UserHeaderView()
+                        UserHeaderView(isPersistent = isPersistent)
                         HorizontalDivider()
                         NavigationItem(label = "论坛功能")
                         NavigationItem(
@@ -417,4 +422,21 @@ class NavigationDrawerFragment : BaseComposeFragment() {
     }
 
 
+}
+
+/** Shared only with frame tests; account state and avatar loading remain in UserHeaderView. */
+@Composable
+internal fun ClassicUserHeaderFrame(
+    isPersistent: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colors.primary)
+            .then(if (isPersistent) Modifier.statusBarsPadding() else Modifier)
+            .height(160.dp)
+    ) {
+        content()
+    }
 }

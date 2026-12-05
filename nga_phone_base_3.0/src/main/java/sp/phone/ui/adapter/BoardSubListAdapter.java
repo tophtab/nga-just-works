@@ -5,7 +5,7 @@ import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Switch;
+import android.widget.Checkable;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
@@ -15,6 +15,7 @@ import java.util.List;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.ui.miuix.MiuixListStyle;
 import sp.phone.mvp.model.entity.SubBoard;
+import sp.phone.task.SubBoardSubscriptionState;
 
 /**
  * Created by Justwen on 2018/1/27.
@@ -36,9 +37,12 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
 
     private View.OnClickListener mOnClickListener;
 
-    public BoardSubListAdapter(Context context, List<SubBoard> boardList) {
+    private final SubBoardSubscriptionState mSubscriptionState;
+
+    public BoardSubListAdapter(Context context, List<SubBoard> boardList, SubBoardSubscriptionState subscriptionState) {
         mBoardList = boardList;
         mContext = context;
+        mSubscriptionState = subscriptionState;
     }
 
     public void setOnClickListener(View.OnClickListener listener) {
@@ -49,6 +53,7 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
     public ViewHolderEx onCreateViewHolder(ViewGroup viewGroup, int i) {
         View view = LayoutInflater.from(mContext).inflate(R.layout.fragment_sub_board_item, viewGroup, false);
         if (mMiuixStyle) {
+            BoardSubListMiuixSwitch.install(view);
             MiuixListStyle.styleRow(view, new int[]{R.id.title}, new int[0]);
         }
         return new ViewHolderEx(view);
@@ -57,7 +62,15 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
     @Override
     public void onBindViewHolder(final ViewHolderEx viewHolderEx, int i) {
         SubBoard board = mBoardList.get(i);
-        viewHolderEx.mCheckableView.setChecked(board.isChecked());
+        boolean checked = mSubscriptionState.checkedFor(board);
+        boolean enabled = !mSubscriptionState.isPending(board);
+        if (viewHolderEx.mCheckableView instanceof BoardSubListMiuixSwitch) {
+            ((BoardSubListMiuixSwitch) viewHolderEx.mCheckableView).bind(checked, enabled, board.getName());
+        } else {
+            ((Checkable) viewHolderEx.mCheckableView).setChecked(checked);
+            viewHolderEx.mCheckableView.setEnabled(enabled);
+        }
+        viewHolderEx.itemView.setEnabled(enabled);
         viewHolderEx.mTitleView.setText(board.getName());
         if (TextUtils.isEmpty(board.getDescription())) {
             viewHolderEx.mSummaryView.setVisibility(View.GONE);
@@ -72,6 +85,14 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
         viewHolderEx.itemView.setTag(board);
     }
 
+    /** Rebind whichever holder now represents this bean; callbacks never retain a switch view. */
+    public void notifyBoardChanged(SubBoard board) {
+        for (int i = 0; i < getItemCount(); i++) {
+            if (mBoardList.get(i) == board) {
+                notifyItemChanged(i);
+            }
+        }
+    }
 
     @Override
     public int getItemCount() {
@@ -84,7 +105,7 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
 
         public TextView mSummaryView;
 
-        public Switch mCheckableView;
+        public View mCheckableView;
 
         public ViewHolderEx(View itemView) {
             super(itemView);

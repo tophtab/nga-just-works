@@ -63,23 +63,36 @@ public final class AppearanceExitController implements Application.ActivityLifec
     public static void request() {
         AppearanceExitController controller = instance;
         if (controller == null) return;
-        if (controller.scheduled || controller.sequence.isExiting()) return;
+        if (controller.scheduled || controller.sequence.isExiting()
+                || controller.sequence.hasPendingRemoval()) return;
+        // The preference write and this callback run before Android pauses the settings
+        // Activity. Snapshot its whole task here; reading foreground in the posted runnable
+        // loses the origin as soon as onActivityPaused clears that field.
+        Activity origin = controller.foreground;
+        final int requestedTask = origin == null || origin.isFinishing() || origin.isDestroyed()
+                ? -1 : origin.getTaskId();
+        final List<Activity> requestedActivities = new ArrayList<>();
+        if (requestedTask >= 0) for (Activity activity : controller.activities) {
+            if (!activity.isDestroyed() && activity.getTaskId() == requestedTask) requestedActivities.add(activity);
+        }
         controller.scheduled = true;
         NgaUiStyle.setAppearanceExitInProgress(true);
         controller.main.post(() -> {
             controller.scheduled = false;
-            Activity origin = controller.foreground;
-            if (origin == null || origin.isFinishing() || origin.isDestroyed()) {
+            // Destruction can happen after capture but before this posted transaction starts.
+            // Such callbacks have already passed; never wait for them a second time.
+            requestedActivities.removeIf(Activity::isDestroyed);
+            if (requestedTask < 0 || requestedActivities.isEmpty()) {
                 controller.originTask = -1;
                 controller.closing = Collections.emptyList();
+                // Preserve the no-foreground path: an empty barrier still commits the saved
+                // style. No Activity is launched or task removed, and a later onResume will
+                // render the newly effective appearance normally.
                 controller.sequence.request(controller.closing);
                 return;
             }
-            controller.originTask = origin.getTaskId();
-            controller.closing = new ArrayList<>();
-            for (Activity activity : controller.activities) {
-                if (!activity.isDestroyed() && activity.getTaskId() == controller.originTask) controller.closing.add(activity);
-            }
+            controller.originTask = requestedTask;
+            controller.closing = requestedActivities;
             controller.sequence.request(controller.closing);
         });
     }
@@ -156,6 +169,13 @@ public final class AppearanceExitController implements Application.ActivityLifec
         styleCommitted = true;
     }
 
+    @Override public void styleCommitted() {
+        // Only the late-destruction-after-deadline path reaches here; aliases are still
+        // retried from onActivityDestroyed once Android drops the old task record.
+        Activity survivor = foreground;
+        if (isAppearanceActivity(survivor) && !survivor.isFinishing() && !survivor.isDestroyed()) survivor.recreate();
+    }
+
     @Override public boolean canSyncAliases() {
         // Preserve any other live window/old launcher task. It may finish normally later.
         for (Activity activity : activities) if (!activity.isDestroyed() && !closing.contains(activity)) return false;
@@ -206,10 +226,10 @@ public final class AppearanceExitController implements Application.ActivityLifec
         Activity survivor = foreground;
         if (styleCommitted && survivor != null && !finishedSnapshot.contains(survivor)
                 && !survivor.isFinishing() && !survivor.isDestroyed()
-                && (survivor instanceof gov.anzong.androidnga.activity.BaseActivity
-                || survivor instanceof com.justwen.androidnga.ui.BaseActivity)) {
+                && isAppearanceActivity(survivor)) {
             main.post(() -> {
-                if (!NgaUiStyle.getAppearanceExitInProgress() && !survivor.isFinishing() && !survivor.isDestroyed()) survivor.recreate();
+                if (!NgaUiStyle.getAppearanceExitInProgress() && !survivor.isFinishing()
+                        && !survivor.isDestroyed()) survivor.recreate();
             });
         }
         scheduleAliasRetry();
@@ -219,6 +239,11 @@ public final class AppearanceExitController implements Application.ActivityLifec
     @Override public void onActivityResumed(@NonNull Activity activity) {
         foreground = activity;
         if (!sequence.isExiting()) { sequence.retryAliasesWhenSafe(); scheduleAliasRetry(); }
+    }
+
+    private static boolean isAppearanceActivity(Activity activity) {
+        return activity instanceof gov.anzong.androidnga.activity.BaseActivity
+                || activity instanceof com.justwen.androidnga.ui.BaseActivity;
     }
     @Override public void onActivityPaused(@NonNull Activity activity) {
         if (foreground == activity) foreground = null;

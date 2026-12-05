@@ -11,6 +11,7 @@ public final class AppearanceExitSequence {
         void animate(Runnable done);
         void closeOriginTask();
         void applySavedStyle();
+        default void styleCommitted() { }
         boolean canSyncAliases();
         boolean syncAliases();
         void exitFinished();
@@ -26,12 +27,26 @@ public final class AppearanceExitSequence {
     public AppearanceExitSequence(Port port) { this.port = port; }
     public boolean isExiting() { return exiting; }
     public boolean hasPendingAliases() { return aliasesPending; }
+    public boolean hasPendingRemoval() { return removalAccepted; }
 
-    /** A deadline abort is not evidence that any Activity/task has finished. */
-    public void timeout() { if (exiting) abort(); }
+    /** A deadline releases input, but cannot undo an already accepted task removal. */
+    public void timeout() {
+        if (!exiting) return;
+        if (!removalAccepted) {
+            abort();
+            return;
+        }
+        // Android may deliver destruction after the watchdog. Keep the captured barrier:
+        // discarding it strands the old rendered style in this still-running process.
+        exiting = false;
+        ++generation;
+        finishPortSafely();
+    }
 
     public void request(Collection<?> activities) {
-        if (exiting) return;
+        // An accepted removal remains the barrier even after timeout releases visuals.
+        // Another switch is persisted already and will be picked up by this final commit.
+        if (exiting || removalAccepted) return;
         awaiting.clear();
         awaiting.addAll(activities);
         exiting = true;
@@ -60,29 +75,34 @@ public final class AppearanceExitSequence {
     }
 
     public void destroyed(Object activity) {
-        if (!exiting || !awaiting.remove(activity)) return;
+        if ((!exiting && !removalAccepted) || !awaiting.remove(activity)) return;
         if (awaiting.isEmpty() && !removing) animationFinished(generation);
         else finishIfDestroyed();
     }
 
     private void finishIfDestroyed() {
-        if (!exiting || !removalAccepted || !awaiting.isEmpty()) return;
+        if (!removalAccepted || !awaiting.isEmpty()) return;
+        boolean finishExit = exiting;
+        removalAccepted = false;
         try {
             port.applySavedStyle();
             aliasesPending = true;
-            retryAliasesWhenSafe();
         } catch (RuntimeException failure) {
             // Do not change a launcher when appearance application itself was not confirmed.
             aliasesPending = false;
         } finally {
             exiting = false;
+            removing = false;
             ++generation;
-            finishPortSafely();
         }
+        retryAliasesWhenSafe();
+        if (finishExit) finishPortSafely();
+        else try { port.styleCommitted(); }
+        catch (RuntimeException ignored) { /* The late task removal is already committed. */ }
     }
 
     public void retryAliasesWhenSafe() {
-        if (!aliasesPending) return;
+        if (!aliasesPending || exiting || removalAccepted) return;
         try {
             if (port.canSyncAliases()) {
                 aliasesPending = !port.syncAliases();
@@ -95,6 +115,7 @@ public final class AppearanceExitSequence {
     private void abort() {
         exiting = false;
         removing = false;
+        removalAccepted = false;
         awaiting.clear();
         ++generation;
         finishPortSafely();
