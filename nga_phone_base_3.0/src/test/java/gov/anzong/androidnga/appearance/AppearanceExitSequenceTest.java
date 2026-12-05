@@ -75,7 +75,61 @@ public class AppearanceExitSequenceTest {
         assertFalse(s.isExiting());
         assertFalse(p.events.contains("apply-style")); assertFalse(p.events.contains("sync"));
         assertTrue(p.events.contains("finished"));
-        s.destroyed("stuck"); assertFalse(p.events.contains("apply-style"));
+    }
+    @Test public void acceptedRemovalStillCommitsOnceWhenDestructionArrivesAfterDeadline() {
+        Port p = new Port(); AppearanceExitSequence s = new AppearanceExitSequence(p);
+        s.request(Arrays.asList("main", "settings")); p.animation.run();
+        s.timeout();
+        assertFalse(s.isExiting());
+        assertFalse(p.events.contains("apply-style"));
+        s.destroyed("settings");
+        assertFalse(p.events.contains("apply-style"));
+        s.destroyed("main"); s.destroyed("main"); p.animation.run();
+        assertEquals("Late destruction must not leave the process rendering its old singleton style",
+                1, Collections.frequency(p.events, "apply-style"));
+        assertEquals(1, Collections.frequency(p.events, "sync"));
+        assertEquals("The deadline already released input and animation exactly once",
+                1, Collections.frequency(p.events, "finished"));
+        assertFalse(s.isExiting());
+    }
+    @Test public void timeoutBeforeRemovalDoesNotTurnLateAnimatorOrDestructionIntoACommit() {
+        Port p = new Port(); AppearanceExitSequence s = new AppearanceExitSequence(p);
+        s.request(Collections.singletonList("settings"));
+        s.timeout(); p.animation.run(); s.destroyed("settings");
+        assertFalse(p.events.contains("close-origin"));
+        assertFalse(p.events.contains("apply-style"));
+        assertFalse(p.events.contains("sync"));
+    }
+    @Test public void newerRequestDuringAcceptedRemovalUsesTheLatestPersistedStyleAtFinalCommit() {
+        Port p = new Port(); AppearanceExitSequence s = new AppearanceExitSequence(p);
+        s.request(Collections.singletonList("old")); p.animation.run(); s.timeout();
+        s.request(Collections.singletonList("new"));
+        s.destroyed("old");
+        assertEquals(1, Collections.frequency(p.events, "apply-style"));
+        assertEquals("Do not start a second removal for a request that will commit with the first",
+                1, Collections.frequency(p.events, "close-origin"));
+        assertFalse(s.isExiting());
+        assertEquals(1, Collections.frequency(p.events, "sync"));
+    }
+    @Test public void pendingAliasesFromPreviousSwitchCannotRunDuringTheNextExit() {
+        Port p = new Port(); p.safe = false; AppearanceExitSequence s = new AppearanceExitSequence(p);
+        s.request(Collections.singletonList("classic")); p.animation.run(); s.destroyed("classic");
+        assertTrue(s.hasPendingAliases());
+        s.request(Collections.singletonList("miuix"));
+        p.safe = true; s.retryAliasesWhenSafe();
+        assertFalse("Do not select the previous effective style while the next exit is frozen",
+                p.events.contains("sync"));
+        p.animation.run(); s.destroyed("miuix");
+        assertEquals(2, Collections.frequency(p.events, "apply-style"));
+        assertEquals(1, Collections.frequency(p.events, "sync"));
+    }
+    @Test public void lateDestructionAfterFailedRemovalCannotCommitSavedAppearance() {
+        Port p = new Port() { @Override public void closeOriginTask() { throw new IllegalStateException("denied"); } };
+        AppearanceExitSequence s = new AppearanceExitSequence(p);
+        s.request(Collections.singletonList("settings")); p.animation.run();
+        s.timeout(); s.destroyed("settings");
+        assertFalse(p.events.contains("apply-style"));
+        assertFalse(p.events.contains("sync"));
     }
     @Test public void aliasFailureRemainsPendingUntilVerified() {
         Port p = new Port(); p.aliasOk=false; AppearanceExitSequence s = new AppearanceExitSequence(p);

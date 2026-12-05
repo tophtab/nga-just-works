@@ -17,6 +17,9 @@ import com.alibaba.android.arouter.launcher.ARouter;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
+import java.util.List;
+import java.util.Objects;
+
 import butterknife.BindView;
 import butterknife.OnClick;
 import gov.anzong.androidnga.R;
@@ -24,15 +27,19 @@ import gov.anzong.androidnga.activity.LauncherSubActivity;
 import gov.anzong.androidnga.arouter.ARouterConstants;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import gov.anzong.androidnga.base.widget.LongPressRepeater;
+import sp.phone.mvp.model.entity.SubBoard;
 import sp.phone.mvp.model.entity.TopicListInfo;
 import sp.phone.param.ParamKey;
+import sp.phone.task.SubBoardSubscriptionOperations;
 import sp.phone.util.ActivityUtils;
 
 /**
  * Created by Justwen on 2017/11/19.
  */
 
-public class TopicListFragment extends TopicSearchFragment {
+public class TopicListFragment extends TopicSearchFragment implements SubBoardSubscriptionOperations.Observer {
+
+    private SubBoardSubscriptionOperations.Session mSubscriptionSession;
 
     /**
      * 长按发帖按钮不松手时，每隔这么久回顶并刷新一次。
@@ -62,10 +69,41 @@ public class TopicListFragment extends TopicSearchFragment {
     @Override
     public void setData(TopicListInfo result) {
         super.setData(result);
+        projectSubBoardConfirmation();
         if (mRequestParam.title == null && result.getName() != null && getActivity() != null) {
             mRequestParam.title = result.getName();
             getActivity().setTitle(mRequestParam.title);
         }
+        if (getActivity() != null) getActivity().invalidateOptionsMenu();
+    }
+
+    private void projectSubBoardConfirmation() {
+        if (!SubBoardSubscriptionOperations.isCurrent(mSubscriptionSession)) {
+            mSubscriptionSession = SubBoardSubscriptionOperations.session();
+            SubBoardSubscriptionOperations.observe(mSubscriptionSession, mRequestParam.fid, this);
+        }
+        if (mTopicListInfo != null) SubBoardSubscriptionOperations.projectConfirmed(
+                mSubscriptionSession, mRequestParam.fid, mTopicListInfo.getSubBoardList());
+    }
+
+    @Override
+    public void onSubscriptionsChanged(boolean saved) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        projectSubBoardConfirmation();
+    }
+
+    @Override
+    public void onDestroy() {
+        SubBoardSubscriptionOperations.unobserve(this);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onDetach() {
+        SubBoardSubscriptionOperations.unobserve(this);
+        mSubscriptionSession = null;
+        super.onDetach();
     }
 
     @Override
@@ -115,6 +153,7 @@ public class TopicListFragment extends TopicSearchFragment {
     public void onResume() {
         super.onResume();
         resetFabScroll();
+        projectSubBoardConfirmation();
     }
 
     @OnClick(R.id.fab_post)
@@ -137,11 +176,9 @@ public class TopicListFragment extends TopicSearchFragment {
             menu.findItem(R.id.menu_remove_bookmark).setVisible(false);
         }
 
-        if (mTopicListInfo != null) {
-            menu.findItem(R.id.menu_sub_board).setVisible(!mTopicListInfo.getSubBoardList().isEmpty());
-        } else {
-            menu.findItem(R.id.menu_sub_board).setVisible(false);
-        }
+        menu.findItem(R.id.menu_sub_board).setVisible(true).setEnabled(
+                mTopicListInfo != null && mTopicListInfo.getSubBoardList() != null
+                        && !mTopicListInfo.getSubBoardList().isEmpty());
 
         if (mRequestParam.fid == 0 && mRequestParam.stid == 0) {
             menu.findItem(R.id.menu_add_bookmark).setVisible(false);
@@ -188,20 +225,61 @@ public class TopicListFragment extends TopicSearchFragment {
     }
 
     private void showSubBoardList() {
+        if (mTopicListInfo == null || mTopicListInfo.getSubBoardList() == null
+                || mTopicListInfo.getSubBoardList().isEmpty()) return;
+        projectSubBoardConfirmation();
         Intent intent = new Intent(getContext(), LauncherSubActivity.class);
         intent.putExtra("fragment", BoardSubListFragment.class.getName());
         intent.putExtra(ParamKey.KEY_TITLE, mRequestParam.title);
         intent.putExtra(ParamKey.KEY_FID, mRequestParam.fid);
 
-        intent.putParcelableArrayListExtra("subBoard", mTopicListInfo.getSubBoardList());
+        intent.putParcelableArrayListExtra(BoardSubListFragment.EXTRA_SUB_BOARDS,
+                SubBoardSubscriptionOperations.snapshot(mSubscriptionSession, mRequestParam.fid,
+                        mTopicListInfo.getSubBoardList(), true));
         startActivityForResult(intent, ActivityUtils.REQUEST_CODE_SUB_BOARD);
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == ActivityUtils.REQUEST_CODE_SUB_BOARD && resultCode == Activity.RESULT_OK) {
+            mergeSavedSubBoards(data);
+            projectSubBoardConfirmation();
             mPresenter.loadPage(1, mRequestParam);
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private void mergeSavedSubBoards(Intent data) {
+        projectSubBoardConfirmation();
+        if (data != null) {
+            String session = data.getStringExtra(BoardSubListFragment.EXTRA_SUBSCRIPTION_SESSION);
+            if (session != null && !session.equals(mSubscriptionSession.resultToken())) return;
+        }
+        if (data == null || data.getIntExtra(ParamKey.KEY_FID, 0) != mRequestParam.fid
+                || mTopicListInfo == null) {
+            return;
+        }
+        List<SubBoard> saved = data.getParcelableArrayListExtra(BoardSubListFragment.EXTRA_SUB_BOARDS);
+        List<SubBoard> current = mTopicListInfo.getSubBoardList();
+        if (saved == null || current == null) {
+            return;
+        }
+        // Keep current parent metadata/order and copy only confirmed state for the same board.
+        // Immediate reentry must not depend on the authoritative read completing or succeeding.
+        for (SubBoard board : current) {
+            if (board == null) {
+                continue;
+            }
+            for (SubBoard completed : saved) {
+                if (completed != null && board.getType() == completed.getType()
+                        && board.getFid() == completed.getFid()
+                        && board.getStid() == completed.getStid()
+                        && Objects.equals(board.getTidStr(), completed.getTidStr())
+                        && Objects.equals(board.getParentFidStr(), completed.getParentFidStr())) {
+                    board.setChecked(completed.isChecked());
+                    break;
+                }
+            }
+        }
     }
 }
