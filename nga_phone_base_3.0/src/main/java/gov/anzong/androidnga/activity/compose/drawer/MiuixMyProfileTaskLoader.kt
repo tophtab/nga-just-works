@@ -20,6 +20,10 @@ internal class MiuixMyProfileTaskLoader(
                     this?.takeIf { it.isNotBlank() && it != "N/A" } ?: fallback
                 val fame = data.frame?.toBigDecimalOrNull()?.movePointLeft(1)?.stripTrailingZeros()?.toPlainString()
                     ?: data.frame.readable()
+                val mutedTime = data.mutedTime?.takeIf {
+                    data.isMuted && !data.isNuked && it.isNotBlank() && it != "N/A" &&
+                        it.trimStart().firstOrNull() !in listOf('{', '[')
+                }
                 val status = when {
                     data.isNuked -> "已封禁"
                     // The legacy parser also reports structured profile flags here (for
@@ -34,7 +38,15 @@ internal class MiuixMyProfileTaskLoader(
                     uid = data.uid.orEmpty(), name = data.userName.readable("UID ${data.uid}"), avatarUrl = data.avatarUrl,
                     group = data.memberGroup.readable(), postCount = data.postCount.readable(),
                     registeredAt = data.registerDate.readable(), fame = fame,
-                    status = status, signature = data.sign.readable("无签名"), ipLocation = data.ipLoc,
+                    status = status, signature = data.sign.orEmpty(), ipLocation = data.ipLoc,
+                    email = data.emailAddress.readable(), phone = data.phoneNumber.readable(),
+                    money = data.money ?: "0", mutedTime = mutedTime,
+                    adminForums = java.util.Collections.unmodifiableList(data.adminForums.orEmpty().map {
+                        MiuixMyProfileAdminForum(it.fid.orEmpty(), it.forumName.readable("未命名板块"))
+                    }),
+                    reputations = java.util.Collections.unmodifiableList(data.reputationEntryList.orEmpty().map {
+                        MiuixMyProfileReputation(it.name.readable("声望"), it.data.readable())
+                    }),
                 ))
             }
             override fun onError(text: String?) = callback(null)

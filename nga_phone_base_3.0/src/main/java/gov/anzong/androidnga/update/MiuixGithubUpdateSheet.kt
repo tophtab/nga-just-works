@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.update
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -36,8 +40,9 @@ import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.More
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 /** Fragment-owned, persistable close policy; it does not depend on Compose or an animation clock. */
@@ -83,62 +88,78 @@ internal fun MiuixGithubUpdateSheet(
         moreShown = false
     }
 
-    WindowBottomSheet(
+    WindowDialog(
         show = show,
-        title = stringResource(R.string.github_updater_title, release.version.tag),
+        modifier = Modifier.testTag("github_update_floating_surface"),
+        outsideMargin = DialogDefaults.outsideMargin,
         insideMargin = DpSize(24.dp, 24.dp),
         defaultWindowInsetsPadding = true,
+        maxWidth = 640.dp,
+        largeScreen = false,
         onDismissRequest = dismiss,
         onDismissFinished = onDismissFinished,
-        endAction = {
-            Box {
-                IconButton(
-                    onClick = { moreShown = true; moreHeld = true },
-                    enabled = state.show,
-                    holdDownState = moreHeld,
-                    minWidth = 48.dp,
-                    minHeight = 48.dp,
+    ) {
+        // The dialog has measured its outside gap/insets. Header and actions consume fixed
+        // space inside that viewport; only the notes receive the remaining scrollable height.
+        BoxWithConstraints {
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        .testTag("github_update_header")
+                        .dismissOnHeaderDrag(enabled = show, onDismiss = dismiss),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = MiuixIcons.More,
-                        contentDescription = stringResource(R.string.github_updater_more_actions),
-                        tint = MiuixTheme.colorScheme.onSurface,
+                    Text(
+                        text = stringResource(R.string.github_updater_title, release.version.tag),
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MiuixTheme.textStyles.title4,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
-                }
-                WindowListPopup(
-                    show = moreShown,
-                    popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
-                    alignment = PopupPositionProvider.Align.TopEnd,
-                    // The sheet already dims the underlying Activity; do not add a second scrim.
-                    enableWindowDim = false,
-                    onDismissRequest = { moreShown = false },
-                    onDismissFinished = { moreHeld = false },
-                ) {
-                    ListPopupColumn {
-                        menuItems.forEachIndexed { index, text ->
-                            DropdownImpl(
-                                text = text,
-                                optionSize = menuItems.size,
-                                isSelected = false,
-                                index = index,
-                                onSelectedIndexChange = { selected ->
-                                    moreShown = false
-                                    state.performAction {
-                                        if (selected == 0) onOpen(release.releasePageUrl) else onSkip()
-                                    }
-                                    show = state.show
-                                },
+                    Box {
+                        IconButton(
+                            modifier = Modifier.testTag("github_update_more"),
+                            onClick = { moreShown = true; moreHeld = true },
+                            enabled = state.show,
+                            holdDownState = moreHeld,
+                            minWidth = 48.dp,
+                            minHeight = 48.dp,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.More,
+                                contentDescription = stringResource(R.string.github_updater_more_actions),
+                                tint = MiuixTheme.colorScheme.onSurface,
                             )
+                        }
+                        WindowListPopup(
+                            show = moreShown,
+                            popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
+                            alignment = PopupPositionProvider.Align.TopEnd,
+                            // The dialog already dims the Activity; do not add a second scrim.
+                            enableWindowDim = false,
+                            onDismissRequest = { moreShown = false },
+                            onDismissFinished = { moreHeld = false },
+                        ) {
+                            ListPopupColumn {
+                                menuItems.forEachIndexed { index, text ->
+                                    DropdownImpl(
+                                        text = text,
+                                        optionSize = menuItems.size,
+                                        isSelected = false,
+                                        index = index,
+                                        onSelectedIndexChange = { selected ->
+                                            moreShown = false
+                                            state.performAction {
+                                                if (selected == 0) onOpen(release.releasePageUrl) else onSkip()
+                                            }
+                                            show = state.show
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        },
-    ) {
-        // The official header/insets have already been measured. Bound notes to the remaining
-        // viewport, not screen metrics; only notes scroll and actions are always outside it.
-        BoxWithConstraints {
-            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
                 Text(
                     text = stringResource(R.string.github_updater_version, release.version.tag),
                     style = MiuixTheme.textStyles.body1,
@@ -173,6 +194,29 @@ internal fun MiuixGithubUpdateSheet(
                     confirmEnabled = show,
                 )
             }
+        }
+    }
+}
+
+/** WindowDialog has no sheet drag handler. Keep dismissal on the header, not the notes. */
+@Composable
+private fun Modifier.dismissOnHeaderDrag(enabled: Boolean, onDismiss: () -> Unit): Modifier {
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    return pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        val threshold = 80.dp.toPx()
+        var distance = 0f
+        detectVerticalDragGestures(
+            onDragStart = { distance = 0f },
+            onDragCancel = { distance = 0f },
+            onDragEnd = {
+                val shouldDismiss = distance >= threshold
+                distance = 0f
+                if (shouldDismiss) currentDismiss()
+            },
+        ) { change, delta ->
+            change.consume()
+            distance = (distance + delta).coerceAtLeast(0f)
         }
     }
 }
