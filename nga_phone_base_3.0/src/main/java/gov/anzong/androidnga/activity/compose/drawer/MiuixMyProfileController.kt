@@ -32,7 +32,23 @@ internal data class MiuixMyProfileDetails(
     val status: String,
     val signature: String,
     val ipLocation: String?,
-)
+    val email: String = "暂无资料",
+    val phone: String = "暂无资料",
+    val money: String = "0",
+    val mutedTime: String? = null,
+    val adminForums: List<MiuixMyProfileAdminForum> = emptyList(),
+    val reputations: List<MiuixMyProfileReputation> = emptyList(),
+) {
+    val moneyLabel: String get() {
+        val amount = money.toBigIntegerOrNull() ?: java.math.BigInteger.ZERO
+        val hundred = java.math.BigInteger.valueOf(100)
+        val tenThousand = java.math.BigInteger.valueOf(10000)
+        return "${amount / tenThousand} 金 · ${(amount % tenThousand) / hundred} 银 · ${amount % hundred} 铜"
+    }
+}
+
+internal data class MiuixMyProfileAdminForum(val fid: String, val name: String)
+internal data class MiuixMyProfileReputation(val name: String, val value: String)
 
 internal data class MiuixMyProfileState(
     val owner: MiuixMyProfileOwner? = null,

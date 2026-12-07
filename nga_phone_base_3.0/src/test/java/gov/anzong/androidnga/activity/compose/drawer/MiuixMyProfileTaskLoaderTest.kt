@@ -83,9 +83,27 @@ class MiuixMyProfileTaskLoaderTest {
         requireNotNull(callback).onSuccess(ProfileData().apply { uid = "101"; frame = "Unknown"; isNuked = true })
         assertEquals("UID 101", results.last()?.name)
         assertEquals("暂无资料", results.last()?.group)
-        assertEquals("无签名", results.last()?.signature)
+        assertEquals("", results.last()?.signature)
         assertEquals("Unknown", results.last()?.fame)
         assertTrue(results.last()?.status?.contains("封禁") == true)
+    }
+
+    @Test fun emptySignatureRemainsTheExactEditorPrefix() = assertSignatureSnapshot("")
+
+    @Test fun whitespaceSignatureRemainsTheExactEditorPrefix() = assertSignatureSnapshot(" \n\t ")
+
+    @Test fun serverSentinelSignatureRemainsTheExactEditorPrefix() = assertSignatureSnapshot("N/A")
+
+    private fun assertSignatureSnapshot(raw: String) {
+        var callback: OnHttpCallBack<ProfileData>? = null
+        val loader = MiuixMyProfileTaskLoader { _, completion ->
+            callback = completion
+            MiuixMyProfileCancel {}
+        }
+        var result: MiuixMyProfileDetails? = null
+        loader.load("101") { result = it }
+        requireNotNull(callback).onSuccess(ProfileData().apply { uid = "101"; sign = raw })
+        assertEquals("Presentation placeholders must not become editable account data", raw, result?.signature)
     }
 
     @Test fun structuredProfileFlagsNeverLeakRawJsonOrAssumeEveryFlagIsAMute() {

@@ -54,12 +54,15 @@ inspect every XML report for Error/Fatal, plus HTML output.
 
 The only top-level stable IDs are `bookmark`, `all` and `profile`. The first
 keeps the existing favourites; All embeds the original five non-bookmark category
-tabs and grids; Profile embeds real account-owned read-only data. The avatar/name
-account popup retains the existing profile route; the embedded page has no
-management hint or trailing Full Profile/Refresh actions. Error recovery may retry.
-The outer Pager is not user-swipeable; the inner board category Pager owns its
-horizontal gestures. Map category IDs back to source indices and guard old lazy
-callbacks during source loading without re-keying the entire home composition.
+tabs and grids; Profile embeds the account-owned legacy profile information and
+all self-eligible legacy operations, including the existing More-menu routes.
+The avatar/name account popup retains the independent profile route. Do not add
+a trailing Full Profile shortcut in place of missing embedded functionality.
+The outer native Pager owns horizontal swipes between all three destinations;
+the inner All category Pager has user scrolling disabled while category labels
+remain click-selectable. Bookmark drag reorder temporarily locks outer navigation.
+Map category IDs back to source indices and guard old lazy callbacks during source
+loading without re-keying the entire home composition.
 
 The only appearance preference is Bottom Bar Style: `classic`, `floating`,
 `os4`. Use official NavigationBar, FloatingNavigationBar or GlassNavigationBar,
@@ -71,8 +74,10 @@ permits the precisely scoped manifest override. Keep the app at min29. Enter
 the separate RequiresApi33 OS4 owner only on API33+; older devices keep the
 saved OS4 preference but render the basic floating bar, without recording blur.
 Do not add blur types to baseline home signatures. Record opaque page content,
-not the Glass bar itself. The OS4 recorded viewport must extend underneath the
-capsule; place bottom avoidance in each grid/profile list's contentPadding so
+not the Glass bar itself. Apply a 24dp horizontal outside gutter to the official
+Glass capsule, retaining the component's own system insets and item padding. Do
+not apply the gutter to the recorded page viewport or other navigation styles.
+The OS4 recorded viewport must extend underneath the capsule; place bottom avoidance in each grid/profile list's contentPadding so
 the last item can still scroll above it. Normal/floating/classic padding remains.
 
 Wide tablet panes use a three-item rail and a full-window top bar. Centre the
@@ -94,6 +99,14 @@ quiet mode. The old constructor remains non-quiet for classic. Visible-tab and
 Lifecycle START govern request activity; stop/dispose/owner changes cancel and
 invalidate generations. Verify response UID and session before publishing. Do
 not display raw server flag JSON or infer a mute from an arbitrary profile flag.
+Snapshot every legacy profile field, admin-forum row and reputation row without
+aliasing mutable DTO lists. Render the entire BBCode signature through the existing
+decoder/frame and preserve links. Use the existing signature/avatar editors and
+check their actual result payloads. Profile actions publish to the single Shell
+More menu only while the destination is settled and active. Every retained click
+and editor result must recheck its account/session/generation lease; page exit,
+stop, logout or account changes revoke old closures. Classic ProfileActivity and
+its protocols remain independently available and unchanged.
 
 ## Chrome, notifications and appearance exit
 
@@ -142,7 +155,11 @@ windows remain a physical fit boundary, never falsely report them as all-visible
 Only one stable selected destination is saveable. A normal remembered PagerState
 starts at that destination with zero offset, not an independently restored mid-page
 offset. Set the target on click; allocate a request ticket before cancelling old
-navigation, and only the latest ticket may clear pending. Profile requests require
+navigation, and only the latest ticket may clear pending. Observe the
+current-page/pending pair after both click and native swipe. A real
+DragInteraction.Start, not isScrollInProgress, invalidates the old click ticket
+before cancelling its job; no reverse selection-to-scroll feedback loop is added.
+Profile requests require
 no pending navigation, the selected/settled profile page and zero offset. Keep all
 three lightweight page bodies and same-owner successful profile state mounted;
 inactive cancels requests, true background stop/logout/credential change clears.

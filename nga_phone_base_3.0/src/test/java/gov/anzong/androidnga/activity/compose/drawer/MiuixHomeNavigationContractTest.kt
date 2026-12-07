@@ -13,18 +13,75 @@ class MiuixHomeNavigationContractTest {
     private val drawer = base + "gov/anzong/androidnga/activity/compose/drawer/"
     private fun source(path: String) = File(root, path).readText()
 
-    @Test fun primaryPagerIsFixedAndNestedBoardSwipeHasOneOwner() {
+    // SOURCE CONTRACTS ONLY: these guards do not dispatch a pointer or prove a swipe.
+    @Test fun sourceContractOuterPagerOwnsDestinationSwipesExceptDuringReorder() {
         val home = source(drawer + "MiuixHomeScreen.kt")
+        val outer = compact(home.substringAfter("HorizontalPager(").substringBefore("beyondViewportPageCount"))
         assertEquals(1, Regex("HorizontalPager\\(").findAll(home).count())
-        assertTrue(home.contains("userScrollEnabled = false"))
+        assertTrue("The outer native pager, not the All category pager, must accept swipes",
+            outer.contains("userScrollEnabled=!favoriteReordering,") ||
+                outer.contains("userScrollEnabled=!anyReordering,"))
         assertTrue(home.contains("\"bookmark\" -> MiuixAdaptiveHomePage"))
         assertTrue(home.contains("\"all\" -> MiuixAllBoardsPage"))
         assertTrue(home.contains("\"profile\" -> MiuixMyProfileScreen"))
-        assertTrue(home.contains("MiuixHomeNavigationPolicy.allBoardIndices"))
-        assertTrue(home.contains("indexOfFirst { it.id == id }"))
         assertFalse(home.contains("moveHomeBoard"))
         assertFalse(home.contains("ForumBoardView("))
     }
+
+    @Test fun sourceContractAllCategoriesAreClickOnlyWithoutChangingSharedOrClassicPager() {
+        val home = source(drawer + "MiuixHomeScreen.kt")
+        val all = compact(home.substringAfter("private fun MiuixAllBoardsPage").substringBefore("private fun MiuixHomeAccount"))
+        assertTrue("Only this Miuix caller disables category swipes", all.contains("userScrollEnabled=false,"))
+        assertTrue(all.contains("MiuixHomeNavigationPolicy.allBoardIndices"))
+        assertTrue(all.contains("tabKeys=categories.map{it.id}"))
+        assertTrue(all.contains("indexOfFirst{it.id==id}"))
+        val shared = compact(source("lib_base_ui_compose/src/main/java/com/justwen/androidnga/ui/compose/widget/TabLayoutWithPager.kt"))
+        assertTrue(shared.contains("userScrollEnabled:Boolean=true"))
+        assertTrue(shared.contains("userScrollEnabled=userScrollEnabled&&draggedTabKey==null"))
+        assertTrue("Disabling touch must not remove category clicks", shared.contains("pagerState.animateScrollToPage(index)"))
+        assertTrue(shared.contains("onClick=onTabClick"))
+    }
+
+    @Test fun sourceContractUnlockedSelectionObservesCurrentPageAndPendingRelease() {
+        val home = compact(source(drawer + "MiuixHomeScreen.kt"))
+        assertTrue("Observe pending release too, even if currentPage does not change after cancellation",
+            home.contains("snapshotFlow{pager.currentPagetonavigationPending}"))
+        assertTrue("A click's intermediate pages must not overwrite its selection intent",
+            home.contains("collect{(page,pending)->if(!pending)selectedId=ids[page]"))
+        assertFalse("A fling prediction is not the visual selection owner", home.contains("pager.targetPage"))
+    }
+
+    @Test fun sourceContractOnlyActualNativeDragTakesOverAndInvalidatesBeforeCancel() {
+        val home = compact(source(drawer + "MiuixHomeScreen.kt"))
+        assertTrue(home.contains("pager.interactionSource.interactions.collect"))
+        val takeover = home.substringAfter("if(interactionisDragInteraction.Start){", "").substringBefore("}")
+        assertTrue("Listen to DragInteraction.Start, not the programmatic animation's busy flag", takeover.isNotEmpty())
+        val invalidation = takeover.indexOf("++navigationTicket")
+        val cancellation = takeover.indexOf("navigationJob?.cancel()")
+        assertTrue("Invalidate the old finally before cancelling its job", invalidation >= 0 && cancellation > invalidation)
+        assertTrue(takeover.contains("navigationJob=null"))
+        assertTrue(takeover.contains("navigationPending=false"))
+        assertTrue(takeover.contains("selectedId=ids[pager.currentPage]"))
+        assertFalse(takeover.contains("isScrollInProgress"))
+    }
+
+    @Test fun sourceContractPreservesTicketFenceRestorationAndSettledOnlyProfileActivation() {
+        val home = compact(source(drawer + "MiuixHomeScreen.kt"))
+        assertTrue(home.contains("varselectedIdbyrememberSaveable{mutableStateOf(\"bookmark\")}"))
+        assertTrue(home.contains("valpager=remember{PagerState(ids.indexOf(selectedId).coerceAtLeast(0),0f){3}}"))
+        assertFalse(home.contains("rememberPagerState("))
+        assertTrue(home.contains("beyondViewportPageCount=ids.lastIndex"))
+        val select = home.substringAfter("valselect:(String)->Unit=").substringBefore("valcontext=")
+        assertTrue(select.contains("if(index>=0&&!favoriteReordering)") || select.contains("if(index>=0&&!anyReordering)"))
+        assertTrue(select.indexOf("++navigationTicket") in 0 until select.indexOf("navigationJob?.cancel()"))
+        assertTrue(select.contains("finally{if(ticket==navigationTicket)navigationPending=false}"))
+        assertTrue(home.contains("derivedStateOf{selectedId==\"profile\"&&!navigationPending&&!pager.isScrollInProgress&&pager.settledPage==2&&pager.currentPageOffsetFraction==0f}"))
+        assertTrue(home.contains("active=profileActive"))
+    }
+
+    private fun compact(text: String): String = text
+        .replace(Regex("(?s)/\\*.*?\\*/|//[^\\r\\n]*"), "")
+        .replace(Regex("\\s+"), "")
 
     @Test fun allOfficialStylesUseOneOutlineFilledIconPolicy() {
         val components = source(drawer + "MiuixHomeNavigationComponents.kt") +
