@@ -15,15 +15,12 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <Space
-            android:layout_width="48dp"
-            android:layout_height="1dp" />
         <TextView
             android:id="@+id/updater_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="center"
+            android:gravity="start|center_vertical"
             android:accessibilityHeading="true"
             android:ellipsize="end"
             android:maxLines="2"
@@ -31,7 +28,7 @@
             android:textColor="@color/github_updater_on_surface"
             android:textSize="20sp"
             android:textStyle="bold" />
-        <ImageButton
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/updater_more"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -48,7 +45,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="@color/github_updater_primary"
+        android:textColor="@color/github_updater_on_surface"
         android:textSize="16sp"
         android:textStyle="bold" />
     <TextView

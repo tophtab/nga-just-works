@@ -260,6 +260,39 @@ class MiuixMyProfileSessionTest {
         assertEquals(0, requests)
     }
 
+    @Test fun editorResultBeforeStartQueuesExactlyOneSameOwnerRefresh() {
+        val queue = Queue()
+        var requests = 0
+        val controller = MiuixMyProfileController(MiuixMyProfileLoader { uid, callback ->
+            requests++; callback(details(uid)); MiuixMyProfileCancel {}
+        }) {}
+        val session = MiuixMyProfileSession(controller, { a }, queue::enqueue)
+        session.refreshAfterEdit()
+        queue.drain()
+        assertEquals(0, requests)
+        session.start()
+        queue.drain()
+        assertEquals(1, requests)
+        assertEquals(a.uid, controller.state.details?.uid)
+    }
+
+    @Test fun editorRefreshNeverCarriesForceAcrossAnAccountSwitch() {
+        val queue = Queue()
+        var owner = a
+        val requested = mutableListOf<String>()
+        val controller = MiuixMyProfileController(MiuixMyProfileLoader { uid, callback ->
+            requested += uid; callback(details(uid)); MiuixMyProfileCancel {}
+        }) {}
+        val session = MiuixMyProfileSession(controller, { owner }, queue::enqueue)
+        session.refreshAfterEdit()
+        owner = b
+        session.accountsChanged()
+        session.start()
+        queue.drain()
+        assertEquals(listOf(b.uid), requested)
+        assertEquals(b.uid, controller.state.details?.uid)
+    }
+
     @Test fun stoppingCancelsInFlightAndRestartDoesNotReuseOldData() {
         val queue = Queue()
         var cancels = 0

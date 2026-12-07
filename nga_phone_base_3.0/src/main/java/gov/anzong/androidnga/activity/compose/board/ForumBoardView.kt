@@ -48,9 +48,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -377,8 +380,9 @@ fun ForumBoardBookmarkContent(
         }
     }
 
+    val showBookmarkTitle = isMiuixComposition
     val inlineAccountHint = isMiuixComposition && UserManager.getUserList().size == 1
-    val gridItemOffset = if (inlineAccountHint) 1 else 0
+    val gridItemOffset = (if (showBookmarkTitle) 1 else 0) + (if (inlineAccountHint) 1 else 0)
     Column (Modifier.fillMaxSize()) {
 
         if (!isMiuixComposition && UserManager.getUserList().size == 1) {
@@ -397,6 +401,12 @@ fun ForumBoardBookmarkContent(
                 .fillMaxSize()
                 .padding(start = 8.dp, end = 8.dp)
         ) {
+            if (showBookmarkTitle) {
+                item(key = "__bookmark_title", span = { GridItemSpan(maxLineSpan) }) {
+                    SmallTitle(text = stringResource(R.string.miuix_my_bookmarks),
+                        modifier = Modifier.testTag("miuix_bookmark_heading").semantics { heading() })
+                }
+            }
             if (inlineAccountHint) {
                 item(key = "__account_hint", span = { GridItemSpan(maxLineSpan) }) {
                     Text(

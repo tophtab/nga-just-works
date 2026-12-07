@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="github_updater_surface">#FFFFFFFF</color>
-    <color name="github_updater_on_surface">#FF191919</color>
-    <color name="github_updater_summary">#FF747474</color>
-    <color name="github_updater_primary">#FF2167D8</color>
-    <color name="github_updater_on_primary">#FFFFFFFF</color>
-    <color name="github_updater_divider">#FFE7E7E7</color>
-    <color name="github_updater_secondary_button">#FFF1F2F4</color>
+    <!-- Share classic page roles; the host Activity supplies its live accent in Kotlin. -->
+    <color name="github_updater_surface">@color/background_color</color>
+    <color name="github_updater_on_surface">@color/text_color</color>
+    <color name="github_updater_summary">@color/material_sub_title_color</color>
+    <color name="github_updater_on_primary">@android:color/white</color>
+    <color name="github_updater_divider">@color/text_color_disabled</color>
+    <color name="github_updater_secondary_button">@color/background_color2</color>
 </resources>

@@ -40,6 +40,27 @@ class MiuixThreeDestinationTest {
         assertEquals("bookmark", MiuixHomeNavigationPolicy.selected(config, "retired-category"))
     }
 
+    @Test fun allCategoryIndicesMapToTheOriginalSourceRatherThanFilteredPositions() {
+        val source = listOf("wow", "bookmark", "games", "club")
+        val indices = MiuixHomeNavigationPolicy.allBoardIndices(source)
+        assertEquals(listOf(0, 2, 3), indices)
+        assertEquals(listOf("wow", "games", "club"), indices.map(source::get))
+        assertEquals(emptyList<Int>(), MiuixHomeNavigationPolicy.allBoardIndices(listOf("bookmark")))
+        assertEquals(emptyList<Int>(), MiuixHomeNavigationPolicy.allBoardIndices(emptyList()))
+    }
+
+    @Test fun selectionUsesTheSameStableIdsForEveryStyleAndAfterSourceReload() {
+        for (style in listOf("classic", "floating", "os4")) {
+            val config = MiuixHomeNavigationConfig(style)
+            for (id in destinations) assertEquals(id, MiuixHomeNavigationPolicy.selected(config, id))
+            for (removedId in listOf(null, "wow", "games", "")) {
+                assertEquals("bookmark", MiuixHomeNavigationPolicy.selected(config, removedId))
+            }
+        }
+        // This exercises production policy only, not animation/cancellation or pointer input.
+        assertEquals(listOf(1, 2), MiuixHomeNavigationPolicy.allBoardIndices(listOf("bookmark", "club", "games")))
+    }
+
     @Test fun os4DoesNotRaiseTheAppMinimumSdkOrEnterOldPlatformBlur() {
         for (sdk in listOf(29, 30, 31, 32)) assertEquals("floating", MiuixHomeNavigationPolicy.platformStyle("os4", sdk))
         for (sdk in listOf(33, 34, 37)) assertEquals("os4", MiuixHomeNavigationPolicy.platformStyle("os4", sdk))

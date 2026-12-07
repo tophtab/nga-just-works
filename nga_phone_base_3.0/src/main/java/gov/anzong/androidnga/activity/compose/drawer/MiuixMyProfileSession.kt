@@ -11,6 +11,7 @@ internal class MiuixMyProfileSession(
     private var disposed = false
     private var generation = 0L
     private var scheduled: MiuixMyProfileCancel? = null
+    private var editedOwnerKey: Any? = null
 
     /** Page visibility is not a lifecycle stop: retain only this owner's loaded snapshot. */
     fun setActive(value: Boolean) {
@@ -55,7 +56,9 @@ internal class MiuixMyProfileSession(
                 // active-index may have fired before activeUser was assigned; re-read the
                 // independent list/index snapshot only after that notification batch settles.
                 controller.select(readOwner())
-                controller.load(force)
+                val edited = editedOwnerKey === controller.state.ownerKey
+                editedOwnerKey = null
+                controller.load(force || edited)
             }
         }
         if (!delivered && ticket == generation) scheduled = request else request.cancel()
@@ -71,6 +74,14 @@ internal class MiuixMyProfileSession(
         stop()
         disposed = true
         controller.select(null)
+    }
+
+    /** Result can arrive before ON_START. Keep its forced refresh scoped to the same owner. */
+    fun refreshAfterEdit() {
+        if (disposed) return
+        controller.select(readOwner())
+        editedOwnerKey = controller.state.ownerKey
+        settle(force = false)
     }
 
     fun refresh() {
