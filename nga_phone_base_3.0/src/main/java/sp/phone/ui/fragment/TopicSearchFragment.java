@@ -276,7 +276,10 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     private void bindFabScroll(View view) {
         if (mMiuix == null) {
             // The XML-declared behavior owns the classic FAB; it receives nested pre-scroll directly.
+            // Only the board list layout mounts that FAB: favorites, cache and search pages share
+            // fragment_topic_list, which has no fab_post and therefore no behavior to bind.
             FloatingActionButton fab = view.findViewById(R.id.fab_post);
+            if (fab == null) return;
             mFabBehavior = (ScrollAwareFabBehavior)
                     ((CoordinatorLayout.LayoutParams) fab.getLayoutParams()).getBehavior();
             mFabScrollPreference = new FabScrollPreferenceBinding(mFabBehavior);
