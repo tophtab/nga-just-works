@@ -113,6 +113,192 @@ class MiuixThreeTabsInstrumentedTest {
         }
     }
 
+    @Test fun bookmarkHeadingIsExposedBeforeTilesAndSurvivesDestinationRoundTrip() {
+        withLoggedOutHome { scenario ->
+            awaitDestination("bookmark")
+            fun checkHeading() {
+                val root = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
+                val candidates = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+                fun visit(node: android.view.accessibility.AccessibilityNodeInfo) {
+                    if (node.text?.toString() == "我的收藏") candidates.add(node)
+                    for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
+                }
+                visit(root)
+                assertEquals("The visible bookmark page owns one small heading", 1, candidates.size)
+                val title = candidates.single()
+                assertTrue("Expose the SmallTitle as an accessible heading", title.isHeading)
+                assertTrue("The heading remains visible even in a logged-out empty grid", title.isVisibleToUser)
+                val bounds = android.graphics.Rect()
+                title.getBoundsInScreen(bounds)
+                assertTrue("Actual heading must have non-empty native bounds", bounds.width() > 0 && bounds.height() > 0)
+            }
+            checkHeading()
+            swipeContent(scenario, left = true)
+            awaitDestination("all")
+            swipeContent(scenario, left = false)
+            awaitDestination("bookmark")
+            checkHeading()
+        }
+    }
+
+    /** Real input against MiuixHomeScreen; never replace this with a fake HorizontalPager.
+     * Device-only follow-up. Use a disposable, logged-out test app: profile selection must
+     * not launch live account work just to validate destination gesture ownership.
+     */
+    @Test fun realContentSwipesReachAllThreeDestinationsAndReturnWithoutChangingAllCategory() {
+        withLoggedOutHome { scenario ->
+            awaitDestination("bookmark")
+            swipeContent(scenario, left = true)
+            awaitDestination("all")
+            val categoryBefore = selectedCategory()
+            swipeContent(scenario, left = true)
+            awaitDestination("profile")
+            swipeContent(scenario, left = false)
+            awaitDestination("all")
+            assertEquals("Cross-destination swipes must not silently navigate All's category pager",
+                categoryBefore, selectedCategory())
+            swipeContent(scenario, left = false)
+            awaitDestination("bookmark")
+        }
+    }
+
+    @Test fun rapidProfileBookmarkClicksDoNotBounceBackAfterOldAnimationCancellation() {
+        withLoggedOutHome {
+            awaitDestination("bookmark")
+            // Resolve both stable hosts before clicking; no idle/tree traversal between requests.
+            val profile = destinationNode("profile")
+            val bookmark = destinationNode("bookmark")
+            assertTrue(profile.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue(bookmark.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            awaitDestination("bookmark")
+            assertDestinationRemains("bookmark")
+        }
+    }
+
+    private fun withLoggedOutHome(block: (ActivityScenario<SettingsActivity>) -> Unit) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            assertTrue("Use a disposable logged-out test app; do not load a real profile",
+                com.justwent.androidnga.bu.UserManager.getUserList().isEmpty())
+        }
+        val preferences = gov.anzong.androidnga.base.util.PreferenceUtils.getDefaultPreferences()
+        val styleBefore = preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null)
+        try {
+            assertTrue(preferences.edit().putString(MIUIX_BOTTOM_BAR_STYLE_KEY, "floating").commit())
+            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContentView(ComposeView(activity).apply {
+                        setContent {
+                            Box(Modifier.fillMaxSize()) {
+                                MiuixHomeScreen("NGA swipe regression", emptyList(), ForumBoardViewModel,
+                                    emptyList(), {}, {}, { _, _ -> })
+                            }
+                        }
+                    })
+                }
+                frames(scenario)
+                block(scenario)
+            }
+        } finally {
+            assertTrue(preferences.edit().putString(MIUIX_BOTTOM_BAR_STYLE_KEY, styleBefore).commit())
+        }
+    }
+
+    private fun accessibilityNodes(): List<android.view.accessibility.AccessibilityNodeInfo> {
+        val root = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
+        return buildList {
+            fun visit(node: android.view.accessibility.AccessibilityNodeInfo) {
+                if (node.isVisibleToUser) add(node)
+                for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
+            }
+            visit(root)
+        }
+    }
+
+    private fun destinationNode(id: String): android.view.accessibility.AccessibilityNodeInfo {
+        val label = miuixHomeCategoryTitle(id)
+        val labels = accessibilityNodes().filter {
+            it.text?.toString() == label || it.contentDescription?.toString() == label
+        }
+        assertTrue("Missing real destination node: $label", labels.isNotEmpty())
+        val clickable = labels.map { labelNode ->
+            generateSequence(labelNode) { it.parent }.firstOrNull { it.isClickable }
+                ?: error("Destination has no clickable semantics: $label")
+        }.distinctBy { node -> android.graphics.Rect().also(node::getBoundsInScreen).toShortString() }
+        assertEquals("Destination must have one real clickable owner: $label", 1, clickable.size)
+        return clickable.single()
+    }
+
+    private fun awaitDestination(id: String) {
+        val deadline = SystemClock.uptimeMillis() + 4_000
+        var selected = false
+        do {
+            selected = runCatching { destinationNode(id).isSelected }.getOrDefault(false)
+            if (selected) break
+            SystemClock.sleep(16)
+        } while (SystemClock.uptimeMillis() < deadline)
+        assertTrue("Real navigation selection did not reach $id", selected)
+        // Selection can change at the snap boundary before the spring has settled.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(150, 3_000)
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        val selectedIds = MIUIX_HOME_NAV_IDS.filter { destinationNode(it).isSelected }
+        assertEquals("Exactly one destination must be selected", listOf(id), selectedIds)
+    }
+
+    private fun selectedCategory(): String {
+        val destinationTitles = MIUIX_HOME_NAV_IDS.map(::miuixHomeCategoryTitle).toSet()
+        val labels = accessibilityNodes().filter { node ->
+            val text = node.text?.toString()
+            !text.isNullOrBlank() && text !in destinationTitles &&
+                generateSequence(node) { it.parent }.take(3).any { it.isSelected }
+        }.map { it.text.toString() }.distinct()
+        assertEquals("The real cached All page must expose exactly one selected category", 1, labels.size)
+        return labels.single()
+    }
+
+    private fun assertDestinationRemains(id: String) {
+        val deadline = SystemClock.uptimeMillis() + 800
+        do {
+            assertTrue("An obsolete navigation request bounced selection back from $id", destinationNode(id).isSelected)
+            SystemClock.sleep(16)
+        } while (SystemClock.uptimeMillis() < deadline)
+    }
+
+    private fun swipeContent(scenario: ActivityScenario<SettingsActivity>, left: Boolean) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val root = requireNotNull(instrumentation.uiAutomation.rootInActiveWindow)
+        val window = android.graphics.Rect().also(root::getBoundsInScreen)
+        var usesRail = false
+        scenario.onActivity { activity ->
+            val widthDp = window.width() / activity.resources.displayMetrics.density
+            usesRail = MiuixHomeNavigationPolicy.rail(TabletSplit.isTabletDevice(activity), widthDp, MIUIX_HOME_RAIL_WIDTH_DP)
+        }
+        val contentLeft = if (usesRail) {
+            val railRight = MIUIX_HOME_NAV_IDS.maxOf { id ->
+                android.graphics.Rect().also(destinationNode(id)::getBoundsInScreen).right
+            }
+            railRight.toFloat()
+        } else window.left.toFloat()
+        val contentWidth = window.right - contentLeft
+        val start = contentLeft + contentWidth * if (left) 0.82f else 0.18f
+        val end = contentLeft + contentWidth * if (left) 0.18f else 0.82f
+        val y = window.top + window.height() * 0.58f // Below top tabs, above the destination bar.
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) {
+            val event = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            try { assertTrue("Native pointer injection failed", instrumentation.uiAutomation.injectInputEvent(event, true)) }
+            finally { event.recycle() }
+        }
+        send(android.view.MotionEvent.ACTION_DOWN, start)
+        try {
+            for (step in 1..18) {
+                SystemClock.sleep(16)
+                send(android.view.MotionEvent.ACTION_MOVE, start + (end - start) * step / 18f)
+            }
+        } finally { send(android.view.MotionEvent.ACTION_UP, end) }
+    }
+
     private fun frames(scenario: ActivityScenario<SettingsActivity>) {
         val done = CountDownLatch(1)
         scenario.onActivity { activity ->

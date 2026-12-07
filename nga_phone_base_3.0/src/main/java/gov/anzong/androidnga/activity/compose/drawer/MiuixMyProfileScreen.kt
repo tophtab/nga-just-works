@@ -2,6 +2,8 @@ package gov.anzong.androidnga.activity.compose.drawer
 
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,10 +28,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
@@ -38,27 +40,34 @@ import coil.compose.rememberAsyncImagePainter
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import sp.phone.common.User
+import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Tab content only. Its host owns navigation, toolbar, theme and system insets. */
+/** Tab content only. The Shell owns the sole toolbar/More, navigation, theme and insets. */
 @Composable
 internal fun MiuixMyProfileScreen(
     modifier: Modifier = Modifier,
     onAccountMenu: () -> Unit,
-
     active: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
+    onActionsChanged: (List<MiuixDrawerEntry>) -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalContext.current.miuixProfileActivity()
     val currentActive by rememberUpdatedState(active)
+    val currentActionsChanged by rememberUpdatedState(onActionsChanged)
     val stateHolder = remember(lifecycleOwner) {
         mutableStateOf(MiuixMyProfileState(owner = currentProfileOwner()))
     }
+    val started = remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    val feedback = remember(lifecycleOwner) { mutableStateOf<String?>(null) }
+    val fence = remember(lifecycleOwner) { MiuixMyProfileActionFence({ stateHolder.value }, ::currentProfileOwner) }
     val session = remember(lifecycleOwner) {
         val handler = Handler(Looper.getMainLooper())
         val controller = MiuixMyProfileController(MiuixMyProfileTaskLoader()) { stateHolder.value = it }
@@ -68,37 +77,85 @@ internal fun MiuixMyProfileScreen(
             MiuixMyProfileCancel { handler.removeCallbacks(runnable) }
         }.also { it.setActive(active) }
     }
-    SideEffect { session.setActive(active) }
-    DisposableEffect(lifecycleOwner, session) {
+    val signTicket = remember(lifecycleOwner) { arrayOfNulls<MiuixMyProfileActionFence.EditTicket>(1) }
+    val avatarTicket = remember(lifecycleOwner) { arrayOfNulls<MiuixMyProfileActionFence.EditTicket>(1) }
+    val signLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val ticket = signTicket[0]
+        signTicket[0] = null
+        if (ticket != null && fence.acceptsResult(ticket, result.resultCode, result.data?.getStringExtra("sign") != null)) {
+            fence.revoke()
+            feedback.value = "签名已提交，正在重新读取资料。"
+            session.refreshAfterEdit()
+        }
+    }
+    val avatarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val ticket = avatarTicket[0]
+        avatarTicket[0] = null
+        if (ticket != null && fence.acceptsResult(ticket, result.resultCode, result.data?.getStringExtra("avatar") != null)) {
+            fence.revoke()
+            feedback.value = "头像已提交；若未更新，可能需要重新登录。"
+            session.refreshAfterEdit()
+        }
+    }
+    val actions = remember(activity, lifecycleOwner, session, fence) {
+        MiuixMyProfileActions(activity, fence, session,
+            { currentActionsChanged(it) }, { feedback.value = it },
+            { ticket, intent -> signTicket[0] = ticket; signLauncher.launch(intent) },
+            { ticket, intent -> avatarTicket[0] = ticket; avatarLauncher.launch(intent) },
+        )
+    }
+    SideEffect {
+        fence.onRevoked = actions::revoke
+        fence.setHost(active, started.value)
+        session.setActive(active)
+        actions.publish()
+        actions.cacheAvatar()
+    }
+    DisposableEffect(lifecycleOwner, session, actions) {
+        fence.onRevoked = actions::revoke
         val users = UserManager.getUserListLiveData()
         val activeIndex = UserManager.getActiveIndexLiveData()
-        // Observe notifications, not Compose structural equality: User and the List can be
-        // mutated in place, and active-index is emitted before legacy activeUser is assigned.
-        val userObserver = Observer<List<User>> { session.accountsChanged() }
-        val indexObserver = Observer<Int> { session.accountsChanged() }
+        fun accountsChanged() {
+            fence.revoke() // Invalidate before selection/cancellation and any inline callbacks.
+            feedback.value = null
+            session.accountsChanged()
+            actions.publish()
+        }
+        val userObserver = Observer<List<User>> { accountsChanged() }
+        val indexObserver = Observer<Int> { accountsChanged() }
+        fun start() {
+            started.value = true
+            fence.setHost(currentActive, true)
+            session.setActive(currentActive)
+            session.start()
+            actions.publish()
+        }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> {
-                    session.setActive(currentActive)
-                    session.start()
+                Lifecycle.Event.ON_START -> start()
+                Lifecycle.Event.ON_PAUSE -> actions.dismissAi()
+                Lifecycle.Event.ON_STOP -> {
+                    fence.setHost(currentActive, false)
+                    started.value = false
+                    session.stop()
                 }
-                Lifecycle.Event.ON_STOP -> session.stop()
-                Lifecycle.Event.ON_DESTROY -> session.dispose()
+                Lifecycle.Event.ON_DESTROY -> { fence.dispose(); session.dispose() }
                 else -> Unit
             }
         }
         users.observe(lifecycleOwner, userObserver)
         activeIndex.observe(lifecycleOwner, indexObserver)
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            session.setActive(currentActive)
-            session.start()
-        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
         onDispose {
+            fence.dispose()
+            actions.dispose()
             users.removeObserver(userObserver)
             activeIndex.removeObserver(indexObserver)
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             session.dispose()
+            signTicket[0] = null
+            avatarTicket[0] = null
         }
     }
 
@@ -122,15 +179,11 @@ internal fun MiuixMyProfileScreen(
                         startAction = {
                             val fallback = if (owner == null) painterResource(R.drawable.drawerdefaulticon)
                                 else painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
+                            val avatar = remember(details?.avatarUrl, owner?.avatarUrl) {
+                                FunctionUtils.parseAvatarUrl(details?.avatarUrl?.takeIf(String::isNotBlank) ?: owner?.avatarUrl)
+                            }
                             Image(
-                                painter = rememberAsyncImagePainter(
-                                    model = details?.avatarUrl?.takeIf(String::isNotBlank) ?: owner?.avatarUrl,
-                                    placeholder = fallback,
-                                    error = fallback,
-                                    fallback = fallback,
-                                ),
-                                // The whole identity row has one account-menu action, including
-                                // both avatar and name; neither silently routes to ProfileActivity.
+                                painter = rememberAsyncImagePainter(model = avatar, placeholder = fallback, error = fallback, fallback = fallback),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.padding(end = 16.dp).size(64.dp).clip(CircleShape),
@@ -147,19 +200,21 @@ internal fun MiuixMyProfileScreen(
                     }
                 }
             } else {
+                feedback.value?.let { message ->
+                    item(key = "feedback") {
+                        Card(modifier = Modifier.fillMaxWidth()) { BasicComponent(title = "操作提示", summary = message) }
+                    }
+                }
                 if (state.loading || state.failed || details == null) {
                     item(key = "load-state") {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             when {
-                                state.loading -> BasicComponent(
-                                    title = "正在读取个人资料",
-                                    endActions = { InfiniteProgressIndicator() },
-                                )
+                                state.loading -> BasicComponent(title = "正在读取个人资料", endActions = { InfiniteProgressIndicator() })
                                 state.failed -> BasicComponent(
                                     title = "个人资料加载失败",
                                     summary = if (details == null) "未能读取服务器资料，点击重试。"
                                         else "刷新失败，当前显示本次页面已读取的资料。点击重试。",
-                                    onClick = session::refresh,
+                                    onClick = actions.retry(),
                                 )
                                 else -> BasicComponent(title = "个人资料", summary = "正在准备读取服务器资料。")
                             }
@@ -169,14 +224,29 @@ internal fun MiuixMyProfileScreen(
                 if (details != null) {
                     item(key = "basic-info") {
                         Card(modifier = Modifier.fillMaxWidth()) {
+                            BasicComponent(title = "邮箱", summary = details.email)
+                            BasicComponent(title = "电话", summary = details.phone)
                             BasicComponent(title = "用户组", summary = details.group)
                             BasicComponent(title = "发帖数", summary = details.postCount)
                             BasicComponent(title = "注册时间", summary = details.registeredAt)
-                            BasicComponent(title = "威望", summary = details.fame)
+                            BasicComponent(title = "金钱", summary = details.moneyLabel)
                             BasicComponent(title = "账号状态", summary = details.status)
-                            details.ipLocation?.takeIf(String::isNotBlank)?.let {
-                                BasicComponent(title = "IP 属地", summary = it)
+                            details.mutedTime?.let { BasicComponent(title = "禁言时间", summary = it) }
+                            details.ipLocation?.takeIf(String::isNotBlank)?.let { BasicComponent(title = "IP 属地", summary = it) }
+                        }
+                    }
+                    item(key = "admin-forums") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            BasicComponent(title = "管理权限", summary = if (details.adminForums.isEmpty()) "无管理板块" else "管理板块")
+                            details.adminForums.forEach { forum ->
+                                BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid))
                             }
+                        }
+                    }
+                    item(key = "reputation") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            BasicComponent(title = "威望", summary = details.fame)
+                            details.reputations.forEach { reputation -> BasicComponent(title = reputation.name, summary = reputation.value) }
                         }
                     }
                     item(key = "signature") {
@@ -184,26 +254,23 @@ internal fun MiuixMyProfileScreen(
                             Column(Modifier.padding(16.dp)) {
                                 Text("签名", style = MiuixTheme.textStyles.body1)
                                 Spacer(Modifier.height(8.dp))
-                                // Text only: signature markup cannot execute scripts or trigger
-                                // mutations. Full formatting/editing remains in the complete page.
-                                Text(
-                                    text = details.signature,
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    maxLines = 6,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                if (active && started.value) {
+                                    val lease = fence.capture()
+                                    MiuixMyProfileSignature(details.signature) {
+                                        lease != null && fence.current(lease)?.takeUnless { it.loading } != null
+                                    }
+                                }
                             }
+                            actions.signatureAction()?.let { edit -> BasicComponent(title = "更改签名", onClick = edit) }
                         }
                     }
                 }
-
             }
         }
     }
 }
 
-/** Take the selected list entry exactly; do not modulo/clamp or read legacy activeUser. */
+/** Take the selected entry exactly; never modulo/clamp or read legacy activeUser. */
 private fun currentProfileUser(): User? {
     val index = UserManager.getActiveIndexLiveData().value ?: return null
     return MiuixMyProfileOwner.selected(UserManager.getUserListLiveData().value.orEmpty(), index)

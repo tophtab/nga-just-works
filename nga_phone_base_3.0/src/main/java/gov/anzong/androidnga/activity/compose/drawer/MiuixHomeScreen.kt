@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 
 
 import androidx.compose.ui.Modifier
@@ -112,6 +115,13 @@ internal fun MiuixHomeScreen(
         var navigationJob by remember { mutableStateOf<Job?>(null) }
         var favoriteReordering by remember { mutableStateOf(false) }
         var accountMenuOpen by remember { mutableStateOf(false) }
+        var profileActions by remember { mutableStateOf(emptyList<MiuixDrawerEntry>()) }
+        val profileActive by remember {
+            derivedStateOf {
+                selectedId == "profile" && !navigationPending && !pager.isScrollInProgress
+                    && pager.settledPage == 2 && pager.currentPageOffsetFraction == 0f
+            }
+        }
         val scope = rememberCoroutineScope()
         val select: (String) -> Unit = { id ->
             val index = ids.indexOf(id)
@@ -124,6 +134,25 @@ internal fun MiuixHomeScreen(
                 navigationJob = scope.launch {
                     try { pager.animateScrollToPage(index) }
                     finally { if (ticket == navigationTicket) navigationPending = false }
+                }
+            }
+        }
+
+        // Click animation owns selection until it finishes or an actual finger drag takes over.
+        // Also observe pending=false: a cancelled click can settle without a new page value.
+        LaunchedEffect(pager) {
+            snapshotFlow { pager.currentPage to navigationPending }.collect { (page, pending) ->
+                if (!pending) selectedId = ids[page]
+            }
+        }
+        LaunchedEffect(pager) {
+            pager.interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start) {
+                    ++navigationTicket
+                    navigationJob?.cancel()
+                    navigationJob = null
+                    navigationPending = false
+                    selectedId = ids[pager.currentPage]
                 }
             }
         }
@@ -149,11 +178,18 @@ internal fun MiuixHomeScreen(
                                 accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })
                         },
                         actions = {
+                            val profileHasActions = profileActive && profileActions.isNotEmpty()
+                            // These two legacy home routes are already present in the profile's
+                            // qualified actions. Other global tools remain available unchanged.
+                            val homeMenu = menu.filter {
+                                !profileHasActions || !(it.title == "我的主题" || it.title == "我的回复")
+                            }
                             MiuixActions(buildList {
-                                menu.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
+                                homeMenu.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
                                 add(MiuixAction("最近被喷", icon = MiuixNotificationBell, alwaysShow = true,
                                     badgeCount = notificationCount, onClick = onNotifications))
-                                menu.filter { it.type != OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
+                                if (profileActive) profileActions.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
+                                homeMenu.filter { it.type != OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
                                 entries.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
                             }, fitAllItems = true)
                         },
@@ -187,8 +223,9 @@ internal fun MiuixHomeScreen(
                         state = pager,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         key = { page -> ids[page] },
-                        // All boards owns its own category gestures; do not nest competing swipes.
-                        userScrollEnabled = false,
+                        // Only the outer pager owns horizontal swipes. Long-press grid reorder
+                        // temporarily locks navigation; category labels remain click-selectable.
+                        userScrollEnabled = !favoriteReordering,
                         // Three lightweight fixed hosts stay mounted. Profile network work
                         // remains gated by settled visibility, not composition/preloading.
                         beyondViewportPageCount = ids.lastIndex,
@@ -205,10 +242,10 @@ internal fun MiuixHomeScreen(
                             "all" -> MiuixAllBoardsPage(forumBoardViewModel, persistentRail, listBottomPadding)
                             "profile" -> MiuixMyProfileScreen(
                                 modifier = Modifier.fillMaxSize(),
-                                active = selectedId == "profile" && !navigationPending && !pager.isScrollInProgress
-                                    && pager.settledPage == 2 && pager.currentPageOffsetFraction == 0f,
+                                active = profileActive,
                                 contentBottomPadding = listBottomPadding,
                                 onAccountMenu = { accountMenuOpen = true },
+                                onActionsChanged = { profileActions = it },
                             )
                         }
                     }
@@ -225,7 +262,6 @@ private fun MiuixAllBoardsPage(viewModel: ForumBoardViewModel, includeSystemBott
     val indices = MiuixHomeNavigationPolicy.allBoardIndices(boards.map { it.id })
     val categories = indices.map { boards[it] }
     val currentCategories = rememberUpdatedState(categories)
-    var reordering by remember { mutableStateOf(false) }
     if (categories.isEmpty()) {
         Box(Modifier.fillMaxSize())
         return
@@ -237,7 +273,7 @@ private fun MiuixAllBoardsPage(viewModel: ForumBoardViewModel, includeSystemBott
         tabs = categories.map { it.name },
         tabKeys = categories.map { it.id },
         initialPage = 0,
-        userScrollEnabled = !reordering,
+        userScrollEnabled = false,
         pagerModifier = Modifier.fillMaxSize(),
         overlayTabs = true,
         tabsTopPadding = topPadding,
@@ -247,8 +283,7 @@ private fun MiuixAllBoardsPage(viewModel: ForumBoardViewModel, includeSystemBott
                 val index = boards.indexOfFirst { it.id == id }
                 if (index >= 0) MiuixAdaptiveHomePage {
                     ForumBoardContent(index, viewModel, includeSystemBottomInset = includeSystemBottomInset,
-                        contentBottomPadding = contentBottomPadding,
-                        onReorderActiveChanged = { reordering = it })
+                        contentBottomPadding = contentBottomPadding)
                 }
             }
         },

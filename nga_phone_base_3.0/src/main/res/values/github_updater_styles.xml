@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.GithubUpdater.BottomSheet" parent="Theme.MaterialComponents.DayNight.BottomSheetDialog">
-        <item name="android:colorAccent">@color/github_updater_primary</item>
-        <item name="colorPrimary">@color/github_updater_primary</item>
         <item name="bottomSheetStyle">@style/Widget.GithubUpdater.BottomSheet</item>
     </style>
     <style name="Widget.GithubUpdater.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
@@ -11,22 +9,23 @@
     </style>
     <style name="ShapeAppearanceOverlay.GithubUpdater.BottomSheet" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">28dp</item>
-        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeTopLeft">16dp</item>
+        <item name="cornerSizeTopRight">16dp</item>
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
     </style>
     <style name="Widget.GithubUpdater.PrimaryButton" parent="Widget.MaterialComponents.Button">
-        <item name="backgroundTint">@color/github_updater_primary</item>
+        <!-- Neutral inflation fallback; enabled tint comes from the host, not this standalone theme. -->
+        <item name="backgroundTint">@color/github_updater_on_surface</item>
         <item name="android:textColor">@color/github_updater_on_primary</item>
         <item name="android:textAllCaps">false</item>
-        <item name="cornerRadius">24dp</item>
+        <item name="cornerRadius">4dp</item>
     </style>
     <style name="Widget.GithubUpdater.SecondaryButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
         <item name="backgroundTint">@color/github_updater_secondary_button</item>
         <item name="strokeColor">@color/github_updater_secondary_button</item>
         <item name="android:textColor">@color/github_updater_on_surface</item>
         <item name="android:textAllCaps">false</item>
-        <item name="cornerRadius">24dp</item>
+        <item name="cornerRadius">4dp</item>
     </style>
 </resources>

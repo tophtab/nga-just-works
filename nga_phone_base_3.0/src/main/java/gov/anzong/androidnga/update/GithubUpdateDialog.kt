@@ -334,6 +334,7 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         view.findViewById<TextView>(R.id.updater_version).text = getString(R.string.github_updater_version, current.version.tag)
         view.findViewById<TextView>(R.id.updater_date).text = getString(R.string.github_updater_date, DateFormat.getMediumDateFormat(requireContext()).format(Date.from(current.publishedAt)))
         view.findViewById<TextView>(R.id.updater_notes).setGithubReleaseNotes(current.notes.ifBlank { getString(R.string.github_updater_empty_notes) })
+        GithubClassicUpdateStyle.apply(requireActivity(), view)
         view.findViewById<ImageButton>(R.id.updater_more).setOnClickListener { showMoreActions(current) }
         view.findViewById<Button>(R.id.updater_cancel).setOnClickListener { markDismissed(); dismiss() }
         view.findViewById<Button>(R.id.updater_update).setOnClickListener { open(current.apkUrl) }
@@ -341,7 +342,7 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
 
     private fun showMoreActions(current: GithubRelease) {
         popupMenu?.dismiss()
-        val menu = androidx.appcompat.widget.PopupMenu(requireContext(), requireView().findViewById(R.id.updater_more))
+        val menu = androidx.appcompat.widget.PopupMenu(requireActivity(), requireView().findViewById(R.id.updater_more))
         popupMenu = menu
         menu.menu.add(0, MENU_RELEASE, 0, R.string.github_updater_view_release)
         menu.menu.add(0, MENU_SKIP, 1, R.string.github_updater_skip)
