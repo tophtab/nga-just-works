@@ -35,7 +35,9 @@ The Miuix button uses the equivalent `AnimatedVisibility` slide in
 `MiuixSlidingFabVisibility` (`fullHeight + 16dp`, 300ms, `FastOutSlowInEasing`);
 `fabVisible`/`replyVisible` never remove the composable from the tree. Only the
 two active layouts (`fragment_topic_list_board`, `fragment_article_tab`) may
-mount the behavior.
+mount the behavior. Pages that inflate `fragment_topic_list` (search, favorites,
+我的缓存) have no `fab_post`; their `TopicSearchFragment` must skip classic
+behavior resolution rather than dereference a missing button.
 
 ## Behavioral test owner and actual evidence
 
