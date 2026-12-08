@@ -18,7 +18,7 @@ test('valid appearance persists one HMAC-only row in real SQLite', async t => {
   assert.equal(await response.text(), '');
   const rows = sqlite.prepare('SELECT * FROM installations').all();
   assert.equal(rows.length, 1);
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['appearance', 'id_hash', 'last_seen', 'opted_out', 'sequence']);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['appearance', 'bottom_bar_style', 'home_layout', 'id_hash', 'last_seen', 'opted_out', 'sequence', 'tablet_mode', 'tablet_split', 'version_name']);
   assert.equal(rows[0].id_hash, createHmac('sha256', TEST_SALT).update(ID).digest('hex'));
   assert.equal(rows[0].appearance, 'classic');
   assert.equal(rows[0].sequence, 1);
@@ -133,6 +133,16 @@ test('malformed JSON and invalid UTF-8 return 400 rather than throwing', async t
   assert.equal(calls.length, 0);
 });
 
+function unknownStats(now, total, classic, miuix) {
+  const unknown = { key: null, count: total };
+  const buckets = keys => [...keys.map(key => ({ key, count: 0 })), { ...unknown }];
+  return { window_days: 30, as_of: new Date(now).toISOString(), total, classic, miuix,
+    versions: [{ ...unknown }], bottom_bar: buckets(['classic', 'floating', 'os4', 'not_applicable']),
+    tablet_mode: buckets(['phone', 'tablet']), tablet_split: buckets(['enabled', 'disabled', 'not_applicable']),
+    home_layout: buckets(['fill', 'compact', 'not_applicable']),
+  };
+}
+
 async function stats(env, ctx = accessContext()) {
   const response = await worker.fetch(new Request(BASE + '/admin/api/stats'), env, ctx);
   assert.equal(response.status, 200);
@@ -163,13 +173,13 @@ test('authenticated stats aggregate unique switches and return exactly counts wi
   const { env, calls } = fixture(t);
   const now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
-  assert.deepEqual(await stats(env), { window_days: 30, as_of: new Date(now).toISOString(), total: 0, classic: 0, miuix: 0 });
+  assert.deepEqual(await stats(env), unknownStats(now, 0, 0, 0));
   await worker.fetch(post('/v1/appearance', report(1)), env, {});
-  assert.deepEqual(await stats(env), { window_days: 30, as_of: new Date(now).toISOString(), total: 1, classic: 1, miuix: 0 });
+  assert.deepEqual(await stats(env), unknownStats(now, 1, 1, 0));
   await worker.fetch(post('/v1/appearance', report(2, 'miuix')), env, {});
   await worker.fetch(post('/v1/appearance', report(1, 'classic', OTHER_ID)), env, {});
-  assert.deepEqual(await stats(env), { window_days: 30, as_of: new Date(now).toISOString(), total: 2, classic: 1, miuix: 1 });
-  const queries = calls.filter(call => call.method === 'first');
+  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1));
+  const queries = calls.filter(call => call.method === 'all');
   assert.equal(queries.length, 3);
   for (const query of queries) {
     assert.match(query.sql, /COUNT\s*\(/i);
@@ -231,7 +241,7 @@ test('re-opt-in uses the same HMAC row with higher sequence and late opt-out can
   assert.equal((await stats(env)).total, 0);
   assert.equal((await worker.fetch(post('/v1/appearance', report(3, 'miuix')), env, {})).status, 204);
   assert.equal((await worker.fetch(post('/v1/opt-out', { installation_id: ID, sequence: 2 }), env, {})).status, 204);
-  assert.deepEqual(await stats(env), { window_days: 30, as_of: new Date(now).toISOString(), total: 1, classic: 0, miuix: 1 });
+  assert.deepEqual(await stats(env), unknownStats(now, 1, 0, 1));
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 1);
   const row = sqlite.prepare('SELECT * FROM installations').get();
   assert.equal(row.opted_out, 0);
@@ -265,12 +275,12 @@ test('stats exclude expired server last_seen even before cron; exact 30-day boun
   const now = 1_800_000_000_000;
   const cutoff = now - 30 * 24 * 60 * 60 * 1000;
   t.mock.method(Date, 'now', () => now);
-  const insert = sqlite.prepare('INSERT INTO installations VALUES (?, ?, ?, ?, ?)');
+  const insert = sqlite.prepare('INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out) VALUES (?, ?, ?, ?, ?)');
   insert.run('a'.repeat(64), 'classic', 1, cutoff - 1, 0);
   insert.run('b'.repeat(64), 'miuix', 1, cutoff, 0);
   insert.run('c'.repeat(64), 'classic', 1, now, 0);
   insert.run('d'.repeat(64), null, 1, now, 1);
-  assert.deepEqual(await stats(env), { window_days: 30, as_of: new Date(now).toISOString(), total: 2, classic: 1, miuix: 1 });
+  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1));
   // Expired physical rows are pruned on this first dashboard read, even though
   // the aggregate independently enforces the strict 30-day cutoff.
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 3);
@@ -282,7 +292,7 @@ test('scheduled cleanup removes expired active rows and tombstones only using se
   const now = 1_800_000_000_000;
   const cutoff = now - 30 * 24 * 60 * 60 * 1000;
   t.mock.method(Date, 'now', () => now);
-  const insert = sqlite.prepare('INSERT INTO installations VALUES (?, ?, ?, ?, ?)');
+  const insert = sqlite.prepare('INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out) VALUES (?, ?, ?, ?, ?)');
   insert.run('a'.repeat(64), 'classic', 1, cutoff - 1, 0);
   insert.run('b'.repeat(64), null, 1, cutoff - 1, 1);
   insert.run('c'.repeat(64), 'miuix', 1, cutoff, 0);

@@ -20,6 +20,8 @@ import top.yukonga.miuix.kmp.icon.extended.Community
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Link
+import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.extended.MindMap
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileActionFence.Action
 
 /** Android routes only. Neither the pure state nor a saved menu closure owns an Activity. */
@@ -27,7 +29,7 @@ internal class MiuixMyProfileActions(
     activity: Activity?,
     private val fence: MiuixMyProfileActionFence,
     private val session: MiuixMyProfileSession,
-    private var onActionsChanged: (List<MiuixDrawerEntry>) -> Unit,
+    private var onEntriesChanged: (List<MiuixDrawerEntry>) -> Unit,
     private var onFeedback: (String?) -> Unit,
     private var launchSignature: (MiuixMyProfileActionFence.EditTicket, Intent) -> Unit,
     private var launchAvatar: (MiuixMyProfileActionFence.EditTicket, Intent) -> Unit,
@@ -35,6 +37,7 @@ internal class MiuixMyProfileActions(
     private val activity = WeakReference(activity)
     private var dialog: AiSummaryDialog? = null
     private var publishedState: MiuixMyProfileState? = null
+    private var publishedOwnerKey: Any? = null
     private var publishedLease: MiuixMyProfileActionFence.Lease? = null
     private var publishedBan: Boolean? = null
 
@@ -44,35 +47,54 @@ internal class MiuixMyProfileActions(
     }
 
     fun revoke() {
+        // Presentation survives lease rotation. Every retained closure has already become stale
+        // through the fence generation; publish() replaces it when the same owner is active.
         dismissAi()
-        publishedState = null
         publishedLease = null
-        onActionsChanged(emptyList())
+    }
+
+    private fun clearPublishedEntries() {
+        publishedState = null
+        publishedOwnerKey = null
+        publishedLease = null
+        publishedBan = null
+        onEntriesChanged(emptyList())
     }
 
     fun dispose() {
         revoke()
+        clearPublishedEntries()
         activity.clear()
         launchSignature = { _, _ -> }
         launchAvatar = { _, _ -> }
-        onActionsChanged = {}
+        onEntriesChanged = {}
         onFeedback = {}
     }
 
     private fun host(): Activity? = activity.get()?.takeUnless { it.isFinishing || it.isDestroyed }
 
     fun publish() {
+        val state = fence.stateSnapshot()
+        val ownerKey = state.ownerKey
+        if (publishedOwnerKey != null && publishedOwnerKey !== ownerKey) clearPublishedEntries()
+        if (state.owner == null || state.target == null && !fence.matchesCurrentOwner(state.owner)) {
+            if (publishedOwnerKey != null) clearPublishedEntries()
+            return
+        }
         val lease = fence.capture() ?: return
-        val state = fence.current(lease) ?: return
-        val banned = UserManagerImpl.getInstance().checkBlackList(lease.owner.uid)
-        if (publishedState === state && publishedLease?.let(fence::current) != null && publishedBan == banned) return
-        publishedState = state
+        val current = fence.current(lease) ?: return
+        val actionUid = if (current.target != null) current.details?.uid.orEmpty() else lease.owner.uid
+        val banned = actionUid.isNotEmpty() && UserManagerImpl.getInstance().checkBlackList(actionUid)
+        if (publishedState === current && publishedLease?.let(fence::current) != null && publishedBan == banned) return
+        publishedState = current
+        publishedOwnerKey = current.ownerKey
         publishedLease = lease
         publishedBan = banned
         val context = host() ?: return
-        val entries = MiuixMyProfileActionFence.selection(state).filterNot { it == Action.SIGNATURE }.map { action ->
+        val entries = MiuixMyProfileActionFence.selection(current).filterNot { it == Action.SIGNATURE }.map { action ->
             val title = when (action) {
                 Action.AI -> context.getString(R.string.ai_summary_profile_title)
+                Action.MESSAGE -> context.getString(R.string.menu_send_msg)
                 Action.BLACKLIST -> context.getString(if (banned) R.string.cancel_ban_thisone else R.string.ban_thisone)
                 Action.TOPICS -> context.getString(R.string.menu_search_post)
                 Action.REPLIES -> context.getString(R.string.menu_search_reply)
@@ -83,6 +105,9 @@ internal class MiuixMyProfileActions(
                 Action.SIGNATURE -> "更改签名"
             }
             val icon = when (action) {
+                Action.AI -> MiuixIcons.MindMap
+                Action.MESSAGE -> MiuixIcons.Contacts
+                Action.REFRESH -> MiuixIcons.Refresh
                 Action.TOPICS, Action.REPLIES -> MiuixIcons.Community
                 Action.AVATAR -> MiuixIcons.Contacts
                 Action.BROWSER, Action.COPY -> MiuixIcons.Link
@@ -90,7 +115,7 @@ internal class MiuixMyProfileActions(
             }
             MiuixDrawerEntry(title = title, icon = icon, onClick = fence.guard(lease, action) { dispatch(lease, action, it) })
         }
-        onActionsChanged(entries)
+        onEntriesChanged(entries)
     }
 
     fun signatureAction(): (() -> Unit)? {
@@ -132,11 +157,21 @@ internal class MiuixMyProfileActions(
     }
 
     private fun dispatch(lease: MiuixMyProfileActionFence.Lease, action: Action, state: MiuixMyProfileState) {
+        if (action == Action.REFRESH) {
+            refresh()
+            return
+        }
         val details = state.details
-        val uid = lease.owner.uid
+        val uid = if (state.target != null) details?.uid ?: return else lease.owner.uid
         val url = "http://bbs.ngacn.cc/nuke.php?func=ucp&uid=$uid"
         when (action) {
-            Action.REFRESH -> refresh()
+            Action.REFRESH -> Unit // Handled before requiring a resolved target UID.
+            Action.MESSAGE -> if (details != null) withHost {
+                com.alibaba.android.arouter.launcher.ARouter.getInstance()
+                    .build(gov.anzong.androidnga.arouter.ARouterConstants.ACTIVITY_MESSAGE_POST)
+                    .withString("to", details.name).withString(ParamKey.KEY_ACTION, "new")
+                    .withString("messagemode", "yes").navigation(this)
+            }
             Action.COPY -> withHost { FunctionUtils.copyToClipboard(this, url) }
             Action.BROWSER -> withHost { FunctionUtils.openUrlByDefaultBrowser(this, url) }
             Action.TOPICS, Action.REPLIES -> if (details != null) withHost {
@@ -173,6 +208,7 @@ internal class MiuixMyProfileActions(
     }
 
     fun cacheAvatar() {
+        if (fence.stateSnapshot().target != null) return
         val lease = fence.capture() ?: return
         val state = fence.current(lease)?.takeUnless { it.loading } ?: return
         val url = FunctionUtils.parseAvatarUrl(state.details?.avatarUrl)?.takeIf(String::isNotBlank) ?: return

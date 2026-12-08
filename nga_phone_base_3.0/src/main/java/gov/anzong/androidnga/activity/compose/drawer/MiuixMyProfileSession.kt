@@ -13,7 +13,7 @@ internal class MiuixMyProfileSession(
     private var scheduled: MiuixMyProfileCancel? = null
     private var editedOwnerKey: Any? = null
 
-    /** Page visibility is not a lifecycle stop: retain only this owner's loaded snapshot. */
+    /** Visibility and STOP both retire requests while retaining this owner's successful snapshot. */
     fun setActive(value: Boolean) {
         if (disposed || active == value) return
         active = value
@@ -58,7 +58,9 @@ internal class MiuixMyProfileSession(
                 controller.select(readOwner())
                 val edited = editedOwnerKey === controller.state.ownerKey
                 editedOwnerKey = null
-                controller.load(force || edited)
+                // Page/account notifications restore a successful snapshot without network.
+                // Explicit refresh and editor returns remain the only forced reload paths.
+                if (force || edited || controller.state.details == null) controller.load(force || edited)
             }
         }
         if (!delivered && ticket == generation) scheduled = request else request.cancel()
@@ -73,6 +75,7 @@ internal class MiuixMyProfileSession(
     fun dispose() {
         stop()
         disposed = true
+        editedOwnerKey = null
         controller.select(null)
     }
 

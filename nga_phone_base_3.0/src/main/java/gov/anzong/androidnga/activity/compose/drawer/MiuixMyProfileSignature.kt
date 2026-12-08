@@ -49,6 +49,7 @@ internal fun MiuixMyProfileSignature(signature: String, canNavigate: () -> Boole
             modifier = Modifier.fillMaxWidth().height(with(density) { contentHeight.toDp() }.coerceAtLeast(1.dp)),
             factory = { context -> MiuixMyProfileSignatureView(context) },
             update = { view ->
+                // Lease updates must run even when show() skips an unchanged HTML document.
                 view.canNavigate = canNavigate
                 view.onHeight = { contentHeight = it }
                 view.show(html)

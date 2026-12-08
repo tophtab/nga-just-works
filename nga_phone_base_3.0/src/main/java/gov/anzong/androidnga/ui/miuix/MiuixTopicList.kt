@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,24 +21,31 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -72,9 +80,11 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
+import sp.phone.ui.fragment.BoardSubTabs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -130,6 +140,11 @@ class MiuixTopicRow(
 class MiuixTopicListState {
     var rows by mutableStateOf<List<MiuixTopicRow>>(emptyList())
 
+    /** Optional board navigation; searches, caches and other lists leave it empty. */
+    var boardTabs by mutableStateOf<List<BoardSubTabs.Tab>>(emptyList())
+    var boardSelectedKey by mutableStateOf("")
+    var boardOwnerToken by mutableStateOf("")
+
     /** Title size in sp from the existing topic-title-size preference. */
     var titleSizeSp by mutableFloatStateOf(17f)
     var refreshing by mutableStateOf(false)
@@ -161,6 +176,7 @@ class MiuixTopicListCallbacks(
     val fab: (() -> Unit)? = null,
     val fabLongPressRepeat: (() -> Unit)? = null,
     val onScroll: ((consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit)? = null,
+    val onBoardTabSelected: ((String, String) -> Unit)? = null,
 )
 
 /**
@@ -201,6 +217,90 @@ private fun MiuixTopicListPage(
     val listState = rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp))
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Pair<MiuixTopicRow, String>?>(null) }
+    val boardKeys = state.boardTabs.map { it.key }
+    val boardOwner = state.boardOwnerToken
+    val boardSelected = state.boardSelectedKey
+    val boardPolicy = remember { BoardSubTabsPagerState() }
+    val pager = rememberPagerState(initialPage = boardKeys.indexOf(boardSelected).coerceAtLeast(0)) {
+        boardKeys.size.coerceAtLeast(1)
+    }
+    var moveJob by remember { mutableStateOf<Job?>(null) }
+    var boardTicket by remember { mutableStateOf<BoardSubTabsPagerState.Ticket?>(null) }
+    var boardIndicator by remember { mutableStateOf<BoardSubTabsPagerState.Indicator?>(null) }
+    var renderedScope by remember { mutableStateOf<BoardSubTabsPagerState.Scope?>(null) }
+    val tabScope = renderedScope?.takeIf { it.ownerToken == boardOwner && it.keys == boardKeys }
+    val currentTicket by rememberUpdatedState(boardTicket)
+    val currentBoardSelection by rememberUpdatedState(callbacks.onBoardTabSelected)
+    fun previewBoard(ticket: BoardSubTabsPagerState.Ticket, selectedIndex: Int) {
+        boardPolicy.preview(ticket, selectedIndex)?.let { boardIndicator = it }
+    }
+    fun commitBoard(ticket: BoardSubTabsPagerState.Ticket, index: Int) {
+        boardPolicy.settled(ticket, index)?.let { selected ->
+            boardIndicator = null
+            pendingDelete = null
+            currentBoardSelection?.invoke(selected.ownerToken, selected.key)
+        }
+    }
+    fun finishBoardIndicator(indicator: BoardSubTabsPagerState.Indicator) {
+        boardPolicy.indicatorSettled(indicator)?.let { selected ->
+            boardIndicator = null
+            pendingDelete = null
+            currentBoardSelection?.invoke(selected.ownerToken, selected.key)
+        }
+    }
+    val indicatorFinished by rememberUpdatedState<(Int, Any?) -> Unit> { index, token ->
+        val indicator = token as? BoardSubTabsPagerState.Indicator ?: return@rememberUpdatedState
+        if (indicator.selectedIndex == index) finishBoardIndicator(indicator)
+    }
+    fun moveBoard(move: BoardSubTabsPagerState.Move, animate: Boolean) {
+        moveJob?.cancel()
+        boardTicket = move.ticket
+        boardIndicator = boardPolicy.preview(move.ticket, move.index)
+        moveJob = scope.launch {
+            if (animate) pager.animateScrollToPage(move.index) else pager.scrollToPage(move.index)
+            commitBoard(move.ticket, pager.settledPage)
+        }
+    }
+    LaunchedEffect(boardOwner, boardKeys, boardSelected) {
+        val alignment = boardPolicy.sync(boardOwner, boardKeys, boardSelected)
+        renderedScope = boardPolicy.scope
+        if (alignment != null) moveBoard(alignment, animate = false)
+    }
+    LaunchedEffect(pager, tabScope) {
+        pager.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                moveJob?.cancel()
+                boardTicket = tabScope?.let { boardPolicy.drag(it, pager.currentPage) }
+                boardIndicator = boardTicket?.let { boardPolicy.preview(it, pager.currentPage) }
+            } else if (interaction is DragInteraction.Cancel) {
+                currentTicket?.let { ticket ->
+                    boardPolicy.cancel(ticket)?.let { moveBoard(it, animate = false) }
+                        ?: run { boardTicket = null; boardIndicator = null }
+                }
+            }
+        }
+    }
+    LaunchedEffect(pager, boardOwner, boardKeys) {
+        snapshotFlow {
+            Triple(pager.isScrollInProgress, pager.settledPage, pager.currentPage)
+        }.distinctUntilChanged().collect { (moving, settledIndex, previewIndex) ->
+            currentTicket?.let { ticket ->
+                if (moving) {
+                    boardPolicy.moving(ticket)
+                    previewBoard(ticket, BoardSubTabsPagerState.previewIndex(previewIndex, boardKeys.size))
+                } else {
+                    previewBoard(ticket, settledIndex)
+                    commitBoard(ticket, settledIndex)
+                }
+            }
+        }
+    }
+    LaunchedEffect(boardOwner, boardKeys, tabScope) {
+        snapshotFlow { pager.currentPage }.distinctUntilChanged().collect { currentIndex ->
+            val ticket = currentTicket ?: return@collect
+            previewBoard(ticket, BoardSubTabsPagerState.previewIndex(currentIndex, boardKeys.size))
+        }
+    }
     LaunchedEffect(state.scrollToTopRequest) {
         if (state.scrollToTopRequest > 0) listState.scrollToItem(0)
     }
@@ -209,6 +309,23 @@ private fun MiuixTopicListPage(
         navIcon = MiuixNavIcon.Back,
         onNavigationClick = { (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish() },
         actions = { MiuixHostMenuActions(activity, menu) },
+        topBarExtra = {
+            if (state.boardTabs.size > 1) {
+                key(boardOwner, boardKeys) {
+                BoardSubTabsBar(
+                    tabs = state.boardTabs,
+                    selectedKey = boardKeys.getOrNull(boardTicket?.target ?: pager.currentPage)
+                        ?: state.boardSelectedKey,
+                    onSelect = { key ->
+                        tabScope?.let { owner -> boardPolicy.click(owner, key) }
+                            ?.let { moveBoard(it, animate = true) }
+                    },
+                    animationToken = boardIndicator,
+                    onAnimationFinished = indicatorFinished,
+                )
+                }
+            }
+        },
         floatingActionButton = {
             val fab = callbacks.fab
             if (fab != null) {
@@ -224,7 +341,23 @@ private fun MiuixTopicListPage(
             }
         },
     ) { page ->
-        TopicListBody(page, state, callbacks, listState) { row, message -> pendingDelete = row to message }
+        if (boardKeys.size > 1 && boardOwner.isNotBlank()) {
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize(),
+                key = { index -> boardKeys.getOrNull(index) ?: "board-pending" },
+            ) { index ->
+                // Only the committed route can display the single adapter snapshot. A page
+                // waiting for header/pager completion must show progress, not a blank surface.
+                if (boardKeys.getOrNull(index) == boardSelected) {
+                    TopicListBody(page, state, callbacks, listState) { row, message -> pendingDelete = row to message }
+                } else {
+                    MiuixLoading(Modifier.fillMaxSize().padding(top = page.padding.calculateTopPadding()))
+                }
+            }
+        } else {
+            TopicListBody(page, state, callbacks, listState) { row, message -> pendingDelete = row to message }
+        }
     }
     val delete = pendingDelete
     WindowDialog(
@@ -252,12 +385,15 @@ private fun TopicListBody(
     listState: LazyListState,
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
+    // A source change is not a pull gesture. Do not compose refresh or empty/retry content
+    // until the actual first receipt arrives; refreshing=false alone is not a data receipt.
+    if (state.initialLoading) {
+        MiuixLoading(Modifier.fillMaxSize().padding(page.padding).testTag("topic-source-loading"))
+        return
+    }
     val rows = state.rows
     val list: @Composable () -> Unit = {
         when {
-            rows.isEmpty() && state.initialLoading ->
-                MiuixLoading(Modifier.padding(top = page.padding.calculateTopPadding()))
-
             rows.isEmpty() ->
                 MiuixMessage(
                     text = state.emptyText,
@@ -275,6 +411,7 @@ private fun TopicListBody(
     } else {
         MiuixPullToRefresh(
             page = page,
+            modifier = Modifier.testTag("topic-pull-refresh"),
             isRefreshing = state.refreshing && !state.initialLoading,
             onRefresh = refresh,
         ) {

@@ -34,6 +34,7 @@ import sp.phone.ui.fragment.SettingsAiFragment;
 public final class AiSummaryDialog {
 
     private final AlertDialog dialog;
+    private final MiuixAiSummarySurface miuixSurface;
     private final SummaryController controller;
     private final SummaryController.InputSource input;
     private final String target;
@@ -46,27 +47,36 @@ public final class AiSummaryDialog {
     private boolean reasoningExpanded;
 
     private AiSummaryDialog(Context context, String title, String target,
-                            SummaryController.InputSource input, Supplier<String> currentTarget) {
+                            SummaryController.InputSource input, Supplier<String> currentTarget, boolean miuixProfile) {
         this.target = target;
         this.input = input;
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, R.style.AppTheme_AiSummaryDialog);
-        View view = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_ai_summary, null);
-        content = view.findViewById(R.id.ai_summary_content);
-        status = view.findViewById(R.id.ai_summary_status);
-        error = view.findViewById(R.id.ai_summary_error);
-        reasoning = view.findViewById(R.id.ai_summary_reasoning);
-        reasoningToggle = view.findViewById(R.id.ai_summary_reasoning_toggle);
-        progress = view.findViewById(R.id.ai_summary_progress);
-        ScrollView scroll = view.findViewById(R.id.ai_summary_scroll);
-        scroll.getLayoutParams().height = (int) (context.getResources()
-                .getDisplayMetrics().heightPixels * 0.45f);
-        dialog = builder
-                .setTitle(title)
-                .setView(view)
-                .setNeutralButton(R.string.ai_summary_close, (ignored, which) -> dismiss())
-                .setNegativeButton(R.string.ai_summary_retry, null)
-                .setPositiveButton(R.string.ai_summary_copy, null)
-                .create();
+        miuixSurface = miuixProfile ? MiuixAiSummarySurface.create(context, title,
+                this::retry, () -> copy(context), this::dismiss) : null;
+        if (miuixSurface != null) {
+            dialog = null;
+            content = status = error = reasoning = null;
+            reasoningToggle = null;
+            progress = null;
+        } else {
+            AlertDialog.Builder builder = new AlertDialog.Builder(context, R.style.AppTheme_AiSummaryDialog);
+            View view = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_ai_summary, null);
+            content = view.findViewById(R.id.ai_summary_content);
+            status = view.findViewById(R.id.ai_summary_status);
+            error = view.findViewById(R.id.ai_summary_error);
+            reasoning = view.findViewById(R.id.ai_summary_reasoning);
+            reasoningToggle = view.findViewById(R.id.ai_summary_reasoning_toggle);
+            progress = view.findViewById(R.id.ai_summary_progress);
+            ScrollView scroll = view.findViewById(R.id.ai_summary_scroll);
+            scroll.getLayoutParams().height = (int) (context.getResources()
+                    .getDisplayMetrics().heightPixels * 0.45f);
+            dialog = builder
+                    .setTitle(title)
+                    .setView(view)
+                    .setNeutralButton(R.string.ai_summary_close, (ignored, which) -> dismiss())
+                    .setNegativeButton(R.string.ai_summary_retry, null)
+                    .setPositiveButton(R.string.ai_summary_copy, null)
+                    .create();
+        }
         AiConfigStore configs = new AiConfigStore(context.getApplicationContext());
         AiSummaryClient client = new AiSummaryClient();
         Handler handler = new Handler(Looper.getMainLooper());
@@ -88,7 +98,7 @@ public final class AiSummaryDialog {
                 }
             });
             return call::cancel;
-        }, handler::post, () -> dialog.isShowing() ? currentTarget.get() : null,
+        }, handler::post, () -> isShowing() ? currentTarget.get() : null,
                 new SummaryController.Listener() {
                     @Override
                     public void onState(SummaryController.State state) {
@@ -102,17 +112,19 @@ public final class AiSummaryDialog {
                         SettingsAiFragment.open(context);
                     }
                 });
-        reasoningToggle.setOnClickListener(button -> setReasoningExpanded(!reasoningExpanded));
-        dialog.setOnDismissListener(ignored -> {
-            controller.cancel();
-            setReasoningExpanded(false);
-            render(controller.getState());
-        });
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(button -> retry());
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(button -> copy(context));
-            retry();
-        });
+        if (dialog != null) {
+            reasoningToggle.setOnClickListener(button -> setReasoningExpanded(!reasoningExpanded));
+            dialog.setOnDismissListener(ignored -> {
+                controller.cancel();
+                setReasoningExpanded(false);
+                render(controller.getState());
+            });
+            dialog.setOnShowListener(ignored -> {
+                dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(button -> retry());
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(button -> copy(context));
+                retry();
+            });
+        }
     }
 
     public static AiSummaryDialog showFloor(Context context, FloorSummaryInput input,
@@ -121,8 +133,8 @@ public final class AiSummaryDialog {
                 ? context.getString(R.string.ai_summary_floor_title, input.getFloor())
                 : context.getString(R.string.ai_summary_action);
         AiSummaryDialog result = new AiSummaryDialog(context, title,
-                input.getTarget(), AiSummarySources.floor(input), currentTarget);
-        result.dialog.show();
+                input.getTarget(), AiSummarySources.floor(input), currentTarget, false);
+        result.show();
         return result;
     }
 
@@ -130,8 +142,8 @@ public final class AiSummaryDialog {
                                               Supplier<String> currentTarget) {
         AiSummaryDialog result = new AiSummaryDialog(context,
                 context.getString(R.string.ai_summary_profile_title), "profile:" + uid,
-                AiSummarySources.profile(uid, userName), currentTarget);
-        result.dialog.show();
+                AiSummarySources.profile(uid, userName), currentTarget, true);
+        result.show();
         return result;
     }
 
@@ -141,6 +153,10 @@ public final class AiSummaryDialog {
     }
 
     private void render(SummaryController.State state) {
+        if (miuixSurface != null) {
+            miuixSurface.render(state);
+            return;
+        }
         boolean loading = state.getStatus() == SummaryController.Status.LOADING;
         boolean canCopy = !state.getCopyText().isEmpty();
         progress.setVisibility(loading ? View.VISIBLE : View.GONE);
@@ -163,6 +179,10 @@ public final class AiSummaryDialog {
     }
 
     private void setReasoningExpanded(boolean expanded) {
+        if (miuixSurface != null) {
+            if (!expanded) miuixSurface.collapseReasoning();
+            return;
+        }
         reasoningExpanded = expanded;
         reasoningToggle.setText(expanded
                 ? R.string.ai_summary_hide_reasoning : R.string.ai_summary_show_reasoning);
@@ -185,7 +205,18 @@ public final class AiSummaryDialog {
     }
 
     public void dismiss() {
+        // Close presentation first so cancel's IDLE publication cannot erase the exit content.
+        if (miuixSurface != null) miuixSurface.dismiss();
         controller.cancel();
-        dialog.dismiss();
+        if (dialog != null) dialog.dismiss();
+    }
+
+    private void show() {
+        if (miuixSurface != null) miuixSurface.show();
+        else dialog.show();
+    }
+
+    private boolean isShowing() {
+        return miuixSurface != null ? miuixSurface.isShowing() : dialog.isShowing();
     }
 }

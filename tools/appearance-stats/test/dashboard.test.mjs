@@ -17,17 +17,23 @@ function runPage(html, fetchImpl) {
   const match = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/);
   assert.ok(match, 'dashboard must contain its nonce-authorized controller');
   const elements = new Map();
+  const node = (tagName, textContent = '') => {
+    const state = { tagName, textContent, disabled: false, attributes: {}, listeners: {}, children: [],
+      setAttribute(name, value) { this.attributes[name] = value; },
+      addEventListener(name, fn) { this.listeners[name] = fn; },
+      append(...children) { for (const child of children) this.children.push(...(child.tagName === '#fragment' ? child.children : [child])); },
+      replaceChildren(...children) { this.children = []; this.append(...children); },
+    };
+    Object.defineProperty(state, 'innerHTML', { set() { throw new Error('unsafe innerHTML must never be used'); } });
+    return state;
+  };
   const element = id => {
-    if (!elements.has(id)) {
-      const state = { textContent: '—', disabled: false, attributes: {}, listeners: {}, setAttribute(name, value) { this.attributes[name] = value; }, addEventListener(name, fn) { this.listeners[name] = fn; } };
-      Object.defineProperty(state, 'innerHTML', { set() { throw new Error('unsafe innerHTML must never be used'); } });
-      elements.set(id, state);
-    }
+    if (!elements.has(id)) elements.set(id, node('element', '—'));
     return elements.get(id);
   };
   const fetchCalls = [];
   const context = vm.createContext({
-    document: { getElementById: element },
+    document: { getElementById: element, createElement: tag => node(tag), createDocumentFragment: () => node('#fragment') },
     Intl, Date, Number, Error,
     fetch(url, options) { fetchCalls.push({ url, options }); return fetchImpl(url, options); },
   });
@@ -35,7 +41,15 @@ function runPage(html, fetchImpl) {
   return { element, fetchCalls, async settle() { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); } };
 }
 
-const stats = (total = 0, classic = 0, miuix = 0) => ({ window_days: 30, as_of: '2027-01-15T08:00:00.000Z', total, classic, miuix });
+const stats = (total = 0, classic = 0, miuix = 0) => {
+  const buckets = keys => [...keys.map(key => ({ key, count: 0 })), { key: null, count: total }];
+  return { window_days: 30, as_of: '2027-01-15T08:00:00.000Z', total, classic, miuix,
+    versions: [{ key: null, count: total }], bottom_bar: buckets(['classic', 'floating', 'os4', 'not_applicable']),
+    tablet_mode: buckets(['phone', 'tablet']), tablet_split: buckets(['enabled', 'disabled', 'not_applicable']),
+    home_layout: buckets(['fill', 'compact', 'not_applicable']),
+  };
+};
+const cells = (page, name) => page.element(name + '-rows').children.map(row => row.children.map(cell => cell.textContent));
 
 test('admin and trailing slash are Access protected, and authenticated page is Chinese minimal HTML', async t => {
   const { env } = fixture(t);
@@ -51,7 +65,7 @@ test('admin and trailing slash are Access protected, and authenticated page is C
     assert.match(html, /<html lang="zh-CN">/);
     for (const text of ['外观统计', '经典', 'Miuix', '30 天', '刷新', '统计截至', '活跃安装']) assert.ok(html.includes(text), text);
     assert.ok(!/自愿|主动同意|默认关闭/.test(html));
-    assert.ok(!/<table|<iframe|<img|https?:\/\/|@import|innerHTML|document\.write\(/i.test(html));
+    assert.ok(!/<iframe|<img|https?:\/\/|@import|innerHTML|document\.write\(/i.test(html));
     assert.ok(!html.includes(ID) && !html.includes('owner@example.test') && !html.includes('installation_id'));
   }
 });
@@ -160,6 +174,74 @@ test('refresh disables duplicate fetches and failures keep clearly marked last s
   assert.equal(page.element('as-of').attributes.datetime, stats().as_of);
   assert.match(page.element('status').textContent, /上次/);
   assert.equal(page.element('refresh').disabled, false);
+});
+
+
+test('dashboard has native responsive dimension tables and explicit Chinese counting semantics', async t => {
+  const { html } = await dashboard(t);
+  for (const name of ['versions', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout']) assert.ok(html.includes('id="' + name + '-rows"'), name);
+  for (const text of ['应用版本', '底栏样式', '平板模式', '平板分栏', '首页布局', '未知', '不适用', '全部有效安装', '侧栏', '设置是否启用']) assert.ok(html.includes(text), text);
+  assert.match(html, /<table/); assert.match(html, /scope="col"/); assert.match(html, /@media\(max-width/);
+  assert.ok(!/innerHTML|<iframe|<img|https?:\/\//i.test(html));
+});
+
+test('page renders every distribution including exact version strings, unknown and not-applicable with total denominator', async t => {
+  const { html, env } = await dashboard(t);
+  await worker.fetch(post('/v1/appearance', report()), env, {});
+  const details = { version: '__proto__', bottom_bar: 'floating', tablet_mode: 'phone', tablet_split: 'not_applicable', home_layout: 'not_applicable' };
+  assert.equal((await worker.fetch(post('/v1/appearance', { ...report(1, 'miuix', '00000000-0000-4000-8000-000000000001'), details }), env, {})).status, 204);
+  const page = runPage(html, url => worker.fetch(new Request(BASE + url), env, accessContext()));
+  await page.settle();
+  assert.deepEqual(cells(page, 'versions'), [['__proto__', '1', '50.0%'], ['未知（未上报）', '1', '50.0%']]);
+  assert.ok(cells(page, 'bottom_bar').some(row => row[0] === '悬浮' && row[1] === '1' && row[2] === '50.0%'));
+  assert.ok(cells(page, 'tablet_split').some(row => row[0] === '不适用（手机模式）' && row[1] === '1' && row[2] === '50.0%'));
+  assert.equal(page.element('total').textContent, '2');
+});
+
+
+test('a valid literal unknown version remains distinct from the NULL unknown bucket in the page', async t => {
+  const { html } = await dashboard(t);
+  const data = { ...stats(2, 1, 1), versions: [{ key: 'unknown', count: 1 }, { key: null, count: 1 }] };
+  const page = runPage(html, async () => Response.json(data)); await page.settle();
+  assert.deepEqual(cells(page, 'versions'), [['unknown', '1', '50.0%'], ['未知（未上报）', '1', '50.0%']]);
+});
+
+test('zero distributions display every fixed enum and unknown as 0.0 percent rather than inventing defaults', async t => {
+  const { html } = await dashboard(t); const page = runPage(html, async () => Response.json(stats())); await page.settle();
+  for (const name of ['versions', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout']) {
+    const rows = cells(page, name); assert.ok(rows.length > 0); assert.ok(rows.every(row => row[1] === '0' && row[2] === '0.0%'));
+    assert.ok(rows.some(row => row[0] === '未知（未上报）'));
+  }
+});
+
+test('malicious versions, duplicate buckets, missing dimensions and unsafe or mismatched sums fail before rendering', async t => {
+  const { html } = await dashboard(t);
+  const malformed = [];
+  for (const version of ['<img src=x onerror=alert(1)>', '1\n', '版本', 'x'.repeat(65)]) malformed.push({ ...stats(1, 1, 0), versions: [{ key: version, count: 1 }, { key: null, count: 0 }] });
+  malformed.push({ ...stats(1, 1, 0), versions: [{ key: null, count: 0 }] });
+  malformed.push({ ...stats(), versions: [{ key: null, count: 0 }, { key: null, count: 0 }] });
+  malformed.push({ ...stats(), versions: [{ key: null, count: Number.MAX_SAFE_INTEGER + 1 }] });
+  malformed.push({ ...stats(), versions: [{ key: null, count: '0' }] });
+  malformed.push({ ...stats(), versions: [{ key: null, count: 0, html: '<svg>' }] });
+  malformed.push({ ...stats(), bottom_bar: [{ key: 'side', count: 0 }, { key: null, count: 0 }] });
+  malformed.push({ ...stats(), tablet_mode: undefined });
+  malformed.push({ ...stats(), tablet_split: [] });
+  for (const value of malformed) {
+    const page = runPage(html, async () => Response.json(value)); await page.settle();
+    assert.equal(page.element('total').textContent, '—'); assert.equal(cells(page, 'versions').length, 0);
+    assert.match(page.element('status').textContent, /登录|重试/);
+    assert.ok(!/<img|<svg/.test(page.element('status').textContent));
+  }
+});
+
+test('invalid refresh preserves every last successful dimension without silently changing totals to zero', async t => {
+  const { html } = await dashboard(t); let value = stats(2, 1, 1);
+  const page = runPage(html, async () => Response.json(value)); await page.settle();
+  const previous = cells(page, 'versions'); assert.ok(previous.length > 0);
+  value = { ...stats(3, 1, 2), home_layout: [] };
+  await page.element('refresh').listeners.click(); await page.settle();
+  assert.equal(page.element('total').textContent, '2'); assert.deepEqual(cells(page, 'versions'), previous);
+  assert.match(page.element('status').textContent, /上次/);
 });
 
 test('production module has no dependency imports, request logs, raw identity display or HTML sinks', () => {

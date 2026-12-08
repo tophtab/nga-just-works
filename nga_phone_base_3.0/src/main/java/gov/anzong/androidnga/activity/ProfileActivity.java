@@ -27,6 +27,7 @@ import java.util.Objects;
 import butterknife.BindView;
 import com.justwen.androidnga.ui.compose.miuix.MiuixViewShellKt;
 import gov.anzong.androidnga.ui.miuix.MiuixProfileStyle;
+import gov.anzong.androidnga.activity.compose.drawer.MiuixOtherProfileView;
 import gov.anzong.androidnga.ui.miuix.MiuixSignatureHtml;
 
 import butterknife.ButterKnife;
@@ -146,10 +147,14 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
             }
         }
 
+        if (isMiuixPage() && mParams != null && !mParams.isEmpty() && !isCurrentUserTarget(intent)) {
+            setContentView(MiuixOtherProfileView.create(this, mParams, intent));
+            return;
+        }
+
         View classic = getLayoutInflater().inflate(R.layout.activity_user_profile, null);
         if (isMiuixPage()) {
-            // Miuix top app bar above the classic profile; the avatar header stays as content
-            // and its own toolbar row is hidden.
+            // Self profile keeps its established view/data behavior in this appearance.
             classic.findViewById(R.id.toolbar).setVisibility(View.GONE);
             MiuixProfileStyle.style(classic);
             setContentView(MiuixViewShellKt.miuixViewShell(this, classic, classic));
@@ -174,7 +179,7 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     @Override
     protected void onDestroy() {
         dismissAiSummary();
-        mProfileLoadTask.cancel();
+        if (mProfileLoadTask != null) mProfileLoadTask.cancel();
         super.onDestroy();
     }
 
@@ -591,6 +596,21 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
             loadProfileInfo(data);
         }
         invalidateOptionsMenu();
+    }
+
+    private static boolean isCurrentUserTarget(Intent intent) {
+        if (intent == null) return false;
+        UserManager users = UserManagerImpl.getInstance();
+        String activeUid = users.getUserId();
+        if (intent.hasExtra("uid")) {
+            String targetUid = intent.getStringExtra("uid");
+            return targetUid != null && !targetUid.isEmpty() && targetUid.equals(activeUid);
+        }
+        String target = intent.getStringExtra("username");
+        if (target == null || target.isEmpty()) return false;
+        if (target.startsWith("UID") && target.substring(3).equals(activeUid)) return true;
+        String activeUsername = users.getUserName();
+        return activeUsername != null && target.equals(activeUsername);
     }
 
     @Override

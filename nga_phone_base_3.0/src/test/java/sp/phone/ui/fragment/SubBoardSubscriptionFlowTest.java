@@ -72,7 +72,7 @@ public class SubBoardSubscriptionFlowTest {
         sources.compute("com/justwent/androidnga/bu/UserManager.java", (path, shell) -> shell.replace(
                 "/* REAL_ACCOUNT_SELECTION */", productionAccountSelection(root.resolve(
                         "lib_bu_account/src/main/java/com/justwent/androidnga/bu/UserManager.kt"))));
-        for (String name : List.of("getActiveUser", "getActiveUserIndex", "getUserList", "getUserSize", "setActiveUser")) {
+        for (String name : List.of("getActiveUser", "getActiveUserIndex", "getUserList", "getUserSize", "setActiveUser", "getUserId")) {
             String actual = productionMethod(root.resolve("nga_phone_base_3.0/src/main/java/sp/phone/common/UserManagerImpl.java"), name);
             sources.compute("sp/phone/common/UserManagerImpl.java", (path, shell) -> shell.replace(
                     "/* REAL_ACCOUNT_" + name + " */", actual.replace("@Override", "")));
@@ -94,11 +94,15 @@ public class SubBoardSubscriptionFlowTest {
                 "sp/phone/task/SubBoardSubscriptionState.java",
                 "sp/phone/task/SubscribeSubBoardTask.java",
                 "sp/phone/task/SubBoardSubscriptionClient.java",
+                "sp/phone/task/SubBoardOrderResolver.java",
+                "sp/phone/task/SubBoardOrderStore.java",
                 "sp/phone/ui/adapter/BoardSubListAdapter.java",
                 "sp/phone/ui/fragment/BaseFragment.java",
                 "sp/phone/ui/fragment/BaseRxFragment.java",
                 "sp/phone/ui/fragment/BoardSubListFragment.java",
                 "sp/phone/ui/fragment/TopicListFragment.java",
+                "sp/phone/ui/fragment/BoardSubTabs.java",
+                "sp/phone/param/TopicListParam.java",
                 "gov/anzong/androidnga/activity/LauncherSubActivity.java",
                 "sp/phone/rxjava/BaseSubscriber.java",
                 "sp/phone/rxjava/RxLifecycleProvider.java")) {
@@ -740,6 +744,380 @@ public class SubBoardSubscriptionFlowTest {
                 + "&__output=8&fid=8&" + action + "=" + (type == 1 ? "777" : "123");
     }
 
+    @Test public void boardTabsRetainTheirRootAcrossARealChildResponseAndDoNotRepeatSelectedLoads() throws Exception {
+        for (boolean miuix : List.of(false, true)) for (int type : List.of(0, 1)) {
+            Object flow = flow(type, miuix, true);
+            call(flow, "forceReturn");
+            assertEquals(2, call(flow, "parentTabCount"));
+            call(flow, "selectParentChild");
+            assertEquals(type == 1 ? 555 : 123, call(flow, "selectedBoardNumber"));
+            int requests = (int) call(flow, "refreshCount");
+            call(flow, "selectParentChild");
+            assertEquals(requests, call(flow, "refreshCount"));
+            call(flow, "deliverEmptyMenuData");
+            assertEquals("Child response cannot replace the root navigation ledger", 2, call(flow, "parentTabCount"));
+            call(flow, "selectParentHome");
+            assertEquals(8, call(flow, "selectedBoardNumber"));
+            assertEquals(requests + 1, call(flow, "refreshCount"));
+        }
+    }
+
+    @Test public void rootSubboardSettingsRemainReachableWhileAChildIsLoading() throws Exception {
+        for (boolean miuix : List.of(false, true)) {
+            Object flow = flow(0, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "renderMenuFrame");
+            assertEquals(true, call(flow, "menuSubBoardEnabled"));
+            call(flow, "captureReentryNavigation");
+            assertEquals(8, call(flow, "capturedNavigationParentFid"));
+            assertEquals(true, call(flow, "capturedNavigationChecked"));
+            assertEquals(0, call(flow, "requestCount"));
+        }
+    }
+
+    @Test public void currentSubboardDisappearsOnlyAfterAConfirmedDisableAndThenReturnsHome() throws Exception {
+        for (boolean miuix : List.of(false, true)) {
+            Object flow = flow(0, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "reenter");
+            call(flow, "click");
+            assertEquals(2, call(flow, "parentTabCount"));
+            assertEquals(123, call(flow, "selectedBoardNumber"));
+            call(flow, "success", 0);
+            call(flow, "forceReturn");
+            assertEquals(1, call(flow, "parentTabCount"));
+            assertEquals(8, call(flow, "selectedBoardNumber"));
+            assertEquals(1, call(flow, "requestCount"));
+        }
+    }
+
+    @Test public void noBoundViewRevokesTabActionsWithoutQueryingANewPage() throws Exception {
+        Object flow = flow(0, false, true);
+        call(flow, "forceReturn");
+        int requests = (int) call(flow, "refreshCount");
+        call(flow, "destroyParentView");
+        call(flow, "selectParentChild");
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+        assertEquals(requests, call(flow, "refreshCount"));
+    }
+
+    @Test public void rotationRestoresTheSelectedRouteAndRootSiblingLedgerForBothAppearances() throws Exception {
+        for (boolean miuix : List.of(false, true)) {
+            Object flow = flow(0, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "recreateParent", "same-process");
+            assertEquals(2, call(flow, "parentTabCount"));
+            assertEquals(123, call(flow, "selectedBoardNumber"));
+            call(flow, "selectParentHome");
+            assertEquals(8, call(flow, "selectedBoardNumber"));
+        }
+    }
+
+    @Test public void savedSiblingLedgerFromAnotherProcessCannotReuseACoincidentAccountEpoch() throws Exception {
+        Object flow = flow(0, false, true);
+        call(flow, "forceReturn");
+        call(flow, "selectParentChild");
+        call(flow, "recreateParent", "different-process");
+        assertEquals(1, call(flow, "parentTabCount"));
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+    }
+
+    @Test public void savedSiblingLedgerAfterAccountRotationIsDroppedBeforeLoadingAnyChild() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "forceReturn");
+        call(flow, "selectParentChild");
+        call(flow, "recreateParent", "different-account");
+        assertEquals(1, call(flow, "parentTabCount"));
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+    }
+
+    @Test public void accountRotationImmediatelyBeforeSavingCannotRelabelThePreviousLedgerOwner() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "forceReturn");
+        call(flow, "selectParentChild");
+        call(flow, "recreateParent", "account-before-save");
+        assertEquals(1, call(flow, "parentTabCount"));
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+    }
+
+    @Test public void childTitleSurvivesReturningFromSettingsWithoutAnotherRequest() throws Exception {
+        for (boolean miuix : List.of(false, true)) for (int type : List.of(0, 1)) {
+            Object flow = flow(type, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            assertEquals(call(flow, "selectedBoardTitle"), call(flow, "displayedParentTitle"));
+            int requests = (int) call(flow, "refreshCount");
+            call(flow, "reenter");
+            call(flow, "forceReturn");
+            assertEquals("The actual BaseFragment.onResume must publish the current child title",
+                    call(flow, "selectedBoardTitle"), call(flow, "displayedParentTitle"));
+            assertEquals(type == 1 ? 555 : 123, call(flow, "selectedBoardNumber"));
+            assertEquals(requests, call(flow, "refreshCount"));
+            call(flow, "selectParentHome");
+            call(flow, "resumeParent");
+            assertEquals("Parent", call(flow, "displayedParentTitle"));
+        }
+    }
+
+    @Test public void scopedBoardSettlementLoadsTheActualFragmentRouteExactlyOnce() throws Exception {
+        for (int type : List.of(0, 1)) {
+            Object flow = flow(type, true, true);
+            call(flow, "forceReturn");
+            String token = (String) call(flow, "parentOwnerToken");
+            String key = (String) call(flow, "parentChildKey");
+            int reads = (int) call(flow, "refreshCount");
+            call(flow, "selectParentTab", token, key);
+            call(flow, "selectParentTab", token, key);
+            assertEquals("Duplicate settled emissions must reach only one existing presenter read", reads + 1, call(flow, "refreshCount"));
+            assertEquals(type == 1 ? 555 : 123, call(flow, "selectedBoardNumber"));
+            assertEquals(1, call(flow, "refreshPage"));
+            assertEquals("Navigation must never issue a subscription write", 0, call(flow, "requestCount"));
+        }
+    }
+
+    @Test public void capturedTabTokenCannotNavigateTheSameRouteAfterAccountReprojection() throws Exception {
+        for (String accountChange : List.of("uid", "cid", "a-b-a")) {
+            Object flow = flow(0, true, true);
+            call(flow, "forceReturn");
+            String oldToken = (String) call(flow, "parentOwnerToken");
+            String key = (String) call(flow, "parentChildKey");
+            if (accountChange.equals("a-b-a")) call(flow, "cycleAccountBeforeReconciliation");
+            else call(flow, "switchAccount", accountChange);
+            call(flow, "drainAccountReconciliation");
+            call(flow, "deliverRefresh", true);
+            String newToken = (String) call(flow, "parentOwnerToken");
+            assertFalse("Even A -> B -> A must get a new epoch", oldToken.equals(newToken));
+            assertEquals("The stale key deliberately also exists in the new account", 2, call(flow, "parentTabCount"));
+            int reads = (int) call(flow, "refreshCount");
+            call(flow, "selectParentTab", oldToken, key);
+            assertEquals("Reject before replacing the captured owner with the current session", reads, call(flow, "refreshCount"));
+            assertEquals(8, call(flow, "selectedBoardNumber"));
+            call(flow, "selectParentTab", newToken, key);
+            assertEquals("Positive control: the current owner may select the identical key", reads + 1, call(flow, "refreshCount"));
+            assertEquals(123, call(flow, "selectedBoardNumber"));
+            assertEquals(0, call(flow, "requestCount"));
+        }
+    }
+
+    @Test public void capturedTabTokenIsRevokedBeforePostedAccountReconciliationRuns() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "forceReturn");
+        String oldToken = (String) call(flow, "parentOwnerToken");
+        String key = (String) call(flow, "parentChildKey");
+        int reads = (int) call(flow, "refreshCount");
+        call(flow, "cycleAccountBeforeReconciliation");
+        assertEquals("The old Fragment projection deliberately remains until reconciliation", oldToken, call(flow, "parentOwnerToken"));
+        call(flow, "selectParentTab", oldToken, key);
+        assertEquals("Live account epoch, not just the Fragment's cached token, authorizes settlement", reads, call(flow, "refreshCount"));
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+        call(flow, "drainAccountReconciliation");
+        call(flow, "deliverRefresh", true);
+        call(flow, "selectParentTab", call(flow, "parentOwnerToken"), key);
+        assertEquals("Positive control after real account reconciliation", reads + 1, call(flow, "refreshCount"));
+        assertEquals(123, call(flow, "selectedBoardNumber"));
+    }
+
+    @Test public void capturedRemovedRouteIsRevalidatedBeforeAnyPresenterRead() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "forceReturn");
+        String token = (String) call(flow, "parentOwnerToken");
+        String key = (String) call(flow, "parentChildKey");
+        call(flow, "deliverRefresh", false);
+        assertEquals(1, call(flow, "parentTabCount"));
+        assertEquals(token, call(flow, "parentOwnerToken"));
+        int reads = (int) call(flow, "refreshCount");
+        call(flow, "selectParentTab", token, key);
+        assertEquals(reads, call(flow, "refreshCount"));
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+        call(flow, "deliverRefresh", true);
+        call(flow, "selectParentTab", token, key);
+        assertEquals("Positive control: a currently available route loads once", reads + 1, call(flow, "refreshCount"));
+        assertEquals(123, call(flow, "selectedBoardNumber"));
+        assertEquals(0, call(flow, "requestCount"));
+    }
+
+    @Test public void absentOrWrongOwnerCannotBorrowAValidFragmentRoute() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "forceReturn");
+        int reads = (int) call(flow, "refreshCount");
+        String key = (String) call(flow, "parentChildKey");
+        call(flow, "selectParentTab", null, key);
+        call(flow, "selectParentTab", "", key);
+        call(flow, "selectParentTab", "not-the-current-epoch", key);
+        assertEquals(reads, call(flow, "refreshCount"));
+        assertEquals(8, call(flow, "selectedBoardNumber"));
+        call(flow, "selectParentTab", call(flow, "parentOwnerToken"), key);
+        assertEquals(reads + 1, call(flow, "refreshCount"));
+    }
+
+    @Test public void droppedOrderUpdatesTheTopStripAndReturnsWithoutLoadingOrSubscriptionWrites() throws Exception {
+        for (boolean miuix : List.of(false, true)) {
+            Object flow = flow(0, miuix, true);
+            call(flow, "addSecondRowAndReenter");
+            int reads = (int) call(flow, "refreshCount");
+            int writes = (int) call(flow, "orderWriteCount");
+            @SuppressWarnings("unchecked") List<String> initial = (List<String>) call(flow, "parentTabKeys");
+            assertEquals(3, initial.size());
+            assertEquals("fid=8", initial.get(0));
+            assertEquals(java.util.Set.of("fid=123", "fid=124"), new java.util.HashSet<>(initial.subList(1, 3)));
+            List<String> reordered = List.of(initial.get(0), initial.get(2), initial.get(1));
+            assertTrue(bool(flow, "dragChildOrder", false));
+            assertEquals(reordered, call(flow, "parentTabKeys"));
+            assertEquals(writes + 1, call(flow, "orderWriteCount"));
+            assertEquals(0, call(flow, "requestCount"));
+            assertTrue(bool(flow, "rowCheckedAt", 0));
+            assertTrue(bool(flow, "rowCheckedAt", 1));
+            call(flow, "forceReturn");
+            assertEquals(reads, call(flow, "refreshCount"));
+            call(flow, "reenter");
+            assertEquals(List.of(Integer.valueOf(reordered.get(1).substring(4)), Integer.valueOf(reordered.get(2).substring(4))), call(flow, "childOrderFids"));
+            assertEquals(0, call(flow, "requestCount"));
+        }
+    }
+
+    @Test public void miuixHintIsTheLastDisabledRowAndCannotStartDragOrSubscription() throws Exception {
+        Object flow = flow(0, true, true);
+        assertEquals(2, call(flow, "displayRowCount"));
+        int writes = (int) call(flow, "orderWriteCount");
+        assertTrue(bool(flow, "footerIsReadonly"));
+        assertEquals(List.of(123), call(flow, "childOrderFids"));
+        assertEquals(writes, call(flow, "orderWriteCount"));
+        assertEquals(0, call(flow, "requestCount"));
+        assertEquals("Classic has no appended hint", 1, call(flow(0, false, true), "displayRowCount"));
+    }
+
+    @Test public void canceledOrderGestureLeavesBothScreensAndPersistenceUntouched() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "addSecondRowAndReenter");
+        int writes = (int) call(flow, "orderWriteCount");
+        Object originalRows = call(flow, "childOrderFids");
+        Object originalTabs = call(flow, "parentTabKeys");
+        assertTrue(bool(flow, "dragChildOrder", true));
+        assertEquals(writes, call(flow, "orderWriteCount"));
+        assertEquals(originalRows, call(flow, "childOrderFids"));
+        assertEquals(originalTabs, call(flow, "parentTabKeys"));
+        assertEquals(0, call(flow, "requestCount"));
+    }
+
+    @Test public void subscriptionAndOrderTogetherStillRequestTheOriginalAuthoritativeRead() throws Exception {
+        Object flow = flow(0, true, true);
+        call(flow, "addSecondRowAndReenter");
+        assertTrue(bool(flow, "dragChildOrder", false));
+        @SuppressWarnings("unchecked") List<String> ordered = (List<String>) call(flow, "parentTabKeys");
+        call(flow, "clickRow", 0);
+        call(flow, "success", 0);
+        int reads = (int) call(flow, "refreshCount");
+        call(flow, "forceReturn");
+        assertEquals(reads + 1, call(flow, "refreshCount"));
+        assertEquals(1, call(flow, "requestCount"));
+        assertEquals(List.of("fid=8", ordered.get(2)), call(flow, "parentTabKeys"));
+    }
+
+    @Test public void selectedSubboardStarUsesCheckedStateWhileHomeKeepsTheBookmarkOwner() throws Exception {
+        for (boolean miuix : List.of(false, true)) for (int type : List.of(0, 1, 2)) {
+            Object flow = flow(type, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "renderMenuFrame");
+            assertTrue("a checked selected child uses filled/remove even during its read", bool(flow, "parentStarFilled"));
+            assertFalse("add and remove must not both be visible", bool(flow, "parentStarEmptyVisible"));
+            assertTrue(bool(flow, "parentStarEnabled"));
+            assertEquals(0, call(flow, "requestCount"));
+            assertEquals(0, call(flow, "bookmarkWrites"));
+            call(flow, "selectParentHome");
+            call(flow, "renderMenuFrame");
+            assertFalse("home keeps the presenter's default unbookmarked state", bool(flow, "parentStarFilled"));
+            assertTrue(bool(flow, "parentStarEmptyVisible"));
+            assertTrue(bool(flow, "parentStarEnabled"));
+            assertTrue(bool(flow, "clickParentStar"));
+            assertEquals("home retains its existing bookmark owner", 1, call(flow, "bookmarkWrites"));
+            assertEquals("home bookmarking is not a subscription request", 0, call(flow, "requestCount"));
+        }
+    }
+
+    @Test public void pendingParentStarProjectsItsTargetAndCannotReplayThroughMenuOrSettings() throws Exception {
+        for (boolean miuix : List.of(false, true)) for (int type : List.of(0, 1)) {
+            Object flow = flow(type, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "renderMenuFrame");
+            assertTrue(bool(flow, "clickParentStar"));
+            assertEquals(expectedUrl(type, false), call(flow, "requestUrl", 0));
+            assertEquals("POST", call(flow, "retrofitMethod"));
+            assertTrue(bool(flow, "requestCapturedOriginalAccount"));
+            call(flow, "renderMenuFrame");
+            assertFalse("show the pending target, not the still-confirmed bean", bool(flow, "parentStarFilled"));
+            assertTrue(bool(flow, "parentStarEmptyVisible"));
+            assertFalse(bool(flow, "parentStarEnabled"));
+            assertEquals("pending does not confirm tab removal", 2, call(flow, "parentTabCount"));
+            assertEquals(type == 1 ? 555 : 123, call(flow, "selectedBoardNumber"));
+            call(flow, "clickParentStar");
+            call(flow, "clickParentStar");
+            assertEquals("the real registry must refuse queued duplicate menu actions", 1, call(flow, "requestCount"));
+            call(flow, "reenter");
+            assertFalse(bool(flow, "rowChecked"));
+            assertFalse("settings observes the same pending row", bool(flow, "rowEnabled"));
+            call(flow, "click");
+            assertEquals(1, call(flow, "requestCount"));
+            assertTrue(bool(flow, "requestObserved", 0));
+            assertEquals("child star must not write favorites", 0, call(flow, "bookmarkWrites"));
+        }
+    }
+
+    @Test public void confirmedParentStarUnsubscribeRemovesItsTabAndReturnsHomeWithoutBookmarking() throws Exception {
+        for (boolean miuix : List.of(false, true)) for (int type : List.of(0, 1)) {
+            Object flow = flow(type, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "renderMenuFrame");
+            assertTrue(bool(flow, "clickParentStar"));
+            assertEquals(2, call(flow, "parentTabCount"));
+            assertEquals(type == 1 ? 555 : 123, call(flow, "selectedBoardNumber"));
+            call(flow, "success", 0);
+            assertEquals("confirmed checked=false removes the selected subscription", 1, call(flow, "parentTabCount"));
+            assertEquals(8, call(flow, "selectedBoardNumber"));
+            call(flow, "renderMenuFrame");
+            assertFalse(bool(flow, "parentStarFilled"));
+            assertTrue(bool(flow, "parentStarEmptyVisible"));
+            assertTrue(bool(flow, "parentStarEnabled"));
+            assertEquals(expectedUrl(type, false), call(flow, "requestUrl", 0));
+            assertEquals(1, call(flow, "requestCount"));
+            assertEquals(0, call(flow, "bookmarkWrites"));
+            assertEquals("subscription success remains silent", 0, call(flow, "toastCount"));
+        }
+    }
+
+    @Test public void rejectedOrUnknownParentStarRetainsTheChildAndRestoresItsFilledAction() throws Exception {
+        for (boolean miuix : List.of(false, true)) for (int type : List.of(0, 1))
+                for (String outcome : List.of("reject", "readTimeout")) {
+            Object flow = flow(type, miuix, true);
+            call(flow, "forceReturn");
+            call(flow, "selectParentChild");
+            call(flow, "renderMenuFrame");
+            assertTrue(bool(flow, "clickParentStar"));
+            call(flow, "renderMenuFrame");
+            assertFalse(bool(flow, "parentStarFilled"));
+            assertFalse(bool(flow, "parentStarEnabled"));
+            call(flow, outcome, 0);
+            call(flow, "renderMenuFrame");
+            assertTrue("rejection/unknown restores confirmed checked=true", bool(flow, "parentStarFilled"));
+            assertFalse(bool(flow, "parentStarEmptyVisible"));
+            assertTrue(bool(flow, "parentStarEnabled"));
+            assertEquals(2, call(flow, "parentTabCount"));
+            assertEquals(type == 1 ? 555 : 123, call(flow, "selectedBoardNumber"));
+            assertEquals(1, call(flow, "requestCount"));
+            assertEquals(0, call(flow, "bookmarkWrites"));
+            assertEquals(1, call(flow, "toastCount"));
+            assertTrue(((String)call(flow, "lastToast")).contains(outcome.equals("reject") ? "拒绝" : "结果未知"));
+            call(flow, outcome, 0);
+            assertEquals("duplicate failures cannot notify twice", 1, call(flow, "toastCount"));
+            assertEquals("unknown/rejected writes cannot automatically retry", 1, call(flow, "requestCount"));
+        }
+    }
+
     private static Object flow(int type, boolean miuix, boolean subscribed) throws Exception {
         return fixture.getConstructor(int.class, boolean.class, boolean.class).newInstance(type, miuix, subscribed);
     }
@@ -878,7 +1256,8 @@ public class SubBoardSubscriptionFlowTest {
         s.put("android/R.java", "package android; public class R { public static class id { public static final int home=100; } }");
         s.put("android/content/Context.java", "package android.content; public class Context { public static final int MODE_PRIVATE=0; public SharedPreferences getSharedPreferences(String name,int mode) { return (key,fallback) -> \"1\"; } public android.content.res.Resources getResources() { return new android.content.res.Resources(); } }");
         s.put("android/content/SharedPreferences.java", "package android.content; public interface SharedPreferences { String getString(String key,String fallback); }");
-        s.put("android/content/res/Resources.java", "package android.content.res; public class Resources { public String[] getStringArray(int id) { return new String[]{\"https://bbs.nga.cn\",\"https://bbs.nga.cn\"}; } }");
+        s.put("android/content/res/Resources.java", "package android.content.res; public class Resources { public android.util.DisplayMetrics getDisplayMetrics() { return new android.util.DisplayMetrics(); } public String[] getStringArray(int id) { return new String[]{\"https://bbs.nga.cn\",\"https://bbs.nga.cn\"}; } }");
+        s.put("android/util/DisplayMetrics.java", "package android.util; public class DisplayMetrics { public float density=1f; }");
         s.put("android/preference/PreferenceManager.java", "package android.preference; public class PreferenceManager { public static String getDefaultSharedPreferencesName(android.content.Context context) { return \"subscription-flow-preferences\"; } }");
         s.put("gov/anzong/androidnga/common/R.java", "package gov.anzong.androidnga.common; public class R { public static class array { public static final int nga_domain=1,nga_domain_no_http=2; } }");
         s.put("android/os/Parcelable.java", """
@@ -914,6 +1293,8 @@ public class SubBoardSubscriptionFlowTest {
                 public class Bundle {
                     private final java.util.Map<String,Object> values = new java.util.LinkedHashMap<>();
                     public void putInt(String key, int value) { values.put(key,value); }
+                    public void putBoolean(String key, boolean value) { values.put(key,value); }
+                    public boolean getBoolean(String key, boolean fallback) { Object value=values.get(key); return value instanceof Boolean ? (Boolean)value : fallback; }
                     public int getInt(String key) { return (Integer) values.getOrDefault(key,0); }
                     public void putString(String key, String value) { values.put(key,value); }
                     public String getString(String key) { return (String) values.get(key); }
@@ -941,11 +1322,13 @@ public class SubBoardSubscriptionFlowTest {
                     private android.os.Bundle extras = new android.os.Bundle();
                     public Intent() {} public Intent(Context context, Class<?> target) {}
                     public Intent putExtra(String key, int value) { extras.putInt(key,value); return this; }
+                    public Intent putExtra(String key, boolean value) { extras.putBoolean(key,value); return this; }
                     public Intent putExtra(String key, String value) { extras.putString(key,value); return this; }
                     public Intent putExtra(String key, android.os.Parcelable value) { extras.putParcelable(key,value); return this; }
                     public Intent putParcelableArrayListExtra(String key, java.util.ArrayList<? extends android.os.Parcelable> value) { extras.putParcelableArrayList(key,value); return this; }
                     public String getStringExtra(String key) { return extras.getString(key); }
                     public int getIntExtra(String key, int fallback) { return extras.containsKey(key) ? extras.getInt(key) : fallback; }
+                    public boolean getBooleanExtra(String key, boolean fallback) { return extras.getBoolean(key,fallback); }
                     public android.os.Bundle getExtras() { return extras; }
                     public <T extends android.os.Parcelable> java.util.ArrayList<T> getParcelableArrayListExtra(String key) { return extras.getParcelableArrayList(key); }
                     public Intent parcelCopy() { Intent copy = new Intent(); copy.extras = extras.parcelCopy(); return copy; }
@@ -965,7 +1348,9 @@ public class SubBoardSubscriptionFlowTest {
                     public void setResult(int code, android.content.Intent data) { if (finishing) resultWritesAfterFinish++; resultCode=code; resultData=data; }
                     public void finish() { finishing=true; resultAtFinish=resultCode; dataAtFinish=resultData==null?null:resultData.parcelCopy(); }
                     public boolean isFinishing() { return finishing; } public boolean isDestroyed() { return finishing; }
-                    public void setTitle(CharSequence title) {} public void setTitle(int title) {}
+                    public String displayedTitle;
+                    public void setTitle(CharSequence title) { displayedTitle=title==null?null:title.toString(); }
+                    public void setTitle(int title) { displayedTitle="resource:"+title; }
                     public void invalidateOptionsMenu() {}
                 }
                 """);
@@ -984,13 +1369,16 @@ public class SubBoardSubscriptionFlowTest {
                     public void setTag(Object value) { tag=value; } public Object getTag() { return tag; }
                     public void setEnabled(boolean value) { enabled=value; } public boolean isEnabled() { return enabled; }
                     public void setOnClickListener(OnClickListener value) { listener=value; }
+                    public void setClickable(boolean value) {} public void setLongClickable(boolean value) {} public void setFocusable(boolean value) {}
+                    public void setLayoutParams(Object value) {} public void setPaddingRelative(int start,int top,int end,int bottom) {}
                     public boolean performClick() { if (!enabled || listener==null) return false; listener.onClick(this); return true; }
+                    public boolean dispatchTouchEvent(android.view.MotionEvent event) { return false; }
                     public void setVisibility(int value) {} public void setFitsSystemWindows(boolean value) {}
                     @SuppressWarnings("unchecked") public <T extends View> T findViewById(int value) { return (T)(value==id?this:children.get(value)); }
                     public Object getLayoutParams() { return new com.google.android.material.appbar.AppBarLayout.LayoutParams(); }
                 }
                 """);
-        s.put("android/view/ViewGroup.java", "package android.view; public class ViewGroup extends View { public ViewGroup(android.content.Context c) { super(c); } }");
+        s.put("android/view/ViewGroup.java", "package android.view; public class ViewGroup extends View { public ViewGroup(android.content.Context c) { super(c); } public static class LayoutParams { public static final int MATCH_PARENT=-1,WRAP_CONTENT=-2; public LayoutParams(int width,int height) {} } }");
         s.put("android/view/LayoutInflater.java", """
                 package android.view;
                 public class LayoutInflater {
@@ -1008,7 +1396,7 @@ public class SubBoardSubscriptionFlowTest {
                 }
                 """);
         s.put("android/widget/Checkable.java", "package android.widget; public interface Checkable { void setChecked(boolean checked); boolean isChecked(); void toggle(); }");
-        s.put("android/widget/TextView.java", "package android.widget; public class TextView extends android.view.View { public TextView(android.content.Context c) { super(c); } public void setText(CharSequence text) {} }");
+        s.put("android/widget/TextView.java", "package android.widget; public class TextView extends android.view.View { private CharSequence text; public TextView(android.content.Context c) { super(c); } public void setText(CharSequence text) { this.text=text; } public CharSequence getText() { return text; } public void setGravity(int gravity) {} public void setTextSize(int unit,float size) {} }");
         s.put("android/widget/Switch.java", """
                 package android.widget;
                 public class Switch extends android.view.View implements Checkable {
@@ -1018,7 +1406,7 @@ public class SubBoardSubscriptionFlowTest {
                 """);
         s.put("android/widget/Toast.java", "package android.widget; public class Toast {}");
         s.put("android/text/TextUtils.java", "package android.text; public class TextUtils { public static boolean isEmpty(CharSequence value) { return value==null || value.length()==0; } }");
-        s.put("android/view/MenuItem.java", "package android.view; public class MenuItem { private final int id; private boolean visible=true,enabled=true; public MenuItem(int v) { id=v; } public int getItemId() { return id; } public MenuItem setVisible(boolean v) { visible=v; return this; } public boolean isVisible() { return visible; } public MenuItem setEnabled(boolean v) { enabled=v; return this; } public boolean isEnabled() { return enabled; } }");
+        s.put("android/view/MenuItem.java", "package android.view; public class MenuItem { private final int id; private boolean visible=true,enabled=true; public MenuItem(int v) { id=v; } public int getItemId() { return id; } public MenuItem setTitle(int title) { return this; } public MenuItem setVisible(boolean v) { visible=v; return this; } public boolean isVisible() { return visible; } public MenuItem setEnabled(boolean v) { enabled=v; return this; } public boolean isEnabled() { return enabled; } }");
         s.put("android/view/Menu.java", "package android.view; public class Menu { public final java.util.Map<Integer,MenuItem> items=new java.util.LinkedHashMap<>(); public MenuItem add(int id) { return items.computeIfAbsent(id,MenuItem::new); } public MenuItem findItem(int id) { return items.get(id); } }");
         s.put("android/view/MenuInflater.java", "package android.view; public class MenuInflater { public void inflate(int resource,Menu menu) { /* REAL_TOPIC_LIST_MENU_ITEMS */ } }");
         for (String annotation : List.of("NonNull", "Nullable", "CheckResult")) s.put("androidx/annotation/" + annotation + ".java", "package androidx.annotation; public @interface " + annotation + " {}");
@@ -1033,6 +1421,7 @@ public class SubBoardSubscriptionFlowTest {
                     public android.app.Activity getActivity() { return activity; } public android.content.Context getContext() { return activity; }
                     public String getString(int id) { return "fixture"; } public FragmentManager getChildFragmentManager() { return new FragmentManager(); }
                     public void onCreate(android.os.Bundle b) {} public void onStart() {} public void onResume() {} public void onPause() {} public void onStop() {}
+                    public void onSaveInstanceState(android.os.Bundle b) {}
                     public void onDestroy() {} public void onDestroyView() { view=null; } public void onViewCreated(android.view.View v,android.os.Bundle b) { view=v; }
                     public android.view.View onCreateView(android.view.LayoutInflater i,android.view.ViewGroup c,android.os.Bundle b) { return null; }
                     public void onPrepareOptionsMenu(android.view.Menu menu) {} public void onCreateOptionsMenu(android.view.Menu menu,android.view.MenuInflater inflater) {}
@@ -1059,12 +1448,61 @@ public class SubBoardSubscriptionFlowTest {
         s.put("androidx/recyclerview/widget/RecyclerView.java", """
                 package androidx.recyclerview.widget;
                 public class RecyclerView extends android.view.ViewGroup {
+                    public static final int NO_POSITION=-1;
+                    public static class LayoutParams extends android.view.ViewGroup.LayoutParams { public LayoutParams(int width,int height) { super(width,height); } }
                     private Adapter<?> adapter; public RecyclerView(android.content.Context c) { super(c); }
                     public void setLayoutManager(Object value) {} public void setAdapter(Adapter<?> value) { adapter=value; } public Adapter<?> getAdapter() { return adapter; }
-                    public static class ViewHolder { public final android.view.View itemView; public ViewHolder(android.view.View view) { itemView=view; } }
+                    public static class ViewHolder {
+                        public final android.view.View itemView; private int position=NO_POSITION,itemViewType;
+                        public ViewHolder(android.view.View view) { itemView=view; }
+                        public int getAdapterPosition() { return position; }
+                        public int getItemViewType() { return itemViewType; }
+                    }
                     public abstract static class Adapter<T extends ViewHolder> {
                         public abstract T onCreateViewHolder(android.view.ViewGroup parent,int type); public abstract void onBindViewHolder(T holder,int index); public abstract int getItemCount();
+                        public int getItemViewType(int position) { return 0; }
+                        public final void bindViewHolder(T holder,int index) { ((ViewHolder)holder).position=index; ((ViewHolder)holder).itemViewType=getItemViewType(index); onBindViewHolder(holder,index); }
                         public void notifyItemChanged(int index) {}
+                        public void notifyItemMoved(int from,int to) {}
+                        public void notifyDataSetChanged() {}
+                    }
+                }
+                """);
+        // Controlled native cancellation event only; the production Fragment owns its rollback.
+        s.put("android/view/MotionEvent.java", """
+                package android.view;
+                public class MotionEvent {
+                    public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3;
+                    private final int action;
+                    public MotionEvent(int action) { this.action=action; }
+                    public int getActionMasked() { return action; }
+                    public int getAction() { return action; }
+                    public float getX() { return 0f; }
+                    public float getY() { return 0f; }
+                }
+                """);
+        // Native interception/animation only; the anonymous production callbacks and order owners stay real.
+        s.put("androidx/recyclerview/widget/ItemTouchHelper.java", """
+                package androidx.recyclerview.widget;
+                public class ItemTouchHelper {
+                    public static final int UP=1,DOWN=2,ACTION_STATE_IDLE=0,ACTION_STATE_SWIPE=1,ACTION_STATE_DRAG=2;
+                    private final Callback mCallback; private RecyclerView recyclerView;
+                    public ItemTouchHelper(Callback callback) { mCallback=callback; }
+                    public void attachToRecyclerView(RecyclerView view) { recyclerView=view; }
+                    public abstract static class Callback {
+                        public abstract int getMovementFlags(RecyclerView view,RecyclerView.ViewHolder holder);
+                        public abstract boolean onMove(RecyclerView view,RecyclerView.ViewHolder holder,RecyclerView.ViewHolder target);
+                        public abstract void onSwiped(RecyclerView.ViewHolder holder,int direction);
+                        public boolean isLongPressDragEnabled() { return true; }
+                        public boolean isItemViewSwipeEnabled() { return true; }
+                        public void onSelectedChanged(RecyclerView.ViewHolder holder,int state) {}
+                        public void clearView(RecyclerView view,RecyclerView.ViewHolder holder) {}
+                        public static int makeMovementFlags(int drag,int swipe) { return (drag|swipe) | (swipe<<8) | (drag<<16); }
+                    }
+                    public abstract static class SimpleCallback extends Callback {
+                        private final int drag,swipe;
+                        public SimpleCallback(int drag,int swipe) { this.drag=drag; this.swipe=swipe; }
+                        @Override public int getMovementFlags(RecyclerView view,RecyclerView.ViewHolder holder) { return makeMovementFlags(drag,swipe); }
                     }
                 }
                 """);
@@ -1072,9 +1510,9 @@ public class SubBoardSubscriptionFlowTest {
         s.put("gov/anzong/androidnga/R.java", """
                 package gov.anzong.androidnga;
                 public class R {
-                    public static class id { public static final int check=1,title=2,summary=3,menu_history=4,menu_add_bookmark=5,menu_remove_bookmark=6,menu_sub_board=7,menu_board_head=8,fab_post=9,appbar=10,toolbar=11,main_content=12,menu_search=13,menu_twenty_four=14,menu_recommend=15,menu_favorite=16; }
+                    public static class id { public static final int check=1,title=2,summary=3,menu_history=4,menu_add_bookmark=5,menu_remove_bookmark=6,menu_sub_board=7,menu_board_head=8,fab_post=9,appbar=10,toolbar=11,main_content=12,menu_search=13,menu_twenty_four=14,menu_recommend=15,menu_favorite=16,board_sub_tabs=17; }
                     public static class layout { public static final int fragment_sub_board_item=1,fragment_topic_list_board=2,fragment_topic_list_board_no_refresh=3,activity_toolbar_template=4; }
-                    public static class string { public static final int toast_add_bookmark_board=1,toast_remove_bookmark_board=2,network_error=3,last_page_prompt=4; }
+                    public static class string { public static final int toast_add_bookmark_board=1,toast_remove_bookmark_board=2,network_error=3,last_page_prompt=4,sub_board_subscribe=5,sub_board_unsubscribe=6,menu_add_bookmark_board=7,menu_remove_bookmark_board=8; }
                     public static class menu { public static final int topic_list_menu=1; }
                 }
                 """);
@@ -1099,7 +1537,7 @@ public class SubBoardSubscriptionFlowTest {
                 """);
         s.put("gov/anzong/androidnga/ui/fragment/BasePreferenceFragment.java", "package gov.anzong.androidnga.ui.fragment; public class BasePreferenceFragment extends androidx.fragment.app.Fragment {}");
         s.put("com/justwen/androidnga/ui/compose/miuix/MiuixFragment.java", "package com.justwen.androidnga.ui.compose.miuix; public interface MiuixFragment {}");
-        s.put("gov/anzong/androidnga/ui/miuix/MiuixListStyle.java", "package gov.anzong.androidnga.ui.miuix; public class MiuixListStyle { public static void styleList(Object list) {} public static void styleRow(Object row,int[] title,int[] summary) {} }");
+        s.put("gov/anzong/androidnga/ui/miuix/MiuixListStyle.java", "package gov.anzong.androidnga.ui.miuix; public class MiuixListStyle { public static void styleList(Object list) {} public static void styleRow(Object row,int[] title,int[] summary) {} public static void styleEmptyText(android.widget.TextView view) {} }");
         s.put("com/justwen/androidnga/ui/compose/miuix/MiuixChromeKt.java", "package com.justwen.androidnga.ui.compose.miuix; public class MiuixChromeKt { public static boolean isMiuixHost(android.app.Activity activity) { return activity.miuix; } }");
         s.put("sp/phone/ui/adapter/BoardSubListMiuixSwitch.java", """
                 package sp.phone.ui.adapter;
@@ -1122,30 +1560,61 @@ public class SubBoardSubscriptionFlowTest {
                     public String getUserAgent() { return "SubscriptionFlowFixture"; }
                 }
                 """);
+        s.put("okhttp3/OkHttpClient.java", """
+                package okhttp3;
+                // The HTTP Call.Factory only; actual request validation/codec/task/registry stay unchanged.
+                public final class OkHttpClient implements Call.Factory {
+                    public static Call.Factory calls;
+                    @Override public Call newCall(Request request) {
+                        if (calls==null) throw new AssertionError("Configure the local asynchronous Call boundary first");
+                        return calls.newCall(request);
+                    }
+                    public static final class Builder {
+                        public Builder retryOnConnectionFailure(boolean value) { if (value) throw new AssertionError("Mutation transport must not retry automatically"); return this; }
+                        public Builder followRedirects(boolean value) { if (value) throw new AssertionError("No mutation redirects"); return this; }
+                        public Builder followSslRedirects(boolean value) { if (value) throw new AssertionError("No mutation redirects"); return this; }
+                        public Builder cookieJar(CookieJar value) { if (value!=CookieJar.NO_COOKIES) throw new AssertionError("No shared cookies"); return this; }
+                        public Builder authenticator(Authenticator value) { if (value!=Authenticator.NONE) throw new AssertionError("No authentication replay"); return this; }
+                        public Builder proxyAuthenticator(Authenticator value) { if (value!=Authenticator.NONE) throw new AssertionError("No proxy authentication replay"); return this; }
+                        public OkHttpClient build() { return new OkHttpClient(); }
+                    }
+                }
+                """);
         s.put("gov/anzong/androidnga/base/logger/Logger.java", "package gov.anzong.androidnga.base.logger; public class Logger { public static void d(Object value) {} }");
         s.put("gov/anzong/androidnga/base/util/ContextUtils.java", "package gov.anzong.androidnga.base.util; public class ContextUtils { private static final android.content.Context CONTEXT=new android.content.Context(); public static android.content.Context getContext() { return CONTEXT; } public static String getString(int resource) { return \"fixture network error\"; } }");
         s.put("gov/anzong/androidnga/activity/compose/filter/FilterManager.java", "package gov.anzong.androidnga.activity.compose.filter; public class FilterManager { public static final FilterManager INSTANCE=new FilterManager(); public void filterTopic(java.util.List<sp.phone.mvp.model.entity.ThreadPageInfo> threads) { if (!threads.isEmpty()) throw new AssertionError(\"Subscription fixture must not bypass thread filtering\"); } }");
         s.put("gov/anzong/androidnga/common/util/NLog.java", "package gov.anzong.androidnga.common.util; public class NLog { public static void d(String value) {} public static void e(String value) {} public static void e(String tag,String value) {} public static void e(String tag,Throwable error) {} }");
         s.put("sp/phone/common/User.java", "package sp.phone.common; public class User { private final String uid,cid; public User(String uid,String cid) { this.uid=uid; this.cid=cid; } public String getUserId() { return uid; } public String getCid() { return cid; } }");
-        s.put("sp/phone/common/UserManagerImpl.java", "package sp.phone.common; import androidx.annotation.Nullable; import com.justwent.androidnga.bu.UserManager; import java.util.List; public class UserManagerImpl { private static final UserManagerImpl INSTANCE=new UserManagerImpl(); public static UserManagerImpl getInstance() { return INSTANCE; } /* REAL_ACCOUNT_getActiveUser */ /* REAL_ACCOUNT_getActiveUserIndex */ /* REAL_ACCOUNT_getUserList */ /* REAL_ACCOUNT_getUserSize */ /* REAL_ACCOUNT_setActiveUser */ }");
+        s.put("sp/phone/common/UserManagerImpl.java", "package sp.phone.common; import androidx.annotation.Nullable; import com.justwent.androidnga.bu.UserManager; import java.util.List; public class UserManagerImpl { private static final UserManagerImpl INSTANCE=new UserManagerImpl(); public static UserManagerImpl getInstance() { return INSTANCE; } /* REAL_ACCOUNT_getActiveUser */ /* REAL_ACCOUNT_getActiveUserIndex */ /* REAL_ACCOUNT_getUserList */ /* REAL_ACCOUNT_getUserSize */ /* REAL_ACCOUNT_setActiveUser */ /* REAL_ACCOUNT_getUserId */ }");
         s.put("sp/phone/common/PhoneConfiguration.java", """
                 package sp.phone.common;
                 public class PhoneConfiguration { private static final PhoneConfiguration INSTANCE=new PhoneConfiguration(); public static PhoneConfiguration getInstance() { return INSTANCE; } public boolean needSortByPostOrder() { return false; } public boolean needFilterSubBoard() { return false; } public boolean isSortSubBoards() { return false; } public boolean isSortSubBoard() { return false; } }
                 """);
         s.put("sp/phone/param/ParamKey.java", "package sp.phone.param; public class ParamKey { public static final String KEY_TITLE=\"title\",KEY_FID=\"fid\",KEY_STID=\"stid\",KEY_PARAM=\"param\",KEY_ACTION=\"action\"; }");
-        s.put("sp/phone/param/TopicListParam.java", "package sp.phone.param; public class TopicListParam { public int fid,stid; public String title,boardHead; }");
+        // Route DTO and BoardSubTabs are compiled from production, never duplicated in this boundary.
+        s.put("androidx/compose/ui/platform/ComposeView.java", "package androidx.compose.ui.platform; public class ComposeView extends android.view.View { public ComposeView(android.content.Context c) { super(c); } }");
+        s.put("gov/anzong/androidnga/ui/miuix/BoardSubTabsUi.java", "package gov.anzong.androidnga.ui.miuix; public class BoardSubTabsUi { public static void renderClassic(androidx.compose.ui.platform.ComposeView view,java.util.List<sp.phone.ui.fragment.BoardSubTabs.Tab> tabs,String key,java.util.function.Consumer<String> click) {} }");
+        // Rendering-only boundary: no routing, owner validation or presenter dispatch is substituted.
+        s.put("gov/anzong/androidnga/ui/miuix/MiuixTopicListBridge.java", "package gov.anzong.androidnga.ui.miuix; public class MiuixTopicListBridge { public void beginBoardSwitch() {} public void setBoardTabs(java.util.List<sp.phone.ui.fragment.BoardSubTabs.Tab> tabs,String key) {} public void setBoardTabs(java.util.List<sp.phone.ui.fragment.BoardSubTabs.Tab> tabs,String key,String ownerToken) {} }");
+        s.put("gov/anzong/androidnga/activity/TopicListActivity.java", "package gov.anzong.androidnga.activity; public class TopicListActivity extends BaseActivity { public void setBoardRequest(sp.phone.param.TopicListParam request) {} }");
         s.put("sp/phone/ui/fragment/TopicSearchFragment.java", """
                 package sp.phone.ui.fragment;
                 import sp.phone.mvp.model.entity.TopicListInfo;
-                public class TopicSearchFragment extends BaseFragment {
+                public abstract class TopicSearchFragment extends BaseFragment {
                     protected sp.phone.param.TopicListParam mRequestParam=new sp.phone.param.TopicListParam();
                     protected sp.phone.mvp.presenter.TopicListPresenter mPresenter=new sp.phone.mvp.presenter.TopicListPresenter();
                     protected sp.phone.mvp.model.entity.TopicListInfo mTopicListInfo;
+                    protected gov.anzong.androidnga.ui.miuix.MiuixTopicListBridge mMiuix;
+                    @Override public void onCreate(android.os.Bundle state) { mRequestParam=getArguments().getParcelable("param"); super.onCreate(state); setTitle(mRequestParam.title); }
                     protected android.view.View mFab; protected androidx.appcompat.widget.Toolbar mToolbar; protected com.google.android.material.appbar.AppBarLayout mAppBarLayout=new com.google.android.material.appbar.AppBarLayout();
                     // Only list rendering is synthetic; production TopicSearchFragment#setData is injected.
                     protected final ListRenderingBoundary mAdapter=new ListRenderingBoundary();
                     protected static class ListRenderingBoundary { public void setData(java.util.List<sp.phone.mvp.model.entity.ThreadPageInfo> rows) {} }
                     protected void setTitle() {} /* REAL_PARENT_SET_DATA */
+                    protected sp.phone.mvp.presenter.TopicListPresenter onCreatePresenter() { return mPresenter; }
+                    // Interface adaptation only: the real TopicListFragment MUST supply the scoped owner.
+                    public abstract void onMiuixBoardTabSelected(String ownerToken,String key);
+                    public void clearData() {} public void setNextPageEnabled(boolean enabled) {}
                     public Runnable miuixFabAction() { return () -> {}; } public void hideLoadingView() {} public void scrollTo(int position) {}
                     public void resetFabScroll() {} public void scrollToTopAndRefresh() {} protected android.view.View wrapMiuix(android.view.View view) { return view; }
                 }
@@ -1153,9 +1622,11 @@ public class SubBoardSubscriptionFlowTest {
         s.put("sp/phone/mvp/presenter/TopicListPresenter.java", """
                 package sp.phone.mvp.presenter;
                 public class TopicListPresenter {
-                    public int refreshes, page, fid, errors; public boolean refreshPending;
+                    public int refreshes, page, fid, errors,bookmarkAdds,bookmarkRemoves; public boolean refreshPending;
+                    public void setBoardSwitching(boolean enabled) {} public void setRequestParam(sp.phone.param.TopicListParam param) {}
                     public void loadPage(int value,sp.phone.param.TopicListParam param) { refreshes++; page=value; fid=param.fid; refreshPending=true; }
-                    public boolean isBookmarkBoard(int fid,int stid) { return false; } public void addBookmarkBoard() {} public void removeBookmarkBoard(int fid,int stid) {}
+                    public boolean isBookmarkBoard(int fid,int stid) { return false; }
+                    public void addBookmarkBoard() { bookmarkAdds++; } public void removeBookmarkBoard(int fid,int stid) { bookmarkRemoves++; }
                     public void startArticleActivity(String tid,String title) {}
                     public void failRead() { errors++; refreshPending=false; }
                 }
@@ -1174,7 +1645,23 @@ public class SubBoardSubscriptionFlowTest {
         s.put("android/os/Handler.java", "package android.os; public class Handler { private static final java.util.ArrayDeque<Runnable> QUEUE=new java.util.ArrayDeque<>(); public Handler(Looper looper) {} public boolean post(Runnable task) { QUEUE.add(task); return true; } public static void runPending() { int budget=100; while (!QUEUE.isEmpty()) { if (--budget<0) throw new AssertionError(\"Unexpected polling\"); QUEUE.removeFirst().run(); } } }");
         s.put("androidx/lifecycle/Observer.java", "package androidx.lifecycle; public interface Observer<T> { void onChanged(T value); }");
         s.put("androidx/lifecycle/MutableLiveData.java", "package androidx.lifecycle; public class MutableLiveData<T> { private T value; private final java.util.List<Observer<? super T>> observers=new java.util.ArrayList<>(); public MutableLiveData(T v) { value=v; } public T getValue() { return value; } public void observeForever(Observer<? super T> observer) { observers.add(observer); observer.onChanged(value); } public void removeObserver(Observer<? super T> observer) { observers.remove(observer); } public void setValue(T v) { value=v; for (var observer:new java.util.ArrayList<>(observers)) observer.onChanged(v); } }");
-        s.put("gov/anzong/androidnga/base/util/PreferenceUtils.java", "package gov.anzong.androidnga.base.util; public class PreferenceUtils { public static void putData(String key,int value) {} }");
+        // Pure per-key persistence boundary: never initialize or read app/global SharedPreferences.
+        s.put("gov/anzong/androidnga/base/util/PreferenceUtils.java", """
+                package gov.anzong.androidnga.base.util;
+                public class PreferenceUtils {
+                    private static final java.util.Map<String,Object> values=new java.util.LinkedHashMap<>();
+                    public static int orderWrites;
+                    public static void putData(String key,int value) { values.put(key,value); }
+                    public static void putData(String key,java.util.List<?> value) { values.put(key,new java.util.ArrayList<>(value)); if (key.startsWith("sub_board_order_")) orderWrites++; }
+                    public static <T> java.util.List<T> getData(String key,Class<T> type) {
+                        Object value=values.get(key); java.util.List<T> result=new java.util.ArrayList<>();
+                        if (value==null) return result;
+                        if (!(value instanceof java.util.List<?> list)) throw new IllegalArgumentException("Wrong preference value type");
+                        for (Object item:list) result.add(type.cast(item));
+                        return result;
+                    }
+                }
+                """);
         s.put("com/justwent/androidnga/bu/UserManager.java", "package com.justwent.androidnga.bu; import androidx.lifecycle.MutableLiveData; import sp.phone.common.User; import gov.anzong.androidnga.base.util.PreferenceUtils; import gov.anzong.androidnga.common.PreferenceKey; public class UserManager { public static final UserManager INSTANCE=new UserManager(); private final MutableLiveData<Integer> activeIndexLiveData=new MutableLiveData<>(0); private final MutableLiveData<java.util.List<User>> userListLiveData=new MutableLiveData<>(java.util.List.of()); private User activeUser; public MutableLiveData<Integer> getActiveIndexLiveData() { return activeIndexLiveData; } public MutableLiveData<java.util.List<User>> getUserListLiveData() { return userListLiveData; } public int getActiveIndex() { return activeIndexLiveData.getValue(); } public User getActiveUser() { return activeUser; } public java.util.List<User> getUserList() { return userListLiveData.getValue(); } public void replaceUsers(java.util.List<User> users) { userListLiveData.setValue(users); } /* REAL_ACCOUNT_SELECTION */ }");
         return s;
     }
@@ -1220,7 +1707,7 @@ public class SubBoardSubscriptionFlowTest {
                 private final List<String> urls=new ArrayList<>();
                 private final List<LocalCall> responses=new ArrayList<>();
                 private final List<Object> retiredUi=new ArrayList<>();
-                private final Parent parent=new Parent();
+                private Parent parent=new Parent();
                 private final BaseActivity parentHost=new BaseActivity();
                 private BaseActivity childHost; private BoardSubListFragment child; private SubBoard originalParentBoard;
                 private BoardSubListAdapter adapter; private BoardSubListAdapter.ViewHolderEx holder;
@@ -1245,10 +1732,20 @@ public class SubBoardSubscriptionFlowTest {
                     RxAndroidPlugins.setMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
                     gov.anzong.androidnga.base.util.ToastUtils.last=null;
                     gov.anzong.androidnga.base.util.ToastUtils.count=0;
+                    // A freshly-created parent task uses the same controlled asynchronous Call boundary.
+                    List<String> parentRequestUrls=urls; List<LocalCall> parentResponses=responses;
+                    okhttp3.OkHttpClient.calls=request -> {
+                        parentRequestUrls.add(request.url().toString()); LocalCall call=new LocalCall(request); parentResponses.add(call); return call;
+                    };
                     parentHost.miuix=miuix; parent.onAttach(parentHost); parent.onCreate(null);
+                    parent.onViewCreated(new android.view.View(parentHost),null);
                     renderMenuFrame(); firstMenuItems=new ArrayList<>(menuItems);
                     firstSubBoardEnabled=menu.findItem(R.id.menu_sub_board).isEnabled(); firstMenuGeneration=menuGeneration();
-                    parent.accept(new TopicConvertFactory().getTopicListInfo(wire(subscribed),1)); originalParentBoard=parent.board(); reenter();
+                    TopicListInfo info=new TopicConvertFactory().getTopicListInfo(wire(subscribed),1);
+                    // Explicit synthetic DTO positive control, not a claimed converter-produced NGA type.
+                    // Route ownership must depend on fid/stid rather than the subscription category.
+                    if (type==2) info.getSubBoardList().forEach(board -> board.setType(2));
+                    parent.accept(info); originalParentBoard=parent.board(); reenter();
                 }
                 private String wire(boolean subscribed) {
                     // Field-4 examples are pinned by production ForumUtils: 7/558 true, 3/810 false.
@@ -1268,6 +1765,15 @@ public class SubBoardSubscriptionFlowTest {
                 public boolean initialMenuContainsPeers() { return firstMenuItems.contains(R.id.menu_search) && firstMenuItems.contains(R.id.menu_add_bookmark); }
                 public boolean initialSubBoardEnabled() { return firstSubBoardEnabled; }
                 public boolean menuSubBoardEnabled() { return menu.findItem(R.id.menu_sub_board).isEnabled(); }
+                public boolean parentStarFilled() { return menu.findItem(R.id.menu_remove_bookmark).isVisible(); }
+                public boolean parentStarEmptyVisible() { return menu.findItem(R.id.menu_add_bookmark).isVisible(); }
+                public boolean parentStarEnabled() { return menu.findItem(parentStarFilled()?R.id.menu_remove_bookmark:R.id.menu_add_bookmark).isEnabled(); }
+                public boolean clickParentStar() {
+                    renderMenuFrame();
+                    // Dispatch even a queued disabled click; the production pending owner must refuse it.
+                    return parent.onOptionsItemSelected(menu.findItem(parentStarFilled()?R.id.menu_remove_bookmark:R.id.menu_add_bookmark));
+                }
+                public int bookmarkWrites() { return parent.bookmarkWrites(); }
                 public void renderMenuFrame() {
                     // Framework/Compose boundary: reuse the whole list until the production host publishes a generation.
                     if (snapshotGeneration==menuGeneration()) return;
@@ -1293,6 +1799,40 @@ public class SubBoardSubscriptionFlowTest {
                 }
                 public boolean capturedNavigationChecked() {
                     return ((SubBoard)capturedNavigation.getParcelableArrayListExtra("subBoard").get(0)).isChecked();
+                }
+                public int capturedNavigationParentFid() { return capturedNavigation.getIntExtra("fid", 0); }
+                public int parentTabCount() {
+                    try {
+                        var field=TopicListFragment.class.getDeclaredField("mBoardTabs"); field.setAccessible(true);
+                        return ((java.util.List<?>)field.get(parent)).size();
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
+                public String parentChildKey() { return type==1 ? "stid=555" : "fid=123"; }
+                public String parentOwnerToken() {
+                    try {
+                        var field=TopicListFragment.class.getDeclaredField("mSubscriptionSession"); field.setAccessible(true);
+                        var session=(sp.phone.task.SubBoardSubscriptionOperations.Session)field.get(parent);
+                        if (session==null) throw new AssertionError("The actual Fragment must already own a session");
+                        return session.resultToken();
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
+                public void selectParentTab(String ownerToken,String key) { parent.onMiuixBoardTabSelected(ownerToken,key); }
+                public void selectParentChild() { selectParentTab(parentOwnerToken(),parentChildKey()); }
+                public void selectParentHome() { selectParentTab(parentOwnerToken(),"fid=8"); }
+                public void destroyParentView() { parent.onDestroyView(); }
+                public int selectedBoardNumber() { return parent.selectedBoardNumber(); }
+                public String selectedBoardTitle() { return parent.selectedBoardTitle(); }
+                public String displayedParentTitle() { return parentHost.displayedTitle; }
+                public void resumeParent() { parent.onResume(); }
+                public void recreateParent(String mode) {
+                    if (mode.equals("account-before-save")) switchAccount("uid");
+                    android.os.Bundle state=new android.os.Bundle(); parent.onSaveInstanceState(state);
+                    android.os.Bundle arguments=parent.getArguments();
+                    parent.onDestroyView(); parent.onDetach();
+                    if (mode.equals("different-process")) state.putString("board_tabs_process","another-process");
+                    if (mode.equals("different-account")) switchAccount("uid");
+                    parent=new Parent(); parent.setArguments(arguments); parent.onAttach(parentHost); parent.onCreate(state);
+                    parent.onViewCreated(new android.view.View(parentHost),null); renderMenuFrame();
                 }
                 public void createCapturedChild() {
                     if (capturedNavigation==null) throw new AssertionError("Capture real navigation before child creation");
@@ -1323,18 +1863,63 @@ public class SubBoardSubscriptionFlowTest {
                     RecyclerViewEx list=(RecyclerViewEx)child.onCreateView(LayoutInflater.from(childHost),new ViewGroup(childHost),null);
                     childList=list; child.onViewCreated(list,null); adapter=(BoardSubListAdapter)list.getAdapter(); holder=adapter.onCreateViewHolder(list,0); rebind();
                 }
-                private void rebind() { if (adapter!=null) adapter.onBindViewHolder(holder,0); }
+                private void rebind() { if (adapter!=null) adapter.bindViewHolder(holder,0); }
                 private SubBoard bean() { return (SubBoard)holder.mCheckableView.getTag(); }
                 public boolean separateParcelableBeans() { return bean()!=parent.board(); }
                 public void click() { holder.mCheckableView.performClick(); rebind(); }
                 public boolean beanChecked() { return bean().isChecked(); }
                 public boolean rowChecked() { return ((Checkable)holder.mCheckableView).isChecked(); }
                 public boolean rowEnabled() { return holder.mCheckableView.isEnabled(); }
-                private BoardSubListAdapter.ViewHolderEx row(int index) { var row=adapter.onCreateViewHolder(childList,0); adapter.onBindViewHolder(row,index); return row; }
+                private BoardSubListAdapter.ViewHolderEx row(int index) { var row=adapter.onCreateViewHolder(childList,adapter.getItemViewType(index)); adapter.bindViewHolder(row,index); return row; }
                 public void clickRow(int index) { row(index).mCheckableView.performClick(); rebind(); }
                 public boolean rowCheckedAt(int index) { return ((Checkable)row(index).mCheckableView).isChecked(); }
                 public boolean rowEnabledAt(int index) { return row(index).mCheckableView.isEnabled(); }
                 public void addSecondRowAndReenter() { forceReturn(); twoRows=true; parent.accept(new TopicConvertFactory().getTopicListInfo(wire(true),1)); originalParentBoard=parent.board(); reenter(); }
+                public int orderWriteCount() { return gov.anzong.androidnga.base.util.PreferenceUtils.orderWrites; }
+                public List<Integer> childOrderFids() {
+                    List<Integer> result=new ArrayList<>();
+                    for (int i=0;i<adapter.getItemCount();i++) if (adapter.getItemViewType(i)==0) result.add(((SubBoard)row(i).mCheckableView.getTag()).getFid());
+                    return result;
+                }
+                public int displayRowCount() { return adapter.getItemCount(); }
+                public boolean footerIsReadonly() {
+                    try {
+                        int index=adapter.getItemCount()-1;
+                        var footer=row(index);
+                        Field helperField=BoardSubListFragment.class.getDeclaredField("mOrderTouchHelper"); helperField.setAccessible(true);
+                        Object helper=helperField.get(child);
+                        Field callbackField=helper.getClass().getDeclaredField("mCallback"); callbackField.setAccessible(true);
+                        var callback=(androidx.recyclerview.widget.ItemTouchHelper.Callback)callbackField.get(helper);
+                        return adapter.getItemViewType(index)!=0 && footer.itemView instanceof android.widget.TextView
+                            && "上下拖动以排序子板块".contentEquals(((android.widget.TextView)footer.itemView).getText())
+                            && !footer.itemView.isEnabled() && !footer.itemView.performClick()
+                            && callback.getMovementFlags(childList,footer)==0;
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
+                public List<String> parentTabKeys() {
+                    try {
+                        Field field=TopicListFragment.class.getDeclaredField("mBoardTabs"); field.setAccessible(true);
+                        List<String> result=new ArrayList<>();
+                        for (var tab:(List<sp.phone.ui.fragment.BoardSubTabs.Tab>)field.get(parent)) result.add(tab.key);
+                        return result;
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
+                public boolean dragChildOrder(boolean cancel) {
+                    try {
+                        Field field=BoardSubListFragment.class.getDeclaredField("mOrderTouchHelper"); field.setAccessible(true);
+                        Object helper=field.get(child);
+                        Field callbackField=helper.getClass().getDeclaredField("mCallback"); callbackField.setAccessible(true);
+                        var callback=(androidx.recyclerview.widget.ItemTouchHelper.Callback)callbackField.get(helper);
+                        var from=row(0); var to=row(1);
+                        callback.onSelectedChanged(from,androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG);
+                        boolean moved=callback.onMove(childList,from,to);
+                        if (cancel) childList.dispatchTouchEvent(new android.view.MotionEvent(android.view.MotionEvent.ACTION_CANCEL));
+                        callback.onSelectedChanged(null,androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_IDLE);
+                        callback.clearView(childList,from);
+                        callback.clearView(childList,from);
+                        return moved;
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
                 public String requestUrl(int index) { return urls.get(index); }
                 public int requestCount() { return urls.size(); }
                 public String retrofitMethod() { return responses.get(0).request().method(); }
@@ -1481,11 +2066,14 @@ public class SubBoardSubscriptionFlowTest {
                 }
                 private static class Host extends gov.anzong.androidnga.activity.LauncherSubActivity { void create(Intent intent) { setIntent(intent); onCreate(null); } }
                 private static class Parent extends TopicListFragment {
-                    Parent() { mRequestParam.fid=8; mRequestParam.title="Parent"; }
+                    Parent() { mRequestParam.fid=8; mRequestParam.title="Parent"; android.os.Bundle arguments=new android.os.Bundle(); arguments.putParcelable("param",mRequestParam); setArguments(arguments); mAppBarLayout=new com.google.android.material.appbar.AppBarLayout(); }
+                    int selectedBoardNumber() { return mRequestParam.stid!=0 ? mRequestParam.stid : mRequestParam.fid; }
+                    String selectedBoardTitle() { return mRequestParam.title; }
                     void accept(TopicListInfo info) { if (info==null || info.getSubBoardList().isEmpty()) throw new AssertionError("Real converter rejected synthetic wire"); setData(info); }
                     SubBoard board() { return mTopicListInfo.getSubBoardList().get(0); }
                     int refreshCount() { return mPresenter.refreshes; } int refreshPage() { return mPresenter.page; }
                     int refreshFid() { return mPresenter.fid; } int refreshErrors() { return mPresenter.errors; }
+                    int bookmarkWrites() { return mPresenter.bookmarkAdds+mPresenter.bookmarkRemoves; }
                     void failRead() { mPresenter.failRead(); }
                 }
             }

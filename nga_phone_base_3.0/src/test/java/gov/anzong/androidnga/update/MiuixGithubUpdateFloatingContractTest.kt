@@ -31,12 +31,12 @@ class MiuixGithubUpdateFloatingContractTest {
     @Test fun titleAndMoreActionAreInsideTheMeasuredViewportAboveNotesAndFooter() {
         val viewport = ui.indexOf("BoxWithConstraints {")
         val header = ui.indexOf("testTag(\"github_update_header\")")
-        val version = ui.indexOf("R.string.github_updater_version")
+        val date = ui.indexOf("R.string.github_updater_date")
         val notes = ui.indexOf("MiuixReleaseNotes(")
         val buttons = ui.indexOf("MiuixDialogButtons(")
-        assertTrue(viewport >= 0 && header > viewport && version > header && notes > version && buttons > notes)
+        assertTrue(viewport >= 0 && header > viewport && date > header && notes > date && buttons > notes)
         assertTrue("The title and 48dp overflow control share one header", ui.contains("verticalAlignment = Alignment.CenterVertically"))
-        assertTrue(ui.contains("MiuixTheme.textStyles.title4"))
+        assertTrue(ui.contains("MiuixTheme.textStyles.title3"))
         assertTrue(ui.contains("testTag(\"github_update_more\")"))
         assertTrue(ui.contains("minWidth = 48.dp") && ui.contains("minHeight = 48.dp"))
         assertTrue(ui.contains("Modifier.weight(1f, fill = false).testTag(\"github_update_notes\")"))
@@ -51,7 +51,7 @@ class MiuixGithubUpdateFloatingContractTest {
         assertTrue(ui.contains("onDragStart = { distance = 0f") && ui.contains("onDragCancel = { distance = 0f }"))
         assertTrue("A completed gesture resets before committing once", ui.contains("val shouldDismiss = distance >= threshold\n                distance = 0f\n                if (shouldDismiss) currentDismiss()"))
         assertTrue(ui.contains("if (!enabled) return@pointerInput"))
-        assertTrue("The gesture is attached only to the header", ui.indexOf(".dismissOnHeaderDrag(") < ui.indexOf("R.string.github_updater_version"))
+        assertTrue("The gesture is attached only to the header", ui.indexOf(".dismissOnHeaderDrag(") < ui.indexOf("R.string.github_updater_date"))
     }
 
     @Test fun originalStateAndExternalActionOwnershipRemainSingleShot() {
@@ -64,7 +64,7 @@ class MiuixGithubUpdateFloatingContractTest {
         assertTrue(ui.contains("if (selected == 0) onOpen(release.releasePageUrl) else onSkip()"))
         assertTrue(ui.contains("if (show && action()) requestDismiss()"))
         assertTrue(ui.contains("if (!pendingDismiss || finished) return"))
-        assertTrue("The overflow popup must not add a second scrim", ui.contains("enableWindowDim = false"))
+        assertTrue("The user requested the overflow menu's official dim/shadow layer", ui.contains("enableWindowDim = true"))
     }
 
     @Test fun cancelledDragCannotCommitDismissalBeforePointerRelease() {
@@ -73,5 +73,17 @@ class MiuixGithubUpdateFloatingContractTest {
         assertTrue("Commit only a completed downward gesture", end.contains("currentDismiss()"))
         assertFalse("Crossing the threshold during MOVE must remain cancellable", drag.contains("currentDismiss()"))
         assertTrue(ui.contains("onDragCancel = { distance = 0f }"))
+    }
+
+    @Test fun referenceHeaderIsBalancedAroundTheWholeSurfaceWithoutDuplicateVersionOrNotesLabel() {
+        val header = ui.substringAfter(".testTag(\"github_update_header\")")
+            .substringBefore("R.string.github_updater_date")
+        assertTrue("Balance the 48dp overflow control on both sides", header.contains("Spacer(Modifier.width(48.dp))"))
+        assertTrue(header.contains("testTag(\"github_update_title\")"))
+        assertTrue(header.contains("textAlign = TextAlign.Center"))
+        assertTrue(header.contains("fontWeight = FontWeight.Bold"))
+        assertFalse(ui.contains("R.string.github_updater_version"))
+        assertFalse(ui.contains("R.string.github_updater_notes_heading"))
+        assertTrue("Use the library's readable paragraph role", ui.contains("MiuixTheme.textStyles.paragraph"))
     }
 }

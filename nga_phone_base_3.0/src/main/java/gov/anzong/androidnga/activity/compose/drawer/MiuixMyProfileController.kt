@@ -11,6 +11,9 @@ internal class MiuixMyProfileOwner private constructor(
     override fun toString() = "MiuixMyProfileOwner(redacted)"
 
     companion object {
+        // A guest viewer is distinct from every requested target and supplies no credentials.
+        fun anonymous() = MiuixMyProfileOwner("", "", null, "")
+
         fun create(uid: String?, name: String?, avatarUrl: String?, session: String?): MiuixMyProfileOwner? {
             if (uid == null || !uid.matches(Regex("[1-9][0-9]{0,9}")) ||
                 uid.toLongOrNull()?.let { it <= Int.MAX_VALUE } != true || session.isNullOrBlank()) return null
@@ -57,24 +60,36 @@ internal data class MiuixMyProfileState(
     val failed: Boolean = false,
     // Opaque, in-memory identity for scroll state; changes on UID or credential changes.
     val ownerKey: Any = Any(),
+    val target: MiuixMyProfileTarget? = null,
 )
 
 internal fun interface MiuixMyProfileCancel { fun cancel() }
 internal fun interface MiuixMyProfileLoader {
     fun load(uid: String, callback: (MiuixMyProfileDetails?) -> Unit): MiuixMyProfileCancel
+    fun loadQuery(query: String, callback: (MiuixMyProfileDetails?) -> Unit): MiuixMyProfileCancel = load(query, callback)
 }
 
 /** Main-thread controller. Account notifications select synchronously; loading is separately settled. */
 internal class MiuixMyProfileController(
     private val loader: MiuixMyProfileLoader,
+    private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val target: MiuixMyProfileTarget? = null,
     private val onChange: (MiuixMyProfileState) -> Unit,
 ) {
-    var state = MiuixMyProfileState()
+    // Keep the existing Kotlin trailing-lambda and Java two-argument call sites intact.
+    constructor(loader: MiuixMyProfileLoader, onChange: (MiuixMyProfileState) -> Unit) :
+        this(loader, { System.nanoTime() / 1_000_000L }, null, onChange)
+
+    var state = MiuixMyProfileState(target = target)
         private set
     private var generation = 0L
     private var pending: MiuixMyProfileCancel? = null
+    private var inFlight = false
+    private var validatedAt: Long? = null
+
 
     private fun publish(value: MiuixMyProfileState) {
+        if (value == state) return
         state = value
         onChange(value)
     }
@@ -84,38 +99,68 @@ internal class MiuixMyProfileController(
         generation++
         val previous = pending
         pending = null
+        inFlight = false
         previous?.cancel()
     }
 
     fun select(owner: MiuixMyProfileOwner?) {
         if (state.owner?.sameSession(owner) == true || state.owner == null && owner == null) {
-            publish(state.copy(owner = owner))
+            if (state.owner?.name != owner?.name || state.owner?.avatarUrl != owner?.avatarUrl) {
+                publish(state.copy(owner = owner))
+            }
             return
         }
         invalidate()
-        publish(MiuixMyProfileState(owner = owner))
+        validatedAt = null
+        publish(MiuixMyProfileState(owner = owner, target = target))
+    }
+
+    private fun isFresh(): Boolean {
+        val at = validatedAt ?: return false
+        if (state.details == null) return false
+        return monotonicClock() - at in 0L until 60_000L
     }
 
     fun load(force: Boolean = false) {
         val owner = state.owner ?: return
-        if (state.loading || !force && (state.details != null || state.failed)) return
+        if (inFlight) {
+            if (!force || state.loading) return
+            // An explicit refresh/edit must not disappear into an older silent request.
+            invalidate()
+        }
+        if (!force && (state.failed || isFresh())) return
+        if (force) validatedAt = null
         val requestGeneration = ++generation
-        publish(state.copy(loading = true, failed = false))
+        val silent = !force && state.details != null
+        inFlight = true
+        if (!silent) publish(state.copy(loading = true, failed = false))
+        if (requestGeneration != generation || !inFlight) return
         val complete: (MiuixMyProfileDetails?) -> Unit = { response ->
-            if (requestGeneration == generation && state.loading && state.owner?.sameSession(owner) == true) {
+            if (requestGeneration == generation && inFlight && state.owner?.sameSession(owner) == true) {
+                inFlight = false
                 pending = null
-                val accepted = response?.takeIf { it.uid == owner.uid }
-                publish(state.copy(details = accepted ?: state.details, loading = false, failed = accepted == null))
+                val expectedTargetUid = state.details?.uid
+                val accepted = response?.takeIf {
+                    if (target == null) it.uid == owner.uid else target.accepts(it.uid, expectedTargetUid)
+                }
+                if (accepted != null) {
+                    validatedAt = monotonicClock()
+                    val details = state.details?.takeIf { it == accepted } ?: accepted
+                    publish(state.copy(details = details, loading = false, failed = false))
+                } else if (!silent) {
+                    publish(state.copy(loading = false, failed = true))
+                }
             }
         }
         val request = try {
-            loader.load(owner.uid, complete)
+            if (target == null) loader.load(owner.uid, complete)
+            else loader.loadQuery(target.queryFor(state.details?.uid), complete)
         } catch (_: RuntimeException) {
             complete(null)
             null
         }
         // The adapter may complete synchronously in tests or fail before returning a handle.
-        if (requestGeneration == generation && state.loading) pending = request else request?.cancel()
+        if (requestGeneration == generation && inFlight) pending = request else request?.cancel()
     }
 
     fun deactivate() {
@@ -123,8 +168,6 @@ internal class MiuixMyProfileController(
         publish(state.copy(loading = false, failed = false))
     }
 
-    fun stop() {
-        invalidate()
-        publish(state.copy(details = null, loading = false, failed = false))
-    }
+    // STOP retires requests, not this owner/session's successful in-memory content or scroll key.
+    fun stop() = deactivate()
 }

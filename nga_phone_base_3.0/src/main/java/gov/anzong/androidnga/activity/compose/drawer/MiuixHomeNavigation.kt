@@ -41,6 +41,13 @@ internal object MiuixHomeNavigationPolicy {
     fun allBoardIndices(sourceIds: List<String>): List<Int> =
         sourceIds.indices.filter { sourceIds[it] != "bookmark" }
 
+    /** A child vertical fling can open a zero-offset horizontal scroll session.
+     * Only an actual horizontal drag or a destination transition deactivates this page. */
+    fun profileActive(selectedId: String, navigationPending: Boolean, horizontalDrag: Boolean,
+                      currentPage: Int, settledPage: Int, pageOffsetFraction: Float): Boolean =
+        selectedId == "profile" && !navigationPending && !horizontalDrag &&
+            currentPage == 2 && settledPage == 2 && pageOffsetFraction == 0f
+
     fun rail(tablet: Boolean, parentWidthDp: Float, railWidthDp: Float): Boolean =
         tablet && parentWidthDp.isFinite() && railWidthDp.isFinite() && railWidthDp > 0 &&
             parentWidthDp >= maxOf(600f, railWidthDp + 360f)

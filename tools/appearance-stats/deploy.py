@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import sqlite3
@@ -260,6 +261,95 @@ def split_sql(sql):
     return statements
 
 
+SCHEMA_QUERY = ("SELECT type, name, tbl_name, sql FROM sqlite_master "
+                "WHERE tbl_name = 'installations' AND name NOT LIKE 'sqlite_%' ORDER BY type, name")
+
+
+def migration_schema(api, state):
+    result = api.api('POST', api.prefix + '/d1/database/' + state['database_id'] + '/query',
+                     {'sql': SCHEMA_QUERY})
+    if not isinstance(result, list) or len(result) != 1 or result[0].get('success') is not True:
+        raise RuntimeError('D1 schema read was not confirmed.')
+    rows = result[0].get('results')
+    if not isinstance(rows, list) or not rows or len(rows) > 32:
+        raise ValueError('Migration schema is missing or unexpected.')
+    normalized = []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {'type', 'name', 'tbl_name', 'sql'} or any(
+                not isinstance(row[key], str) or not row[key] for key in row):
+            raise ValueError('Migration schema row is malformed.')
+        if row['type'] not in {'table', 'index'} or row['tbl_name'] != 'installations':
+            raise ValueError('Migration schema contains an unrelated object.')
+        normalized.append(row)
+    if len({(row['type'], row['name']) for row in normalized}) != len(normalized):
+        raise ValueError('Migration schema contains duplicate objects.')
+    return sorted(normalized, key=lambda row: (row['type'], row['name']))
+
+
+def expected_additive_schema(before, statement):
+    # This upgrade path deliberately cannot drop, rewrite or backfill live installation rows.
+    clean = re.sub(r'(?m)^\s*--[^\n]*', '', statement).strip()
+    if not re.match(r'^ALTER\s+TABLE\s+installations\s+ADD\s+COLUMN\s+[a-z_]+\s+', clean, re.I):
+        raise ValueError('Only additive ALTER TABLE installations ADD COLUMN migrations are supported.')
+    with sqlite3.connect(':memory:') as connection:
+        connection.row_factory = sqlite3.Row
+        for kind in ('table', 'index'):
+            for row in before:
+                if row['type'] == kind:
+                    connection.execute(row['sql'])
+        connection.execute(statement)
+        return [dict(row) for row in connection.execute(SCHEMA_QUERY)]
+
+
+def apply_additive_migration(api, state_path, state, migration, digest, statements):
+    progress = state.setdefault('migration_progress', {})
+    saved = progress.get(migration.name, {'sha256': digest, 'next_statement': 0})
+    if saved.get('sha256') != digest:
+        raise ValueError('Pending migration digest changed.')
+    start = saved.get('next_statement')
+    if type(start) is not int or not 0 <= start <= len(statements):
+        raise ValueError('Migration progress is malformed.')
+    for index in range(start, len(statements)):
+        intent = state.get('migration_intent')
+        current = migration_schema(api, state)
+        if intent:
+            if (intent.get('migration'), intent.get('sha256'), intent.get('statement')) != (
+                    migration.name, digest, index):
+                raise ValueError('Pending migration intent changed or belongs to another step.')
+            before, after = intent['before_schema'], intent['after_schema']
+            if expected_additive_schema(before, statements[index]) != after:
+                raise ValueError('Pending migration expected schema changed.')
+            if current not in (before, after):
+                raise ValueError('Live schema drift blocks migration resume.')
+        else:
+            if saved.get('schema') is not None and current != saved['schema']:
+                raise ValueError('Live schema drift blocks the next migration step.')
+            before = current
+            after = expected_additive_schema(before, statements[index])
+            state['migration_intent'] = {'migration': migration.name, 'sha256': digest,
+                'statement': index, 'before_schema': before, 'after_schema': after}
+            private_write(state_path, state)
+        if current == before:
+            try:
+                result = api.api('POST', api.prefix + '/d1/database/' + state['database_id'] + '/query',
+                                 {'sql': statements[index]})
+                if not isinstance(result, list) or len(result) != 1 or result[0].get('success') is not True:
+                    raise RuntimeError('Migration response was not confirmed.')
+            except Exception:
+                raise RuntimeError('Migration outcome is unknown; the private write-ahead intent is preserved.') from None
+            if migration_schema(api, state) != after:
+                raise ValueError('Migration schema readback did not match the expected additive change.')
+        saved = {'sha256': digest, 'next_statement': index + 1, 'schema': after}
+        progress[migration.name] = saved
+        state.pop('migration_intent', None)
+        private_write(state_path, state)
+    if 'migration_intent' in state:
+        raise ValueError('Pending migration intent blocks completion.')
+    if migration_schema(api, state) != saved.get('schema'):
+        raise ValueError('Live schema drift blocks migration completion.')
+    progress.pop(migration.name, None)
+
+
 def apply_migrations(api, state_path, state):
     for migration in sorted((Path(__file__).parent / 'migrations').glob('*.sql')):
         digest = hashlib.sha256(migration.read_bytes()).hexdigest()
@@ -267,11 +357,15 @@ def apply_migrations(api, state_path, state):
         if old and old != digest:
             raise ValueError('Previously applied migration changed: ' + migration.name)
         if not old:
-            for statement in split_sql(migration.read_text()):
-                results = api.api('POST', api.prefix + '/d1/database/' + state['database_id'] + '/query',
-                                  {'sql': statement})
-                if not isinstance(results, list) or not results or any(item.get('success') is not True for item in results):
-                    raise RuntimeError('D1 did not confirm migration success')
+            statements = split_sql(migration.read_text())
+            if migration.name != '0001_appearance.sql':
+                apply_additive_migration(api, state_path, state, migration, digest, statements)
+            else:
+                for statement in statements:
+                    results = api.api('POST', api.prefix + '/d1/database/' + state['database_id'] + '/query',
+                                      {'sql': statement})
+                    if not isinstance(results, list) or not results or any(item.get('success') is not True for item in results):
+                        raise RuntimeError('D1 did not confirm migration success')
             state['migrations'][migration.name] = digest
             private_write(state_path, state)
     if not state['migrations']:

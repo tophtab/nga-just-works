@@ -2,6 +2,7 @@ package gov.anzong.androidnga.activity.compose.drawer
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
@@ -99,7 +100,6 @@ internal fun MiuixHomeScreen(
     entries: List<MiuixDrawerEntry>,
     onNotifications: () -> Unit,
     onLogin: () -> Unit,
-    onAccountClick: (User?, Int) -> Unit,
     notificationCount: Int = 0,
 ) {
     NgaMiuixTheme {
@@ -115,11 +115,13 @@ internal fun MiuixHomeScreen(
         var navigationJob by remember { mutableStateOf<Job?>(null) }
         var favoriteReordering by remember { mutableStateOf(false) }
         var accountMenuOpen by remember { mutableStateOf(false) }
-        var profileActions by remember { mutableStateOf(emptyList<MiuixDrawerEntry>()) }
+        val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
         val profileActive by remember {
             derivedStateOf {
-                selectedId == "profile" && !navigationPending && !pager.isScrollInProgress
-                    && pager.settledPage == 2 && pager.currentPageOffsetFraction == 0f
+                MiuixHomeNavigationPolicy.profileActive(
+                    selectedId, navigationPending, pagerDragged,
+                    pager.currentPage, pager.settledPage, pager.currentPageOffsetFraction,
+                )
             }
         }
         val scope = rememberCoroutineScope()
@@ -174,21 +176,19 @@ internal fun MiuixHomeScreen(
                         color = navigationSurface.chrome.topBarColor,
                         actionIconPadding = MiuixCardHorizontalMargin,
                         navigationIcon = {
-                            if (!persistentRail) MiuixHomeAccount(onAccountClick, onLogin, false,
+                            if (!persistentRail) MiuixHomeAccount(onLogin, false,
                                 accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })
                         },
                         actions = {
-                            val profileHasActions = profileActive && profileActions.isNotEmpty()
                             // These two legacy home routes are already present in the profile's
-                            // qualified actions. Other global tools remain available unchanged.
+                            // direct actions. Other global tools remain available unchanged.
                             val homeMenu = menu.filter {
-                                !profileHasActions || !(it.title == "我的主题" || it.title == "我的回复")
+                                !profileActive || !(it.title == "我的主题" || it.title == "我的回复")
                             }
                             MiuixActions(buildList {
                                 homeMenu.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
                                 add(MiuixAction("最近被喷", icon = MiuixNotificationBell, alwaysShow = true,
                                     badgeCount = notificationCount, onClick = onNotifications))
-                                if (profileActive) profileActions.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
                                 homeMenu.filter { it.type != OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
                                 entries.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
                             }, fitAllItems = true)
@@ -214,7 +214,7 @@ internal fun MiuixHomeScreen(
                     Box(Modifier.width(if (persistentRail) MIUIX_HOME_RAIL_WIDTH_DP.dp else 0.dp).fillMaxHeight()
                         .padding(top = padding.calculateTopPadding())) {
                         if (persistentRail) MiuixHomeCategoryRail(selectedId, header = {
-                            MiuixHomeAccount(onAccountClick, onLogin, true,
+                            MiuixHomeAccount(onLogin, true,
                                 accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })
                         }, onSelect = select)
                     }
@@ -245,7 +245,6 @@ internal fun MiuixHomeScreen(
                                 active = profileActive,
                                 contentBottomPadding = listBottomPadding,
                                 onAccountMenu = { accountMenuOpen = true },
-                                onActionsChanged = { profileActions = it },
                             )
                         }
                     }
@@ -293,7 +292,6 @@ private fun MiuixAllBoardsPage(viewModel: ForumBoardViewModel, includeSystemBott
 /** Avatar and name are the only hosts of the login/account menu, on every form factor. */
 @Composable
 private fun MiuixHomeAccount(
-    onAccountClick: (User?, Int) -> Unit,
     onLogin: () -> Unit,
     expanded: Boolean,
     open: Boolean,
@@ -313,7 +311,7 @@ private fun MiuixHomeAccount(
                 Image(
                     painter = if (user?.avatarUrl.isNullOrEmpty()) fallback
                         else rememberAsyncImagePainter(user.avatarUrl, placeholder = fallback, error = fallback),
-                    contentDescription = if (user == null) "账号菜单" else "账号：${accountLabel(user)}，查看资料或切换账号",
+                    contentDescription = if (user == null) "账号菜单" else "账号：${accountLabel(user)}，切换账号",
                     contentScale = ContentScale.Crop,
                     colorFilter = if (user == null) ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary) else null,
                     modifier = Modifier.size(36.dp).clip(CircleShape),
@@ -329,18 +327,17 @@ private fun MiuixHomeAccount(
             onDismissRequest = onDismiss,
         ) {
             val options = if (user == null) listOf("登录账号")
-                else listOf("查看个人资料") + users.map { "切换到 ${accountLabel(it)}" } + "登录账号"
+                else users.map { "切换到 ${accountLabel(it)}" } + "登录账号"
             ListPopupColumn {
                 options.forEachIndexed { option, label ->
                     DropdownImpl(
                         text = label, optionSize = options.size, index = option,
-                        isSelected = user != null && option > 0 && option <= users.size && option - 1 == index,
+                        isSelected = user != null && option < users.size && option == index,
                         onSelectedIndexChange = {
                             onDismiss()
                             when {
                                 user == null || option == options.lastIndex -> onLogin()
-                                option == 0 -> onAccountClick(user, 2)
-                                else -> UserManager.setActiveIndex(option - 1)
+                                else -> UserManager.setActiveIndex(option)
                             }
                         },
                     )
