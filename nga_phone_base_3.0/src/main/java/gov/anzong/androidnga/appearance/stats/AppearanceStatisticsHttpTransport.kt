@@ -35,9 +35,13 @@ internal class AppearanceStatisticsHttpTransport(private val injectedCalls: Call
         fun request(event: AppearanceStatisticsEvent): Request {
             require(validAppearanceStatisticsId(event.installationId) && event.sequence in 1..AppearanceStatisticsEvent.MAX_SEQUENCE)
             require(event.appearance == null || event.appearance == "classic" || event.appearance == "miuix")
+            require(event.profile == null || event.profile.isValidFor(event.appearance))
             val path = if (event.appearance == null) "/v1/opt-out" else "/v1/appearance"
             val appearance = event.appearance?.let { ",\"appearance\":\"$it\"" } ?: ""
-            val body = "{\"installation_id\":\"${event.installationId}\",\"sequence\":${event.sequence}$appearance}"
+            val details = if (event.appearance != null) event.profile?.let {
+                ",\"details\":{\"version\":\"${it.version}\",\"bottom_bar\":\"${it.bottomBar}\",\"tablet_mode\":\"${it.tabletMode}\",\"tablet_split\":\"${it.tabletSplit}\",\"home_layout\":\"${it.homeLayout}\"}"
+            } ?: "" else ""
+            val body = "{\"installation_id\":\"${event.installationId}\",\"sequence\":${event.sequence}$appearance$details}"
             return Request.Builder().url("https://$HOST$path").header("Content-Type", JSON)
                 .post(body.toRequestBody(JSON.toMediaType())).build()
         }

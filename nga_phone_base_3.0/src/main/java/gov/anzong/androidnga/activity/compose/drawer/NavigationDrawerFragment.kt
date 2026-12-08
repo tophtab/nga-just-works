@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -132,13 +133,6 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             onNotifications = { viewModel.startNotificationActivity(activity) },
             notificationCount = notificationCount,
             onLogin = { viewModel.startLoginPage(activity) },
-            onAccountClick = { user, count ->
-                if (count > 0 && user != null) {
-                    viewModel.startProfilePage(activity, user)
-                } else {
-                    viewModel.startLoginPage(activity)
-                }
-            },
         )
     }
 
@@ -347,6 +341,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             gestureState = drawerGestureState,
             drawerContent = { _, isPersistent ->
                 ModalDrawerSheet(
+                    drawerShape = if (isPersistent) RectangleShape else DrawerDefaults.shape,
                     drawerContainerColor = Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
                     windowInsets = if (isPersistent) {

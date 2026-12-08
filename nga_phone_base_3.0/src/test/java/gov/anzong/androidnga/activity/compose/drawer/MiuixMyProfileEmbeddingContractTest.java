@@ -31,11 +31,12 @@ public class MiuixMyProfileEmbeddingContractTest {
         assertFalse(all.contains("ProfileActivity::class"));
     }
 
-    @Test public void profilePublishesActionsToExistingShellMoreWithoutASecondToolbar() throws Exception {
+    @Test public void profileRendersDirectActionsWithoutAShellPublicationOrSecondToolbar() throws Exception {
         String screen = text(DRAWER.resolve("MiuixMyProfileScreen.kt"));
-        assertTrue("One host seam: onActionsChanged: (List<MiuixDrawerEntry>) -> Unit",
-                Pattern.compile("onActionsChanged\\s*:\\s*\\(List<MiuixDrawerEntry>\\)\\s*->\\s*Unit").matcher(screen).find());
-        assertFalse("The Shell already owns the only More trigger", screen.contains("MiuixIcons.More"));
+        assertFalse("The profile owns its direct actions, not a Shell menu bridge", screen.contains("onActionsChanged"));
+        assertTrue(screen.contains("MiuixMyProfileActionGrid(inlineEntries)"));
+        assertTrue(screen.contains("onEntriesChanged = { inlineEntries = it }"));
+        assertFalse("Do not replace direct buttons with a page-local More popup", screen.contains("MiuixIcons.More"));
         assertFalse(screen.contains("TopAppBar("));
     }
 
@@ -105,6 +106,23 @@ public class MiuixMyProfileEmbeddingContractTest {
         assertTrue(scope.contains("onRelease = { it.release() }"));
         assertTrue(rich.contains("pendingHeight?.let(::removeCallbacks)"));
         assertTrue(rich.contains("if (released || !canNavigate()) true"));
+    }
+
+    @Test public void cachedSignatureStaysMountedWhileOnlyItsNavigationLeaseIsRetired() throws Exception {
+        String screen = text(DRAWER.resolve("MiuixMyProfileScreen.kt"));
+        assertTrue("Account/session changes still replace the complete content owner", screen.contains("key(state.ownerKey) {"));
+        assertTrue("Visibility/STOP changes the lease, not presence of the HTML document",
+                screen.contains("val lease = if (active && started.value) fence.capture() else null"));
+        assertFalse("Do not wrap the native document in a visibility-removal branch",
+                screen.contains("if (active && started.value) {"));
+        assertTrue(screen.contains("active && started.value && lease != null &&"));
+        assertTrue(screen.contains("fence.current(lease)?.takeUnless { it.loading } != null"));
+        String rich = text(DRAWER.resolve("MiuixMyProfileSignature.kt"));
+        int update = rich.indexOf("update = { view ->");
+        int lease = rich.indexOf("view.canNavigate = canNavigate", update);
+        int show = rich.indexOf("view.show(html)", update);
+        assertTrue("A kept WebView receives the new lease before unchanged-HTML short-circuiting", update < lease && lease < show);
+        assertTrue(rich.contains("if (released || html == value) return"));
     }
 
     private static List<String> menuIds(String name) throws Exception {

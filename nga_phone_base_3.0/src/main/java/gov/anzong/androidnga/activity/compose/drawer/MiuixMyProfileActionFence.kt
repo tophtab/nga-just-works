@@ -5,7 +5,7 @@ internal class MiuixMyProfileActionFence(
     private val readState: () -> MiuixMyProfileState,
     private val readOwner: () -> MiuixMyProfileOwner?,
 ) {
-    internal enum class Action { AI, BLACKLIST, TOPICS, REPLIES, AVATAR, BROWSER, COPY, REFRESH, SIGNATURE }
+    internal enum class Action { AI, MESSAGE, BLACKLIST, TOPICS, REPLIES, AVATAR, BROWSER, COPY, REFRESH, SIGNATURE }
     internal class Lease internal constructor(
         internal val fence: MiuixMyProfileActionFence,
         internal val owner: MiuixMyProfileOwner,
@@ -38,19 +38,28 @@ internal class MiuixMyProfileActionFence(
         onRevoked()
     }
 
+    fun stateSnapshot(): MiuixMyProfileState = readState()
+    fun matchesCurrentOwner(owner: MiuixMyProfileOwner?): Boolean = owner?.sameSession(readOwner()) == true
+
     fun capture(): Lease? {
         val state = readState()
         val owner = state.owner ?: return null
-        if (disposed || !active || !started || !owner.sameSession(readOwner())) return null
+        val currentOwner = readOwner()
+        val validCurrentOwner = owner.sameSession(currentOwner) ||
+            state.target != null && owner.uid.isEmpty() && currentOwner?.uid.isNullOrEmpty()
+        if (disposed || !active || !started || !validCurrentOwner) return null
         return Lease(this, owner, state.ownerKey, generation)
     }
 
     fun current(lease: Lease): MiuixMyProfileState? {
         val state = readState()
+        val currentOwner = readOwner()
+        val validCurrentOwner = lease.owner.sameSession(currentOwner) ||
+            state.target != null && lease.owner.uid.isEmpty() && currentOwner?.uid.isNullOrEmpty()
         return state.takeIf {
             !disposed && active && started && lease.fence === this && generation == lease.generation &&
                 state.ownerKey === lease.ownerKey && lease.owner.sameSession(state.owner) &&
-                lease.owner.sameSession(readOwner())
+                validCurrentOwner
         }
     }
 
@@ -86,12 +95,18 @@ internal class MiuixMyProfileActionFence(
         /** Self-only destination: no other-user message action or permanently hidden share. */
         fun selection(state: MiuixMyProfileState): List<Action> {
             val owner = state.owner ?: return emptyList()
-            val loaded = !state.loading && state.details?.uid == owner.uid
+            val loaded = !state.loading && if (state.target == null) state.details?.uid == owner.uid
+                else state.details?.let { state.target.accepts(it.uid) } == true
+            if (state.target != null && !loaded) {
+                return if (!state.loading) listOf(Action.REFRESH) else emptyList()
+            }
             return buildList {
-                if (loaded) addAll(listOf(Action.AI, Action.BLACKLIST, Action.TOPICS, Action.REPLIES, Action.AVATAR))
+                if (loaded) addAll(if (state.target == null)
+                    listOf(Action.AI, Action.BLACKLIST, Action.TOPICS, Action.REPLIES, Action.AVATAR)
+                else listOf(Action.AI, Action.MESSAGE, Action.BLACKLIST, Action.TOPICS, Action.REPLIES))
                 addAll(listOf(Action.BROWSER, Action.COPY))
                 if (!state.loading) add(Action.REFRESH)
-                if (loaded) add(Action.SIGNATURE) // Inline, not a second Shell menu entry.
+                if (loaded && state.target == null) add(Action.SIGNATURE) // Inline, not a second Shell menu entry.
             }
         }
     }

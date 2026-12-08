@@ -3,7 +3,47 @@ package gov.anzong.androidnga.appearance.stats
 import java.util.UUID
 import java.util.concurrent.Executor
 
-internal data class AppearanceStatisticsEvent(val installationId: String, val sequence: Long, val appearance: String?) {
+/** Only bounded application/configuration categories; no account or device attributes. */
+internal data class AppearanceStatisticsProfile(
+    val version: String,
+    val bottomBar: String,
+    val tabletMode: String,
+    val tabletSplit: String,
+    val homeLayout: String,
+) {
+    fun isValid(): Boolean = VERSION.matches(version) && bottomBar in BOTTOM_BARS && when (tabletMode) {
+        "phone" -> tabletSplit == NOT_APPLICABLE && homeLayout == NOT_APPLICABLE
+        "tablet" -> tabletSplit in setOf("enabled", "disabled") && homeLayout in setOf("fill", "compact")
+        else -> false
+    }
+
+    fun isValidFor(appearance: String?): Boolean = isValid() && when (appearance) {
+        "classic" -> bottomBar == NOT_APPLICABLE
+        "miuix" -> bottomBar in setOf("classic", "floating", "os4")
+        else -> false
+    }
+
+    companion object {
+        const val NOT_APPLICABLE = "not_applicable"
+        private val VERSION = Regex("[A-Za-z0-9._+-]{1,64}")
+        private val BOTTOM_BARS = setOf("classic", "floating", "os4", NOT_APPLICABLE)
+
+        /** bottomBar is already platform-resolved; rail and current split visibility are irrelevant. */
+        fun fromConfiguration(version: String, appearance: String, bottomBar: String, tablet: Boolean,
+                              splitEnabled: Boolean, homeLayout: String): AppearanceStatisticsProfile =
+            AppearanceStatisticsProfile(version, if (appearance == "classic") NOT_APPLICABLE else bottomBar,
+                if (tablet) "tablet" else "phone",
+                if (!tablet) NOT_APPLICABLE else if (splitEnabled) "enabled" else "disabled",
+                if (!tablet) NOT_APPLICABLE else if (homeLayout == "compact") "compact" else "fill")
+    }
+}
+
+internal data class AppearanceStatisticsEvent(
+    val installationId: String,
+    val sequence: Long,
+    val appearance: String?,
+    val profile: AppearanceStatisticsProfile? = null,
+) {
     companion object { const val MAX_SEQUENCE = 9007199254740991L }
 }
 internal data class AppearanceStatisticsPending(val event: AppearanceStatisticsEvent, val attempts: Int, val nextAttemptAt: Long)
@@ -15,6 +55,8 @@ internal data class AppearanceStatisticsState(
     val lastReportAt: Long,
     val lastObservedAt: Long,
     val pending: AppearanceStatisticsPending?,
+    val desiredProfile: AppearanceStatisticsProfile? = null,
+    val sentProfile: AppearanceStatisticsProfile? = null,
 )
 internal interface AppearanceStatisticsStore {
     /** null means no identity yet; corruption/read errors must throw, not reset identity. */
@@ -45,22 +87,25 @@ internal class AppearanceStatisticsCoordinator(
         normalizeClock()
     }
 
-    fun onForeground(appearance: String) = owner.execute {
-        if (!load() || appearance !in APPEARANCES) return@execute
+    fun onForeground(appearance: String) = onForeground(appearance, null)
+
+    fun onForeground(appearance: String, profile: AppearanceStatisticsProfile? = null) = owner.execute {
+        if (!load() || appearance !in APPEARANCES || profile != null && !profile.isValidFor(appearance)) return@execute
         normalizeClock()
         if (blocked) return@execute
         val current = state
         if (current == null) {
             val id = newId()
             if (!validAppearanceStatisticsId(id)) { fail(); return@execute }
-            event(AppearanceStatisticsState(id, 0, false, null, 0, now(), null), appearance)
-        } else if (!current.enabled || current.lastAppearance != appearance) {
+            event(AppearanceStatisticsState(id, 0, false, null, 0, now(), null), appearance, profile)
+        } else if (!current.enabled || current.lastAppearance != appearance || current.desiredProfile != profile) {
+            // Also fills legacy unknown metadata using the same identity and a higher sequence.
             // A higher sequence supersedes any legacy opt-out, including a pending withdrawal.
-            event(current, appearance)
+            event(current, appearance, profile)
         } else if (current.pending != null) {
             dispatch()
         } else if (now() - current.lastReportAt >= DAY_MS) {
-            event(current, appearance)
+            event(current, appearance, profile)
         }
     }
 
@@ -91,7 +136,7 @@ internal class AppearanceStatisticsCoordinator(
     }
 
     /** Superseding events allocate and persist their higher sequence before any network send. */
-    private fun event(current: AppearanceStatisticsState, appearance: String) {
+    private fun event(current: AppearanceStatisticsState, appearance: String, profile: AppearanceStatisticsProfile?) {
         request?.cancel()
         request = null
         inFlight = null // cancelled callbacks cannot acknowledge a newer event
@@ -99,9 +144,9 @@ internal class AppearanceStatisticsCoordinator(
             // Never wrap sequence or rotate identity (which would double-count an installation).
             return
         }
-        val event = AppearanceStatisticsEvent(current.installationId, current.sequence + 1, appearance)
+        val event = AppearanceStatisticsEvent(current.installationId, current.sequence + 1, appearance, profile)
         if (save(current.copy(sequence = event.sequence, enabled = true, lastAppearance = appearance,
-                lastObservedAt = now(), pending = AppearanceStatisticsPending(event, 0, 0)))) dispatch()
+                desiredProfile = profile, lastObservedAt = now(), pending = AppearanceStatisticsPending(event, 0, 0)))) dispatch()
     }
 
     private fun dispatch() {
@@ -126,7 +171,7 @@ internal class AppearanceStatisticsCoordinator(
         val current = state ?: return
         val time = now()
         if (success) {
-            save(current.copy(pending = null, lastObservedAt = time,
+            save(current.copy(pending = null, sentProfile = event.profile, lastObservedAt = time,
                 lastReportAt = if (event.appearance != null) time else current.lastReportAt))
         } else {
             val pending = current.pending ?: return

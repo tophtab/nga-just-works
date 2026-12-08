@@ -56,7 +56,7 @@ class MiuixHomeNavigationPerformanceTest {
                             Box(Modifier.fillMaxSize()) {
                                 Box(Modifier.width(500.dp)) {
                                     MiuixHomeScreen("Navigation performance", emptyList(), ForumBoardViewModel,
-                                        emptyList(), {}, {}, { _, _ -> })
+                                        emptyList(), {}, {})
                                 }
                             }
                         }

@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs';
 
 export function localD1() {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(new URL('../migrations/0001_appearance.sql', import.meta.url), 'utf8'));
+  for (const name of ['0001_appearance.sql', '0002_dimensions.sql']) {
+    sqlite.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'));
+  }
   const calls = [];
   const db = {
     prepare(sql) {
@@ -17,6 +19,10 @@ export function localD1() {
           calls.push({ method: 'run', sql, values });
           const result = statement.run(...values);
           return { success: true, meta: { changes: Number(result.changes) }, results: [] };
+        },
+        async all() {
+          calls.push({ method: 'all', sql, values });
+          return { success: true, results: statement.all(...values).map(row => ({ ...row })) };
         },
         async first() {
           calls.push({ method: 'first', sql, values });

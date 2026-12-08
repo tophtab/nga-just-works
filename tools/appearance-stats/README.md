@@ -4,7 +4,11 @@
 
 一个原生 ES module、一个 D1 表、一页中文看板，无框架、构建步骤、第三方依赖、CDN 或客户端追踪。Android 在首次有效进入前台时自动匿名上报，没有统计开关或设置说明；旧版已关闭状态也会在前台迁移为上报，保留同一安装标识并递增序号。`deploy.py` 管理本任务独立资源；`live_verify.py --run` 执行带精确清理的真实验收。实际部署状态以 `.hermes/evidence/appearance-statistics/` 的最终验收报告为准，不能把本地 SQLite 测试当作生产验证。
 
-## 真实验收与传播等待
+## 本轮五维扩展（仅本地，尚未部署）
+
+新增应用版本、底栏样式、平板模式、平板分栏设置、首页布局分布。证据在 `.hermes/evidence/appearance-stats-dimensions-20261207/worker-local/`，包含真实 Node/SQLite RED-GREEN TAP 与源文件 SHA-256。此轮子任务没有远端迁移、部署、API 请求或设备验收；下节为此前无 `details` 版本的历史线上验收，不代表这五个新维度已上线。
+
+## 此前版本的真实验收与传播等待
 
 `python3 -B tools/appearance-stats/live_verify.py --run` 已在当前 Worker/D1/Access 完整验证：匿名管理访问被重定向登录、临时授权后真实 HTML/CSP 与统计 API 返回 200、公开上报返回空 204、重复不双计、切组、撤回、迟到与重开行为一致。每轮精确删除 fixture、临时策略和 token，最终 owner-only policy 与原计数读回恢复。最终报告为 `.hermes/evidence/appearance-statistics/live-verification.json` 与 `remote-final-readback.json`。
 
@@ -15,8 +19,9 @@
 ## 文件与本地验证
 
 - **上传入口：`src/index.mjs`**，HTML/CSS/浏览器脚本均在同一个模块内，不能挂 Static Assets。
-- **D1 migration：`migrations/0001_appearance.sql`**，可重复执行 `CREATE … IF NOT EXISTS`。
-- `test/local-d1.mjs`：Node 26 `node:sqlite` 的真实内存 SQLite 适配 D1 `prepare/bind/run/first`。不是假 SQL、不是 Cloudflare D1 live。
+- **D1 migrations：`migrations/0001_appearance.sql`** 原字节不变、可重复执行 `CREATE … IF NOT EXISTS`；新增 `0002_dimensions.sql` 在其后执行一次，仅追加五个 nullable 列及值约束，无默认值/回填。重试前必须逐列读回 schema，不盲重放 `ALTER TABLE ADD COLUMN`。
+- 新 Worker 部署前必须先完成 `0002`，否则业务读写 fail-closed 503；`healthz` 仍仅校验绑定，不证明新 schema 就绪。迁移与远端读回由主代理负责。
+- `test/local-d1.mjs`：Node 26 `node:sqlite` 的真实内存 SQLite 适配 D1 `prepare/bind/run/first/all`，每个新 fixture 顺序应用两份迁移。不是假 SQL、不是 Cloudflare D1 live。
 - `test/*.test.mjs`：协议、序号/撤回、统计、鉴权、fail-closed、SQL 约束/注入、页面控制器安全测试。
 - `evidence/*-red.tap` / `*-green.tap`：真实分片 RED/GREEN 输出；`DESIGN.md`：最小方案审查与保留期限制。
 - `deploy.py`、`test_deploy.py`：Python stdlib REST 部署与安全契约测试。部署显式传 `--entry src/index.mjs`，命令参数以 `python3 deploy.py --help` 为准。
@@ -39,12 +44,22 @@ npm run check
 
 | 方法 / 路径 | 请求或响应 |
 | --- | --- |
-| `POST /v1/appearance` | `{installation_id, sequence, appearance}`；外观仅 `classic` / `miuix` |
+| `POST /v1/appearance` | v1 `{installation_id, sequence, appearance}`；可选 v2 `details` 必须是下述完整五字段对象。外观仅 `classic` / `miuix` |
 | `POST /v1/opt-out` | `{installation_id, sequence}`；为旧客户端保留的兼容协议，撤回仍写 tombstone；新版自动上报客户端不再调用 |
 | `GET /admin`、`GET /admin/` | 仅 `ctx.access` 已建立时返回中文看板 |
 | `GET /admin/api/stats` | 仅 `ctx.access` 已建立时返回下列唯一聚合对象 |
 | `GET /` | 相对地址 `302 Location: /admin` |
 | `GET /healthz` | 配置绑定存在时仅文本 `healthy`，不查/返回数量；不是 D1 就绪探针 |
+
+`details` 没有独立协议号，沿用 `/v1/appearance`。根对象只允许旧三字段，或旧三字段加精确键 `details`；不接受 `metadata` 别名、部分字段、额外字段、数组或 null。撤回仍严格只有旧两个字段，绝不接受 `details`。
+
+| `details` 字段 | 允许值与含义 |
+| --- | --- |
+| `version` | 原样 ASCII `[A-Za-z0-9._+-]{1,64}`，拒绝空白/控制字符/Unicode；不采集 versionCode |
+| `bottom_bar` | `miuix`：`classic` / `floating` / `os4`；经典外观：`not_applicable`。为生效的底栏样式配置，平板侧栏不改变此口径 |
+| `tablet_mode` | `phone` / `tablet`，不采集屏幕尺寸或设备型号 |
+| `tablet_split` | 平板：`enabled` / `disabled`，表示设置是否启用，不是当前方向是否正在分栏；手机：`not_applicable` |
+| `home_layout` | 平板：`fill` / `compact`；手机：`not_applicable` |
 
 `installation_id` 必须是小写 RFC 4122 UUIDv4（version=4、variant=8/9/a/b）。`sequence` 是 1…9007199254740991 的 JS safe integer，两个写入端点共用同一单调序列。有效写入返回空 `204`；相同或旧序号在预算允许时同样返回 `204`，但不刷新服务器 `last_seen`。限流返回 `429` + `Retry-After: 60`；客户端应保留待发事件并退避。无效正文 `400`，超长 `413`，类型不符 `415`，方法不符 `405`，未知路由 `404`，无 Access `403`，绑定/限流服务/数据库不可用 `503`。所有错误不回显入参或底层错误。
 
@@ -56,11 +71,20 @@ npm run check
   "as_of": "2026-12-01T00:00:00.000Z",
   "total": 0,
   "classic": 0,
-  "miuix": 0
+  "miuix": 0,
+  "versions": [{"key": null, "count": 0}],
+  "bottom_bar": [{"key": "classic", "count": 0}, {"key": "floating", "count": 0}, {"key": "os4", "count": 0}, {"key": "not_applicable", "count": 0}, {"key": null, "count": 0}],
+  "tablet_mode": [{"key": "phone", "count": 0}, {"key": "tablet", "count": 0}, {"key": null, "count": 0}],
+  "tablet_split": [{"key": "enabled", "count": 0}, {"key": "disabled", "count": 0}, {"key": "not_applicable", "count": 0}, {"key": null, "count": 0}],
+  "home_layout": [{"key": "fill", "count": 0}, {"key": "compact", "count": 0}, {"key": "not_applicable", "count": 0}, {"key": null, "count": 0}]
 }
 ```
 
-上面是格式示例，不是线上查询结果。`as_of` 为该请求查询前的服务器 ISO 8601 时间；数据库时间列是服务器 epoch 毫秒。不接受客户端时间。SQL 使用 `COUNT` 和条件 `COUNT`，固定 `last_seen >= now - 30d AND opted_out = 0`，只读一行聚合，不查询/导出安装明细。
+上面是格式示例，不是线上查询结果。`as_of` 为该请求查询前的服务器 ISO 8601 时间；数据库时间列是服务器 epoch 毫秒。不接受客户端时间。固定 `last_seen >= now - 30d AND opted_out = 0`。一条 SQL 按外观与五列联合 `GROUP BY`，同时用 window `SUM(COUNT(*)) OVER ()` / `COUNT(*) OVER ()` 声明本快照总安装数和分组数，再由 JS 归约全部分布。不先读总数再独立查询维度，避免并发混合快照；不读安装 ID/HMAC、不导出联合分组或安装明细。
+
+五个分布一致使用 `{key, count}[]`；`key: null` 唯一表示未知，`not_applicable` 是独立的已知枚举。合法版本字符串 `unknown` / `__proto__` 与未知不冲突。`versions` 列出窗口内实际出现的原版本字符串（ASCII 升序）及末尾未知项；其余分布保持上例枚举顺序，零值和未知项始终保留。每个分布总和都等于 `total`，页面全部百分比亦用 `total` 作分母，包含未知与不适用，不偷偷改用平板分母。
+
+分组 count 必须是正 safe integer；输出 count/total 是 0…9007199254740991 的 safe integer。结果类型错误、部分/交叉无效元数据、重复分组、不安全整数、声明分组数/总数与完整归约不一致均返回通用 503，不能伪造零统计。没有 SQL `LIMIT`、版本 top-N 或样本上限；提供方返回部分分组时按同快照声明值拒绝输出。保留原正文 **512 字节** 上限、限流/鉴权/路由/错误与 no-store 合同；64 字符版本的完整 v2 请求可在原上限内发送。
 
 ## 数据与隐私语义
 
@@ -72,11 +96,16 @@ appearance TEXT NULL                 // classic / miuix；撤回必须 NULL
 sequence INTEGER NOT NULL            // 1…MAX_SAFE_INTEGER
 last_seen INTEGER NOT NULL           // 服务端 epoch ms
 opted_out INTEGER NOT NULL           // 0 / 1
+version_name TEXT NULL               // details.version，未知 NULL
+bottom_bar_style TEXT NULL           // classic / floating / os4 / not_applicable
+tablet_mode TEXT NULL                // phone / tablet
+tablet_split TEXT NULL               // enabled / disabled / not_applicable
+home_layout TEXT NULL                // fill / compact / not_applicable
 ```
 
 CHECK 约束防止无效外观、无效序号、撤回外观非空；`last_seen` 有索引。所有入库值和 cutoff 都经 prepared statement `.bind()`，没有字符串插值 SQL。
 
-UPSERT 是一个 SQL 原子语句，`WHERE excluded.sequence > installations.sequence`；不先 SELECT 再 UPDATE。外观切换仍是一行、一份计数。更高序号的撤回立即不计数；其后相同/更旧报告不复活。更高序号重新上报才恢复。
+UPSERT 是一个 SQL 原子语句，`WHERE excluded.sequence > installations.sequence`；不先 SELECT 再 UPDATE。外观或仅配置变化仍是一行、一份计数。五列与外观/sequence/last_seen/opted_out 在同一个 UPSERT 中全部原子替换；更高序号的 v1 无 details 写入五个 NULL，绝不沿用旧画像或回填默认值；opt-out 同样清空五列，只留下原 tombstone 状态。重复/迟到不能刷新 last_seen 或任何配置。只有当前逻辑安装状态，不新增画像历史表或设备/账号信息。更高序号的撤回立即不计数；其后相同/更旧报告不复活。更高序号重新上报才恢复。
 
 **当前部署不使用 Cron Trigger。** 免费账号的 5 个 Cron 名额已用满，未升级套餐或接管现有服务。每次成功认证读取 `/admin/api/stats` 时删除 `last_seen < now - 30d` 的全部行（含 tombstone），精确边界保留。因此：
 
@@ -127,7 +156,7 @@ Worker 自己还会先检查 `ctx.access`；未创建、意外移除/错配 Acce
 
 不要套 Static Assets / Vite router；官方文档说明内部 router 不把 `ctx.access` 传给用户 Worker。也不要误用“整个 Worker 需 Access”把公开 `/v1/*`、`/healthz` 一起锁住。
 
-页面仅同源 fetch `/admin/api/stats`、`credentials: same-origin`、`cache: no-store`、`redirect: error`；无跨域允许头。nonce CSP 限 script/style、无 unsafe-inline/eval、所有文案用 textContent。0 样本显示 0.0%，失败不伪造零，保留且明确标识上次成功结果；刷新时间用服务端 as_of，显示北京时间。
+页面仅同源 fetch `/admin/api/stats`、`credentials: same-origin`、`cache: no-store`、`redirect: error`；无跨域允许头。nonce CSP 限 script/style、无 unsafe-inline/eval、所有版本及动态文案用 textContent/createElement，使用原生响应式表格，不把版本插进 HTML 字符串。0 样本显示 0.0%，失败不伪造零，保留且明确标识上次成功结果；刷新时间用服务端 as_of，显示北京时间。
 
 ## 可重复部署、读回、live 验证与回滚
 

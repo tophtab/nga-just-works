@@ -40,6 +40,7 @@ import sp.phone.mvp.model.entity.ThreadPageInfo;
 import sp.phone.mvp.model.entity.TopicListInfo;
 import sp.phone.param.ParamKey;
 import sp.phone.param.TopicListParam;
+import sp.phone.task.SubBoardSubscriptionOperations;
 import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.ui.fragment.TopicCacheFragment;
 import sp.phone.util.ARouterUtils;
@@ -62,6 +63,23 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
     protected TopicListInfo twentyFourCurList = new TopicListInfo();
 
     private TopicListParam mRequestParam;
+
+    private boolean mBoardSwitching;
+    private final BoardRequestFence mBoardFence = new BoardRequestFence(() -> {
+        SubBoardSubscriptionOperations.Session owner = SubBoardSubscriptionOperations.session();
+        return SubBoardSubscriptionOperations.isCurrent(owner) ? owner : null;
+    });
+
+    /** Only real board lists opt in; other lists keep the original receipt path. */
+    public void setBoardSwitching(boolean enabled) {
+        mBoardSwitching = enabled;
+        mBoardFence.invalidate();
+        if (enabled) {
+            mErrorMsg.setValue(null);
+            mFirstTopicList.setValue(null);
+            mNextTopicList.setValue(null);
+        }
+    }
 
     private MutableLiveData<TopicListInfo> mFirstTopicList = new MutableLiveData<>();
 
@@ -142,6 +160,12 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
     }
 
     public void setRequestParam(TopicListParam requestParam) {
+        if (mBoardSwitching) {
+            mBoardFence.invalidate();
+            mErrorMsg.setValue(null);
+            mFirstTopicList.setValue(null);
+            mNextTopicList.setValue(null);
+        }
         mRequestParam = requestParam;
     }
 
@@ -201,6 +225,11 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
     }
 
     public void loadPage(int page, TopicListParam requestInfo) {
+        if (mBoardSwitching) {
+            mBoardFence.invalidate();
+            // Retained LiveData must not replay an older attempt's failure after view recreation.
+            mErrorMsg.setValue(null);
+        }
         mRefreshingState.setValue(true);
         if (requestInfo.twentyfour == 1) {
             // preload pages
@@ -208,7 +237,8 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
             pageQueriedCounter = 0;
             mBaseModel.loadTwentyFourList(requestInfo, mTwentyFourCallBack, twentyFourPageCount);
         } else {
-            mBaseModel.loadTopicList(page, requestInfo, mCallBack);
+            mBaseModel.loadTopicList(page, requestInfo,
+                    mBoardSwitching ? mBoardFence.guard(mCallBack) : mCallBack);
         }
     }
 
@@ -225,7 +255,8 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
             mRefreshingState.setValue(false);
             mNextTopicList.setValue(twentyFourCurList);
         } else {
-            mBaseModel.loadTopicList(page, requestInfo, mNextPageCallBack);
+            mBaseModel.loadTopicList(page, requestInfo,
+                    mBoardSwitching ? mBoardFence.guard(mNextPageCallBack) : mNextPageCallBack);
         }
     }
 

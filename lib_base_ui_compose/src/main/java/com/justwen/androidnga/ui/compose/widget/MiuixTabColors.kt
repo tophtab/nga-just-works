@@ -1,8 +1,5 @@
 package com.justwen.androidnga.ui.compose.widget
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,14 +27,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
@@ -91,6 +93,8 @@ internal fun MiuixReorderableTabRow(
     selectedTabIndex: Int,
     tabs: MiuixTabColors,
     modifier: Modifier = Modifier,
+    animationToken: Any? = null,
+    onAnimationFinished: ((Int, Any?) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -98,8 +102,9 @@ internal fun MiuixReorderableTabRow(
     // Left/width of every measured tab, in row coordinates, to place the sliding block.
     val bounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
     val target = bounds[selectedTabIndex]
-    val left by animateIntAsState(target?.first ?: 0, tween(200, easing = LinearEasing), label = "tabLeft")
-    val width by animateIntAsState(target?.second ?: 0, tween(200, easing = LinearEasing), label = "tabWidth")
+    val indicator = rememberMiuixTabIndicator(selectedTabIndex, target, animationToken, onAnimationFinished)
+    val left by indicator.left
+    val width by indicator.width
     var viewport by remember { mutableIntStateOf(0) }
     LaunchedEffect(selectedTabIndex, target, viewport) {
         val t = target ?: return@LaunchedEffect
@@ -142,6 +147,46 @@ internal fun MiuixReorderableTabRow(
 
 /** Receives each tab's position inside [MiuixReorderableTabRow]. */
 internal val LocalMiuixTabBounds = staticCompositionLocalOf<MutableMap<Int, Pair<Int, Int>>?> { null }
+
+/** Non-reorder consumers use exactly the same track, items and defaults as all-boards. */
+@Composable
+fun SharedMiuixTabRow(
+    titles: List<String>,
+    keys: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    animationToken: Any? = null,
+    onAnimationFinished: ((Int, Any?) -> Unit)? = null,
+) {
+    if (titles.isEmpty() || titles.size != keys.size || selectedIndex !in titles.indices) return
+    val colors = rememberMiuixTabColors() ?: return
+    MiuixReorderableTabRow(
+        selectedTabIndex = selectedIndex,
+        tabs = colors,
+        modifier = modifier.semantics { collectionInfo = CollectionInfo(1, titles.size) },
+        animationToken = animationToken,
+        onAnimationFinished = onAnimationFinished,
+    ) {
+        titles.forEachIndexed { index, title ->
+            key(keys[index]) {
+                MiuixTab(
+                    title = title,
+                    selected = index == selectedIndex,
+                    dragging = false,
+                    tabs = colors,
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.semantics {
+                        role = Role.Tab
+                        selected = index == selectedIndex
+                        collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
+                    },
+                    index = index,
+                )
+            }
+        }
+    }
+}
 
 /** One Miuix tab: centred label, bold when selected; the block behind it is drawn by the row. */
 @Composable

@@ -199,14 +199,19 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
             clearData();
             if (topicListInfo != null) {
                 setData(topicListInfo);
+                if (mMiuix != null) mMiuix.markLoaded();
             }
         });
 
-        mPresenter.getNextTopicList().observe(getViewLifecycleOwner(), this::setData);
+        mPresenter.getNextTopicList().observe(getViewLifecycleOwner(), data -> {
+            if (data != null) setData(data);
+        });
 
         mPresenter.getErrorMsg().observe(getViewLifecycleOwner(), res -> {
+            if (res == null) return; // Request-scope reset, not a failure/completion receipt.
             showToast(res);
             setNextPageEnabled(false);
+            if (mMiuix != null) mMiuix.markLoaded();
         });
 
         mPresenter.isRefreshing().observe(getViewLifecycleOwner(), aBoolean -> {

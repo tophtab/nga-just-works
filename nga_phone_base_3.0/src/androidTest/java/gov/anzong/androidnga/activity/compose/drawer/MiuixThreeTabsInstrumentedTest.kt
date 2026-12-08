@@ -87,7 +87,7 @@ class MiuixThreeTabsInstrumentedTest {
                     setContent {
                         Box(Modifier.fillMaxSize()) {
                             MiuixHomeScreen("NGA Just Works", emptyList(), ForumBoardViewModel,
-                                emptyList(), {}, {}, { _, _ -> })
+                                emptyList(), {}, {})
                         }
                     }
                 })
@@ -191,7 +191,7 @@ class MiuixThreeTabsInstrumentedTest {
                         setContent {
                             Box(Modifier.fillMaxSize()) {
                                 MiuixHomeScreen("NGA swipe regression", emptyList(), ForumBoardViewModel,
-                                    emptyList(), {}, {}, { _, _ -> })
+                                    emptyList(), {}, {})
                             }
                         }
                     })

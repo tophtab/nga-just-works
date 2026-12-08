@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
@@ -109,11 +110,13 @@ internal fun MiuixGithubUpdateSheet(
                         .dismissOnHeaderDrag(enabled = show, onDismiss = dismiss),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Spacer(Modifier.width(48.dp))
                     Text(
                         text = stringResource(R.string.github_updater_title, release.version.tag),
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MiuixTheme.textStyles.title4,
-                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).testTag("github_update_title").semantics { heading() },
+                        textAlign = TextAlign.Center,
+                        style = MiuixTheme.textStyles.title3,
+                        fontWeight = FontWeight.Bold,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Box {
@@ -135,8 +138,8 @@ internal fun MiuixGithubUpdateSheet(
                             show = moreShown,
                             popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
                             alignment = PopupPositionProvider.Align.TopEnd,
-                            // The dialog already dims the Activity; do not add a second scrim.
-                            enableWindowDim = false,
+                            // Keep the library's normal menu backdrop above the floating dialog.
+                            enableWindowDim = true,
                             onDismissRequest = { moreShown = false },
                             onDismissFinished = { moreHeld = false },
                         ) {
@@ -161,22 +164,10 @@ internal fun MiuixGithubUpdateSheet(
                     }
                 }
                 Text(
-                    text = stringResource(R.string.github_updater_version, release.version.tag),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
                     text = stringResource(R.string.github_updater_date, publishedDate),
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Text(
-                    text = stringResource(R.string.github_updater_notes_heading),
-                    modifier = Modifier.padding(top = 20.dp, bottom = 12.dp).semantics { heading() },
+                    modifier = Modifier.padding(top = 8.dp),
                     style = MiuixTheme.textStyles.body1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 MiuixReleaseNotes(
                     notes = release.notes,
@@ -240,13 +231,13 @@ private fun MiuixReleaseNotes(notes: String, modifier: Modifier) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = line.text,
-                        style = MiuixTheme.textStyles.body2,
+                        style = MiuixTheme.textStyles.paragraph,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 GithubReleaseNoteKind.TEXT -> Text(
                     text = line.text,
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.paragraph,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
             }

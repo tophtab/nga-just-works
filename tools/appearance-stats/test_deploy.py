@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 import tempfile
@@ -87,6 +88,9 @@ class FakeCF:
 
     def __init__(self, worker=True):
         self.calls = []
+        # Migration reads/writes execute actual SQLite; do not fabricate schema successes.
+        self.sqlite = sqlite3.connect(':memory:')
+        self.sqlite.row_factory = sqlite3.Row
         self.worker = worker
         self.enabled = worker
         self.fail_upload = False
@@ -162,7 +166,10 @@ class FakeCF:
             self.schedules = {'schedules': [] if self.fail_schedules else copy.deepcopy(data)}
             return self.schedules
         if method == 'POST' and path.endswith('/query'):
-            return [{'success': True}]
+            assert isinstance(data, dict)
+            cursor = self.sqlite.execute(data['sql'])
+            rows = [dict(row) for row in cursor.fetchall()] if cursor.description else []
+            return [{'success': True, 'results': rows}]
         raise AssertionError('Unexpected fixture mutation: ' + method + ' ' + path)
 
 
@@ -174,6 +181,7 @@ class SafetyTest(unittest.TestCase):
         self.state_file = self.directory / 'state.json'
         self.secret_file = self.directory / 'secret.json'
         self.api = FakeCF()
+        self.addCleanup(self.api.sqlite.close)
         guard = patch.object(DEPLOY, 'urlopen', side_effect=AssertionError('Network forbidden in unit tests'))
         guard.start()
         self.addCleanup(guard.stop)
@@ -292,14 +300,22 @@ class SafetyTest(unittest.TestCase):
         self.addCleanup(connection.close)
         def query(method, path, data):
             self.assertNotIn('params', data)
-            connection.execute(data['sql'])
-            calls.append((method, path, data))
-            return [{'success': True}]
+            cursor = connection.execute(data['sql'])
+            if not data['sql'].lstrip().upper().startswith('SELECT'):
+                calls.append((method, path, data))
+            rows = [dict(zip([column[0] for column in cursor.description], row))
+                    for row in cursor.fetchall()] if cursor.description else []
+            return [{'success': True, 'results': rows}]
         state = copy.deepcopy(self.state)
         state['migrations'] = {}
         with patch.object(self.api, 'api', side_effect=query):
             DEPLOY.apply_migrations(self.api, self.state_file, state)
-        self.assertEqual(2, len(calls))
+        assert isinstance(DEPLOY.__file__, str)
+        statements = sum(len(DEPLOY.split_sql(migration.read_text()))
+                         for migration in (Path(DEPLOY.__file__).parent / 'migrations').glob('*.sql'))
+        self.assertEqual(statements, len(calls))
+        self.assertGreaterEqual(statements, 2)
+        self.assertNotIn('migration_intent', state)
 
     def test_explicit_provision_upgrades_existing_resource_state_in_place(self):
         DEPLOY.private_write(self.state_file, {'name': DEPLOY.NAME, 'account_id': self.api.account,

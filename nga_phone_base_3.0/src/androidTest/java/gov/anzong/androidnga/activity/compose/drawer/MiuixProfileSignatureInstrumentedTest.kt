@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -24,6 +25,141 @@ import java.util.concurrent.TimeUnit
 /** Local HTML only. Real View identity and late callbacks; not executed without device authorization. */
 @RunWith(AndroidJUnit4::class)
 class MiuixProfileSignatureInstrumentedTest {
+    @Test fun unchangedOwnerHtmlKeepsNativeViewAcrossLeaveAndStopWithoutRevivingOldLeases() {
+        val active = mutableStateOf(true)
+        val started = mutableStateOf(true)
+        val snapshot = mutableStateOf(MiuixMyProfileState())
+        var owner = MiuixMyProfileOwner.create("101", "Local", null, "local-session")!!
+        var requests = 0
+        val controller = MiuixMyProfileController(MiuixMyProfileLoader { uid, callback ->
+            requests++
+            callback(MiuixMyProfileDetails(uid, "Local", null, "Group", "1", "2020-01-02", "0", "OK", "[b]Same local HTML[/b]", null))
+            MiuixMyProfileCancel {}
+        }, monotonicClock = { 0L }) { snapshot.value = it }
+        val fence = MiuixMyProfileActionFence({ controller.state }, { owner })
+        val navigationChecks = mutableListOf<Boolean>()
+        lateinit var root: ComposeView
+        ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                controller.select(owner)
+                controller.load()
+                fence.setHost(true, true)
+                root = ComposeView(activity).apply {
+                    setContent {
+                        val state = snapshot.value
+                        val visible = active.value
+                        val hostStarted = started.value
+                        NgaMiuixTheme {
+                            key(state.ownerKey) {
+                                LazyColumn(Modifier.fillMaxSize()) {
+                                    item {
+                                        val lease = if (visible && hostStarted) fence.capture() else null
+                                        MiuixMyProfileSignature(requireNotNull(state.details).signature) {
+                                            navigationChecks += visible && hostStarted && lease != null &&
+                                                fence.current(lease)?.takeUnless { it.loading } != null
+                                            false // Observe the real lease without launching any external consumer.
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                activity.setContentView(root)
+            }
+            var lastHeight = 0
+            var stableHeightSamples = 0
+            await("Initial local HTML has a stable whole-document native layout") {
+                val view = webViews(root).singleOrNull()
+                if (view == null || !view.isLaidOut || view.height <= 1 || view.progress != 100 || view.contentHeight <= 1) false
+                else {
+                    stableHeightSamples = if (view.height == lastHeight) stableHeightSamples + 1 else 0
+                    lastHeight = view.height
+                    stableHeightSamples >= 4
+                }
+            }
+            lateinit var original: WebView
+            lateinit var originalNavigation: () -> Boolean
+            lateinit var resumedNavigation: () -> Boolean
+            var originalHeight = 0
+            scenario.onActivity {
+                original = webViews(root).single()
+                originalHeight = original.height
+                originalNavigation = navigationCallback(original)
+                assertTrue(original.webViewClient.shouldOverrideUrlLoading(original, "https://example.invalid/local-positive"))
+                assertTrue("Positive control: the live client consulted a currently accepted action lease", navigationChecks.last())
+                fence.setHost(false, true)
+                active.value = false
+            }
+            await("Leaving updates the kept document's navigation closure") {
+                webViews(root).singleOrNull() === original && navigationCallback(original) !== originalNavigation
+            }
+            scenario.onActivity {
+                assertFalse(released(original))
+                assertEquals(originalHeight, original.height)
+                assertNotNull(heightCallback(original))
+                assertTrue(original.webViewClient.shouldOverrideUrlLoading(original, "https://example.invalid/off-page"))
+                assertFalse(navigationChecks.last())
+                originalNavigation()
+                assertFalse("Retained old callbacks must fail the old fence generation", navigationChecks.last())
+                fence.setHost(true, true)
+                active.value = true
+            }
+            await("Returning installs a live lease without replacing the document") {
+                webViews(root).singleOrNull() === original && run {
+                    navigationCallback(original).invoke()
+                    navigationChecks.last()
+                }
+            }
+            scenario.onActivity {
+                resumedNavigation = navigationCallback(original)
+                originalNavigation()
+                assertFalse("Returning cannot revive the first action generation", navigationChecks.last())
+                fence.setHost(true, false)
+                started.value = false
+                controller.stop()
+            }
+            await("STOP also updates only the navigation closure") {
+                webViews(root).singleOrNull() === original && navigationCallback(original) !== resumedNavigation
+            }
+            scenario.onActivity {
+                assertFalse(released(original))
+                assertEquals(originalHeight, original.height)
+                assertTrue(original.webViewClient.shouldOverrideUrlLoading(original, "https://example.invalid/stopped"))
+                assertFalse(navigationChecks.last())
+                fence.setHost(true, true)
+                started.value = true
+                controller.load()
+                assertEquals("A fresh STOP/START must not reload local details", 1, requests)
+            }
+            await("START keeps the document and installs the new active lease") {
+                webViews(root).singleOrNull() === original && run {
+                    navigationCallback(original).invoke()
+                    navigationChecks.last()
+                }
+            }
+            scenario.onActivity {
+                resumedNavigation()
+                assertFalse("The pre-STOP action generation stays rejected after START", navigationChecks.last())
+                fence.revoke()
+                owner = MiuixMyProfileOwner.create("202", "Other local", null, "other-local-session")!!
+                controller.select(owner)
+                controller.load() // Same HTML under a different owner must still replace the native View.
+            }
+            await("Actual account change releases the old same-HTML document") {
+                webViews(root).singleOrNull()?.let { it !== original && it.height > 1 } == true && released(original)
+            }
+            scenario.onActivity {
+                assertNull(original.parent)
+                assertNull(heightCallback(original))
+                assertEquals(2, requests)
+                root.disposeComposition()
+                controller.select(null)
+                fence.dispose()
+            }
+        }
+    }
+
     @Test fun adjacentDocumentsDoNotReuseTheOldDomNavigationLeaseOrHeightState() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val first = "[b]First local signature[/b]"
@@ -122,6 +258,13 @@ class MiuixProfileSignatureInstrumentedTest {
         }
         assertTrue(message, accepted)
     }
+
+    private fun released(view: WebView): Boolean =
+        view.javaClass.getDeclaredField("released").apply { isAccessible = true }.getBoolean(view)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun navigationCallback(view: WebView): () -> Boolean =
+        view.javaClass.getDeclaredField("canNavigate").apply { isAccessible = true }.get(view) as () -> Boolean
 
     @Suppress("UNCHECKED_CAST")
     private fun heightCallback(view: WebView): ((Int) -> Unit)? =
