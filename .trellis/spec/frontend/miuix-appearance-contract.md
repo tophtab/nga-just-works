@@ -1,5 +1,23 @@
 # Miuix appearance and adaptive home contract
 
+## Profile publication cost and transient operation feedback
+
+- Publish profile action/avatar state only when its immutable profile snapshot or
+  active/started host keys change. Keep synchronous account and action-lease
+  revocation in the existing lifecycle/account owner; unrelated composition and
+  scrolling must not re-read those business owners. The resolved Compose runtime
+  supports keyed `SideEffect`; use the official synchronous API, not an extra
+  coroutine or custom last-snapshot owner.
+- This profile flow has an explicit user-requested Toast exception to the usual
+  Snackbar preference. Route transient operation messages directly from valid
+  action/editor callbacks through the existing `ToastUtils` Miuix override.
+  Ignore null/blank clear events. Do not store these messages in Compose state,
+  replay them on reentry, or insert feedback cards that change list geometry.
+- Runtime publication counts are workload evidence, not measured Android frame
+  rates. Preserve full signature HTML, late image height changes, its document
+  and navigation fences, and all existing appearance effects unless a measured
+  owner-specific regression warrants a separate change.
+
 ## Scope and isolation
 
 Use this contract for Miuix dependency upgrades, launcher icons, title label
@@ -102,11 +120,34 @@ not display raw server flag JSON or infer a mute from an arbitrary profile flag.
 Snapshot every legacy profile field, admin-forum row and reputation row without
 aliasing mutable DTO lists. Render the entire BBCode signature through the existing
 decoder/frame and preserve links. Use the existing signature/avatar editors and
-check their actual result payloads. Profile actions publish to the single Shell
-More menu only while the destination is settled and active. Every retained click
+check their actual result payloads. Profile information retains the original
+paired, multi-field row density using
+equal-width columns inside Miuix cards, with complete values wrapping naturally.
+Self-eligible profile operations render as direct, paired buttons inside the
+profile content, never as entries injected into the Shell More menu. The Shell
+retains global tools and suppresses duplicated profile topic/reply routes while
+the profile destination is active. Profile entries are available only while the
+destination is settled and active. Every retained click
 and editor result must recheck its account/session/generation lease; page exit,
 stop, logout or account changes revoke old closures. Classic ProfileActivity and
 its protocols remain independently available and unchanged.
+
+Do not bind profile activity to generic Pager `isScrollInProgress`: a vertical
+child fling can open a zero-horizontal-offset parent scroll session. Use the real
+horizontal drag interaction, current/settled page identity, pending navigation and
+page offset instead. Keep rows and signature mounted during zero-motion busy
+sessions; actual departure and lifecycle stop still revoke actions. The Miuix
+avatar menu contains only account switching and login, not a duplicate profile
+launcher.
+
+For profile AI analysis on Miuix hosts, keep `SummaryController` as the sole
+request/copy-text owner and render one official bottom-floating `WindowDialog`.
+Only the body scrolls; close/retry/copy remain outside it within actual window
+constraints. Thinking is separate from the copyable answer. Close first revokes
+presentation updates, then cancels the controller; remove the attached Compose
+host and clear transient content after the official dismiss finishes, or promptly
+on Activity stop/destroy. Classic and floor-summary presentations keep their
+existing AlertDialog and resource contract.
 
 ## Chrome, notifications and appearance exit
 

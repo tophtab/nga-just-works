@@ -1,10 +1,12 @@
 package gov.anzong.androidnga.ui.miuix
 
 import android.view.View
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.RecyclerView
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.ui.adapter.BaseAppendableAdapter
+import sp.phone.ui.fragment.BoardSubTabs
 
 /**
  * Connects a classic topic-list fragment ([host]) to its Miuix page.
@@ -25,6 +27,7 @@ class MiuixTopicListBridge(
 
     private var adapter: BaseAppendableAdapter<*, *>? = null
     private var detached = false
+    private var awaitingBoardReceipt = false
 
     private val observer = object : RecyclerView.AdapterDataObserver() {
         override fun onChanged() = publish()
@@ -49,6 +52,9 @@ class MiuixTopicListBridge(
             onScroll = { consumedY, userInput, atTop ->
                 if (!detached) host.onMiuixFabScroll(consumedY, userInput, atTop)
             },
+            onBoardTabSelected = { ownerToken, key ->
+                if (!detached) host.onMiuixBoardTabSelected(ownerToken, key)
+            },
         ),
     )
 
@@ -63,11 +69,29 @@ class MiuixTopicListBridge(
 
     fun setRefreshing(refreshing: Boolean) {
         state.refreshing = refreshing
-        if (!refreshing) {
-            state.initialLoading = false
-        }
+        // Other host lists still use their existing refreshing=false completion contract.
+        // Only an explicit board replacement must wait for its own data/error receipt.
+        if (!refreshing && !awaitingBoardReceipt) state.initialLoading = false
         // Rows did not change; only the paging flag may have.
         adapter?.let { state.hasNextPage = it.hasNextPage() }
+    }
+
+    /** Keep source replacement distinct from a user's pull-to-refresh gesture. */
+    fun beginBoardSwitch() {
+        if (detached) return
+        awaitingBoardReceipt = true
+        state.initialLoading = true
+    }
+
+    /** Publishes only the existing fragment's board projection; never loads another source. */
+    @JvmOverloads
+    fun setBoardTabs(tabs: List<BoardSubTabs.Tab>, selectedKey: String, ownerToken: String = "") {
+        if (detached) return
+        Snapshot.withMutableSnapshot {
+            state.boardTabs = tabs.toList()
+            state.boardSelectedKey = selectedKey
+            state.boardOwnerToken = ownerToken
+        }
     }
 
     fun scrollToTop() = state.requestScrollToTop()
@@ -82,8 +106,10 @@ class MiuixTopicListBridge(
         adapter = null
     }
 
-    /** For local lists that are complete on attach (no network load to wait for). */
+    /** A real first-page receipt/failure, or a local source complete on attach. */
     fun markLoaded() {
+        if (detached) return
+        awaitingBoardReceipt = false
         state.initialLoading = false
         state.refreshing = false
         publish()

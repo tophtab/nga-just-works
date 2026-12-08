@@ -25,6 +25,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -47,26 +48,39 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Tab content only. The Shell owns the sole toolbar/More, navigation, theme and insets. */
+/** Tab content owns its information and direct actions; the Shell keeps global navigation. */
 @Composable
 internal fun MiuixMyProfileScreen(
     modifier: Modifier = Modifier,
     onAccountMenu: () -> Unit,
     active: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
-    onActionsChanged: (List<MiuixDrawerEntry>) -> Unit = {},
+    profileTarget: MiuixMyProfileTarget? = null,
+) {
+    if (profileTarget != null) {
+        MiuixOtherProfileScreen(profileTarget, modifier, contentBottomPadding)
+    } else {
+        MiuixMyProfileSelfScreen(modifier, onAccountMenu, active, contentBottomPadding)
+    }
+}
+
+@Composable
+private fun MiuixMyProfileSelfScreen(
+    modifier: Modifier = Modifier,
+    onAccountMenu: () -> Unit,
+    active: Boolean = true,
+    contentBottomPadding: Dp = 0.dp,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalContext.current.miuixProfileActivity()
     val currentActive by rememberUpdatedState(active)
-    val currentActionsChanged by rememberUpdatedState(onActionsChanged)
+    var inlineEntries by remember { mutableStateOf(emptyList<MiuixDrawerEntry>()) }
     val stateHolder = remember(lifecycleOwner) {
         mutableStateOf(MiuixMyProfileState(owner = currentProfileOwner()))
     }
     val started = remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
-    val feedback = remember(lifecycleOwner) { mutableStateOf<String?>(null) }
     val fence = remember(lifecycleOwner) { MiuixMyProfileActionFence({ stateHolder.value }, ::currentProfileOwner) }
     val session = remember(lifecycleOwner) {
         val handler = Handler(Looper.getMainLooper())
@@ -84,7 +98,7 @@ internal fun MiuixMyProfileScreen(
         signTicket[0] = null
         if (ticket != null && fence.acceptsResult(ticket, result.resultCode, result.data?.getStringExtra("sign") != null)) {
             fence.revoke()
-            feedback.value = "签名已提交，正在重新读取资料。"
+            showMiuixProfileFeedback("签名已提交，正在重新读取资料。")
             session.refreshAfterEdit()
         }
     }
@@ -93,32 +107,32 @@ internal fun MiuixMyProfileScreen(
         avatarTicket[0] = null
         if (ticket != null && fence.acceptsResult(ticket, result.resultCode, result.data?.getStringExtra("avatar") != null)) {
             fence.revoke()
-            feedback.value = "头像已提交；若未更新，可能需要重新登录。"
+            showMiuixProfileFeedback("头像已提交；若未更新，可能需要重新登录。")
             session.refreshAfterEdit()
         }
     }
     val actions = remember(activity, lifecycleOwner, session, fence) {
         MiuixMyProfileActions(activity, fence, session,
-            { currentActionsChanged(it) }, { feedback.value = it },
-            { ticket, intent -> signTicket[0] = ticket; signLauncher.launch(intent) },
-            { ticket, intent -> avatarTicket[0] = ticket; avatarLauncher.launch(intent) },
+            onEntriesChanged = { inlineEntries = it }, onFeedback = ::showMiuixProfileFeedback,
+            launchSignature = { ticket, intent -> signTicket[0] = ticket; signLauncher.launch(intent) },
+            launchAvatar = { ticket, intent -> avatarTicket[0] = ticket; avatarLauncher.launch(intent) },
         )
     }
     SideEffect {
         fence.onRevoked = actions::revoke
         fence.setHost(active, started.value)
         session.setActive(active)
-        actions.publish()
-        actions.cacheAvatar()
     }
+    MiuixProfileActionEffects(stateHolder.value, active, started.value, actions::publish, actions::cacheAvatar)
     DisposableEffect(lifecycleOwner, session, actions) {
         fence.onRevoked = actions::revoke
         val users = UserManager.getUserListLiveData()
         val activeIndex = UserManager.getActiveIndexLiveData()
         fun accountsChanged() {
-            fence.revoke() // Invalidate before selection/cancellation and any inline callbacks.
-            feedback.value = null
+            val previousOwnerKey = stateHolder.value.ownerKey
+            fence.revoke() // Invalidate old guarded entries before selection/cancellation.
             session.accountsChanged()
+            if (stateHolder.value.ownerKey !== previousOwnerKey) inlineEntries = emptyList()
             actions.publish()
         }
         val userObserver = Observer<List<User>> { accountsChanged() }
@@ -200,11 +214,6 @@ internal fun MiuixMyProfileScreen(
                     }
                 }
             } else {
-                feedback.value?.let { message ->
-                    item(key = "feedback") {
-                        Card(modifier = Modifier.fillMaxWidth()) { BasicComponent(title = "操作提示", summary = message) }
-                    }
-                }
                 if (state.loading || state.failed || details == null) {
                     item(key = "load-state") {
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -221,23 +230,22 @@ internal fun MiuixMyProfileScreen(
                         }
                     }
                 }
+                if (inlineEntries.isNotEmpty()) {
+                    item(key = "profile-actions") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            MiuixMyProfileActionGrid(inlineEntries)
+                        }
+                    }
+                }
                 if (details != null) {
                     item(key = "basic-info") {
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            BasicComponent(title = "邮箱", summary = details.email)
-                            BasicComponent(title = "电话", summary = details.phone)
-                            BasicComponent(title = "用户组", summary = details.group)
-                            BasicComponent(title = "发帖数", summary = details.postCount)
-                            BasicComponent(title = "注册时间", summary = details.registeredAt)
-                            BasicComponent(title = "金钱", summary = details.moneyLabel)
-                            BasicComponent(title = "账号状态", summary = details.status)
-                            details.mutedTime?.let { BasicComponent(title = "禁言时间", summary = it) }
-                            details.ipLocation?.takeIf(String::isNotBlank)?.let { BasicComponent(title = "IP 属地", summary = it) }
+                            MiuixMyProfileInfo(details)
                         }
                     }
                     item(key = "admin-forums") {
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            BasicComponent(title = "管理权限", summary = if (details.adminForums.isEmpty()) "无管理板块" else "管理板块")
+                            BasicComponent(title = "管理权限", summary = if (details.adminForums.isEmpty()) "无管理板块" else "在以下版面担任版主")
                             details.adminForums.forEach { forum ->
                                 BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid))
                             }
@@ -245,8 +253,7 @@ internal fun MiuixMyProfileScreen(
                     }
                     item(key = "reputation") {
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            BasicComponent(title = "威望", summary = details.fame)
-                            details.reputations.forEach { reputation -> BasicComponent(title = reputation.name, summary = reputation.value) }
+                            MiuixMyProfileReputation(details)
                         }
                     }
                     item(key = "signature") {
@@ -254,11 +261,11 @@ internal fun MiuixMyProfileScreen(
                             Column(Modifier.padding(16.dp)) {
                                 Text("签名", style = MiuixTheme.textStyles.body1)
                                 Spacer(Modifier.height(8.dp))
-                                if (active && started.value) {
-                                    val lease = fence.capture()
-                                    MiuixMyProfileSignature(details.signature) {
-                                        lease != null && fence.current(lease)?.takeUnless { it.loading } != null
-                                    }
+                                // Keep the owner/HTML document mounted; only its navigation lease expires.
+                                val lease = if (active && started.value) fence.capture() else null
+                                MiuixMyProfileSignature(details.signature) {
+                                    active && started.value && lease != null &&
+                                        fence.current(lease)?.takeUnless { it.loading } != null
                                 }
                             }
                             actions.signatureAction()?.let { edit -> BasicComponent(title = "更改签名", onClick = edit) }

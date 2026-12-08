@@ -75,7 +75,9 @@ class MiuixHomeNavigationContractTest {
         assertTrue(select.contains("if(index>=0&&!favoriteReordering)") || select.contains("if(index>=0&&!anyReordering)"))
         assertTrue(select.indexOf("++navigationTicket") in 0 until select.indexOf("navigationJob?.cancel()"))
         assertTrue(select.contains("finally{if(ticket==navigationTicket)navigationPending=false}"))
-        assertTrue(home.contains("derivedStateOf{selectedId==\"profile\"&&!navigationPending&&!pager.isScrollInProgress&&pager.settledPage==2&&pager.currentPageOffsetFraction==0f}"))
+        assertTrue(home.contains("derivedStateOf{MiuixHomeNavigationPolicy.profileActive("))
+        assertTrue(home.contains("selectedId,navigationPending,pagerDragged,pager.currentPage,pager.settledPage,pager.currentPageOffsetFraction"))
+        assertTrue(home.contains("valpagerDraggedbypager.interactionSource.collectIsDraggedAsState()"))
         assertTrue(home.contains("active=profileActive"))
     }
 

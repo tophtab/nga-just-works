@@ -81,6 +81,30 @@ public class BoardSubListSubscriptionContractTest {
     }
 
     @Test
+    public void miuixOrderHintIsAnUninteractiveFooterOutsideBoardRows() throws Exception {
+        String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
+        assertTrue("the hint needs a distinct footer view type", adapter.contains("VIEW_TYPE_ORDER_HINT"));
+        assertTrue(adapter.contains("上下拖动以排序子板块"));
+        assertTrue("classic keeps only the board rows", adapter.contains("getBoardCount() + (mMiuixStyle ? 1 : 0)"));
+        assertTrue("only the appended Miuix position is the footer", adapter.contains("position == getBoardCount()"));
+        assertTrue("footer binding must return before reading subscription/model data",
+                adapter.contains("if (viewHolderEx.getItemViewType() == VIEW_TYPE_ORDER_HINT)"));
+        assertTrue("the footer must not be an ItemTouchHelper drag target",
+                adapter.contains("itemView.setEnabled(false)"));
+        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.java");
+        assertTrue("disabled footer holders get no ItemTouchHelper movement flags",
+                fragment.contains("if (!isOrderScopeCurrent() || !holder.itemView.isEnabled()) return 0;"));
+        assertTrue("footer positions are passed through only to the model-order guard",
+                fragment.contains("mOrderDrag.move(mBoardList, from, to)"));
+        String order = source("sp/phone/task/SubBoardOrderResolver.java");
+        assertTrue("the order model rejects a footer position outside the board list",
+                order.contains("to >= projection.size()"));
+        assertTrue("Miuix footer text uses the list's muted summary color",
+                adapter.contains("MiuixListStyle.styleEmptyText"));
+        assertTrue("board notifications must exclude the footer", adapter.contains("i < getBoardCount()"));
+    }
+
+    @Test
     public void classicLayoutRemainsFrameworkSwitchAndMiuixInstallationIsGated() throws Exception {
         String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
         int branch = adapter.indexOf("if (mMiuixStyle) {");

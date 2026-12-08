@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import re
 from pathlib import Path
 import sys
 import time
@@ -44,7 +45,8 @@ def http(base, path, payload=None, auth=None, extra_headers=None):
         return error.code, error.read(), dict(error.headers)
 
 
-def stats(base, auth):
+def read_statistics(base, auth):
+    code, body = 0, b''
     for attempt in range(12):
         code, body, _ = http(base, '/admin/api/stats', auth=auth)
         # Newly created Access rules take time to reach the serving edge. A
@@ -55,12 +57,147 @@ def stats(base, auth):
         break
     if code != 200:
         raise RuntimeError(f'Authenticated stats returned HTTP {code}, not 200')
-    result = json.loads(body)
-    if result.get('window_days') != 30 or any(type(result.get(k)) is not int for k in ('total', 'classic', 'miuix')):
+    try:
+        result = json.loads(body)
+    except (ValueError, TypeError):
+        raise RuntimeError('Malformed statistics response') from None
+    if not isinstance(result, dict) or result.get('window_days') != 30 or any(
+            type(result.get(k)) is not int or not 0 <= result[k] <= 9007199254740991
+            for k in ('total', 'classic', 'miuix')):
         raise RuntimeError('Invalid statistics shape')
     if result['total'] != result['classic'] + result['miuix']:
         raise RuntimeError('Statistics do not add up')
+    return result
+
+
+def stats(base, auth):
+    result = read_statistics(base, auth)
     return {k: result[k] for k in ('total', 'classic', 'miuix')}
+
+
+DIMENSION_VALUES = {
+    'versions': None,
+    'bottom_bar': {'classic', 'floating', 'os4', 'not_applicable'},
+    'tablet_mode': {'phone', 'tablet'},
+    'tablet_split': {'enabled', 'disabled', 'not_applicable'},
+    'home_layout': {'fill', 'compact', 'not_applicable'},
+}
+DETAIL_FIELDS = {'versions': 'version', 'bottom_bar': 'bottom_bar', 'tablet_mode': 'tablet_mode',
+                 'tablet_split': 'tablet_split', 'home_layout': 'home_layout'}
+
+
+def dimension_stats(base, auth):
+    result = read_statistics(base, auth)
+    for name, allowed in DIMENSION_VALUES.items():
+        entries = result.get(name)
+        if not isinstance(entries, list) or not entries:
+            raise RuntimeError('Missing statistics dimension: ' + name)
+        seen, total = set(), 0
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) != {'key', 'count'}:
+                raise RuntimeError('Malformed statistics distribution: ' + name)
+            key, count = entry['key'], entry['count']
+            if key is not None and (not isinstance(key, str) or (key not in allowed if allowed is not None
+                    else re.fullmatch(r'[A-Za-z0-9._+-]{1,64}', key) is None)):
+                raise RuntimeError('Invalid statistics distribution key: ' + name)
+            if key in seen or type(count) is not int or not 0 <= count <= 9007199254740991:
+                raise RuntimeError('Invalid statistics distribution count: ' + name)
+            seen.add(key)
+            total += count
+        if total != result['total'] or None not in seen or (
+                allowed is not None and seen != allowed | {None}):
+            raise RuntimeError('Incomplete statistics distribution: ' + name)
+    return {key: result[key] for key in ('total', 'classic', 'miuix', *DIMENSION_VALUES)}
+
+
+def wait_for_installation_budget(history, which):
+    # Keep the existing six reports per 60 seconds binding unchanged. Seven
+    # starts for one fixture span at least 66 seconds, including v1/v2 reuse.
+    delay = history.get(which, float('-inf')) + 11 - time.monotonic()
+    if delay > 0:
+        time.sleep(delay)
+    history[which] = time.monotonic()
+
+
+def verify_dimension_fixtures(api, state, base, token, fixture_ids, fixture_hashes, report, baseline, post):
+    """Reuse only the two journaled fixtures. Every claim requires API and D1 readback."""
+    if len(fixture_ids) != 2 or len(fixture_hashes) != 2 or len(set(fixture_ids)) != 2:
+        raise RuntimeError('Dimension verification requires the two pre-recorded fixtures')
+    active = {}
+    tablet = {'version': '6.4.3', 'bottom_bar': 'os4', 'tablet_mode': 'tablet',
+              'tablet_split': 'enabled', 'home_layout': 'fill'}
+    changed = {**tablet, 'version': '6.4.4', 'bottom_bar': 'floating',
+               'tablet_split': 'disabled', 'home_layout': 'compact'}
+    phone = {'version': '6.4.4', 'bottom_bar': 'not_applicable', 'tablet_mode': 'phone',
+             'tablet_split': 'not_applicable', 'home_layout': 'not_applicable'}
+    classic_tablet = {**tablet, 'bottom_bar': 'not_applicable'}
+    columns = ('sequence', 'appearance', 'opted_out', 'last_seen', 'version_name',
+               'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout')
+
+    def row(which):
+        return query(api, state, 'SELECT ' + ', '.join(columns) + ' FROM installations WHERE id_hash = ?',
+                     [fixture_hashes[which]])
+
+    def expect(label):
+        actual = dimension_stats(base, token)
+        expected = {key: baseline[key] for key in ('total', 'classic', 'miuix')}
+        buckets = {name: {entry['key']: entry['count'] for entry in baseline[name]}
+                   for name in DIMENSION_VALUES}
+        for appearance, details in active.values():
+            expected['total'] += 1
+            expected[appearance] += 1
+            for name, field in DETAIL_FIELDS.items():
+                key = None if details is None else details[field]
+                buckets[name][key] = buckets[name].get(key, 0) + 1
+        if any(actual[key] != value for key, value in expected.items()) or any(
+                {entry['key']: entry['count'] for entry in actual[name]} != buckets[name]
+                for name in DIMENSION_VALUES):
+            raise RuntimeError(label + ': actual statistics dimensions differ from the recorded baseline')
+        report['checks'].append({'check': label, 'counts': {key: actual[key] for key in expected},
+                                'all_five_distributions_verified': True})
+
+    def replace(label, which, sequence, appearance=None, details=None):
+        post(label, which, sequence, appearance, details=details)
+        if appearance is None:
+            active.pop(which, None)
+        else:
+            active[which] = (appearance, details)
+        stored = row(which)
+        if len(stored) != 1 or stored[0]['sequence'] != sequence or stored[0]['appearance'] != appearance:
+            raise RuntimeError(label + ': exact D1 fixture sequence/appearance readback failed')
+        expected_values = [details[field] if details else None for field in DETAIL_FIELDS.values()]
+        if stored[0]['opted_out'] != (1 if appearance is None else 0) or [
+                stored[0][column] for column in columns[4:]] != expected_values:
+            raise RuntimeError(label + ': exact D1 fixture dimensions readback failed')
+        expect(label + ' readback')
+
+    def unchanged(label, which, sequence, appearance, details):
+        before = row(which)
+        post(label, which, sequence, appearance, details=details)
+        if row(which) != before:
+            raise RuntimeError(label + ': duplicate or stale report changed the stored snapshot')
+        expect(label + ' readback')
+
+    # The original v1 scenario leaves fixture zero active and fixture one withdrawn.
+    active[0] = ('classic', None)
+    replace('v2 tablet upgrade keeps the original installation', 0, 100, 'miuix', tablet)
+    unchanged('same sequence cannot overwrite details or last-seen', 0, 100, 'miuix', changed)
+    replace('metadata-only newer sequence atomically moves all dimensions', 0, 101, 'miuix', changed)
+    unchanged('late metadata cannot overwrite the latest dimensions', 0, 100, 'miuix', tablet)
+    replace('v2 classic tablet remains bottom-bar not-applicable', 1, 100, 'classic', classic_tablet)
+    replace('v2 opt-out clears every detail column', 0, 102)
+    unchanged('late v2 report cannot resurrect a withdrawn installation', 0, 101, 'miuix', changed)
+    replace('v2 re-opt-in retains identity and phone not-applicable subitems', 0, 103, 'classic', phone)
+    query(api, state, 'UPDATE installations SET last_seen = ? WHERE id_hash = ?',
+          [int(time.time() * 1000) - 31 * 86400000, fixture_hashes[1]])
+    active.pop(1)
+    expect('all dimensions exclude a genuinely expired fixture')
+    if row(1):
+        raise RuntimeError('Authenticated expiry cleanup did not remove the exact expired fixture')
+    replace('unseen withdrawal recreates only a cleared tombstone', 1, 101)
+    replace('legacy report remains accepted and restores unknown details', 0, 104, 'classic')
+    report['expiry_verified'] = True
+    report['dimensions_verified'] = True
 
 
 def query(api, state, sql, params):
@@ -140,7 +277,7 @@ def run(api, args):
     token = policy = None
     fixture_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
     fixture_hashes = [hmac.new(salt.encode(), value.encode(), hashlib.sha256).hexdigest() for value in fixture_ids]
-    baseline = None
+    baseline = baseline_dimensions = None
     cleanup_errors = []
     run_id = uuid.uuid4().hex
     token_name = NAME + '-live-token-' + run_id
@@ -186,17 +323,28 @@ def run(api, args):
             raise RuntimeError('Temporary policy authorization scope did not read back exactly')
         baseline = stats(base, token)
         report['baseline'] = baseline
+        if getattr(args, 'dimensions', False):
+            baseline_dimensions = dimension_stats(base, token)
+            report['baseline_dimensions'] = baseline_dimensions
         code, html, headers = http(base, '/admin', auth=token)
         if code != 200 or 'NGA 外观统计'.encode() not in html or 'nonce-' not in headers.get('Content-Security-Policy', ''):
             raise RuntimeError('Authenticated HTML/CSP verification failed')
         report['checks'].append({'check': 'authenticated real dashboard HTML and CSP', 'http': code})
+        if getattr(args, 'dimensions', False) and not all(title.encode() in html for title in (
+                '应用版本', '底栏样式', '平板模式', '平板分栏', '首页布局')):
+            raise RuntimeError('Authenticated dashboard is missing a required dimension')
         args.html_file.parent.mkdir(parents=True, exist_ok=True)
         args.html_file.write_bytes(html)
 
-        def post(label, which, sequence, appearance=None, expected=204):
+        last_fixture_post = {}
+
+        def post(label, which, sequence, appearance=None, expected=204, details=None):
             payload = {'installation_id': fixture_ids[which], 'sequence': sequence}
             if appearance is not None:
                 payload['appearance'] = appearance
+            if details is not None:
+                payload['details'] = details
+            wait_for_installation_budget(last_fixture_post, which)
             code, body, _ = http(base, '/v1/appearance' if appearance is not None else '/v1/opt-out', payload)
             if code != expected or (expected == 204 and body):
                 raise RuntimeError(f'{label} returned HTTP {code}, expected {expected}')
@@ -223,6 +371,9 @@ def run(api, args):
         if code != 400:
             raise RuntimeError('Additional account field was not rejected')
         report['checks'].append({'check': 'unexpected account field rejected', 'http': code})
+        if getattr(args, 'dimensions', False):
+            verify_dimension_fixtures(api, state, base, token, fixture_ids, fixture_hashes,
+                                      report, baseline_dimensions, post)
         rows = query(api, state, 'SELECT COUNT(*) AS total FROM installations WHERE id_hash IN (?, ?)', fixture_hashes)
         if rows != [{'total': 2}]:
             raise RuntimeError('Real D1 fixture rows are not unique')
@@ -239,6 +390,10 @@ def run(api, args):
                 if stats(base, token) != baseline:
                     raise RuntimeError('Stats did not return to the pre-fixture baseline')
                 report['counts_restored'] = True
+                if baseline_dimensions is not None:
+                    if dimension_stats(base, token) != baseline_dimensions:
+                        raise RuntimeError('Dimension distributions did not return to the pre-fixture baseline')
+                    report['all_dimensions_restored'] = True
         except Exception as error:
             cleanup_errors.append(type(error).__name__ + ': fixture cleanup verification failed')
         for key, path, name, originals, created in (
@@ -271,6 +426,7 @@ def run(api, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', action='store_true', help='Explicitly permit temporary scoped Cloudflare fixtures and credentials')
+    parser.add_argument('--dimensions', action='store_true', help='Verify all five dimensions and exact D1 fixture expiry/readback')
     parser.add_argument('--auth-file', type=Path, default=Path.home() / '.hermes/cloudflare.env')
     parser.add_argument('--state-file', type=Path, default=ROOT / '.hermes/deployments/appearance-stats.json')
     parser.add_argument('--secret-file', type=Path, default=Path.home() / '.hermes/secrets/nga-appearance-stats.json')

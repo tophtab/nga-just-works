@@ -7,6 +7,17 @@ import sp.phone.http.bean.ProfileData
 import sp.phone.common.User
 
 class MiuixMyProfileTaskLoaderTest {
+    @Test fun callerSuppliedUidOrUsernameQueryIsPassedThroughVerbatim() {
+        val received = mutableListOf<String>()
+        val loader = MiuixMyProfileTaskLoader { query, _ ->
+            received += query
+            MiuixMyProfileCancel { }
+        }
+        loader.loadQuery("uid=123", { })
+        loader.loadQuery("username=%D6%D0%CE%C4", { })
+        assertEquals(listOf("uid=123", "username=%D6%D0%CE%C4"), received)
+    }
+
     @Test fun productionAdapterMapsServerFieldsAndPropagatesCancellation() {
         var callback: OnHttpCallBack<ProfileData>? = null
         var argument: String? = null

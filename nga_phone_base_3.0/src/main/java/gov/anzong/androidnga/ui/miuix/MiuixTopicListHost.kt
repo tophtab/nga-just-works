@@ -29,4 +29,8 @@ interface MiuixTopicListHost {
 
     /** Consumed list motion; Compose Y is normalized to positive downward browsing. */
     fun onMiuixFabScroll(consumedY: Float, userInput: Boolean, atTop: Boolean) = Unit
+
+    /** Optional board-only navigation; the fragment remains the request/route owner. */
+    fun onMiuixBoardTabSelected(key: String) = Unit
+    fun onMiuixBoardTabSelected(ownerToken: String, key: String) = onMiuixBoardTabSelected(key)
 }

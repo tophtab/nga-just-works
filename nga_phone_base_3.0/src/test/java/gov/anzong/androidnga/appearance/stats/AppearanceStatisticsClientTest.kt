@@ -438,6 +438,50 @@ class AppearanceStatisticsClientTest {
         assertEquals(5, calls.requests.size)
     }
 
+    @Test fun profileProtocolContainsExactlyTheFiveAllowedDetailsKeys() {
+        val profile = AppearanceStatisticsProfile("3.0.0+test_1", "os4", "tablet", "disabled", "compact")
+        val request = AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID, 12, "miuix", profile))
+        assertEquals("{\"installation_id\":\"$ID\",\"sequence\":12,\"appearance\":\"miuix\",\"details\":{\"version\":\"3.0.0+test_1\",\"bottom_bar\":\"os4\",\"tablet_mode\":\"tablet\",\"tablet_split\":\"disabled\",\"home_layout\":\"compact\"}}", body(request))
+        assertEquals(setOf("Content-Type"), request.headers.names())
+    }
+
+    @Test fun classicPhoneProtocolUsesNotApplicableForTheBottomBarAndBothTabletSettings() {
+        val profile = AppearanceStatisticsProfile.fromConfiguration("3.0.0", "classic", "os4", false, true, "compact")
+        val request = AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID, 1, "classic", profile))
+        assertEquals("{\"installation_id\":\"$ID\",\"sequence\":1,\"appearance\":\"classic\",\"details\":{\"version\":\"3.0.0\",\"bottom_bar\":\"not_applicable\",\"tablet_mode\":\"phone\",\"tablet_split\":\"not_applicable\",\"home_layout\":\"not_applicable\"}}", body(request))
+    }
+
+    @Test fun protocolRejectsInvalidProfilesAndNeverAttachesDetailsToAWithdrawal() {
+        val profile = AppearanceStatisticsProfile("3.0.0", "classic", "phone", "not_applicable", "not_applicable")
+        val invalid = listOf(profile.copy(version = "3.0\n"), profile.copy(version = "版本"),
+            profile.copy(version = "a".repeat(65)), profile.copy(bottomBar = "side"),
+            profile.copy(tabletMode = "unknown"), profile.copy(tabletSplit = "enabled"),
+            profile.copy(homeLayout = "compact"))
+        invalid.forEach {
+            try { AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID, 1, "miuix", it)); fail("Invalid profile accepted") }
+            catch (_: IllegalArgumentException) { }
+        }
+        for (appearance in listOf<String?>("classic", null)) {
+            try { AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID, 1, appearance, profile)); fail("Inapplicable profile accepted") }
+            catch (_: IllegalArgumentException) { }
+        }
+        assertEquals("{\"installation_id\":\"$ID\",\"sequence\":2}", body(AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID, 2, null))))
+    }
+
+    @Test fun metadataRequestsRetainDedicatedWireHeadersAndTheExistingBodySizeLimit() {
+        val profile = AppearanceStatisticsProfile("a".repeat(64), "os4", "tablet", "disabled", "compact")
+        val request = AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID, 1, "miuix", profile))
+            .newBuilder().header("Cookie", "synthetic-cookie").header("User-Agent", "forum-fixture")
+            .header("Authorization", "synthetic-auth").header("X-App-Version", "forbidden").build()
+        val chain = RecordingChain(request)
+        AppearanceStatisticsHttpTransport.newClient().networkInterceptors.single().intercept(chain).close()
+        val wire = chain.forwarded!!
+        assertEquals(setOf("Content-Type", "Content-Length", "Host"), wire.headers.names())
+        assertEquals(body(request), body(wire))
+        assertEquals(request.body!!.contentLength().toString(), wire.header("Content-Length"))
+        assertTrue(request.body!!.contentLength() in 1..512)
+    }
+
     private fun body(request: Request): String = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
     private fun String.toResponseBodyRequest() = okhttp3.RequestBody.create(null, this)
 

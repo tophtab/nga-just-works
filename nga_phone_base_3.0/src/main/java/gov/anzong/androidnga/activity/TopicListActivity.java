@@ -32,6 +32,12 @@ public class TopicListActivity extends BaseActivity {
 
     private TopicListParam mRequestParam;
 
+    /** The visible board tab is also the source of Activity search/recommend/hot-list actions. */
+    public void setBoardRequest(TopicListParam request) {
+        mRequestParam = (TopicListParam) request.clone();
+        getIntent().putExtra(ParamKey.KEY_PARAM, mRequestParam);
+    }
+
     private TopicListParam getRequestParam() {
 
         Bundle bundle = getIntent().getExtras();
