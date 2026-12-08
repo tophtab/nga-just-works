@@ -439,6 +439,8 @@ class MiuixGithubUpdateSheetInstrumentedTest {
         }
         assertInside("More is measured inside the bounded title row", header.screenBounds(), more.screenBounds())
         assertInside("Title is measured inside the bounded title row", header.screenBounds(), title.screenBounds())
+        assertEquals("The title is centered in the entire header despite the trailing overflow action",
+            header.screenBounds().centerX(), title.screenBounds().centerX(), PIXEL_TOLERANCE)
         assertTrue("More retains a 48dp horizontal touch target", more.screenBounds().width() >= 48f * density - PIXEL_TOLERANCE)
         assertTrue("More retains a 48dp vertical touch target", more.screenBounds().height() >= 48f * density - PIXEL_TOLERANCE)
         val text = title.screenBounds()

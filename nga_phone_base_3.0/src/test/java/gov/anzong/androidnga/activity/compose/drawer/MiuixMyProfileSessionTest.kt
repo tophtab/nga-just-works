@@ -106,7 +106,7 @@ class MiuixMyProfileSessionTest {
         assertEquals(2, replies.size)
     }
 
-    @Test fun backgroundStopClearsEvenInactiveLoadedSnapshotAndDisposeNeverRestarts() {
+    @Test fun backgroundStopRetainsEvenInactiveLoadedSnapshotAndDisposeClearsAndNeverRestarts() {
         val queue = Queue()
         var requests = 0
         val controller = MiuixMyProfileController(MiuixMyProfileLoader { uid, callback ->
@@ -119,21 +119,25 @@ class MiuixMyProfileSessionTest {
         queue.drain()
         session.setActive(false)
         assertNotNull(controller.state.details)
+        val loaded = controller.state.details
+        val scrollOwner = controller.state.ownerKey
         session.stop()
-        assertNull(controller.state.details)
+        assertSame(loaded, controller.state.details)
+        assertSame(scrollOwner, controller.state.ownerKey)
         session.start()
         queue.drain()
         assertEquals(1, requests)
         session.setActive(true)
         queue.drain()
-        assertEquals(2, requests)
+        assertEquals(1, requests)
+        assertSame(loaded, controller.state.details)
         session.dispose()
         assertNull(controller.state.owner)
         assertNull(controller.state.details)
         session.setActive(true)
         session.start()
         queue.drain()
-        assertEquals(2, requests)
+        assertEquals(1, requests)
     }
 
     @Test fun leavingBeforeSettledQueueNeverStartsNetwork() {
@@ -176,7 +180,7 @@ class MiuixMyProfileSessionTest {
         assertNull(controller.state.owner)
     }
 
-    @Test fun leavingDuringRefreshKeepsLoadedSnapshotButRejectsRefreshCompletion() {
+    @Test fun leavingDuringExplicitRefreshKeepsSnapshotAndDoesNotRequestOnReturn() {
         val queue = Queue()
         val replies = mutableListOf<(MiuixMyProfileDetails?) -> Unit>()
         var cancels = 0
@@ -198,6 +202,13 @@ class MiuixMyProfileSessionTest {
         session.setActive(true)
         queue.drain()
         assertEquals(2, replies.size)
+        assertFalse("Ordinary return restores the retained snapshot without network", controller.state.loading)
+        replies[1](details(a.uid).copy(name = "still-late cancelled refresh"))
+        assertSame(loaded, controller.state.details)
+        session.refresh()
+        queue.drain()
+        assertEquals("Only another explicit refresh restarts loading", 3, replies.size)
+        replies[2](details(a.uid))
         assertSame(loaded, controller.state.details)
     }
 
@@ -290,6 +301,107 @@ class MiuixMyProfileSessionTest {
         session.start()
         queue.drain()
         assertEquals(listOf(b.uid), requested)
+        assertEquals(b.uid, controller.state.details?.uid)
+    }
+
+    @Test fun expiredReturnRetainsCacheWithoutAnyPageSwitchNetworkRequest() {
+        val queue = Queue()
+        var now = 0L
+        val replies = mutableListOf<(MiuixMyProfileDetails?) -> Unit>()
+        val controller = MiuixMyProfileController(MiuixMyProfileLoader { _, callback ->
+            replies += callback
+            MiuixMyProfileCancel {}
+        }, monotonicClock = { now }) {}
+        val session = MiuixMyProfileSession(controller, { a }, queue::enqueue)
+        session.start()
+        queue.drain()
+        replies[0](details(a.uid))
+        val cachedState = controller.state
+        session.setActive(false)
+        session.stop()
+        now = 60_000L
+        session.start()
+        queue.drain()
+        assertEquals("A stopped but inactive page must not revalidate", 1, replies.size)
+        session.setActive(true)
+        session.accountsChanged()
+        queue.drain()
+        assertEquals(1, replies.size)
+        assertSame(cachedState, controller.state)
+        assertFalse(controller.state.loading)
+        session.accountsChanged()
+        queue.drain()
+        assertEquals("Account re-emissions do not implicitly refresh cached data", 1, replies.size)
+        session.refresh()
+        queue.drain()
+        assertEquals(2, replies.size)
+        replies[1](details(a.uid))
+        assertSame(cachedState.details, controller.state.details)
+    }
+
+    @Test fun editWhileStoppedForcesOneFreshCacheRefreshOnStartAndShowsFailure() {
+        val queue = Queue()
+        val replies = mutableListOf<(MiuixMyProfileDetails?) -> Unit>()
+        val controller = MiuixMyProfileController(MiuixMyProfileLoader { _, callback ->
+            replies += callback
+            MiuixMyProfileCancel {}
+        }, monotonicClock = { 0L }) {}
+        val session = MiuixMyProfileSession(controller, { a }, queue::enqueue)
+        session.start()
+        queue.drain()
+        replies[0](details(a.uid))
+        val cached = controller.state.details
+        val scrollOwner = controller.state.ownerKey
+        session.stop()
+        session.refreshAfterEdit()
+        queue.drain()
+        assertEquals(1, replies.size)
+        assertSame(cached, controller.state.details)
+        session.start()
+        session.accountsChanged()
+        queue.drain()
+        assertEquals(2, replies.size)
+        assertTrue(controller.state.loading)
+        assertSame(cached, controller.state.details)
+        replies[1](null)
+        assertTrue(controller.state.failed)
+        assertSame(cached, controller.state.details)
+        assertSame(scrollOwner, controller.state.ownerKey)
+        session.refresh()
+        queue.drain()
+        assertEquals(3, replies.size)
+        assertTrue(controller.state.loading)
+        replies[2](details(a.uid))
+        assertSame(cached, controller.state.details)
+        assertFalse(controller.state.failed)
+    }
+
+    @Test fun stoppedAccountChangeClearsCacheAndLateResponseBeforeRestart() {
+        val queue = Queue()
+        var owner = a
+        var now = 0L
+        val replies = mutableListOf<(MiuixMyProfileDetails?) -> Unit>()
+        val controller = MiuixMyProfileController(MiuixMyProfileLoader { _, callback ->
+            replies += callback
+            MiuixMyProfileCancel {}
+        }, monotonicClock = { now }) {}
+        val session = MiuixMyProfileSession(controller, { owner }, queue::enqueue)
+        session.start()
+        queue.drain()
+        replies[0](details(a.uid))
+        now = 60_000L
+        session.refresh()
+        queue.drain()
+        session.stop()
+        owner = b
+        session.accountsChanged()
+        assertNull(controller.state.details)
+        replies[1](details(a.uid).copy(name = "late old cache refresh"))
+        assertNull(controller.state.details)
+        session.start()
+        queue.drain()
+        assertEquals(3, replies.size)
+        replies[2](details(b.uid))
         assertEquals(b.uid, controller.state.details?.uid)
     }
 

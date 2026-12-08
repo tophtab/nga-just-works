@@ -18,7 +18,9 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
         if (!base.exists()) return null
         if (base.length() !in 1..1024) throw IOException("Invalid stats state size")
         return DataInputStream(base.inputStream()).use { input ->
-            if (input.readInt() != MAGIC || input.readInt() != 1) throw IOException("Invalid stats state format")
+            if (input.readInt() != MAGIC) throw IOException("Invalid stats state format")
+            val format = input.readInt()
+            if (format !in 1..2) throw IOException("Invalid stats state format")
             val id = input.readUTF()
             val sequence = input.readLong()
             val enabled = input.readBoolean()
@@ -26,10 +28,12 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
             val reportAt = input.readLong()
             val observedAt = input.readLong()
             val pending = if (input.readBoolean()) {
-                AppearanceStatisticsPending(AppearanceStatisticsEvent(input.readUTF(), input.readLong(), input.readNullable()),
+                AppearanceStatisticsPending(AppearanceStatisticsEvent(input.readUTF(), input.readLong(), input.readNullable(),
+                    if (format == 2) input.readProfile() else null),
                     input.readInt(), input.readLong())
             } else null
-            val state = AppearanceStatisticsState(id, sequence, enabled, appearance, reportAt, observedAt, pending)
+            val state = AppearanceStatisticsState(id, sequence, enabled, appearance, reportAt, observedAt, pending,
+                if (format == 2) input.readProfile() else null, if (format == 2) input.readProfile() else null)
             if (!valid(state) || input.read() != -1) throw IOException("Invalid stats state values")
             state
         }
@@ -45,14 +49,16 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
         try {
             FileOutputStream(next).use { file ->
                 val out = DataOutputStream(file)
-                out.writeInt(MAGIC); out.writeInt(1)
+                out.writeInt(MAGIC); out.writeInt(2)
                 out.writeUTF(state.installationId); out.writeLong(state.sequence); out.writeBoolean(state.enabled)
                 out.writeNullable(state.lastAppearance); out.writeLong(state.lastReportAt); out.writeLong(state.lastObservedAt)
                 out.writeBoolean(state.pending != null)
                 state.pending?.let {
                     out.writeUTF(it.event.installationId); out.writeLong(it.event.sequence); out.writeNullable(it.event.appearance)
+                    out.writeProfile(it.event.profile)
                     out.writeInt(it.attempts); out.writeLong(it.nextAttemptAt)
                 }
+                out.writeProfile(state.desiredProfile); out.writeProfile(state.sentProfile)
                 out.flush()
                 file.fd.sync()
             }
@@ -74,10 +80,23 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
         if (!validAppearanceStatisticsId(s.installationId) || s.sequence !in 1..AppearanceStatisticsEvent.MAX_SEQUENCE ||
             s.lastObservedAt < 0 || s.lastReportAt < 0 ||
             s.enabled && s.lastAppearance !in APPEARANCES || !s.enabled && s.lastAppearance != null) return false
+        if (s.desiredProfile != null && !s.desiredProfile.isValidFor(s.lastAppearance) ||
+            s.sentProfile != null && !s.sentProfile.isValid() ||
+            !s.enabled && (s.desiredProfile != null || s.sentProfile != null)) return false
         val p = s.pending ?: return true
         return p.event.installationId == s.installationId && p.event.sequence == s.sequence &&
-            p.attempts in 0..30 && p.nextAttemptAt >= 0 &&
+            p.event.profile == s.desiredProfile && p.attempts in 0..30 && p.nextAttemptAt >= 0 &&
             (s.enabled && p.event.appearance == s.lastAppearance || !s.enabled && p.event.appearance == null)
+    }
+
+    private fun DataInputStream.readProfile(): AppearanceStatisticsProfile? = if (readBoolean())
+        AppearanceStatisticsProfile(readUTF(), readUTF(), readUTF(), readUTF(), readUTF()) else null
+    private fun DataOutputStream.writeProfile(value: AppearanceStatisticsProfile?) {
+        writeBoolean(value != null)
+        if (value != null) {
+            writeUTF(value.version); writeUTF(value.bottomBar); writeUTF(value.tabletMode)
+            writeUTF(value.tabletSplit); writeUTF(value.homeLayout)
+        }
     }
 
     private fun DataInputStream.readNullable(): String? = if (readBoolean()) readUTF() else null

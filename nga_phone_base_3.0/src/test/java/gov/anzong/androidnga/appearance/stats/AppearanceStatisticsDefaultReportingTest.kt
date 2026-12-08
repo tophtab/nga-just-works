@@ -207,6 +207,20 @@ class AppearanceStatisticsDefaultReportingTest {
         }
     }
 
+    @Test fun reporterSamplesExistingFiveDimensionOwnersFromAnActualResumedActivity() {
+        val source = moduleRoot().resolve("src/main/java/gov/anzong/androidnga/appearance/stats/AppearanceStatisticsReporter.kt").readText()
+        listOf("BuildConfig.VERSION_NAME", "TabletSplit.isTabletDevice(activity)",
+            "MiuixHomeNavigationRepository.initialStyle()", "MiuixHomeNavigationPolicy.platformStyle",
+            "Build.VERSION.SDK_INT", "PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE",
+            "PreferenceKey.KEY_TABLET_SPLIT", "PreferenceKey.KEY_HOME_LAYOUT",
+            "PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM", "registerComponentCallbacks(this)",
+            "override fun onConfigurationChanged", "resumed.lastOrNull()").forEach {
+            assertTrue("Missing real sampling owner: $it", source.contains(it))
+        }
+        assertFalse(source.contains("TabletSplit.isTabletDevice(application)"))
+        assertFalse(source.contains("TabletSplit.canSplit"))
+    }
+
     @Test fun enabledPendingReportAlsoWaitsForForegroundAfterRestart() {
         val pending = AppearanceStatisticsPending(AppearanceStatisticsEvent(ID, 7, "classic"), 0, 0)
         val previous = AppearanceStatisticsState(ID, 7, true, "classic", 0, NOW, pending)

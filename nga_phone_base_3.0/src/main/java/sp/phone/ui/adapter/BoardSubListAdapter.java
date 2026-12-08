@@ -2,6 +2,8 @@ package sp.phone.ui.adapter;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,6 +24,9 @@ import sp.phone.task.SubBoardSubscriptionState;
  */
 
 public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapter.ViewHolderEx> {
+
+    private static final int VIEW_TYPE_BOARD = 0;
+    private static final int VIEW_TYPE_ORDER_HINT = 1;
 
     /** Rows render as Miuix cards; set by the hosting fragment before the first bind. */
     private boolean mMiuixStyle;
@@ -45,12 +50,35 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
         mSubscriptionState = subscriptionState;
     }
 
+    /** Replace a projection, not subscription registry state. Existing checked/pending ownership stays intact. */
+    public void setData(List<SubBoard> boardList) {
+        mBoardList = boardList;
+        notifyDataSetChanged();
+    }
+
     public void setOnClickListener(View.OnClickListener listener) {
         mOnClickListener = listener;
     }
 
     @Override
-    public ViewHolderEx onCreateViewHolder(ViewGroup viewGroup, int i) {
+    public ViewHolderEx onCreateViewHolder(ViewGroup viewGroup, int viewType) {
+        if (viewType == VIEW_TYPE_ORDER_HINT) {
+            TextView hint = new TextView(mContext);
+            hint.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            hint.setGravity(Gravity.CENTER_VERTICAL);
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            int horizontalPadding = (int) (24 * mContext.getResources().getDisplayMetrics().density + 0.5f);
+            int verticalPadding = (int) (12 * mContext.getResources().getDisplayMetrics().density + 0.5f);
+            hint.setPaddingRelative(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
+            hint.setClickable(false);
+            hint.setLongClickable(false);
+            hint.setFocusable(false);
+            hint.setEnabled(false);
+            MiuixListStyle.styleEmptyText(hint);
+            return new ViewHolderEx(hint);
+        }
+
         View view = LayoutInflater.from(mContext).inflate(R.layout.fragment_sub_board_item, viewGroup, false);
         if (mMiuixStyle) {
             BoardSubListMiuixSwitch.install(view);
@@ -60,8 +88,15 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
     }
 
     @Override
-    public void onBindViewHolder(final ViewHolderEx viewHolderEx, int i) {
-        SubBoard board = mBoardList.get(i);
+    public void onBindViewHolder(final ViewHolderEx viewHolderEx, int position) {
+        if (viewHolderEx.getItemViewType() == VIEW_TYPE_ORDER_HINT) {
+            TextView hint = (TextView) viewHolderEx.itemView;
+            hint.setText("上下拖动以排序子板块");
+            viewHolderEx.itemView.setEnabled(false);
+            return;
+        }
+
+        SubBoard board = mBoardList.get(position);
         boolean checked = mSubscriptionState.checkedFor(board);
         boolean enabled = !mSubscriptionState.isPending(board);
         if (viewHolderEx.mCheckableView instanceof BoardSubListMiuixSwitch) {
@@ -87,7 +122,7 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
 
     /** Rebind whichever holder now represents this bean; callbacks never retain a switch view. */
     public void notifyBoardChanged(SubBoard board) {
-        for (int i = 0; i < getItemCount(); i++) {
+        for (int i = 0; i < getBoardCount(); i++) {
             if (mBoardList.get(i) == board) {
                 notifyItemChanged(i);
             }
@@ -95,7 +130,17 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
     }
 
     @Override
+    public int getItemViewType(int position) {
+        return mMiuixStyle && position == getBoardCount()
+                ? VIEW_TYPE_ORDER_HINT : VIEW_TYPE_BOARD;
+    }
+
+    @Override
     public int getItemCount() {
+        return getBoardCount() + (mMiuixStyle ? 1 : 0);
+    }
+
+    private int getBoardCount() {
         return mBoardList == null ? 0 : mBoardList.size();
     }
 

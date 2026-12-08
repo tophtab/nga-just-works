@@ -10,9 +10,9 @@ test('migration is repeatable and enforces real SQLite single-row state constrai
   const { sqlite } = fixture(t);
   assert.doesNotThrow(() => sqlite.exec(migration));
   const columns = sqlite.prepare('PRAGMA table_info(installations)').all();
-  assert.deepEqual(columns.map(row => row.name), ['id_hash', 'appearance', 'sequence', 'last_seen', 'opted_out']);
+  assert.deepEqual(columns.map(row => row.name), ['id_hash', 'appearance', 'sequence', 'last_seen', 'opted_out', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout']);
   assert.equal(columns.find(row => row.name === 'id_hash').pk, 1);
-  const insert = sqlite.prepare('INSERT INTO installations VALUES (?, ?, ?, ?, ?)');
+  const insert = sqlite.prepare('INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out) VALUES (?, ?, ?, ?, ?)');
   const hash = 'a'.repeat(64);
   insert.run(hash, 'classic', 1, 1_800_000_000_000, 0);
   assert.throws(() => insert.run(hash, 'miuix', 2, 1_800_000_000_000, 0), /UNIQUE/);
@@ -57,8 +57,9 @@ test('SQL injection strings never reach D1; valid values only enter prepared bin
     assert.ok(!call.sql.includes(ID) && !call.sql.includes(OTHER_ID));
     assert.ok(!call.values.includes(ID) && !call.values.includes(OTHER_ID));
     if (call.method === 'run' && /^INSERT/i.test(call.sql.trim())) {
-      assert.equal((call.sql.match(/\?/g) ?? []).length, 5);
-      assert.equal(call.values.length, 5);
+      assert.equal((call.sql.match(/\?/g) ?? []).length, 10);
+      assert.equal(call.values.length, 10);
+      assert.deepEqual(call.values.slice(5), [null, null, null, null, null]);
       assert.match(call.values[0], /^[0-9a-f]{64}$/);
     } else if (call.method === 'run') {
       assert.match(call.sql, /^DELETE FROM installations WHERE last_seen < \?/);
