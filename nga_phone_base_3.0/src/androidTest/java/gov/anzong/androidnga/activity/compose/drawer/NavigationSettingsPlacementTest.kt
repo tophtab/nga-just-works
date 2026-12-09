@@ -19,22 +19,39 @@ import sp.phone.theme.ThemeManager
 /** Settings are checked through the actual PreferenceGroup, not only XML token order. */
 @RunWith(AndroidJUnit4::class)
 class NavigationSettingsPlacementTest {
-    @Test fun barStyleImmediatelyFollowsAppearanceAndHideActionLivesOnlyInLaboratory() {
+    @Test fun appearanceRowsFollowRequestedOrderAndHideActionLivesOnlyThere() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+        ActivityScenario.launch<SettingsActivity>(Intent(context, SettingsActivity::class.java)).use { scenario ->
             scenario.onActivity { activity ->
                 val settings = activity.supportFragmentManager.fragments.filterIsInstance<SettingsFragment>().single()
-                assertNull("Hide action must not stay in the main settings", settings.findPreference<Preference>(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL))
-                val appearance = requireNotNull(settings.findPreference<Preference>(PreferenceKey.KEY_UI_STYLE))
-                val night = requireNotNull(settings.findPreference<Preference>(PreferenceKey.NIGHT_MODE))
-                val follow = requireNotNull(settings.findPreference<Preference>(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM))
-                val group = requireNotNull(appearance.parent)
+                val group: PreferenceGroup = requireNotNull(settings.findPreference<Preference>(PreferenceKey.KEY_UI_STYLE)?.parent)
                 val visible = (0 until group.preferenceCount).map(group::getPreference).filter { it.isVisible }
-                assertEquals(visible.indexOf(night) + 1, visible.indexOf(follow))
+                fun indexOf(key: String) = visible.indexOfFirst { it.key == key }
+
+                val requested = listOf(
+                    PreferenceKey.KEY_UI_STYLE,
+                    PreferenceKey.MATERIAL_THEME,
+                    PreferenceKey.KEY_USE_SOLID_COLOR_BG,
+                    PreferenceKey.KEY_PREDICTIVE_BACK,
+                    PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM,
+                    PreferenceKey.NIGHT_MODE,
+                    PreferenceKey.ADJUST_SIZE,
+                    PreferenceKey.HIDE_POST_REPLY_ON_SCROLL,
+                )
+                val shown = requested.filter { key -> visible.any { it.key == key } }
+                assertEquals(requested.size - if (ThemeManager.getInstance().isMiuixStyle) 1 else 0, shown.size)
+                shown.zipWithNext().forEach { (earlier, later) ->
+                    assertTrue("$earlier must precede $later", indexOf(earlier) < indexOf(later))
+                }
+                val hide = requireNotNull(settings.findPreference<Preference>(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL))
+                assertEquals("Hide action is the last appearance row", visible.size - 1, visible.indexOf(hide))
+                assertEquals("隐藏发帖回复按钮", hide.title.toString())
+
                 val style = settings.findPreference<Preference>(MIUIX_BOTTOM_BAR_STYLE_KEY)
                 if (ThemeManager.getInstance().isMiuixStyle) {
                     assertNotNull(style)
-                    assertEquals("Bar style is the next visible preference", visible.indexOf(appearance) + 1, visible.indexOf(style))
+                    assertEquals("Bar style is the next visible preference", visible.indexOf(
+                        settings.findPreference<Preference>(PreferenceKey.KEY_UI_STYLE)) + 1, visible.indexOf(style))
                 } else assertNull(style)
             }
         }
@@ -42,9 +59,7 @@ class NavigationSettingsPlacementTest {
         ActivityScenario.launch<LauncherSubActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
                 val laboratory = activity.supportFragmentManager.fragments.filterIsInstance<SettingsLabFragment>().single()
-                val toggle = laboratory.findPreference<Preference>(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL)
-                assertNotNull("The existing key must be available in Laboratory", toggle)
-                assertEquals("下滑时自动隐藏发帖或回复按键", toggle!!.title.toString())
+                assertNull("The hide action must not stay in Laboratory", laboratory.findPreference<Preference>(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL))
             }
         }
     }

@@ -36,6 +36,18 @@
             android:key="key_ui_style"
             android:title="@string/setting_title_ui_style" />
 
+        <ListSummaryPreference
+            android:defaultValue="2"
+            android:entries="@array/material_theme"
+            android:entryValues="@array/material_theme_value"
+            android:key="material_theme"
+            android:title="@string/setting_title_material_theme" />
+
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="use_solid_color_bg"
+            android:summary="@string/setting_solid_color_bg_summary"
+            android:title="@string/setting_solid_color_bg_title" />
 
         <SwitchPreference
             android:defaultValue="false"
@@ -56,32 +68,24 @@
             android:title="@string/setting_title_home_layout" />
 
         <SwitchPreference
-            android:defaultValue="false"
-            android:key="nightmode"
-            android:title="@string/nightmode" />
-
-        <SwitchPreference
             android:defaultValue="true"
             android:key="key_night_mode_follow_system"
             android:title="夜间模式跟随系统"/>
 
         <SwitchPreference
-            android:defaultValue="true"
-            android:key="use_solid_color_bg"
-            android:summary="@string/setting_solid_color_bg_summary"
-            android:title="@string/setting_solid_color_bg_title" />
-
-        <ListSummaryPreference
-            android:defaultValue="2"
-            android:entries="@array/material_theme"
-            android:entryValues="@array/material_theme_value"
-            android:key="material_theme"
-            android:title="@string/setting_title_material_theme" />
+            android:defaultValue="false"
+            android:key="nightmode"
+            android:title="@string/nightmode" />
 
         <PreferenceScreen
             android:fragment="sp.phone.ui.fragment.SettingsSizeFragment"
             android:key="adjust_size"
             android:title="@string/setting_title_size" />
+
+        <SwitchPreference
+            android:defaultValue="false"
+            android:key="key_hide_post_reply_on_scroll"
+            android:title="@string/setting_title_hide_post_reply_on_scroll" />
 
     </PreferenceCategory>
 
@@ -131,9 +135,8 @@
             android:title="@string/setting_title_filter_sub_board" />
 
         <SwitchPreference
-            android:defaultValue="false"
+            android:defaultValue="true"
             android:key="key_board_sub_tabs"
-            android:summary="@string/setting_summary_board_sub_tabs"
             android:title="@string/setting_title_board_sub_tabs" />
 
     </PreferenceCategory>
