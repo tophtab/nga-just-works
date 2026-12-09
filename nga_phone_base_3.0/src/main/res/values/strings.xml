@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_title_hide_post_reply_on_scroll">隐藏发帖回复按钮</string>
+    <string name="setting_title_hide_post_reply_on_scroll">下滑隐藏圆形回复按钮</string>
     <string name="title_show_with_app_api">帖子详情兼容模式</string>
     <string name="summary_show_with_app_api">普通方式无法解析帖子时，尝试兼容方式阅读。</string>
 
