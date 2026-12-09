@@ -14,11 +14,11 @@ public final class BoardSubTabs {
     private BoardSubTabs() { }
 
     /**
-     * Opt-in only: the top strip (and its drag ordering) is off by default so the board page
-     * keeps the original menu-only sub-board entry.
+     * The top strip (and its drag ordering) is on by default; turning it off keeps the
+     * original menu-only sub-board entry.
      */
     public static boolean isEnabled() {
-        return PreferenceUtils.getData(PreferenceKey.KEY_BOARD_SUB_TABS, false);
+        return PreferenceUtils.getData(PreferenceKey.KEY_BOARD_SUB_TABS, true);
     }
 
     public static final class Tab {

@@ -3,12 +3,6 @@
 
     <SwitchPreference
         android:defaultValue="false"
-        android:key="key_hide_post_reply_on_scroll"
-        android:summary="@string/setting_summary_hide_post_reply_on_scroll"
-        android:title="@string/setting_title_hide_post_reply_on_scroll" />
-
-    <SwitchPreference
-        android:defaultValue="false"
         android:title="@string/title_show_with_app_api"
         android:summary="@string/summary_show_with_app_api"
         android:key="@string/pref_show_with_app_api"/>

@@ -70,7 +70,7 @@ class MiuixThreeTabsInstrumentedTest {
                 val follow = requireNotNull(fragment.findPreference<androidx.preference.Preference>(gov.anzong.androidnga.common.PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM))
                 val group = requireNotNull(night.parent)
                 val visible = (0 until group.preferenceCount).map { group.getPreference(it) }.filter { it.isVisible }
-                assertEquals("Night mode and system following must be adjacent", visible.indexOf(night) + 1, visible.indexOf(follow))
+                assertEquals("System following and night mode must be adjacent", visible.indexOf(follow) + 1, visible.indexOf(night))
                 fragment.findPreference<androidx.preference.Preference>(MIUIX_BOTTOM_BAR_STYLE_KEY)?.let { bar ->
                     val appearance = requireNotNull(fragment.findPreference<androidx.preference.Preference>(gov.anzong.androidnga.common.PreferenceKey.KEY_UI_STYLE))
                     assertEquals("Bar style must immediately follow Appearance", visible.indexOf(appearance) + 1, visible.indexOf(bar))
