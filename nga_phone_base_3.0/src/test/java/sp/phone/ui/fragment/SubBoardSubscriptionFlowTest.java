@@ -989,6 +989,23 @@ public class SubBoardSubscriptionFlowTest {
         assertEquals("Classic has no appended hint", 1, call(flow(0, false, true), "displayRowCount"));
     }
 
+    @Test public void disabledTopStripKeepsTheOriginalMenuOnlySubBoardForm() throws Exception {
+        for (boolean miuix : List.of(false, true)) {
+            Object flow = flow(0, miuix, true, false);
+            assertEquals("No header tabs without the opt-in", 0, call(flow, "parentTabCount"));
+            assertEquals("No appended order hint without the strip", 1, call(flow, "displayRowCount"));
+            assertFalse("No drag owner without the strip", bool(flow, "childHasOrderDrag"));
+            call(flow, "renderMenuFrame");
+            assertTrue("The menu entry remains the original route", bool(flow, "menuSubBoardEnabled"));
+            int reads = (int) call(flow, "refreshCount");
+            int writes = (int) call(flow, "orderWriteCount");
+            call(flow, "selectParentChild");
+            assertEquals("A hidden strip cannot switch routes", 8, call(flow, "selectedBoardNumber"));
+            assertEquals(reads, call(flow, "refreshCount"));
+            assertEquals(writes, call(flow, "orderWriteCount"));
+        }
+    }
+
     @Test public void canceledOrderGestureLeavesBothScreensAndPersistenceUntouched() throws Exception {
         Object flow = flow(0, true, true);
         call(flow, "addSecondRowAndReenter");
@@ -1119,7 +1136,12 @@ public class SubBoardSubscriptionFlowTest {
     }
 
     private static Object flow(int type, boolean miuix, boolean subscribed) throws Exception {
-        return fixture.getConstructor(int.class, boolean.class, boolean.class).newInstance(type, miuix, subscribed);
+        return flow(type, miuix, subscribed, true);
+    }
+
+    private static Object flow(int type, boolean miuix, boolean subscribed, boolean boardTabs) throws Exception {
+        return fixture.getConstructor(int.class, boolean.class, boolean.class, boolean.class)
+                .newInstance(type, miuix, subscribed, boardTabs);
     }
 
     private static boolean bool(Object flow, String method, Object... arguments) throws Exception {
@@ -1652,7 +1674,11 @@ public class SubBoardSubscriptionFlowTest {
                     private static final java.util.Map<String,Object> values=new java.util.LinkedHashMap<>();
                     public static int orderWrites;
                     public static void putData(String key,int value) { values.put(key,value); }
+                    public static void putData(String key,boolean value) { values.put(key,value); }
                     public static void putData(String key,java.util.List<?> value) { values.put(key,new java.util.ArrayList<>(value)); if (key.startsWith("sub_board_order_")) orderWrites++; }
+                    public static boolean getData(String key,boolean fallback) {
+                        Object value=values.get(key); return value instanceof Boolean ? (Boolean)value : fallback;
+                    }
                     public static <T> java.util.List<T> getData(String key,Class<T> type) {
                         Object value=values.get(key); java.util.List<T> result=new java.util.ArrayList<>();
                         if (value==null) return result;
@@ -1718,8 +1744,10 @@ public class SubBoardSubscriptionFlowTest {
                 private boolean firstSubBoardEnabled,twoRows;
                 private boolean returned;
                 private Intent capturedNavigation;
-                public SubscriptionFlow(int type,boolean miuix,boolean subscribed) {
+                public SubscriptionFlow(int type,boolean miuix,boolean subscribed,boolean boardTabs) {
                     this.type=type; this.miuix=miuix;
+                    gov.anzong.androidnga.base.util.PreferenceUtils.putData(
+                            gov.anzong.androidnga.common.PreferenceKey.KEY_BOARD_SUB_TABS, boardTabs);
                     // Every flow has a separate synthetic account namespace; no app-scoped owner reset API is required.
                     originalAccountUid=String.valueOf(++nextFixtureUid);
                     com.justwent.androidnga.bu.UserManager.INSTANCE.replaceUsers(java.util.List.of(
@@ -1882,6 +1910,13 @@ public class SubBoardSubscriptionFlowTest {
                     return result;
                 }
                 public int displayRowCount() { return adapter.getItemCount(); }
+                public boolean childHasOrderDrag() {
+                    try {
+                        Field helper=BoardSubListFragment.class.getDeclaredField("mOrderTouchHelper");
+                        helper.setAccessible(true);
+                        return helper.get(child)!=null;
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
                 public boolean footerIsReadonly() {
                     try {
                         int index=adapter.getItemCount()-1;

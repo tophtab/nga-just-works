@@ -130,6 +130,12 @@
             android:key="filter_sub_board"
             android:title="@string/setting_title_filter_sub_board" />
 
+        <SwitchPreference
+            android:defaultValue="false"
+            android:key="key_board_sub_tabs"
+            android:summary="@string/setting_summary_board_sub_tabs"
+            android:title="@string/setting_title_board_sub_tabs" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="主题详情设置">

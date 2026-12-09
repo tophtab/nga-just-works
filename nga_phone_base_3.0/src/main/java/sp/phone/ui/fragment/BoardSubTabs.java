@@ -4,12 +4,22 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
+import gov.anzong.androidnga.base.util.PreferenceUtils;
+import gov.anzong.androidnga.common.PreferenceKey;
 import sp.phone.mvp.model.entity.SubBoard;
 import sp.phone.param.TopicListParam;
 
 /** Immutable navigation model. Request/list ownership stays in the existing board fragment. */
 public final class BoardSubTabs {
     private BoardSubTabs() { }
+
+    /**
+     * Opt-in only: the top strip (and its drag ordering) is off by default so the board page
+     * keeps the original menu-only sub-board entry.
+     */
+    public static boolean isEnabled() {
+        return PreferenceUtils.getData(PreferenceKey.KEY_BOARD_SUB_TABS, false);
+    }
 
     public static final class Tab {
         public final String key, title;
