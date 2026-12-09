@@ -45,6 +45,7 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
     public static final String EXTRA_SUBSCRIPTION_CHANGED = "subBoardSubscriptionChanged";
 
     private final SubBoardOrderStore mOrderStore = SubBoardOrderStore.getInstance();
+    private boolean mOrderEnabled;
     private SubBoardOrderStore.Scope mOrderScope;
     private String mOrderSessionToken;
     private ItemTouchHelper mOrderTouchHelper;
@@ -73,10 +74,13 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
         Bundle bundle = getArguments();
         setTitle(String.format("%s - 子板块", bundle.getString(ParamKey.KEY_TITLE)));
         mSubscriptionSession = SubBoardSubscriptionOperations.session();
+        mOrderEnabled = BoardSubTabs.isEnabled();
         mOrderScope = currentOrderScope();
         mOrderSessionToken = bundle.getString(EXTRA_SUBSCRIPTION_SESSION);
         if (mOrderSessionToken == null) mOrderSessionToken = mSubscriptionSession.resultToken();
-        mBoardList = mOrderStore.project(mOrderScope, bundle.getParcelableArrayList(EXTRA_SUB_BOARDS));
+        mBoardList = mOrderEnabled
+                ? mOrderStore.project(mOrderScope, bundle.getParcelableArrayList(EXTRA_SUB_BOARDS))
+                : bundle.getParcelableArrayList(EXTRA_SUB_BOARDS);
         mSubscriptionState.attach(bundle.getInt(ParamKey.KEY_FID), mSubscriptionSession, mBoardList);
         SubBoardSubscriptionOperations.observe(mSubscriptionSession, bundle.getInt(ParamKey.KEY_FID), this);
         mSubscribeTask = new SubscribeSubBoardTask();
@@ -96,12 +100,13 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
         mListView.setLayoutManager(new LinearLayoutManager(inflater.getContext()));
         mListAdapter = new BoardSubListAdapter(inflater.getContext(), mBoardList, mSubscriptionState);
         mListAdapter.setOnClickListener(this);
+        mListAdapter.setOrderHintEnabled(mOrderEnabled);
         if (MiuixChromeKt.isMiuixHost(getActivity())) {
             mListAdapter.setMiuixStyle(true);
             MiuixListStyle.styleList(mListView);
         }
         mListView.setAdapter(mListAdapter);
-        installOrderDrag();
+        if (mOrderEnabled) installOrderDrag();
         return mListView;
     }
 
@@ -210,7 +215,9 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
     /** Fresh metadata/list replacement cannot commit or resurrect a previous drag generation. */
     public void resetData(List<SubBoard> currentMetadata) {
         cancelOrderDrag();
-        mBoardList = mOrderStore.project(currentOrderScope(), currentMetadata);
+        mBoardList = mOrderEnabled
+                ? mOrderStore.project(currentOrderScope(), currentMetadata)
+                : currentMetadata;
         if (mListAdapter != null) mListAdapter.setData(mBoardList);
         // Deliberately do not attach/setData in the subscription registry: confirmed operations win.
     }
@@ -272,7 +279,7 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
         // A concurrent subscription completion must not publish an uncommitted drag order.
         List<SubBoard> committedOrder = mOrderDrag == null ? mBoardList
                 : SubBoardOrderResolver.project(mBoardList, mDragInitialKeys);
-        committedOrder = mOrderStore.project(mOrderScope, committedOrder);
+        if (mOrderEnabled) committedOrder = mOrderStore.project(mOrderScope, committedOrder);
         // Cloned confirmed values cannot change when another row has a pending target.
         result.putParcelableArrayListExtra(EXTRA_SUB_BOARDS,
                 SubBoardSubscriptionOperations.snapshot(mSubscriptionSession, parent, committedOrder, false));

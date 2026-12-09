@@ -58,6 +58,9 @@ public class PreferenceKey {
 
     public static final String FILTER_SUB_BOARD = "filter_sub_board";
 
+    /** 板块顶部「主页 + 已启用子板块」切换栏；关闭时保持原先仅从菜单进入子板块的形式。 */
+    public static final String KEY_BOARD_SUB_TABS = "key_board_sub_tabs";
+
     public static final String KEY_TOPIC_HISTORY = "topic_history";
 
     public static final String KEY_REPLY_COUNT = "reply_count";
