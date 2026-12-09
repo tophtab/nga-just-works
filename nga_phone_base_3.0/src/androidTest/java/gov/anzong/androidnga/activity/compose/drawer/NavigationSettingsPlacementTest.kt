@@ -45,7 +45,7 @@ class NavigationSettingsPlacementTest {
                 }
                 val hide = requireNotNull(settings.findPreference<Preference>(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL))
                 assertEquals("Hide action is the last appearance row", visible.size - 1, visible.indexOf(hide))
-                assertEquals("隐藏发帖回复按钮", hide.title.toString())
+                assertEquals("下滑隐藏圆形回复按钮", hide.title.toString())
 
                 val style = settings.findPreference<Preference>(MIUIX_BOTTOM_BAR_STYLE_KEY)
                 if (ThemeManager.getInstance().isMiuixStyle) {
