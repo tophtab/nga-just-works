@@ -31,8 +31,19 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
     /** Rows render as Miuix cards; set by the hosting fragment before the first bind. */
     private boolean mMiuixStyle;
 
+    /** The order hint belongs to the opt-in top strip; the original form appends no row. */
+    private boolean mOrderHintEnabled = true;
+
     public void setMiuixStyle(boolean miuixStyle) {
         mMiuixStyle = miuixStyle;
+    }
+
+    public void setOrderHintEnabled(boolean orderHintEnabled) {
+        mOrderHintEnabled = orderHintEnabled;
+    }
+
+    private boolean showOrderHint() {
+        return mMiuixStyle && mOrderHintEnabled;
     }
 
 
@@ -131,13 +142,13 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
 
     @Override
     public int getItemViewType(int position) {
-        return mMiuixStyle && position == getBoardCount()
+        return showOrderHint() && position == getBoardCount()
                 ? VIEW_TYPE_ORDER_HINT : VIEW_TYPE_BOARD;
     }
 
     @Override
     public int getItemCount() {
-        return getBoardCount() + (mMiuixStyle ? 1 : 0);
+        return getBoardCount() + (showOrderHint() ? 1 : 0);
     }
 
     private int getBoardCount() {

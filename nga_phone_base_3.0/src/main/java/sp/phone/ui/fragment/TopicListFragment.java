@@ -52,6 +52,7 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
 
     private SubBoardSubscriptionOperations.Session mSubscriptionSession;
     private final SubBoardSubscriptionState mToolbarSubscription = new SubBoardSubscriptionState();
+    private boolean mBoardTabsEnabled;
     private TopicListParam mBoardHomeParam;
     private ArrayList<SubBoard> mBoardHomeSubs = new ArrayList<>();
     private List<BoardSubTabs.Tab> mBoardTabs = Collections.emptyList();
@@ -65,6 +66,7 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
     public ComposeView mBoardSubTabsView;
 
     @Override public void onCreate(Bundle savedInstanceState) {
+        mBoardTabsEnabled = BoardSubTabs.isEnabled();
         if (savedInstanceState != null) {
             mBoardHomeParam = savedInstanceState.getParcelable(STATE_HOME);
             ArrayList<SubBoard> saved = savedInstanceState.getParcelableArrayList(STATE_SUBS);
@@ -83,7 +85,8 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
 
     @Override protected TopicListPresenter onCreatePresenter() {
         TopicListPresenter presenter = super.onCreatePresenter();
-        presenter.setBoardSwitching(true);
+        // The route-generation fence is only needed when the top strip can switch routes.
+        presenter.setBoardSwitching(mBoardTabsEnabled);
         return presenter;
     }
 
@@ -148,7 +151,9 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
         if (mBoardHomeParam != null) SubBoardSubscriptionOperations.projectConfirmed(
                 mSubscriptionSession, mBoardHomeParam.fid, mBoardHomeSubs);
         mToolbarSubscription.attach(subBoardParentFid(), mSubscriptionSession, mBoardHomeSubs);
-        SubBoardOrderStore.getInstance().observe(orderScope(), mSubscriptionSession.resultToken(), this);
+        if (mBoardTabsEnabled) {
+            SubBoardOrderStore.getInstance().observe(orderScope(), mSubscriptionSession.resultToken(), this);
+        }
     }
 
     @Override
@@ -156,16 +161,21 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         projectSubBoardConfirmation();
-        rebuildBoardTabs();
-        if (mBoardHomeParam != null && mBoardTabs.stream().noneMatch(
-                tab -> tab.key.equals(BoardSubTabs.routeKey(mRequestParam)))) {
-            selectBoardTab(BoardSubTabs.routeKey(mBoardHomeParam));
+        if (mBoardTabsEnabled) {
+            rebuildBoardTabs();
+            if (mBoardHomeParam != null && mBoardTabs.stream().noneMatch(
+                    tab -> tab.key.equals(BoardSubTabs.routeKey(mRequestParam)))) {
+                selectBoardTab(BoardSubTabs.routeKey(mBoardHomeParam));
+            }
         }
         activity.invalidateOptionsMenu();
     }
 
     private void rebuildBoardTabs() {
-        if (mBoardHomeParam == null) return;
+        if (mBoardHomeParam == null || !mBoardTabsEnabled) {
+            hideBoardTabs();
+            return;
+        }
         mBoardHomeSubs = new ArrayList<>(SubBoardOrderStore.getInstance().project(orderScope(), mBoardHomeSubs));
         mBoardTabs = BoardSubTabs.build(mBoardHomeParam, mBoardHomeSubs);
         String selected = BoardSubTabs.routeKey(mRequestParam);
@@ -175,13 +185,24 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
                 mBoardSubTabsView, mBoardTabs, selected, key -> onMiuixBoardTabSelected(ownerToken, key));
     }
 
+    /** Original form: no header row, no tab routes; sub-boards stay behind the menu entry. */
+    private void hideBoardTabs() {
+        if (mBoardTabs.isEmpty()) return;
+        mBoardTabs = Collections.emptyList();
+        if (mMiuix != null) mMiuix.setBoardTabs(mBoardTabs, "", "");
+        else if (mBoardSubTabsView != null) BoardSubTabsUi.renderClassic(
+                mBoardSubTabsView, mBoardTabs, "", key -> { });
+    }
+
     @Override public void onMiuixBoardTabSelected(String ownerToken, String key) {
-        if (mSubscriptionSession == null || !SubBoardSubscriptionOperations.isCurrent(mSubscriptionSession)
+        if (!mBoardTabsEnabled || mSubscriptionSession == null
+                || !SubBoardSubscriptionOperations.isCurrent(mSubscriptionSession)
                 || !mSubscriptionSession.resultToken().equals(ownerToken) || getView() == null) return;
         selectBoardTab(key);
     }
 
     private void selectBoardTab(String key) {
+        if (!mBoardTabsEnabled) return;
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
                 || getView() == null || mBoardHomeParam == null) return;
@@ -212,6 +233,7 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
     }
 
     @Override public void onOrderChanged() {
+        if (!mBoardTabsEnabled) return;
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
                 || !SubBoardSubscriptionOperations.isCurrent(mSubscriptionSession)) return;
