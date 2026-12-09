@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_title_hide_post_reply_on_scroll">下滑时自动隐藏发帖或回复按键</string>
-    <string name="setting_summary_hide_post_reply_on_scroll">向下浏览时隐藏，向上浏览或回到顶部时恢复；默认关闭。</string>
+    <string name="setting_title_hide_post_reply_on_scroll">隐藏发帖回复按钮</string>
     <string name="title_show_with_app_api">帖子详情兼容模式</string>
     <string name="summary_show_with_app_api">普通方式无法解析帖子时，尝试兼容方式阅读。</string>
 
@@ -347,8 +346,7 @@
     <string name="setting_title_user">账号管理</string>
     <string name="setting_title_black_list">黑名单</string>
     <string name="setting_title_filter_sub_board">过滤版主固定的渣帖子</string>
-    <string name="setting_title_board_sub_tabs">板块顶部子板块切换栏</string>
-    <string name="setting_summary_board_sub_tabs">显示“主页”和已启用子板块的顶部切换栏，可长按拖动排序；关闭时仍从菜单进入子板块</string>
+    <string name="setting_title_board_sub_tabs">板块栏显示</string>
     <string name="setting_nga_domain">NGA域名</string>
     <string name="setting_image_domain">图片域名</string>
     <!-- 输入框的 hint：直接给一个可照抄的完整地址，比描述格式更省事。 -->
