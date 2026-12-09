@@ -85,8 +85,11 @@ public class BoardSubListSubscriptionContractTest {
         String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
         assertTrue("the hint needs a distinct footer view type", adapter.contains("VIEW_TYPE_ORDER_HINT"));
         assertTrue(adapter.contains("上下拖动以排序子板块"));
-        assertTrue("classic keeps only the board rows", adapter.contains("getBoardCount() + (mMiuixStyle ? 1 : 0)"));
-        assertTrue("only the appended Miuix position is the footer", adapter.contains("position == getBoardCount()"));
+        assertTrue("the opt-in flag gates the footer for both appearances",
+                adapter.contains("return mMiuixStyle && mOrderHintEnabled;"));
+        assertTrue("classic keeps only the board rows", adapter.contains("getBoardCount() + (showOrderHint() ? 1 : 0)"));
+        assertTrue("only the appended Miuix position is the footer",
+                adapter.contains("showOrderHint() && position == getBoardCount()"));
         assertTrue("footer binding must return before reading subscription/model data",
                 adapter.contains("if (viewHolderEx.getItemViewType() == VIEW_TYPE_ORDER_HINT)"));
         assertTrue("the footer must not be an ItemTouchHelper drag target",
