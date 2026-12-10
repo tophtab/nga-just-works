@@ -11,9 +11,11 @@ import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.nio.charset.MalformedInputException
 import java.util.Locale
 
 /** THREAD.PAGE / THREAD.PAGE.APP_COMPAT only. No shared interceptors, converters or Cookie lookup. */
@@ -104,16 +106,50 @@ class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factor
                 try {
                     decodeStrict(encoded, charset)
                 } catch (error: CharacterCodingException) {
-                    if (charset != Charset.forName("GBK")) throw error
+                    if (charset != Charset.forName("GBK")) {
+                        if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
+                        throw error
+                    }
                     // NGA may label GB18030 content as GBK. Preserve successful GBK mappings.
-                    decodeStrict(encoded, Charset.forName("GB18030"))
+                    try {
+                        decodeStrict(encoded, Charset.forName("GB18030"))
+                    } catch (fallback: CharacterCodingException) {
+                        // A decodable prefix with only a final incomplete character is a
+                        // truncated document, not an unsupported encoding. Keep FORMAT so the
+                        // existing App/browser recovery can read the same page.
+                        if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
+                        throw fallback
+                    }
                 }
+            } catch (failure: ArticleFailure) {
+                throw failure
             } catch (_: Exception) { throw ArticleFailure(ArticleFailureKind.PROTOCOL) }
         }
 
-        private fun decodeStrict(bytes: ByteArray, charset: Charset): String =
-            charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+        private class TruncatedTail : CharacterCodingException()
+
+        private fun decodeStrict(bytes: ByteArray, charset: Charset): String {
+            val decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            return try {
+                decoder.decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (error: MalformedInputException) {
+                if (truncatedTail(bytes, charset)) throw TruncatedTail()
+                throw error
+            }
+        }
+
+        /** True when the only malformed input is an incomplete sequence at the very end. */
+        private fun truncatedTail(bytes: ByteArray, charset: Charset): Boolean {
+            val decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val input = ByteBuffer.wrap(bytes)
+            val output = CharBuffer.allocate(
+                (bytes.size * decoder.maxCharsPerByte()).toInt().coerceAtLeast(1) + 16)
+            val result = decoder.decode(input, output, true)
+            return result.isMalformed && input.position() > 0 &&
+                input.position() + result.length() == input.limit()
+        }
 
         internal fun charset(contentType: String?): Charset {
             if (contentType == null) return Charset.forName("GBK")
