@@ -978,7 +978,22 @@ public class SubBoardSubscriptionFlowTest {
         }
     }
 
-    @Test public void miuixHintIsTheLastDisabledRowAndCannotStartDragOrSubscription() throws Exception {
+    @Test public void classicAndMiuixShareOnlyTheEnabledTopStripFooterAndFooterCannotStartOrReceiveDrag() throws Exception {
+        for (boolean miuix : List.of(false, true)) {
+            Object disabled = flow(0, miuix, true, false);
+            assertEquals(0, call(disabled, "parentTabCount"));
+            assertEquals(1, call(disabled, "displayRowCount"));
+            assertFalse(bool(disabled, "childHasOrderDrag"));
+            Object enabled = flow(0, miuix, true, true, true);
+            assertEquals(2, call(enabled, "parentTabCount"));
+            assertEquals(2, call(enabled, "displayRowCount"));
+            assertFalse(bool(enabled, "dragFromFooter"));
+            assertEquals(List.of(123), call(enabled, "childOrderFids"));
+            assertEquals(0, call(enabled, "orderWriteCount"));
+        }
+    }
+
+    @Test public void optInHintIsTheLastDisabledRowAndCannotStartDragOrSubscription() throws Exception {
         Object flow = flow(0, true, true);
         assertEquals(2, call(flow, "displayRowCount"));
         int writes = (int) call(flow, "orderWriteCount");
@@ -986,12 +1001,14 @@ public class SubBoardSubscriptionFlowTest {
         assertEquals(List.of(123), call(flow, "childOrderFids"));
         assertEquals(writes, call(flow, "orderWriteCount"));
         assertEquals(0, call(flow, "requestCount"));
-        assertEquals("Classic has no appended hint", 1, call(flow(0, false, true), "displayRowCount"));
+        Object classic = flow(0, false, true, true, true);
+        assertEquals("Classic uses the shared hint when the strip is enabled", 2, call(classic, "displayRowCount"));
+        assertFalse("the footer cannot start a drag", bool(classic, "dragFromFooter"));
     }
 
     @Test public void disabledTopStripKeepsTheOriginalMenuOnlySubBoardForm() throws Exception {
         for (boolean miuix : List.of(false, true)) {
-            Object flow = flow(0, miuix, true, false);
+            Object flow = flow(0, miuix, true, false, false);
             assertEquals("No header tabs without the opt-in", 0, call(flow, "parentTabCount"));
             assertEquals("No appended order hint without the strip", 1, call(flow, "displayRowCount"));
             assertFalse("No drag owner without the strip", bool(flow, "childHasOrderDrag"));
@@ -1142,6 +1159,11 @@ public class SubBoardSubscriptionFlowTest {
     private static Object flow(int type, boolean miuix, boolean subscribed, boolean boardTabs) throws Exception {
         return fixture.getConstructor(int.class, boolean.class, boolean.class, boolean.class)
                 .newInstance(type, miuix, subscribed, boardTabs);
+    }
+
+    private static Object flow(int type, boolean miuix, boolean subscribed, boolean boardTabs, boolean enableTopStrip) throws Exception {
+        return fixture.getConstructor(int.class, boolean.class, boolean.class, boolean.class, boolean.class)
+                .newInstance(type, miuix, subscribed, boardTabs, enableTopStrip);
     }
 
     private static boolean bool(Object flow, String method, Object... arguments) throws Exception {
@@ -1418,7 +1440,7 @@ public class SubBoardSubscriptionFlowTest {
                 }
                 """);
         s.put("android/widget/Checkable.java", "package android.widget; public interface Checkable { void setChecked(boolean checked); boolean isChecked(); void toggle(); }");
-        s.put("android/widget/TextView.java", "package android.widget; public class TextView extends android.view.View { private CharSequence text; public TextView(android.content.Context c) { super(c); } public void setText(CharSequence text) { this.text=text; } public CharSequence getText() { return text; } public void setGravity(int gravity) {} public void setTextSize(int unit,float size) {} }");
+        s.put("android/widget/TextView.java", "package android.widget; public class TextView extends android.view.View { private CharSequence text; public TextView(android.content.Context c) { super(c); } public void setText(CharSequence text) { this.text=text; } public CharSequence getText() { return text; } public void setGravity(int gravity) {} public void setTextSize(int unit,float size) {} public void setTextColor(int color) {} }");
         s.put("android/widget/Switch.java", """
                 package android.widget;
                 public class Switch extends android.view.View implements Checkable {
@@ -1515,6 +1537,7 @@ public class SubBoardSubscriptionFlowTest {
                         public abstract int getMovementFlags(RecyclerView view,RecyclerView.ViewHolder holder);
                         public abstract boolean onMove(RecyclerView view,RecyclerView.ViewHolder holder,RecyclerView.ViewHolder target);
                         public abstract void onSwiped(RecyclerView.ViewHolder holder,int direction);
+                        public boolean canDropOver(RecyclerView view,RecyclerView.ViewHolder current,RecyclerView.ViewHolder target) { return true; }
                         public boolean isLongPressDragEnabled() { return true; }
                         public boolean isItemViewSwipeEnabled() { return true; }
                         public void onSelectedChanged(RecyclerView.ViewHolder holder,int state) {}
@@ -1559,7 +1582,7 @@ public class SubBoardSubscriptionFlowTest {
                 """);
         s.put("gov/anzong/androidnga/ui/fragment/BasePreferenceFragment.java", "package gov.anzong.androidnga.ui.fragment; public class BasePreferenceFragment extends androidx.fragment.app.Fragment {}");
         s.put("com/justwen/androidnga/ui/compose/miuix/MiuixFragment.java", "package com.justwen.androidnga.ui.compose.miuix; public interface MiuixFragment {}");
-        s.put("gov/anzong/androidnga/ui/miuix/MiuixListStyle.java", "package gov.anzong.androidnga.ui.miuix; public class MiuixListStyle { public static void styleList(Object list) {} public static void styleRow(Object row,int[] title,int[] summary) {} public static void styleEmptyText(android.widget.TextView view) {} }");
+        s.put("gov/anzong/androidnga/ui/miuix/MiuixListStyle.java", "package gov.anzong.androidnga.ui.miuix; public class MiuixListStyle { public static void styleList(Object list) {} public static void styleRow(Object row,int[] title,int[] summary) {} public static void styleEmptyText(android.widget.TextView view) {} public static void styleOrderHint(android.widget.TextView view) { view.setTextColor(0); } }");
         s.put("com/justwen/androidnga/ui/compose/miuix/MiuixChromeKt.java", "package com.justwen.androidnga.ui.compose.miuix; public class MiuixChromeKt { public static boolean isMiuixHost(android.app.Activity activity) { return activity.miuix; } }");
         s.put("sp/phone/ui/adapter/BoardSubListMiuixSwitch.java", """
                 package sp.phone.ui.adapter;
@@ -1743,9 +1766,13 @@ public class SubBoardSubscriptionFlowTest {
                 private int snapshotGeneration=-1,firstMenuGeneration,menuBatches;
                 private boolean firstSubBoardEnabled,twoRows;
                 private boolean returned;
+                private boolean hintEnabled;
                 private Intent capturedNavigation;
                 public SubscriptionFlow(int type,boolean miuix,boolean subscribed,boolean boardTabs) {
-                    this.type=type; this.miuix=miuix;
+                    this(type,miuix,subscribed,boardTabs,boardTabs);
+                }
+                public SubscriptionFlow(int type,boolean miuix,boolean subscribed,boolean boardTabs,boolean hintEnabled) {
+                    this.type=type; this.miuix=miuix; this.hintEnabled=hintEnabled;
                     gov.anzong.androidnga.base.util.PreferenceUtils.putData(
                             gov.anzong.androidnga.common.PreferenceKey.KEY_BOARD_SUB_TABS, boardTabs);
                     // Every flow has a separate synthetic account namespace; no app-scoped owner reset API is required.
@@ -1889,7 +1916,27 @@ public class SubBoardSubscriptionFlowTest {
                 }
                 public void recreateChildView() {
                     RecyclerViewEx list=(RecyclerViewEx)child.onCreateView(LayoutInflater.from(childHost),new ViewGroup(childHost),null);
-                    childList=list; child.onViewCreated(list,null); adapter=(BoardSubListAdapter)list.getAdapter(); holder=adapter.onCreateViewHolder(list,0); rebind();
+                    childList=list; child.onViewCreated(list,null); adapter=(BoardSubListAdapter)list.getAdapter();
+                    holder=adapter.onCreateViewHolder(list,0); rebind();
+                }
+                public boolean dragFromFooter() {
+                    try {
+                        Field field=BoardSubListFragment.class.getDeclaredField("mOrderTouchHelper"); field.setAccessible(true);
+                        Object helper=field.get(child);
+                        Field callbackField=helper.getClass().getDeclaredField("mCallback"); callbackField.setAccessible(true);
+                        var callback=(androidx.recyclerview.widget.ItemTouchHelper.Callback)callbackField.get(helper);
+                        var footer=row(adapter.getItemCount()-1);
+                        return callback.getMovementFlags(childList,footer)!=0;
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                }
+                public boolean dropOnFooter() {
+                    try {
+                        Field field=BoardSubListFragment.class.getDeclaredField("mOrderTouchHelper"); field.setAccessible(true);
+                        Object helper=field.get(child);
+                        Field callbackField=helper.getClass().getDeclaredField("mCallback"); callbackField.setAccessible(true);
+                        var callback=(androidx.recyclerview.widget.ItemTouchHelper.Callback)callbackField.get(helper);
+                        return callback.canDropOver(childList,row(0),row(adapter.getItemCount()-1));
+                    } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
                 }
                 private void rebind() { if (adapter!=null) adapter.bindViewHolder(holder,0); }
                 private SubBoard bean() { return (SubBoard)holder.mCheckableView.getTag(); }

@@ -1,5 +1,6 @@
 package sp.phone.mvp.contract;
 
+import android.content.Intent;
 import android.net.Uri;
 
 import java.util.List;
@@ -11,6 +12,8 @@ import sp.phone.task.TopicPostTask.CallBack;
 public interface TopicPostContract {
 
     interface View {
+
+        void setResult(int resultCode, Intent data);
 
         void hideUploadFileProgressBar();
 

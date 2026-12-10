@@ -42,9 +42,9 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
         mOrderHintEnabled = orderHintEnabled;
     }
 
-    private boolean showOrderHint() {
-        return mMiuixStyle && mOrderHintEnabled;
-    }
+    private boolean showOrderHint() { return mOrderHintEnabled; }
+
+    public boolean isBoardPosition(int position) { return position >= 0 && position < getBoardCount(); }
 
 
     private List<SubBoard> mBoardList;
@@ -86,7 +86,7 @@ public class BoardSubListAdapter extends RecyclerView.Adapter<BoardSubListAdapte
             hint.setLongClickable(false);
             hint.setFocusable(false);
             hint.setEnabled(false);
-            MiuixListStyle.styleEmptyText(hint);
+            MiuixListStyle.styleOrderHint(hint);
             return new ViewHolderEx(hint);
         }
 

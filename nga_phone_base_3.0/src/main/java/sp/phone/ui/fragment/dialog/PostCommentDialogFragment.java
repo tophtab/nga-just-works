@@ -1,8 +1,10 @@
 package sp.phone.ui.fragment.dialog;
 
+
 import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
 import android.os.Bundle;
+
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -16,6 +18,8 @@ import gov.anzong.androidnga.common.util.NLog;
 
 public class PostCommentDialogFragment extends BaseDialogFragment implements
         PostCommentTask.OnPostCommentFinishedListener {
+
+    public static final String RESULT_KEY_ARGUMENT = "post_comment_result_key";
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
@@ -80,7 +84,14 @@ public class PostCommentDialogFragment extends BaseDialogFragment implements
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
-                getDialog().dismiss();
+                int tid = getArguments() == null ? 0 : getArguments().getInt("tid", 0);
+                String key = getArguments() == null ? null : getArguments().getString(RESULT_KEY_ARGUMENT);
+                if (tid > 0 && key != null) {
+                    Bundle replyResult = new Bundle();
+                    replyResult.putInt(sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, tid);
+                    getParentFragmentManager().setFragmentResult(key, replyResult);
+                }
+                dismiss();
             }
         }
     }

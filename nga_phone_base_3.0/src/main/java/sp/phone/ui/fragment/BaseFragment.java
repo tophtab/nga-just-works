@@ -81,6 +81,10 @@ public abstract class BaseFragment extends Fragment {
         }
     }
 
+    public void setResult(int resultCode, android.content.Intent data) {
+        if (mActivity != null) mActivity.setResult(resultCode, data);
+    }
+
     @Override
     public void onResume() {
         if (mActivity != null) {
