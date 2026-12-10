@@ -85,9 +85,9 @@ public class BoardSubListSubscriptionContractTest {
         String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
         assertTrue("the hint needs a distinct footer view type", adapter.contains("VIEW_TYPE_ORDER_HINT"));
         assertTrue(adapter.contains("上下拖动以排序子板块"));
-        assertTrue("the opt-in flag gates the footer for both appearances",
-                adapter.contains("return mMiuixStyle && mOrderHintEnabled;"));
-        assertTrue("classic keeps only the board rows", adapter.contains("getBoardCount() + (showOrderHint() ? 1 : 0)"));
+        assertTrue("the 6.4.7 opt-in gates this footer for either appearance",
+                adapter.contains("return mOrderHintEnabled;"));
+        assertTrue(adapter.contains("getBoardCount() + (showOrderHint() ? 1 : 0)"));
         assertTrue("only the appended Miuix position is the footer",
                 adapter.contains("showOrderHint() && position == getBoardCount()"));
         assertTrue("footer binding must return before reading subscription/model data",
@@ -95,15 +95,15 @@ public class BoardSubListSubscriptionContractTest {
         assertTrue("the footer must not be an ItemTouchHelper drag target",
                 adapter.contains("itemView.setEnabled(false)"));
         String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.java");
-        assertTrue("disabled footer holders get no ItemTouchHelper movement flags",
-                fragment.contains("if (!isOrderScopeCurrent() || !holder.itemView.isEnabled()) return 0;"));
+        assertTrue("disabled footer cannot start drag", fragment.contains("!holder.itemView.isEnabled()"));
+        assertTrue("out-of-board drop is rejected", fragment.contains("to >= mBoardList.size()"));
         assertTrue("footer positions are passed through only to the model-order guard",
                 fragment.contains("mOrderDrag.move(mBoardList, from, to)"));
         String order = source("sp/phone/task/SubBoardOrderResolver.java");
         assertTrue("the order model rejects a footer position outside the board list",
                 order.contains("to >= projection.size()"));
-        assertTrue("Miuix footer text uses the list's muted summary color",
-                adapter.contains("MiuixListStyle.styleEmptyText"));
+        assertTrue("both rows reuse the Miuix summary palette",
+                adapter.contains("MiuixListStyle.styleOrderHint(hint)"));
         assertTrue("board notifications must exclude the footer", adapter.contains("i < getBoardCount()"));
     }
 

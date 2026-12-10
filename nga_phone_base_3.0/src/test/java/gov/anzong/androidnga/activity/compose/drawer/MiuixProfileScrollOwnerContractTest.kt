@@ -21,14 +21,15 @@ class MiuixProfileScrollOwnerContractTest {
         assertTrue(gate.contains("selectedId,navigationPending,pagerDragged,pager.currentPage,pager.settledPage,pager.currentPageOffsetFraction"))
     }
 
-    @Test fun avatarMenuRetiresProfileAndReindexesOnlyAccountSwitchesAndLogin() {
+    @Test fun profileMenuRetainsOnlyAccountSwitchesAndLogin() {
         val home = compact(source("MiuixHomeScreen.kt"))
-        val account = home.substringAfter("privatefunMiuixHomeAccount(").substringBefore("internalfunaccountLabel")
+        assertFalse(home.contains("MiuixHomeAccount("))
+        val account = compact(source("MiuixProfileAccountMenu.kt")).substringBefore("internalfunaccountLabel")
         assertFalse(account.contains("查看个人资料"))
         assertFalse(account.contains("查看资料或切换账号"))
         assertFalse(home.contains("onAccountClick"))
         assertTrue(account.contains("users.map{\"切换到\${accountLabel(it)}\"}+\"登录账号\""))
-        assertTrue(account.contains("isSelected=user!=null&&option<users.size&&option==index"))
+        assertTrue(account.contains("isSelected=option<users.size&&option==index"))
         assertTrue(account.contains("UserManager.setActiveIndex(option)"))
         assertFalse(account.contains("option-1"))
         val caller = source("NavigationDrawerFragment.kt").substringAfter("private fun MiuixHome()").substringBefore("private fun getTopAppBarData")

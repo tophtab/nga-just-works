@@ -1,5 +1,6 @@
 package sp.phone.ui.fragment;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -64,6 +65,7 @@ import sp.phone.view.RecyclerViewEx;
 public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> implements ArticleListContract.View {
 
     private static final String TAG = ArticleListFragment.class.getSimpleName();
+    private String mPostCommentResultKey;
 
     @BindView(R.id.list)
     public RecyclerViewEx mListView;
@@ -299,6 +301,15 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
         initData();
         super.onCreate(savedInstanceState);
+        if (!mRequestParam.loadCache) {
+            mPostCommentResultKey = "post_comment:" + mRequestParam.tid + ":" + mRequestParam.page
+                    + ":" + mRequestParam.readerGeneration;
+            requireActivity().getSupportFragmentManager().setFragmentResultListener(
+                    mPostCommentResultKey, this, (key, result) -> {
+                        int tid = result.getInt(sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, 0);
+                        if (tid > 0) getReaderViewModel().refreshAfterReply(tid);
+                    });
+        }
     }
 
     private void initData() {
@@ -635,8 +646,23 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
     }
 
     @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (resultCode == Activity.RESULT_OK && requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST) {
+            int tid = data == null ? 0 : data.getIntExtra(
+                    sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, 0);
+            ArticleShareViewModel reader = getReaderViewModel();
+            if (tid <= 0 || (tid == mRequestParam.tid && !reader.refreshAfterReply(tid))) {
+                reader.setRefreshPage(mRequestParam.page);
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
     public void showPostCommentDialog(String prefix, Bundle bundle) {
         BaseDialogFragment df = new PostCommentDialogFragment();
+        bundle.putString(PostCommentDialogFragment.RESULT_KEY_ARGUMENT, mPostCommentResultKey);
         df.setArguments(bundle);
         df.show(getActivity().getSupportFragmentManager());
     }

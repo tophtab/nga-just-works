@@ -1,16 +1,13 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -22,14 +19,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,27 +44,19 @@ import androidx.compose.runtime.snapshotFlow
 
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.ui.compose.miuix.MiuixAction
 import com.justwen.androidnga.ui.compose.miuix.MiuixActions
-import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.toMiuixAction
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
-import com.justwent.androidnga.bu.UserManager
-import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardContent
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.activity.compose.board.MiuixAdaptiveHomePage
@@ -74,17 +64,11 @@ import gov.anzong.androidnga.ui.TabletSplit
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import sp.phone.common.User
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 internal class MiuixDrawerEntry(val title: String, val icon: ImageVector, val onClick: () -> Unit)
 
@@ -114,7 +98,6 @@ internal fun MiuixHomeScreen(
 
         var navigationJob by remember { mutableStateOf<Job?>(null) }
         var favoriteReordering by remember { mutableStateOf(false) }
-        var accountMenuOpen by remember { mutableStateOf(false) }
         val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
         val profileActive by remember {
             derivedStateOf {
@@ -169,15 +152,22 @@ internal fun MiuixHomeScreen(
                 containerColor = MiuixTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    // The bar spans both the rail and page, so the title is window-centred.
+                    // Use the native leading slot so the title stays start-aligned without an avatar.
                     MiuixChromeTopBar(navigationSurface.chrome) {
                     SmallTopAppBar(
-                        title = title,
+                        title = "",
+                        navigationIconPadding = MiuixCardHorizontalMargin,
                         color = navigationSurface.chrome.topBarColor,
                         actionIconPadding = MiuixCardHorizontalMargin,
                         navigationIcon = {
-                            if (!persistentRail) MiuixHomeAccount(onLogin, false,
-                                accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })
+                            Text(
+                                text = title,
+                                style = MiuixTheme.textStyles.title3,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = maxWidth / 2).semantics { heading() },
+                            )
                         },
                         actions = {
                             // These two legacy home routes are already present in the profile's
@@ -213,10 +203,7 @@ internal fun MiuixHomeScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                     Box(Modifier.width(if (persistentRail) MIUIX_HOME_RAIL_WIDTH_DP.dp else 0.dp).fillMaxHeight()
                         .padding(top = padding.calculateTopPadding())) {
-                        if (persistentRail) MiuixHomeCategoryRail(selectedId, header = {
-                            MiuixHomeAccount(onLogin, true,
-                                accountMenuOpen, { accountMenuOpen = true }, { accountMenuOpen = false })
-                        }, onSelect = select)
+                        if (persistentRail) MiuixHomeCategoryRail(selectedId, header = {}, onSelect = select)
                     }
                     CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides padding.calculateTopPadding()) {
                     HorizontalPager(
@@ -244,7 +231,7 @@ internal fun MiuixHomeScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 active = profileActive,
                                 contentBottomPadding = listBottomPadding,
-                                onAccountMenu = { accountMenuOpen = true },
+                                onLogin = onLogin,
                             )
                         }
                     }
@@ -288,81 +275,3 @@ private fun MiuixAllBoardsPage(viewModel: ForumBoardViewModel, includeSystemBott
         },
     )
 }
-
-/** Avatar and name are the only hosts of the login/account menu, on every form factor. */
-@Composable
-private fun MiuixHomeAccount(
-    onLogin: () -> Unit,
-    expanded: Boolean,
-    open: Boolean,
-    onOpen: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val users by UserManager.getUserListLiveData().observeAsState(emptyList())
-    val activeIndex by UserManager.getActiveIndexLiveData().observeAsState(0)
-    val index = (activeIndex ?: 0).coerceAtLeast(0) % users.size.coerceAtLeast(1)
-    val user = users.getOrNull(index)
-    LaunchedEffect(expanded) { onDismiss() }
-    val fallback = if (user == null) painterResource(R.drawable.drawerdefaulticon)
-        else painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
-    Box(Modifier.padding(horizontal = if (expanded) 12.dp else 4.dp)) {
-        Row {
-            IconButton(onClick = onOpen) {
-                Image(
-                    painter = if (user?.avatarUrl.isNullOrEmpty()) fallback
-                        else rememberAsyncImagePainter(user.avatarUrl, placeholder = fallback, error = fallback),
-                    contentDescription = if (user == null) "账号菜单" else "账号：${accountLabel(user)}，切换账号",
-                    contentScale = ContentScale.Crop,
-                    colorFilter = if (user == null) ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary) else null,
-                    modifier = Modifier.size(36.dp).clip(CircleShape),
-                )
-            }
-            if (expanded) Text(user?.let(::accountLabel) ?: "未登录", maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, top = 12.dp).clickable(onClick = onOpen))
-        }
-        WindowListPopup(
-            show = open,
-            popupPositionProvider = MiuixPopupMenu.BelowEndPositionProvider,
-            alignment = PopupPositionProvider.Align.TopStart,
-            onDismissRequest = onDismiss,
-        ) {
-            val options = if (user == null) listOf("登录账号")
-                else users.map { "切换到 ${accountLabel(it)}" } + "登录账号"
-            ListPopupColumn {
-                options.forEachIndexed { option, label ->
-                    DropdownImpl(
-                        text = label, optionSize = options.size, index = option,
-                        isSelected = user != null && option < users.size && option == index,
-                        onSelectedIndexChange = {
-                            onDismiss()
-                            when {
-                                user == null || option == options.lastIndex -> onLogin()
-                                else -> UserManager.setActiveIndex(option)
-                            }
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-internal fun accountLabel(account: User): String {
-    val name = account.nickName?.takeIf { it.isNotEmpty() } ?: "UID ${account.userId}"
-    return ellipsizeColumns(name, MAX_LABEL_WIDTH)
-}
-
-internal fun ellipsizeColumns(text: String, maxColumns: Int): String {
-    fun columns(c: Char) = if (c.code >= 0x2E80) 2 else 1
-    if (text.sumOf(::columns) <= maxColumns) return text
-    val out = StringBuilder()
-    var used = 0
-    for (c in text) {
-        if (used + columns(c) > maxColumns - 1) break
-        out.append(c)
-        used += columns(c)
-    }
-    return out.append('…').toString()
-}
-
-private const val MAX_LABEL_WIDTH = 20

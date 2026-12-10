@@ -29,6 +29,8 @@ import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.LauncherSubActivity;
 import gov.anzong.androidnga.activity.TopicListActivity;
 import gov.anzong.androidnga.ui.miuix.BoardSubTabsUi;
+import sp.phone.view.ClassicBoardSwipePolicy;
+import sp.phone.view.ClassicBoardSwipeContainer;
 import sp.phone.mvp.presenter.TopicListPresenter;
 import sp.phone.param.TopicListParam;
 import gov.anzong.androidnga.arouter.ARouterConstants;
@@ -183,6 +185,12 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
         if (mMiuix != null) mMiuix.setBoardTabs(mBoardTabs, selected, ownerToken);
         else if (mBoardSubTabsView != null) BoardSubTabsUi.renderClassic(
                 mBoardSubTabsView, mBoardTabs, selected, key -> onMiuixBoardTabSelected(ownerToken, key));
+        View root = getView();
+        if (root != null && root.findViewById(R.id.main_content) instanceof ClassicBoardSwipeContainer) {
+            ClassicBoardSwipeContainer classic = (ClassicBoardSwipeContainer) root.findViewById(R.id.main_content);
+            if (mMiuix == null) classic.bindBoardSwipe(this::classicBoardSwipeScope, this::selectAdjacentBoardTab);
+            else classic.detachBoardSwipe();
+        }
     }
 
     /** Original form: no header row, no tab routes; sub-boards stay behind the menu entry. */
@@ -199,6 +207,28 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
                 || !SubBoardSubscriptionOperations.isCurrent(mSubscriptionSession)
                 || !mSubscriptionSession.resultToken().equals(ownerToken) || getView() == null) return;
         selectBoardTab(key);
+    }
+
+    /** Captured at DOWN and revalidated at UP: account epoch + root route + selected route. */
+    private String classicBoardSwipeScope() {
+        if (mMiuix != null || getView() == null || mBoardHomeParam == null || mRequestParam == null
+                || mBoardTabs.size() <= 1 || mSubscriptionSession == null
+                || !SubBoardSubscriptionOperations.isCurrent(mSubscriptionSession)) return null;
+        return mSubscriptionSession.resultToken() + "\n" + BoardSubTabs.routeKey(mBoardHomeParam)
+                + "\n" + BoardSubTabs.routeKey(mRequestParam);
+    }
+
+    private void selectAdjacentBoardTab(String gestureScope, ClassicBoardSwipePolicy.Direction direction) {
+        if (gestureScope == null || !gestureScope.equals(classicBoardSwipeScope())) return;
+        List<SubBoard> projected = SubBoardOrderStore.getInstance().project(orderScope(), mBoardHomeSubs);
+        List<BoardSubTabs.Tab> current = BoardSubTabs.build(mBoardHomeParam, projected);
+        int selected = -1;
+        String key = BoardSubTabs.routeKey(mRequestParam);
+        for (int i = 0; i < current.size(); i++) {
+            if (current.get(i).key.equals(key)) { selected = i; break; }
+        }
+        Integer target = ClassicBoardSwipePolicy.target(selected, current.size(), direction);
+        if (target != null) selectBoardTab(current.get(target).key);
     }
 
     private void selectBoardTab(String key) {
@@ -298,6 +328,10 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
 
     @Override
     public void onDestroyView() {
+        View root = getView();
+        if (root != null && root.findViewById(R.id.main_content) instanceof ClassicBoardSwipeContainer) {
+            ((ClassicBoardSwipeContainer) root.findViewById(R.id.main_content)).detachBoardSwipe();
+        }
         if (mFabRefreshRepeater != null) {
             mFabRefreshRepeater.detach(mFab);
             mFabRefreshRepeater = null;

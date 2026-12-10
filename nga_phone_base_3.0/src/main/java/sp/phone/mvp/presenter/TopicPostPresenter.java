@@ -1,6 +1,7 @@
 package sp.phone.mvp.presenter;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.net.Uri;
 
 import java.util.List;
@@ -163,7 +164,17 @@ public class TopicPostPresenter extends BasePresenter<TopicPostFragment, TopicPo
                 mBaseView.showToast(result);
             }
             if (isSuccess) {
-                mBaseView.setResult(Activity.RESULT_OK);
+                if (mPostParam != null && PostParam.ACTION_REPLY.equals(mPostParam.getPostAction())) {
+                    Intent replyResult = new Intent();
+                    try {
+                        replyResult.putExtra(PostParam.EXTRA_REPLY_REFRESH_TID, Integer.parseInt(mPostParam.getPostTid()));
+                        mBaseView.setResult(Activity.RESULT_OK, replyResult);
+                    } catch (NumberFormatException ignored) {
+                        mBaseView.setResult(Activity.RESULT_OK);
+                    }
+                } else {
+                    mBaseView.setResult(Activity.RESULT_OK);
+                }
                 mBaseView.finish();
             }
         }

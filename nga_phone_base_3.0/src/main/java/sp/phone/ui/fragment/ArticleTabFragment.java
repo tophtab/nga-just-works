@@ -470,7 +470,13 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST && resultCode == Activity.RESULT_OK) {
-            getActivityViewModel().setRefreshPage(mCurrentPage);
+            ArticleShareViewModel reader = getActivityViewModel();
+            int tid = data == null ? 0 : data.getIntExtra(
+                    sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, 0);
+            if (tid <= 0 || (tid == mRequestParam.tid && !reader.refreshAfterReply(tid))) {
+                // Preserve current-page refresh for author/lookup and legacy edit results.
+                reader.setRefreshPage(mCurrentPage);
+            }
         } else if (requestCode == ActivityUtils.REQUEST_CODE_JUMP_PAGE && resultCode == Activity.RESULT_OK && data != null) {
             if (data.hasExtra("page")) {
                 int position = mPagerAdapter.positionOfPage(data.getIntExtra("page", 1));
