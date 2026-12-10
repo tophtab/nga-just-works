@@ -1,6 +1,6 @@
 # 最小实现审查（本地轨道）
 
-来源：`.hermes/plans/2026-12-07-appearance-stats-dimensions.md`、`.hermes/plans/2026-12-01-appearance-statistics.md`、根 `AGENTS.md`、Trellis workflow、network-foundation、android-quality、Miuix appearance contract，以及 Cloudflare 官方 Access / D1 prepared statements / RateLimit / multipart upload 文档。
+来源：`.hermes/plans/2026-12-07-appearance-stats-dimensions.md`、`.hermes/plans/2026-12-01-appearance-statistics.md`、根 `AGENTS.md`、network-foundation、android-quality、Miuix appearance contract，以及 Cloudflare 官方 Access / D1 prepared statements / RateLimit / multipart upload 文档。
 
 ## 审查结论与边界
 
