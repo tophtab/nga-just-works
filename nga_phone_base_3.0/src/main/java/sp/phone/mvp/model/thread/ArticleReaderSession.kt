@@ -49,6 +49,15 @@ class ArticleReaderSession @JvmOverloads constructor(query: ArticleQuery, initia
         key.source == state.source && key.pageSize == state.pageSize && key.owner == state.owner
 
     fun select(page: Int) { state = state.copy(currentPage = page) }
+
+    /** Invalidate all cached pages after a confirmed reply in this exact full topic. */
+    fun invalidatePagesForReply(tid: Int): Boolean {
+        if (state.query.kind != ArticleQueryKind.FULL || state.query.tid != tid) return false
+        handoff = null
+        state = state.copy(generation = state.generation + 1, paging = null, pendingAnchor = null)
+        return true
+    }
+
     fun setAnchor(anchor: ArticleAnchor) {
         if (anchor.generation == state.generation) state = state.copy(pendingAnchor = anchor)
     }

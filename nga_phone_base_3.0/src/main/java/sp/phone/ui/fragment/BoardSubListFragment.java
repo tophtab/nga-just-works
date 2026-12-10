@@ -156,6 +156,7 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
                 }
                 int from = holder.getAdapterPosition();
                 int to = target.getAdapterPosition();
+                if (from < 0 || to < 0 || from >= mBoardList.size() || to >= mBoardList.size()) return false;
                 if (!mOrderDrag.move(mBoardList, from, to)) return false;
                 // Projection and notification only; drop is the sole persistence boundary.
                 mListAdapter.notifyItemMoved(from, to);

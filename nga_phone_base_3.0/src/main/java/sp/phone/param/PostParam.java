@@ -10,6 +10,9 @@ import sp.phone.util.StringUtils;
 
 public class PostParam implements Parcelable {
 
+    public static final String ACTION_REPLY = "reply";
+    public static final String EXTRA_REPLY_REFRESH_TID = "reply_refresh_tid";
+
     private boolean mAnonymous;
 
     private StringBuilder mAttachments;

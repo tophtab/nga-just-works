@@ -74,8 +74,8 @@ The only top-level stable IDs are `bookmark`, `all` and `profile`. The first
 keeps the existing favourites; All embeds the original five non-bookmark category
 tabs and grids; Profile embeds the account-owned legacy profile information and
 all self-eligible legacy operations, including the existing More-menu routes.
-The avatar/name account popup retains the independent profile route. Do not add
-a trailing Full Profile shortcut in place of missing embedded functionality.
+The profile identity card owns account switching and login. Do not add a trailing
+Full Profile shortcut in place of missing embedded functionality.
 The outer native Pager owns horizontal swipes between all three destinations;
 the inner All category Pager has user scrolling disabled while category labels
 remain click-selectable. Bookmark drag reorder temporarily locks outer navigation.
@@ -98,11 +98,17 @@ not apply the gutter to the recorded page viewport or other navigation styles.
 The OS4 recorded viewport must extend underneath the capsule; place bottom avoidance in each grid/profile list's contentPadding so
 the last item can still scroll above it. Normal/floating/classic padding remains.
 
-Wide tablet panes use a three-item rail and a full-window top bar. Centre the
-title relative to the whole window, not the content area right of the rail.
-The account header has only avatar/name, with no extra account subtitle. Login
-exists only in their account popup, never duplicated in the overflow menu or
-profile empty-state actions. Keep previous My Topics/Replies/Cache/Messages/
+Wide tablet panes use a three-item rail and a full-window top bar. The app title
+stays start-aligned in the native leading slot on both compact and rail layouts;
+the bar and rail no longer own an avatar, name, or account-popup placeholder.
+Place an accessible switch-account icon at the far end of the self-profile
+avatar/name/UID BasicComponent. Its anchored native popup retains saved-account
+selection and one trailing Login item, including when no account is logged in.
+Retire popup state on profile deactivation, host stop, account replacement, or
+selection change. Retained callbacks re-check the live account snapshot and host
+lifecycle before selecting an index or opening Login. Other-user profiles never
+expose this control. Do not duplicate Login in the global overflow or profile
+empty-state actions. Keep previous My Topics/Replies/Cache/Messages/
 Favourites/Settings routes in More. Notification remains between Search and More.
 Classic menus, ordering and notification placement remain untouched.
 
