@@ -160,6 +160,19 @@ class ArticleByteClientTest {
         }
     }
 
+    @Test fun decodablePrefixWithIncompleteFinalCharacterIsFormatForAppFallback() {
+        val bytes = "{\"data\":{\"content\":\"合成".toByteArray(Charset.forName("GBK")) +
+            byteArrayOf(0xd1.toByte())
+        for (header in listOf("text/javascript; charset=GBK", "application/json", null)) {
+            val body = TestBody(bytes)
+            val (observer, factory) = read(body, operation(ArticleSource.READ_PHP), contentType = header)
+            failure(observer, ArticleFailureKind.FORMAT)
+            assertTrue((observer.errors().single() as ArticleFailure).allowsAppFallback())
+            assertEquals(1, factory.calls.size)
+            assertTrue(body.closed)
+        }
+    }
+
     @Test fun validGbkRetainsItsMappingInsteadOfBeingDecodedAsGb18030() {
         // This valid GBK pair maps to U+FE10 under GB18030 on the JVM.
         val body = TestBody(byteArrayOf(0xa6.toByte(), 0xd9.toByte()))
