@@ -68,7 +68,6 @@
 
 - [nga-analyzer](https://github.com/noer25/nga-analyzer) — 详细分析提示词设计参考
 - [LINUX DO 社区](https://linux.do/)
-- 给 AI 立规矩的开源框架：[trellis](https://github.com/mindfold-ai/Trellis)
 
 ## 风险说明
 
