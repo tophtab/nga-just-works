@@ -103,7 +103,8 @@ class MiuixHomeNavigationContractTest {
         val fragment = source(drawer + "NavigationDrawerFragment.kt")
         val miuix = fragment.substringAfter("private fun MiuixHome()").substringBefore("private fun getTopAppBarData")
         assertFalse(miuix.contains("MiuixDrawerEntry(\"登录账号\""))
-        assertTrue(home.contains("listOf(\"登录账号\")"))
+        assertFalse(home.contains("MiuixHomeAccount("))
+        assertTrue(source(drawer + "MiuixProfileAccountMenu.kt").contains("+ \"登录账号\""))
         assertTrue(home.contains("Column") || home.contains("Row"))
         assertTrue(fragment.substringAfter("fun NavigationDrawerView()").contains("最近被喷"))
     }

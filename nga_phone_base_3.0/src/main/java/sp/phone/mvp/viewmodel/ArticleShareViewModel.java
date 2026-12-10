@@ -45,6 +45,14 @@ public class ArticleShareViewModel extends ViewModel {
     public ArticleReaderSession getReaderSession() { return mReaderSession; }
     public LiveData<ArticleReaderState> getReaderState() { return mReaderState; }
 
+    public boolean refreshAfterReply(int tid) {
+        if (mReaderSession == null || !mReaderSession.invalidatePagesForReply(tid)) return false;
+        mRefreshPage.setValue(null);
+        mCachePage.setValue(null);
+        publishReaderState();
+        return true;
+    }
+
     public boolean ensureEnvironment(String fingerprint, boolean enabled, String owner, String origin, int page) {
         boolean changed = mReaderSession.ensureEnvironment(fingerprint, enabled, owner, origin, page);
         if (changed) publishReaderState();

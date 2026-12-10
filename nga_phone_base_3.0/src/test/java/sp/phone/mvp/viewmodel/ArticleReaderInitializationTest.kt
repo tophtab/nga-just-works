@@ -60,6 +60,42 @@ class ArticleReaderInitializationTest {
         assertFalse(current.consumeAnchor(pendingJump))
     }
 
+    @Test fun replyInvalidatesTheMatchingFullThreadAndRetainsOnlyItsSelectedPage() {
+        val vm = ArticleShareViewModel()
+        val param = launch()
+        val reader = vm.initializeReader(param)
+        reader.ensureEnvironment("account", false, null, "https://bbs.nga.cn", param.page)
+        val stalePage = reader.key(param.page)
+        vm.setPrefetchPages(listOf(8, 10))
+        vm.setRefreshPage(param.page)
+        vm.setCachePage(param.page)
+
+        assertTrue(vm.refreshAfterReply(param.tid))
+        assertEquals(2L, reader.state().generation)
+        assertEquals(param.page, reader.state().currentPage)
+        assertNull(reader.state().paging)
+        assertFalse(reader.accepts(stalePage))
+        assertTrue(vm.prefetchPages.value!!.isEmpty())
+        assertNull(vm.refreshPage.value)
+        assertNull(vm.cachePage.value)
+        assertFalse(vm.refreshAfterReply(param.tid + 1))
+        assertEquals(2L, reader.state().generation)
+    }
+
+    @Test fun replyDoesNotInvalidateLookupOrAuthorQueries() {
+        val vm = ArticleShareViewModel()
+        val lookup = launch().apply { pid = 50173; searchPost = 1 }
+        val reader = vm.initializeReader(lookup)
+        val generation = reader.state().generation
+        assertFalse(vm.refreshAfterReply(lookup.tid))
+        assertEquals(generation, reader.state().generation)
+        val author = launch().apply { authorId = 42 }
+        vm.resetReader(author)
+        val authorGeneration = vm.readerSession.state().generation
+        assertFalse(vm.refreshAfterReply(author.tid))
+        assertEquals(authorGeneration, vm.readerSession.state().generation)
+    }
+
     @Test fun showAllStartsFullThreadAtFirstPageWithoutReplyAnchor() {
         val vm = ArticleShareViewModel()
         val lookup = launch().apply { pid = 50173; authorId = 42; searchPost = 1 }

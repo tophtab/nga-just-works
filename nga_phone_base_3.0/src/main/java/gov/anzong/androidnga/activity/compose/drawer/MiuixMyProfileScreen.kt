@@ -52,7 +52,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun MiuixMyProfileScreen(
     modifier: Modifier = Modifier,
-    onAccountMenu: () -> Unit,
+    onLogin: () -> Unit,
     active: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
     profileTarget: MiuixMyProfileTarget? = null,
@@ -60,14 +60,14 @@ internal fun MiuixMyProfileScreen(
     if (profileTarget != null) {
         MiuixOtherProfileScreen(profileTarget, modifier, contentBottomPadding)
     } else {
-        MiuixMyProfileSelfScreen(modifier, onAccountMenu, active, contentBottomPadding)
+        MiuixMyProfileSelfScreen(modifier, onLogin, active, contentBottomPadding)
     }
 }
 
 @Composable
 private fun MiuixMyProfileSelfScreen(
     modifier: Modifier = Modifier,
-    onAccountMenu: () -> Unit,
+    onLogin: () -> Unit,
     active: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
 ) {
@@ -203,7 +203,9 @@ private fun MiuixMyProfileSelfScreen(
                                 modifier = Modifier.padding(end = 16.dp).size(64.dp).clip(CircleShape),
                             )
                         },
-                        onClick = onAccountMenu,
+                        endActions = {
+                            MiuixProfileAccountMenu(onLogin = onLogin, enabled = active && started.value)
+                        },
                     )
                 }
             }

@@ -35,6 +35,15 @@ object MiuixListStyle {
         forEach(view) { if (it is TextView) it.setTextColor(summary) }
     }
 
+    /** Muted instructional text for classic and Miuix settings rows. */
+    @JvmStatic
+    fun orderHintColor(view: View): Int = ContextCompat.getColor(view.context, R.color.miuix_on_surface_summary)
+
+    @JvmStatic
+    fun styleOrderHint(view: TextView) {
+        view.setTextColor(orderHintColor(view))
+    }
+
     @JvmStatic
     fun styleList(list: RecyclerView) {
         val density = list.resources.displayMetrics.density

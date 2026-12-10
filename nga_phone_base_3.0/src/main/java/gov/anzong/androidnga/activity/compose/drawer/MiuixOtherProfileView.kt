@@ -67,7 +67,7 @@ internal object MiuixOtherProfileView {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 NgaMiuixTheme {
-                    MiuixMyProfileScreen(onAccountMenu = {}, profileTarget = target)
+                    MiuixMyProfileScreen(onLogin = {}, profileTarget = target)
                 }
             }
         }
