@@ -49,7 +49,7 @@
 - 查成分提示词 — 提供论坛锐评、详细分析两种预设，也可自定义提示词。
 - 流式结果展示 — 正文以纯文本逐步显示，思考过程默认折叠；支持关闭取消、重试和复制正文。
 
-## It just works
+## 理念：it just works
 
 ![It just works](assets/it-just-works.jpg)
 
