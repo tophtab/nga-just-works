@@ -1,5 +1,17 @@
 name: "Validate Gradle Wrapper"
-on: [push, pull_request]
+on:
+  push:
+    paths:
+      - "gradle/wrapper/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - ".github/workflows/gradle-wrapper-validation.yml"
+  pull_request:
+    paths:
+      - "gradle/wrapper/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - ".github/workflows/gradle-wrapper-validation.yml"
 
 jobs:
   validation:
