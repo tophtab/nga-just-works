@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Checkbox
 import androidx.compose.material.ContentAlpha
 import androidx.compose.material.Divider
@@ -41,16 +43,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.alibaba.android.arouter.facade.annotation.Route
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.widget.ClassicRetryAction
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.arouter.ARouterConstants
 
 @Route(path = ARouterConstants.ACTIVITY_SEARCH)
@@ -72,7 +74,6 @@ class SearchActivity : BaseComposeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        viewModel.fid = intent.getIntExtra("fid", 0)
         super.onCreate(savedInstanceState)
         if (isMiuixStyle) {
             // The search field lives in the top bar, so the page owns its whole Scaffold.
@@ -80,10 +81,22 @@ class SearchActivity : BaseComposeActivity() {
                 MiuixSearchPage(
                     viewModel = viewModel,
                     onBack = ::finish,
-                    onSearch = { viewModel.query(this, it) },
+                    onSearch = viewModel::query,
                 )
             }
         }
+    }
+
+    override fun onPause() {
+        if (viewModel.boardStatus.value == SearchViewModel.BoardStatus.LOADING) {
+            viewModel.cancelBoardSearch()
+        }
+        super.onPause()
+    }
+
+    override fun finish() {
+        viewModel.cancelBoardSearch()
+        super.finish()
     }
 
     override fun getTopAppBarData(): TopAppBarData {
@@ -96,7 +109,8 @@ class SearchActivity : BaseComposeActivity() {
 
     @Composable
     fun SearchEditView() {
-        var searchText by remember { mutableStateOf("") }
+        val draft by viewModel.state.observeAsState()
+        val searchText = draft?.text.orEmpty()
         val focusRequester = remember { FocusRequester() }
         val fieldBackground = MaterialTheme.colors.surface
         val fieldContent = MaterialTheme.colors.onSurface
@@ -108,12 +122,10 @@ class SearchActivity : BaseComposeActivity() {
                 .fillMaxSize()
         ) {
             BasicTextField(value = searchText,
-                onValueChange = {
-                    searchText = it
-                },
+                onValueChange = viewModel::edit,
                 keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    viewModel.query(this@SearchActivity, searchText)
+                    viewModel.query(searchText)
                 }),
                 singleLine = true,
                 textStyle = TextStyle.Default.copy(color = fieldContent),
@@ -131,11 +143,11 @@ class SearchActivity : BaseComposeActivity() {
                         ) {
                             Icon(
                                 modifier = Modifier
-                                    .clickable(onClick = { searchText = "" })
+                                    .clickable(onClick = { viewModel.edit("") })
                                     .fillMaxHeight(),
                                 tint = fieldSecondaryContent,
                                 imageVector = Icons.Default.Clear,
-                                contentDescription = ""
+                                contentDescription = "清空输入"
                             )
 
                         }
@@ -157,19 +169,20 @@ class SearchActivity : BaseComposeActivity() {
     @Composable
     override fun ContentView() {
         val tabData = viewModel.searchData
-        var tabIndex by remember { mutableIntStateOf(0) }
+        val draft by viewModel.state.observeAsState()
+        val options = draft ?: return
+        val tabIndex = tabData.indexOfFirst { it.second == options.mode }
 
-        Column {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
             TabRow(selectedTabIndex = tabIndex, backgroundColor = Color.Transparent) {
                 tabData.forEachIndexed { index, data ->
                     Tab(modifier = Modifier.height(40.dp), selected = tabIndex == index, onClick = {
-                        tabIndex = index
-                        viewModel.searchMode.value = data.second
+                        viewModel.selectMode(data.second)
                     }) { Text(data.first) }
                 }
 
             }
-            SearchOptionView(tabIndex)
+            SearchOptionView(options)
             SearchHistoryView()
         }
     }
@@ -228,7 +241,7 @@ class SearchActivity : BaseComposeActivity() {
                 Modifier
                     .background(MaterialTheme.colors.surface, shape = RoundedCornerShape(8.dp))
                     .height(30.dp)
-                    .clickable(onClick = { viewModel.query(this@SearchActivity, text) })
+                    .clickable(onClick = { viewModel.query(text) })
                     .padding(all = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -262,10 +275,10 @@ class SearchActivity : BaseComposeActivity() {
     }
 
     @Composable
-    fun SearchOptionView(index: Int) {
-        when (viewModel.searchData[index].second) {
+    private fun SearchOptionView(options: SearchViewModel.SearchState) {
+        when (options.mode) {
             SearchViewModel.SEARCH_MODE_TOPIC -> {
-                SearchTopicOptionView()
+                SearchTopicOptionView(options)
             }
 
             SearchViewModel.SEARCH_MODE_BOARD -> {
@@ -273,14 +286,13 @@ class SearchActivity : BaseComposeActivity() {
             }
 
             SearchViewModel.SEARCH_MODE_USER -> {
-                SearchUserOptionView()
+                SearchUserOptionView(options.userMode)
             }
         }
     }
 
     @Composable
-    fun SearchUserOptionView() {
-        var modeIndex by remember { mutableIntStateOf(0) }
+    private fun SearchUserOptionView(selected: String) {
         val modeData = viewModel.searchUserData
 
         Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
@@ -296,16 +308,15 @@ class SearchActivity : BaseComposeActivity() {
                     .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                modeData.forEachIndexed { index, pair ->
+                modeData.forEach { pair ->
                     Row(
                         modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {
-                                modeIndex = index
-                                viewModel.searchUserMode = pair.second
+                                viewModel.selectUserMode(pair.second)
                             }), verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = index == modeIndex, onClick = null)
+                        RadioButton(selected = pair.second == selected, onClick = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = pair.first,
@@ -323,9 +334,9 @@ class SearchActivity : BaseComposeActivity() {
     }
 
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    fun SearchTopicOptionView() {
-        var modeIndex by remember { mutableIntStateOf(0) }
+    private fun SearchTopicOptionView(options: SearchViewModel.SearchState) {
         val modeData = viewModel.searchTopicData
 
         Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
@@ -335,22 +346,16 @@ class SearchActivity : BaseComposeActivity() {
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.SemiBold
             )
-            Row(
-                modifier = Modifier
-                    .height(40.dp)
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                modeData.forEachIndexed { index, pair ->
+            FlowRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                modeData.forEach { pair ->
                     Row(
                         modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {
-                                modeIndex = index
-                                viewModel.searchTopicMode = pair.second
+                                viewModel.selectTopicMode(pair.second)
                             }), verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = index == modeIndex, onClick = null)
+                        RadioButton(selected = pair.second == options.topicMode, onClick = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = pair.first,
@@ -362,18 +367,16 @@ class SearchActivity : BaseComposeActivity() {
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                 }
-                var withContent by remember { mutableStateOf(viewModel.searchTopicWithContent) }
 
                 Row(
                     modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {
-                            withContent = !withContent
-                            viewModel.searchTopicWithContent = withContent
+                            viewModel.includeContent(!options.withContent)
                         }), verticalAlignment = Alignment.CenterVertically
                 ) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Checkbox(checked = withContent, onCheckedChange = null)
+                    Checkbox(checked = options.withContent, onCheckedChange = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "包括正文", fontSize = 12.sp, modifier = Modifier.wrapContentSize(
@@ -388,7 +391,14 @@ class SearchActivity : BaseComposeActivity() {
     }
 
     @Composable
-    fun SearchBoardOptionView() {
-
+    private fun SearchBoardOptionView() {
+        val status by viewModel.boardStatus.observeAsState(SearchViewModel.BoardStatus.IDLE)
+        if (status == SearchViewModel.BoardStatus.IDLE) return
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(status.label)
+            if (status == SearchViewModel.BoardStatus.FAILURE) {
+                ClassicRetryAction(stringResource(R.string.btn_reload), viewModel::retryBoard)
+            }
+        }
     }
 }

@@ -68,6 +68,8 @@ public class TopicHistoryFragment extends BaseFragment implements View.OnClickLi
             return classic;
         }
         mMiuix = new MiuixTopicListBridge(this, this, false);
+        mMiuix.setLocalEmptyText(getString(R.string.topic_history_empty));
+        mMiuix.setRemovalLabels(getString(R.string.delete_history_title), getString(R.string.delete_history_action));
         return mMiuix.wrap(classic);
     }
 
@@ -78,6 +80,7 @@ public class TopicHistoryFragment extends BaseFragment implements View.OnClickLi
 
         mListView = view.findViewById(R.id.list);
         mListView.setLayoutManager(new LinearLayoutManager(getContext()));
+        view.<android.widget.TextView>findViewById(R.id.tv_empty).setText(R.string.topic_history_empty);
         mListView.setEmptyView(view.findViewById(R.id.empty_view));
         mListView.setAdapter(mTopicListAdapter);
         mListView.addItemDecoration(new DividerItemDecorationEx(view.getContext(), ContextUtils.getDimension(R.dimen.topic_list_item_padding), DividerItemDecoration.VERTICAL));
@@ -93,11 +96,10 @@ public class TopicHistoryFragment extends BaseFragment implements View.OnClickLi
             @Override
             public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
                 int position = viewHolder.getAdapterPosition();
-                if (position >= 0) {
-                    mTopicHistoryManager.removeTopicHistory(position);
+                if (position >= 0 && position < mTopicListAdapter.getItemCount()) {
+                    mTopicHistoryManager.removeTopicHistory(mTopicListAdapter.getItem(position));
                     mTopicListAdapter.removeItem(position);
                 }
-
             }
         });
         //将recycleView和ItemTouchHelper绑定
@@ -113,6 +115,13 @@ public class TopicHistoryFragment extends BaseFragment implements View.OnClickLi
         // 这个 Fragment 的布局里没有。
         ToolbarUtils.setOnTitleClickListener(requireActivity().findViewById(R.id.toolbar),
                 v -> mListView.scrollToPosition(0));
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (mMiuix != null) mMiuix.detach();
+        mMiuix = null;
+        super.onDestroyView();
     }
 
     private void setData(List<ThreadPageInfo> topicLIst) {
@@ -145,22 +154,19 @@ public class TopicHistoryFragment extends BaseFragment implements View.OnClickLi
 
     @Override
     public String miuixDeleteConfirmText(ThreadPageInfo info) {
-        return "确认删除这条浏览历史吗";
+        return getString(R.string.delete_history_confirm_text);
     }
 
     @Override
     public void onMiuixDelete(ThreadPageInfo info) {
-        // Same as the classic swipe handler: the adapter position indexes both lists.
-        int position = -1;
+        if (info == null) return;
         for (int i = 0; i < mTopicListAdapter.getItemCount(); i++) {
             if (mTopicListAdapter.getItem(i) == info) {
-                position = i;
-                break;
+                // Manager order can change while this view still shows its old snapshot.
+                mTopicHistoryManager.removeTopicHistory(info);
+                mTopicListAdapter.removeItem(info);
+                return;
             }
-        }
-        if (position >= 0) {
-            mTopicHistoryManager.removeTopicHistory(position);
-            mTopicListAdapter.removeItem(position);
         }
     }
 

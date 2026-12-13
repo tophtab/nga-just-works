@@ -41,9 +41,19 @@ public class TopicCacheFragment extends TopicSearchFragment implements View.OnLo
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ToastUtils.success("长按可删除缓存的帖子");
+        ToastUtils.info(getString(R.string.delete_cache_hint));
         mAdapter.setOnLongClickListener(this);
-        mPresenter.getRemovedTopic().observe(getViewLifecycleOwner(), this::removeTopic);
+        if (mMiuix != null) mMiuix.setRemovalLabels(getString(R.string.delete_cache_title), getString(R.string.delete_cache_action));
+        mPresenter.getRemovedTopic().observe(getViewLifecycleOwner(), info -> {
+            if (info == null) return;
+            removeTopic(info);
+            mPresenter.getRemovedTopic().setValue(null);
+        });
+        mPresenter.getRemovalError().observe(getViewLifecycleOwner(), error -> {
+            if (error == null) return;
+            showToast(error);
+            mPresenter.getRemovalError().setValue(null);
+        });
     }
 
     @Override
@@ -65,21 +75,27 @@ public class TopicCacheFragment extends TopicSearchFragment implements View.OnLo
 
     @Override
     public String miuixDeleteConfirmText(ThreadPageInfo info) {
-        return getString(R.string.delete_favo_confirm_text);
+        if (info == null) return null;
+        String subject = info.getSubject() == null ? "" : StringUtils.unEscapeHtml(info.getSubject());
+        return getString(R.string.delete_cache_confirm_text, subject);
     }
 
     @Override
     public void onMiuixDelete(ThreadPageInfo info) {
-        mPresenter.removeCacheTopic(info);
+        if (hasRemovalTarget(info)) mPresenter.removeCacheTopic(info);
     }
 
     @Override
     public boolean onLongClick(final View view) {
+        Object tag = view.getTag();
+        if (!(tag instanceof ThreadPageInfo)) return false;
+        final ThreadPageInfo info = (ThreadPageInfo) tag;
+        if (!hasRemovalTarget(info)) return false;
         final AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
-        builder.setMessage(this.getString(R.string.delete_favo_confirm_text))
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    ThreadPageInfo info = (ThreadPageInfo) view.getTag();
-                    mPresenter.removeCacheTopic(info);
+        builder.setTitle(R.string.delete_cache_title)
+                .setMessage(miuixDeleteConfirmText(info))
+                .setPositiveButton(R.string.delete_cache_action, (dialog, which) -> {
+                    onMiuixDelete(info);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .create()

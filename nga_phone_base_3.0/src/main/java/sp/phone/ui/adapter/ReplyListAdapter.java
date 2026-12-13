@@ -15,6 +15,7 @@ import butterknife.BindView;
 import butterknife.ButterKnife;
 import gov.anzong.androidnga.R;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
+import sp.phone.mvp.model.entity.ThreadPageKey;
 import sp.phone.theme.ThemeManager;
 import sp.phone.util.StringUtils;
 
@@ -29,6 +30,11 @@ public class ReplyListAdapter extends BaseAppendableAdapter<ThreadPageInfo, Repl
     public ReplyListAdapter(Context context) {
         super(context);
         isNightMode = ThemeManager.getInstance().isNightMode();
+    }
+
+    @Override
+    protected Object getItemKey(ThreadPageInfo item) {
+        return item == null ? null : ThreadPageKey.from(item);
     }
 
     @Override

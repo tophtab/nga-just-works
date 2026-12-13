@@ -41,20 +41,18 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 29)
 class MiuixProfileAccountMenuInstrumentedTest {
-    @Test fun emptyAccountsOpenLoginOnlyAndDispatchLoginExactlyOnce() {
+    @Test fun emptyAccountsExposeDirectLoginAndDispatchExactlyOnce() {
         val logins = AtomicInteger()
         val switches = AtomicInteger()
         withMenu(MenuState(onLogin = { logins.incrementAndGet() }, onSwitch = { switches.incrementAndGet() })) { _, _ ->
-            onMain { assertNull(node(LOGIN)); click(SWITCH) }
-            await { node(LOGIN) != null }
             onMain {
                 assertFalse("No account rows for an empty list", nodes().any { n ->
                     n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith("切换到") }
                 })
-                assertEquals("Only one login item", 1, nodes().count { it.hasLabel(LOGIN) })
-                click(LOGIN)
+                assertNull("No account-switch icon when there are no accounts", node(SWITCH))
+                assertEquals("Direct login button is visible once", 1, nodes().count { it.hasLabel(DIRECT_LOGIN) })
+                click(DIRECT_LOGIN)
             }
-            await { node(LOGIN) == null }
             assertEquals(1, logins.get())
             assertEquals(0, switches.get())
         }
@@ -282,5 +280,6 @@ class MiuixProfileAccountMenuInstrumentedTest {
     private companion object {
         const val SWITCH = "切换账号"
         const val LOGIN = "登录账号"
+        const val DIRECT_LOGIN = "登录"
     }
 }

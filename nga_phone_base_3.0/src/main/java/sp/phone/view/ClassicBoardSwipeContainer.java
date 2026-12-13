@@ -99,10 +99,16 @@ public class ClassicBoardSwipeContainer extends CoordinatorLayout {
         int action = event.getActionMasked();
         if (event.getPointerCount() != 1 || action == MotionEvent.ACTION_POINTER_DOWN
                 || action == MotionEvent.ACTION_POINTER_UP) cancelCandidate();
-        if (axis != HORIZONTAL && (!scopeUnchanged() || axis == CANCELLED)) cancelCandidate();
+        // Captured streams can bypass interception; any observed revocation stays cancelled.
+        if (!isEnabled() || !scopeUnchanged() || axis == CANCELLED) cancelCandidate();
         if (action == MotionEvent.ACTION_CANCEL) { resetGesture(); return true; }
         if (action == MotionEvent.ACTION_UP) {
-            Direction direction = axis == HORIZONTAL && scopeUnchanged() ? gestureDirection : Direction.NONE;
+            // Capturing the horizontal stream is only a candidate: retracting or crossing
+            // the DOWN point must not commit the direction recorded at the first MOVE.
+            Direction releasedDirection = ClassicBoardSwipePolicy.direction(
+                    event.getX() - downX, event.getY() - downY, touchSlop);
+            Direction direction = axis == HORIZONTAL && scopeUnchanged()
+                    && gestureDirection == releasedDirection ? gestureDirection : Direction.NONE;
             String scope = downScope;
             BiConsumer<String, Direction> callback = onSwipe;
             resetGesture(); // clear before callback: selection may synchronously replace the owner/view

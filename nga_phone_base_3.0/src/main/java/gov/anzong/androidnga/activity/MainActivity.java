@@ -79,6 +79,14 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        gov.anzong.androidnga.StartupTiming.observeMainInteractiveReady(this,
+                () -> {
+                    Fragment home = getSupportFragmentManager().findFragmentByTag(NavigationDrawerFragment.class.getSimpleName());
+                    return !isFinishing() && !isDestroyed()
+                            && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+                            && !mMiuixRecommendationPending && !hasBlockingDialog(getSupportFragmentManager())
+                            && home != null && home.isAdded() && home.getView() != null && home.getView().isShown();
+                });
         // API 29+ dispatches Activity ON_RESUME only after this callback returns.
         getWindow().getDecorView().post(mShowMiuixRecommendation);
     }

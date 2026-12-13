@@ -22,10 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,8 +58,9 @@ import androidx.compose.foundation.shape.CircleShape
 @Composable
 internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onSearch: (String) -> Unit) {
     NgaMiuixTheme {
-        var query by remember { mutableStateOf("") }
-        var tabIndex by remember { mutableIntStateOf(0) }
+        val draft by viewModel.state.observeAsState()
+        val options = draft ?: return@NgaMiuixTheme
+        val tabIndex = viewModel.searchData.indexOfFirst { it.second == options.mode }
         Scaffold(
             topBar = {
                 Row(
@@ -77,8 +74,8 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     MiuixNavigationIcon(MiuixNavIcon.Back, onBack)
                     Spacer(Modifier.width(8.dp))
                     InputField(
-                        query = query,
-                        onQueryChange = { query = it },
+                        query = options.text,
+                        onQueryChange = viewModel::edit,
                         onSearch = { if (it.isNotBlank()) onSearch(it) },
                         expanded = true,
                         onExpandedChange = {},
@@ -98,12 +95,11 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     tabs = viewModel.searchData.map { it.first },
                     selectedTabIndex = tabIndex,
                     onTabSelected = { index ->
-                        tabIndex = index
-                        viewModel.searchMode.value = viewModel.searchData[index].second
+                        viewModel.selectMode(viewModel.searchData[index].second)
                     },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                 )
-                SearchOptions(viewModel, viewModel.searchData[tabIndex].second)
+                SearchOptions(viewModel, options)
                 SearchHistory(viewModel, onSearch)
             }
         }
@@ -111,52 +107,50 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
 }
 
 @Composable
-private fun SearchOptions(viewModel: SearchViewModel, mode: Int) {
-    when (mode) {
+private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.SearchState) {
+    when (options.mode) {
         SearchViewModel.SEARCH_MODE_TOPIC -> {
-            var selected by remember { mutableStateOf(viewModel.searchTopicMode) }
-            var withContent by remember { mutableStateOf(viewModel.searchTopicWithContent) }
             SmallTitle(text = "搜索选项")
             MiuixGroupCard {
                 viewModel.searchTopicData.forEach { (title, value) ->
                     RadioButtonPreference(
                         title = title,
-                        selected = selected == value,
-                        onClick = {
-                            selected = value
-                            viewModel.searchTopicMode = value
-                        },
+                        selected = options.topicMode == value,
+                        onClick = { viewModel.selectTopicMode(value) },
                     )
                 }
                 CheckboxPreference(
                     title = "包括正文",
-                    checked = withContent,
-                    onCheckedChange = {
-                        withContent = it
-                        viewModel.searchTopicWithContent = it
-                    },
+                    checked = options.withContent,
+                    onCheckedChange = viewModel::includeContent,
                 )
             }
         }
 
         SearchViewModel.SEARCH_MODE_USER -> {
-            var selected by remember { mutableStateOf(viewModel.searchUserMode) }
             SmallTitle(text = "搜索选项")
             MiuixGroupCard {
                 viewModel.searchUserData.forEach { (title, value) ->
                     RadioButtonPreference(
                         title = title,
-                        selected = selected == value,
-                        onClick = {
-                            selected = value
-                            viewModel.searchUserMode = value
-                        },
+                        selected = options.userMode == value,
+                        onClick = { viewModel.selectUserMode(value) },
                     )
                 }
             }
         }
 
-        else -> Unit
+        SearchViewModel.SEARCH_MODE_BOARD -> {
+            val status by viewModel.boardStatus.observeAsState(SearchViewModel.BoardStatus.IDLE)
+            if (status != SearchViewModel.BoardStatus.IDLE) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp)) {
+                    Text(status.label)
+                    if (status == SearchViewModel.BoardStatus.FAILURE) {
+                        Button(onClick = viewModel::retryBoard) { Text("重试") }
+                    }
+                }
+            }
+        }
     }
 }
 

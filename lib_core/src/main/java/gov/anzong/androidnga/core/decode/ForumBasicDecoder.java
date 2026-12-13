@@ -31,9 +31,11 @@ public class ForumBasicDecoder implements IForumDecoder {
         if (StringUtils.isEmpty(content)) {
             return "";
         }
+        content = MiuixPostMetadata.normalizeReplyHeader(content);
         MiuixPostMetadata.Prepared metadata = htmlData != null && htmlData.isMiuixStyle()
-                ? MiuixPostMetadata.prepare(content, htmlData.getNGAHost()) : null;
-        if (metadata != null) content = metadata.content;
+                ? MiuixPostMetadata.prepare(content, htmlData.getNGAHost())
+                : MiuixPostMetadata.prepareClassic(content, htmlData == null ? null : htmlData.getNGAHost());
+        content = metadata.content;
         // 旧的无上下文入口也要得到固定安全前缀；THREAD.PAGE 会在 HtmlData 上设置页面值。
         String attachmentsPrefix = htmlData == null
                 ? NgaImageHost.attachmentsPrefix()
@@ -63,7 +65,7 @@ public class ForumBasicDecoder implements IForumDecoder {
         content = StringUtils.replaceAll(content,
                 ignoreCaseTag
                         + "\\[b\\]Reply to \\[pid=(.+?),(.+?),(.+?)\\]Reply\\[/pid\\] (.+?)\\[/b\\]",
-                "[quote]Reply to [b]<a href='" + htmlData.getNGAHost() + "read.php?searchpost=1&pid=$1&tid=$2' style='font-weight: bold;color:#3181f4'>[Reply]</a> $4[/b][/quote]");
+                "[quote][b]<a href='" + htmlData.getNGAHost() + "read.php?searchpost=1&pid=$1&tid=$2' style='font-weight: bold;color:#3181f4'>[Reply]</a> $4[/b][/quote]");
 
         content = StringUtils.replaceAll(content,
                 ignoreCaseTag + "\\[pid=(.+?),(.+?),(.+?)\\]Reply\\[/pid\\]",
@@ -252,7 +254,7 @@ public class ForumBasicDecoder implements IForumDecoder {
         content = StringUtils.replaceAll(content, "\\[flash=audio].(.*?)\\[/flash]", "<audio src='" + attachmentsPrefix + "$1&filename=nga_audio.mp3' controls='controls'></audio>");
 
         content = decodeRelativeFlash(content, attachmentsPrefix);
-        return metadata == null ? content : metadata.restore(content);
+        return metadata.restore(content);
     }
 
     private static String decodeRelativeFlash(String content, String attachmentsPrefix) {

@@ -1,6 +1,7 @@
 package sp.phone.mvp.model.thread
 
 import com.alibaba.fastjson2.annotation.JSONField
+import gov.anzong.androidnga.core.decode.MiuixPostMetadata
 import sp.phone.http.bean.ThreadRowInfo
 
 /** Explicit App/known-comment facts override the legacy sparse-row heuristic. */
@@ -39,9 +40,7 @@ fun interface ArticleBlacklist { fun contains(uid: String): Boolean }
 
 /** Justwen 2becba2a's added reply dialect, normalized without interpreting unrelated HTML. */
 object ArticleSourceText {
-    private val replyHeader = Regex("<b>(Reply to \\[pid=\\d+,\\d+,\\d+\\]Reply\\[/pid\\][^<]*?)</b>")
-    @JvmStatic fun normalizeReplyHeader(source: String): String =
-        replyHeader.replace(source) { "[b]${it.groupValues[1]}[/b]" }
+    @JvmStatic fun normalizeReplyHeader(source: String): String = MiuixPostMetadata.normalizeReplyHeader(source)
 
     /** Display input only: never overwrite the row's editable source with a notice or rendered HTML. */
     @JvmStatic fun renderBody(row: ThreadRowInfo): String? {
@@ -55,11 +54,28 @@ object ArticleSourceText {
 
 /** Quote attribution keeps readable source without inventing a navigable user identity. */
 object ArticleQuote {
+    private val sourceBreak = Regex(
+        "(\\[uid=-?\\d{1,50}\\][\\s\\S]*?\\[/uid\\])|<br[\\t\\n\\r\\u000C ]*/?>", RegexOption.IGNORE_CASE,
+    )
+
+    /** Keep the parent's complete source: removing its quotes loses quote-only and interleaved replies. */
+    @JvmStatic fun replyPrefix(row: ThreadRowInfo): String {
+        if (!ArticleRowPresentation.canReply(row)) return ""
+        // Do not globally unescape entities: inherited nickname brackets must remain literal.
+        val source = sourceBreak.replace(ArticleSourceText.normalizeReplyHeader(row.content ?: return "")) {
+            if (it.groups[1] != null) it.value else "\n"
+        }
+        return "[quote][pid=${ArticleNavigation.quoteAddress(row)}]Reply[/pid] [b]Post by " +
+            "${authorMarkup(row)} (${row.postdate.orEmpty()}):[/b]\n$source[/quote]\n"
+    }
+
     @JvmStatic fun authorMarkup(row: ThreadRowInfo): String {
-        val name = row.author?.takeIf { it.isNotBlank() } ?: "未知用户"
+        // Nicknames are text, never structural BBCode or HTML in the generated attribution.
+        val name = MiuixPostMetadata.escapeText(row.author?.takeIf { it.isNotBlank() } ?: "未知用户")
+            .replace("[", "&#91;").replace("]", "&#93;")
         val uid = if (row.isanonymous) -1 else row.authorid.takeIf { ArticleRowPresentation.hasUser(row) }
-        val label = if (uid == null) name else "[uid=$uid]$name[/uid]"
-        return if (row.isanonymous && ArticleRowPresentation.hasFloor(row)) "$label[color=gray](${row.lou}楼)[/color]" else label
+        val attribution = if (row.isanonymous && ArticleRowPresentation.hasFloor(row)) "$name (${row.lou}楼)" else name
+        return if (uid == null) attribution else "[uid=$uid]$attribution[/uid]"
     }
     @JvmStatic fun mention(row: ThreadRowInfo): String? = row.author?.takeIf {
         it.isNotBlank() && (row.isanonymous || ArticleRowPresentation.hasUser(row))

@@ -52,7 +52,11 @@ object MiuixEditorStyle {
         }
         root.findViewById<CheckBox>(R.id.anony)?.buttonTintList = ColorStateList.valueOf(primary)
 
-        // The tool bar strip is the LinearLayout holding the four ImageButtons.
+        root.findViewById<TextView>(R.id.btn_wysiwyg)?.apply {
+            setTextColor(primary)
+            isAllCaps = false
+        }
+        // Keep the mode switch in the same strip as the four existing actions.
         val bar = root.findViewById<ImageButton>(R.id.btn_category)?.parent as? View ?: return
         bar.setBackgroundColor(surface)
         // Miuix line icons: MiuixIcons ListView / Image converted, text format and emoticon drawn on

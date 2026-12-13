@@ -208,7 +208,18 @@ internal fun MiuixHomeScreen(
                     CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides padding.calculateTopPadding()) {
                     HorizontalPager(
                         state = pager,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.weight(1f).fillMaxHeight().semantics {
+                            this[MiuixHomePagerObservationKey] = {
+                                MiuixHomePagerObservation(
+                                    selectedId = selectedId,
+                                    currentId = ids[pager.currentPage],
+                                    settledId = ids[pager.settledPage],
+                                    offsetFraction = pager.currentPageOffsetFraction,
+                                    isScrollInProgress = pager.isScrollInProgress,
+                                    navigationPending = navigationPending,
+                                )
+                            }
+                        },
                         key = { page -> ids[page] },
                         // Only the outer pager owns horizontal swipes. Long-press grid reorder
                         // temporarily locks navigation; category labels remain click-selectable.

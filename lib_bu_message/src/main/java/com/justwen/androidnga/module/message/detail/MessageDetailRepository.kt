@@ -6,7 +6,7 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.justwen.androidnga.base.network.ApiResult
-import com.justwen.androidnga.base.network.BusinessException
+
 import com.justwen.androidnga.base.network.apiSafeCall
 import com.justwen.androidnga.core.data.MessageArticlePageInfo
 import com.justwen.androidnga.module.message.MessageGetRequest
@@ -52,13 +52,8 @@ class MessageDetailPagingSource(
                 when (val parsed = MessageDetailParser.parse(raw, page)) {
                     is ApiResult.Success -> {
                         val entries = parsed.data.messageEntryList.orEmpty()
-                        if (entries.isEmpty()) {
-                            // An empty page is the same legacy paging error as a parse failure.
-                            ApiResult.failure(BusinessException(message = RELOGIN_MESSAGE))
-                        } else {
-                            nextKey = if (parsed.data.get__nextPage() > 0) page + 1 else null
-                            ApiResult.success(entries)
-                        }
+                        nextKey = if (entries.isNotEmpty() && parsed.data.get__nextPage() > 0) page + 1 else null
+                        ApiResult.success(entries)
                     }
                     is ApiResult.Failure -> parsed
                 }
@@ -75,7 +70,5 @@ class MessageDetailPagingSource(
 
     companion object {
         const val PAGE_SIZE = 20
-
-        private const val RELOGIN_MESSAGE = "请重新登录"
     }
 }

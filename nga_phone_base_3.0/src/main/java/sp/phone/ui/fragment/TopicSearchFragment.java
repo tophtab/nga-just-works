@@ -74,6 +74,7 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     public LoadingLayout mLoadingView;
 
     protected TopicListPresenter mPresenter;
+    private TopicListLoadUi mClassicStatus;
 
     /** Non null while the Miuix appearance renders this list; mirrors {@link #mAdapter}. */
     protected MiuixTopicListBridge mMiuix;
@@ -165,18 +166,15 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
         mAdapter.setOnClickListener(this);
 
         mListView.setLayoutManager(new LinearLayoutManager(getContext()));
-        mListView.setOnNextPageLoadListener(new RecyclerViewEx.OnNextPageLoadListener() {
-            @Override
-            public void loadNextPage() {
-                if (!isRefreshing()) {
-                    mPresenter.loadNextPage(mAdapter.getNextPage(), mRequestParam);
-                }
-            }
-        });
-        mListView.setEmptyView(view.findViewById(R.id.empty_view));
+        mListView.setOnNextPageLoadListener(this::onMiuixLoadNextPage);
         mListView.setAdapter(mAdapter);
+        boolean local = mRequestParam.loadCache;
+        if (local) mSwipeRefreshLayout.setEnabled(false);
         if (mMiuix != null) {
+            if (local) mMiuix.setLocalEmptyText(getString(R.string.topic_cache_empty));
             mMiuix.attach(mAdapter);
+        } else {
+            mClassicStatus = new TopicListLoadUi(view, local, this::onMiuixRetry);
         }
         bindFabScroll(view);
         if (PhoneConfiguration.getInstance().useSolidColorBackground()) {
@@ -184,45 +182,30 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
             mListView.addItemDecoration(new DividerItemDecorationEx(view.getContext(), padding, DividerItemDecoration.VERTICAL));
         }
 
-        mSwipeRefreshLayout.setVisibility(View.GONE);
-        mSwipeRefreshLayout.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
-            @Override
-            public void onRefresh() {
-                mPresenter.loadPage(1, mRequestParam);
-            }
-        });
-
+        mSwipeRefreshLayout.setOnRefreshListener(this::onMiuixRefresh);
         super.onViewCreated(view, savedInstanceState);
 
         mPresenter.getFirstTopicList().observe(getViewLifecycleOwner(), topicListInfo -> {
-            scrollTo(0);
+            if (topicListInfo == null) {
+                mTopicListInfo = null;
+                clearData();
+                return;
+            }
+            if (mAdapter.getItemCount() > 0) scrollTo(0);
             clearData();
-            if (topicListInfo != null) {
-                setData(topicListInfo);
-                if (mMiuix != null) mMiuix.markLoaded();
-            }
-        });
-
-        mPresenter.getNextTopicList().observe(getViewLifecycleOwner(), data -> {
-            if (data != null) setData(data);
-        });
-
-        mPresenter.getErrorMsg().observe(getViewLifecycleOwner(), res -> {
-            if (res == null) return; // Request-scope reset, not a failure/completion receipt.
-            showToast(res);
-            setNextPageEnabled(false);
+            setData(topicListInfo);
             if (mMiuix != null) mMiuix.markLoaded();
+            renderLoadingState();
         });
-
-        mPresenter.isRefreshing().observe(getViewLifecycleOwner(), aBoolean -> {
-            setRefreshing(aBoolean);
-            if (!aBoolean) {
-                hideLoadingView();
-            }
-            if (mMiuix != null) {
-                mMiuix.setRefreshing(aBoolean);
-            }
+        mPresenter.getNextTopicList().observe(getViewLifecycleOwner(), data -> {
+            if (data == null) return;
+            mPresenter.replayFrom(mAdapter.getNextPage(), this::setData);
+            renderLoadingState();
         });
+        mPresenter.getErrorMsg().observe(getViewLifecycleOwner(), error -> {
+            if (error != null && mPresenter.getFailedPage() > 0) renderLoadingState();
+        });
+        mPresenter.isRefreshing().observe(getViewLifecycleOwner(), ignored -> renderLoadingState());
 
         ToolbarUtils.setOnTitleClickListener(view.findViewById(R.id.toolbar), v -> onTitleClick());
     }
@@ -249,16 +232,44 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     public void onMiuixRefresh() {
         if (mSwipeRefreshLayout.isEnabled() && !isRefreshing()) {
             mPresenter.loadPage(1, mRequestParam);
-        } else if (mMiuix != null) {
-            mMiuix.setRefreshing(false);
+        } else {
+            renderLoadingState();
         }
     }
 
-    /** End of the Miuix list reached; mirrors RecyclerViewEx's next page trigger. */
     @Override
     public void onMiuixLoadNextPage() {
-        if (!isRefreshing() && mAdapter.hasNextPage()) {
+        if (!isRefreshing() && !mRequestParam.loadCache
+                && TopicListLoadUi.canAppend(mAdapter, mPresenter.getFailedPage())) {
             mPresenter.loadNextPage(mAdapter.getNextPage(), mRequestParam);
+        }
+    }
+
+    @Override
+    public void onMiuixRetry() {
+        if (!isMiuixRefreshEnabled() || isRefreshing()) return;
+        mPresenter.retryFailedPage();
+        renderLoadingState();
+    }
+
+    private void renderLoadingState() {
+        boolean loading = mPresenter.isPageLoading();
+        boolean appending = mPresenter.isAppending();
+        int failedPage = mPresenter.getFailedPage();
+        boolean initial = loading && mAdapter.getItemCount() == 0;
+        boolean refreshing = loading && !appending && !initial && !mRequestParam.loadCache;
+        if (mClassicStatus != null) {
+            if (!initial && mLoadingView.getVisibility() == View.VISIBLE) hideLoadingView();
+            setRefreshing(refreshing);
+            mClassicStatus.render(loading, appending, failedPage);
+        }
+        if (mMiuix != null) {
+            if (initial) mMiuix.beginBoardSwitch();
+            mMiuix.setRefreshing(refreshing);
+            mMiuix.setAppending(appending);
+            mMiuix.setLoadError(failedPage);
+            if (mRequestParam.loadCache) mMiuix.setLocalEmptyText(getString(
+                    failedPage > 0 ? R.string.topic_cache_failed : R.string.topic_cache_empty));
         }
     }
 
@@ -319,6 +330,7 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
         mFabBehavior = null;
         if (mMiuix != null) mMiuix.detach();
         mMiuix = null;
+        mClassicStatus = null;
         super.onDestroyView();
     }
 
@@ -337,6 +349,15 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     @Override
     public String miuixDeleteConfirmText(ThreadPageInfo info) {
         return null;
+    }
+
+    /** A confirmation may outlive a rebind or replacement; only the original row may act. */
+    protected boolean hasRemovalTarget(ThreadPageInfo info) {
+        if (info == null || mAdapter == null) return false;
+        for (int i = 0; i < mAdapter.getItemCount(); i++) {
+            if (mAdapter.getItem(i) == info) return true;
+        }
+        return false;
     }
 
     /** Confirmed long-press delete on the Miuix page. */
@@ -387,12 +408,14 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
     }
 
     public boolean isRefreshing() {
-        return mSwipeRefreshLayout.isShown() ? mSwipeRefreshLayout.isRefreshing() : mLoadingView.isShown();
+        return mPresenter != null && mPresenter.isPageLoading();
     }
 
     public void setData(TopicListInfo result) {
         mTopicListInfo = result;
         mAdapter.setData(result.getThreadPageList());
+        mAdapter.setNextPageEnabled(!mRequestParam.loadCache && !result.getThreadPageList().isEmpty()
+                && result.hasMoreHotTopics());
     }
 
     public void clearData() {

@@ -19,7 +19,7 @@ public interface TopicPostContract {
 
         void insertBodyText(CharSequence text);
 
-        void insertBodyText(CharSequence text, int position);
+        void formatBodyText(String open, String close);
 
         void insertFile(String str, CharSequence text);
 

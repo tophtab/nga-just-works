@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 
 import gov.anzong.androidnga.R;
 import sp.phone.mvp.contract.TopicPostContract.Presenter;
+import sp.phone.theme.ThemeManager;
 
 public class FormattedControlPanel extends ScrollView {
 
@@ -25,7 +26,7 @@ public class FormattedControlPanel extends ScrollView {
             "[size=130%]", "[size=150%]", "[size=200%]", "[size=250%]",
             "[size=300%]", "[size=400%]", "[size=500%]"};
 
-    private int[] mColorSpan = {-16777216, -7876885, -13149723, -16776961,
+    private int[] mColorSpan = {-16777216, -7876885, -12490271, -16776961,
             -16777077, -23296, -47872, -2354116, -65536, -5103070,
             -7667712, -16744448, -13447886, -13726889, -16744320, -60269,
             -40121, -32944, -8388480, -11861886, -2180985, -744352,
@@ -45,6 +46,8 @@ public class FormattedControlPanel extends ScrollView {
     private String[] mFontColorTitle;
 
     private Presenter mPresenter;
+
+    private MiuixFormatMenu mMiuixMenu;
 
     private BaseAdapter mFontColorAdapter = new BaseAdapter() {
 
@@ -82,10 +85,22 @@ public class FormattedControlPanel extends ScrollView {
 
     public void setPresenter(Presenter presenter) {
         mPresenter = presenter;
+        if (mMiuixMenu != null) mMiuixMenu.setPresenter(presenter);
     }
 
     @Override
     protected void onFinishInflate() {
+        if (ThemeManager.getInstance().isMiuixStyle()) {
+            // Keep the ScrollView/id/height owned by ToolbarContainer, not a second panel.
+            removeAllViews();
+            setPadding(0, 0, 0, 0);
+            mMiuixMenu = new MiuixFormatMenu(getContext());
+            mMiuixMenu.setPresenter(mPresenter);
+            addView(mMiuixMenu, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            super.onFinishInflate();
+            return;
+        }
         findViewById(R.id.btn_at).setOnClickListener(v -> mPresenter.insertAtFormat());
         findViewById(R.id.btn_quote).setOnClickListener(v -> mPresenter.insertQuoteFormat());
         findViewById(R.id.btn_url).setOnClickListener(v -> mPresenter.insertUrlFormat());
@@ -135,6 +150,24 @@ public class FormattedControlPanel extends ScrollView {
         underLineBtn.getPaint().setFlags(Paint.UNDERLINE_TEXT_FLAG);
         underLineBtn.getPaint().setAntiAlias(true);
         super.onFinishInflate();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (mMiuixMenu != null) mMiuixMenu.setPanelActive(isShown());
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (mMiuixMenu != null) mMiuixMenu.setPanelActive(isShown());
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mMiuixMenu != null) mMiuixMenu.setPanelActive(false);
+        super.onDetachedFromWindow();
     }
 
 

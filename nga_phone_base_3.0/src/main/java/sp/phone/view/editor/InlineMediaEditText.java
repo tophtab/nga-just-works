@@ -15,6 +15,15 @@ import java.util.List;
 /** Keeps the normal EditText/IME contract, with atomic replacement of displayed media. */
 public final class InlineMediaEditText extends AppCompatEditText {
     private boolean adjustingSelection;
+    private OnSelectionChangedListener selectionListener;
+
+    public interface OnSelectionChangedListener {
+        void onSelectionChanged(int start, int end);
+    }
+
+    public void setOnSelectionChangedListener(OnSelectionChangedListener listener) {
+        selectionListener = listener;
+    }
 
     public InlineMediaEditText(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -45,6 +54,9 @@ public final class InlineMediaEditText extends AppCompatEditText {
             }
         }
         super.onSelectionChanged(start, end);
+        if (selectionListener != null && start >= 0 && end >= 0) {
+            selectionListener.onSelectionChanged(start, end);
+        }
     }
 
     private static final class MediaEditable extends SpannableStringBuilder {

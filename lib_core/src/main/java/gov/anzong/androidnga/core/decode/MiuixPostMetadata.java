@@ -17,9 +17,9 @@ public final class MiuixPostMetadata {
     private static final String TARGET = "(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?\\](?:Reply|回复)\\[/pid\\]"
             + "|\\[tid=\\d{1,50}\\](?:Topic|主题)\\[/tid\\]|\\[(?:Topic|Reply|主题|回复)\\])";
     private static final String TIMESTAMP = "\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?";
-    // A complete numeric UID name is opaque; only quote tags outside it delimit a header.
+    // Complete UID names are opaque; outside them, quote/bold boundaries must not consume later prose.
     private static final String HEADER_TEXT = "(?:(?>\\[uid=-?\\d{1,50}\\][\\s\\S]*?\\[/uid\\])"
-            + "|(?!(?:\\[/?quote\\]|\\[uid=-?\\d{1,50}\\]))[\\s\\S])*?\\(" + TIMESTAMP + "\\)\\s*[:：]?\\s*";
+            + "|(?!(?:\\[/?(?:quote|b)\\]|</?b>|\\[uid=-?\\d{1,50}\\]))[\\s\\S])*?\\(" + TIMESTAMP + "\\)\\s*[:：]?\\s*";
     // Only the contiguous bare-BR/HTML-whitespace prefix after accepted metadata is structural.
     // Attributed/malformed BRs, entities and the first body token stop this scanner permanently.
     private static final Pattern BARE_HEADER_BREAK = Pattern.compile("<br[\\t\\n\\r\\f ]*/?>", FLAGS);
@@ -28,9 +28,12 @@ public final class MiuixPostMetadata {
     private static final Pattern METADATA_HEADER = Pattern.compile(
             "(?:(\\[quote\\]\\s*)(?:(" + TARGET + ")\\s*)?\\[b\\](" + HEADER_TEXT + ")\\[/b\\]"
                     + "|\\[b\\]((?:Reply\\s+to|回复|回应)\\s*" + HEADER_TEXT + ")\\[/b\\])", FLAGS);
+    private static final Pattern HTML_REPLY_HEADER = Pattern.compile(
+            "(?>\\[uid=-?\\d{1,50}\\][\\s\\S]*?\\[/uid\\])"
+                    + "|<b>((?:Reply\\s+to|回复|回应)\\s*" + TARGET + "\\s*(?:" + HEADER_TEXT + "|[^<]*?))</b>", FLAGS);
     private static final Pattern HEADER = Pattern.compile(
             "\\A(?:(?:Reply\\s+to|回复|回应)\\s*(?<target>" + TARGET + ")\\s*)?"
-                    + "(?:Post\\s*by|发表者|发布者|作者)\\s+(?<author>[\\s\\S]+?)\\s+\\((?<time>" + TIMESTAMP + ")\\)\\s*[:：]?\\s*\\z", FLAGS);
+                    + "(?<by>Post\\s*by|发表者|发布者|作者)\\s+(?<author>[\\s\\S]+?)\\s+\\((?<time>" + TIMESTAMP + ")\\)\\s*[:：]?\\s*\\z", FLAGS);
     private static final Pattern UID = Pattern.compile("\\A\\[uid=(-?\\d{1,50})\\]([\\s\\S]*?)\\[/uid\\]\\z", FLAGS);
     private static final Pattern AUTHOR_ENTITY = Pattern.compile("&(amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);");
     private static final Pattern PID = Pattern.compile("\\[pid=(\\d+)(?:,(\\d+),(\\d+))?\\].*", FLAGS);
@@ -38,6 +41,73 @@ public final class MiuixPostMetadata {
     private static final Pattern COLLAPSE_TAG = Pattern.compile("\\[collapse(?:=([^\\]]*))?\\]|\\[/collapse\\]", FLAGS);
 
     private MiuixPostMetadata() { }
+
+    /** Normalize the bare HTML reply dialect only; UID nickname contents are opaque. */
+    public static String normalizeReplyHeader(String source) {
+        Matcher header = HTML_REPLY_HEADER.matcher(source);
+        StringBuffer normalized = new StringBuffer();
+        while (header.find()) {
+            if (header.group(1) == null) continue; // Never reinterpret HTML-looking text inside a UID nickname.
+            header.appendReplacement(normalized, Matcher.quoteReplacement("[b]" + header.group(1) + "[/b]"));
+        }
+        header.appendTail(normalized);
+        return normalized.toString();
+    }
+
+    /** Protect the same complete attributions in classic without changing its quote layout or spacing. */
+    static Prepared prepareClassic(String source, String host) {
+        Prepared prepared = new Prepared(source);
+        String safeHost = safeForumHost(host);
+        Matcher candidate = METADATA_HEADER.matcher(source);
+        StringBuffer result = new StringBuffer();
+        while (candidate.find()) {
+            boolean quoted = candidate.group(1) != null;
+            String text = candidate.group(quoted ? 3 : 4);
+            String outerTarget = quoted ? candidate.group(2) : null;
+            Matcher header = recognizedHeader(text, outerTarget);
+            if (header == null) continue;
+            String target = outerTarget == null ? header.group("target") : outerTarget;
+            String attribution = header.group("by") + " " + classicAuthor(header.group("author"), safeHost)
+                    + escapeText(text.substring(header.end("author")));
+            String reply = target == null ? "" : classicTarget(target, safeHost) + " ";
+            String formatted = "<b>" + (isTopic(target) ? "Reply to " : "") + reply + attribution + "</b>";
+            String html = quoted ? reply + "<b>" + attribution + "</b>"
+                    : isTopic(target) ? formatted : "<div class='quote' >" + formatted + "</div>";
+            String replacement = (quoted ? candidate.group(1) : "") + prepared.protect(html);
+            candidate.appendReplacement(result, Matcher.quoteReplacement(replacement));
+        }
+        candidate.appendTail(result);
+        prepared.content = result.toString();
+        return prepared;
+    }
+
+    private static String classicAuthor(String source, String host) {
+        Matcher uid = UID.matcher(source);
+        boolean hasUid = uid.matches();
+        boolean bracketed = source.startsWith("[") && source.endsWith("]");
+        String name = authorName(hasUid ? uid.group(2) : bracketed ? source.substring(1, source.length() - 1) : source);
+        boolean anonymous = hasUid && (uid.group(1).startsWith("-") || uid.group(1).matches("0+"));
+        if (host == null || anonymous || bracketed && !hasUid) return displayText(name);
+        return classicLink(host + "nuke.php?func=ucp&username=" + encodeUsername(name), name);
+    }
+
+    private static String classicTarget(String source, String host) {
+        Matcher pid = PID.matcher(source);
+        Matcher tid = TID.matcher(source);
+        String path = null;
+        if (pid.matches()) path = pid.group(2) == null ? "read.php?pid=" + pid.group(1)
+                : "read.php?searchpost=1&pid=" + pid.group(1) + "&tid=" + pid.group(2);
+        else if (tid.matches()) path = "read.php?tid=" + tid.group(1);
+        String label = isTopic(source) ? "Topic" : "Reply";
+        return host == null || path == null ? "[" + label + "]" : classicLink(host + path, label);
+    }
+
+    private static String classicLink(String href, String text) {
+        // Keep classic's raw query separators; quote delimiters and nickname BBCode are still escaped.
+        return "<a href='" + href.replace("'", "&#39;").replace("\"", "&quot;")
+                .replace("<", "&lt;").replace(">", "&gt;")
+                + "' style='font-weight: bold;color:#3181f4'>[" + displayText(text) + "]</a>";
+    }
 
     static Prepared prepare(String source, String host) {
         Prepared prepared = new Prepared(source);
@@ -183,13 +253,19 @@ public final class MiuixPostMetadata {
         if (header == null) return null;
         String author = header.group("author");
         StringBuilder html = new StringBuilder("<div class='post-meta'>");
-        if (header.group("target") != null) html.append(chip("回复", null));
-        String target = outerTarget == null ? header.group("target") : outerTarget;
+        String replyTarget = header.group("target");
+        // PID/Reply targets already supply the single reply chip; Topic still needs its verb.
+        if (replyTarget != null && isTopic(replyTarget)) html.append(chip("回复", null));
+        String target = outerTarget == null ? replyTarget : outerTarget;
         if (target != null) html.append(target(target, host));
         html.append(chip("发表者", null));
         html.append(author(author, host));
         html.append("<span class='post-meta-time'>(").append(escapeText(header.group("time"))).append(")</span></div>");
         return html.toString();
+    }
+
+    private static boolean isTopic(String source) {
+        return source != null && (TID.matcher(source).matches() || source.equalsIgnoreCase("[Topic]") || source.equals("[主题]"));
     }
 
     private static String target(String source, String host) {
@@ -268,9 +344,13 @@ public final class MiuixPostMetadata {
     private static String element(String cssClass, String text, String href) {
         // Later image/album/emoticon decoders must not interpret a username's literal BBCode as post media.
         // Text is semantic here: escape every ampersand so entity-looking literal text is not decoded again.
-        String display = escapeText(text.replace("&", "&amp;")).replace("[", "&#91;").replace("]", "&#93;");
+        String display = displayText(text);
         return href == null ? "<span class='" + cssClass + "'>" + display + "</span>"
                 : "<a class='" + cssClass + "' href='" + escapeText(href) + "'>" + display + "</a>";
+    }
+
+    private static String displayText(String text) {
+        return escapeText(text.replace("&", "&amp;")).replace("[", "&#91;").replace("]", "&#93;");
     }
 
     private static String safeForumHost(String host) {

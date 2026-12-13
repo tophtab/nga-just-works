@@ -41,6 +41,8 @@ import gov.anzong.androidnga.core.data.HtmlData;
 import gov.anzong.androidnga.core.decode.ForumDecoder;
 import gov.anzong.androidnga.http.OnHttpCallBack;
 import sp.phone.common.PhoneConfiguration;
+import sp.phone.common.BlacklistPolicy;
+import sp.phone.common.ProfileActionOwner;
 import sp.phone.common.UserManager;
 import sp.phone.common.UserManagerImpl;
 import sp.phone.http.bean.AdminForumsData;
@@ -69,7 +71,9 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
 
     private String mParams;
 
-    private boolean mCurrentUser;
+    private ProfileActionOwner mProfileOwner;
+    private String mBlacklistTarget;
+    private boolean mBlacklistWasBlocked;
 
     @BindView(R.id.tv_user_money_copper)
     public TextView mMoneyCopperTv;
@@ -132,14 +136,11 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
         super.onCreate(savedInstanceState);
 
         Intent intent = getIntent();
-        UserManager um = UserManagerImpl.getInstance();
         if (intent.hasExtra("uid")) {
             String uid = intent.getStringExtra("uid");
-            mCurrentUser = uid.equals(um.getUserId());
             mParams = "uid=" + uid;
         } else if (intent.hasExtra("username")) {
             String userName = intent.getStringExtra("username");
-            mCurrentUser = userName.endsWith(um.getUserName());
             if (userName.startsWith("UID")) {
                 mParams = "uid=" + userName.substring(3);
             } else {
@@ -168,6 +169,7 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
 
     private void refresh() {
         dismissAiSummary();
+        mProfileOwner = ProfileActionOwner.capture(UserManagerImpl.getInstance().getActiveUser());
         mProfileData = null;
         invalidateOptionsMenu();
         ActivityUtils.getInstance().noticeSaying(this);
@@ -198,7 +200,12 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
         if (ipLocView != null && profileInfo.ipLoc != null) {
             ipLocView.setText(profileInfo.ipLoc);
         }
-        if (mCurrentUser) {
+        View adminCard = findViewById(R.id.card_admin);
+        List<AdminForumsData> adminForums = profileInfo.getAdminForums();
+        if (adminCard != null) {
+            adminCard.setVisibility(adminForums != null && !adminForums.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        if (isCurrentProfile()) {
             mModifySignBtn.setVisibility(View.VISIBLE);
         } else {
             mModifySignBtn.setVisibility(View.GONE);
@@ -318,20 +325,29 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
         menu.findItem(R.id.menu_copy_url).setVisible(true);
         menu.findItem(R.id.menu_open_by_browser).setVisible(true);
 
-        menu.findItem(R.id.menu_search_post).setVisible(mProfileData != null);
-        menu.findItem(R.id.menu_search_reply).setVisible(mProfileData != null);
-        menu.findItem(R.id.menu_ai_summary).setVisible(mProfileData != null);
-        menu.findItem(R.id.menu_send_message).setVisible(mProfileData != null && !mCurrentUser);
-        menu.findItem(R.id.menu_modify_avatar).setVisible(mProfileData != null && mCurrentUser);
+        boolean loaded = hasCurrentProfile();
+        boolean self = isCurrentProfile();
+        menu.findItem(R.id.menu_search_post).setVisible(loaded);
+        menu.findItem(R.id.menu_search_reply).setVisible(loaded);
+        menu.findItem(R.id.menu_ai_summary).setVisible(loaded);
+        menu.findItem(R.id.menu_send_message).setVisible(loaded && !self);
+        menu.findItem(R.id.menu_modify_avatar).setVisible(self);
 
+        mBlacklistTarget = null;
         MenuItem item = menu.findItem(R.id.menu_ban_this_one);
         if (item != null) {
 
-            if (mProfileData == null) {
+            if (!loaded) {
                 item.setVisible(false);
             } else {
-                item.setVisible(true);
-                boolean ban = UserManagerImpl.getInstance().checkBlackList(mProfileData.getUid());
+                UserManager um = UserManagerImpl.getInstance();
+                boolean ban = um.checkBlackList(mProfileData.getUid());
+                boolean visible = BlacklistPolicy.canToggle(mProfileData.getUid(), um.getUserId(), ban);
+                if (visible) {
+                    mBlacklistTarget = mProfileData.getUid();
+                    mBlacklistWasBlocked = ban;
+                }
+                item.setVisible(visible);
                 item.setTitle(ban ? R.string.cancel_ban_thisone : R.string.ban_thisone);
             }
         }
@@ -373,14 +389,32 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     }
 
     public void banThisSB() {
+        if (!hasCurrentProfile()) return;
         UserManager um = UserManagerImpl.getInstance();
-        if (um.checkBlackList(mProfileData.getUid())) {
-            um.removeFromBlackList(mProfileData.getUid());
-            ToastUtils.success(R.string.remove_from_blacklist_success);
-        } else {
-            um.addToBlackList(mProfileData.getUserName(), mProfileData.getUid());
-            ToastUtils.success(R.string.add_to_blacklist_success);
+        String uid = mBlacklistTarget;
+        mBlacklistTarget = null;
+        if (uid == null || !uid.equals(mProfileData.getUid()) || um.checkBlackList(uid) != mBlacklistWasBlocked) {
+            invalidateOptionsMenu();
+            return;
         }
+        if (mBlacklistWasBlocked) {
+            um.removeFromBlackList(uid);
+            if (!um.checkBlackList(uid)) ToastUtils.success(R.string.remove_from_blacklist_success);
+        } else if (BlacklistPolicy.canAdd(uid, um.getUserId())) {
+            um.addToBlackList(mProfileData.getUserName(), uid);
+            if (um.checkBlackList(uid)) ToastUtils.success(R.string.add_to_blacklist_success);
+        }
+        invalidateOptionsMenu();
+    }
+
+    private boolean hasCurrentProfile() {
+        return mProfileData != null && mProfileOwner != null && !isFinishing() && !isDestroyed()
+                && mProfileOwner.sameSession(UserManagerImpl.getInstance().getActiveUser());
+    }
+
+    private boolean isCurrentProfile() {
+        return hasCurrentProfile() && BlacklistPolicy.isSelf(mProfileData.getUid(),
+                UserManagerImpl.getInstance().getUserId());
     }
 
     private void startModifyAvatar() {

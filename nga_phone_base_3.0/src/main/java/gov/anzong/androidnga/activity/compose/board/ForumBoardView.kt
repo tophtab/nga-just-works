@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.Text
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -57,6 +59,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
@@ -328,6 +332,33 @@ private fun getResId(board: BoardEntity): Int {
     }
 }
 
+internal fun bookmarkDropHit(
+    index: Int,
+    count: Int,
+    offset: IntOffset,
+    size: IntSize,
+    x: Float,
+    y: Float,
+): Boolean = index in 0 until count &&
+    x >= offset.x && x <= offset.x + size.width &&
+    y >= offset.y && y <= offset.y + size.height
+
+private fun bookmarkDropTarget(
+    visible: List<LazyGridItemInfo>,
+    gridItemOffset: Int,
+    bookmarkCount: Int,
+    x: Float,
+    y: Float,
+): LazyGridItemInfo? {
+    for (i in visible.indices) {
+        val item = visible[i]
+        if (bookmarkDropHit(item.index - gridItemOffset, bookmarkCount, item.offset, item.size, x, y)) {
+            return item
+        }
+    }
+    return null
+}
+
 @Composable
 fun ForumBoardBookmarkContent(
     bookmark: BoardEntity,
@@ -347,22 +378,30 @@ fun ForumBoardBookmarkContent(
     var draggedIndex by remember { mutableStateOf(-1) }
     var draggedOffset by remember { mutableStateOf(Offset.Zero) }
     var reorderSnapshot by remember { mutableStateOf<List<BoardEntity>?>(null) }
+    var dragCandidate by remember { mutableStateOf<List<BoardEntity>?>(null, referentialEqualityPolicy()) }
     var suppressClickKey by remember { mutableStateOf<String?>(null) }
 
-    fun finishDrag(commit: Boolean) {
-        val snapshot = reorderSnapshot
-        if (snapshot != null) {
-            if (commit) {
-                forumBoardViewModel.commitBookmarkReorder(snapshot)
-            } else {
-                forumBoardViewModel.cancelBookmarkReorder(snapshot)
-            }
+    fun finishReorder(commit: Boolean) {
+        val snapshot = reorderSnapshot ?: return
+        val candidate = dragCandidate
+        reorderSnapshot = null
+        dragCandidate = null
+        // No movement, or another operation published a newer list during the drag.
+        if (candidate == null || candidate !== forumBoardViewModel.bookmarkBoardsLiveData.value) return
+        if (BookmarkOrder.hasSameOrder(snapshot, candidate)) return
+        if (commit) {
+            forumBoardViewModel.commitBookmarkReorder(snapshot)
+        } else {
+            forumBoardViewModel.cancelBookmarkReorder(snapshot, candidate)
         }
+    }
+
+    fun finishDrag(commit: Boolean) {
+        finishReorder(commit)
         val completedKey = draggedKey
         draggedKey = null
         draggedIndex = -1
         draggedOffset = Offset.Zero
-        reorderSnapshot = null
         onReorderActiveChanged(false)
         coroutineScope.launch {
             withFrameNanos { }
@@ -374,8 +413,7 @@ fun ForumBoardBookmarkContent(
 
     DisposableEffect(Unit) {
         onDispose {
-            reorderSnapshot?.let(forumBoardViewModel::cancelBookmarkReorder)
-            reorderSnapshot = null
+            finishReorder(commit = false)
             onReorderActiveChanged(false)
         }
     }
@@ -459,10 +497,11 @@ fun ForumBoardBookmarkContent(
                             }
                         }
                         .semantics { customActions = accessibilityActions }
-                        .pointerInput(stableKey) {
+                        .pointerInput(stableKey, gridItemOffset, edgeSize) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     reorderSnapshot = forumBoardViewModel.beginBookmarkReorder()
+                                    dragCandidate = forumBoardViewModel.bookmarkBoardsLiveData.value
                                     draggedKey = stableKey
                                     draggedIndex = latestIndex
                                     draggedOffset = Offset.Zero
@@ -477,6 +516,12 @@ fun ForumBoardBookmarkContent(
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
+                                    val boards = forumBoardViewModel.bookmarkBoardsLiveData.value.orEmpty()
+                                    if (dragCandidate !== boards) return@detectDragGesturesAfterLongPress
+                                    val source = boards.getOrNull(draggedIndex)
+                                    if (source == null || source.fid != child.fid || source.stid != child.stid) {
+                                        return@detectDragGesturesAfterLongPress
+                                    }
                                     draggedOffset += dragAmount
 
                                     val layoutInfo = gridState.layoutInfo
@@ -484,9 +529,11 @@ fun ForumBoardBookmarkContent(
                                         .firstOrNull { it.key == stableKey }
                                         ?: return@detectDragGesturesAfterLongPress
 
-                                    val draggedCenterX = draggedItem.offset.x +
+                                    val origin = draggedItem.offset
+                                    val offsetBeforeScroll = draggedOffset
+                                    val draggedCenterX = origin.x +
                                         draggedItem.size.width / 2f + draggedOffset.x
-                                    val draggedCenterY = draggedItem.offset.y +
+                                    val draggedCenterY = origin.y +
                                         draggedItem.size.height / 2f + draggedOffset.y
 
                                     val scrollDelta = when {
@@ -503,26 +550,20 @@ fun ForumBoardBookmarkContent(
                                         draggedOffset += Offset(0f, consumed)
                                     }
 
-                                    val target = layoutInfo.visibleItemsInfo
-                                        .asSequence()
-                                        .filter {
-                                            (it.index - gridItemOffset) in forumBoardViewModel
-                                                .bookmarkBoardsLiveData.value.orEmpty().indices
-                                        }
-                                        .firstOrNull {
-                                            draggedCenterX >= it.offset.x &&
-                                                draggedCenterX <= it.offset.x + it.size.width &&
-                                                draggedCenterY >= it.offset.y &&
-                                                draggedCenterY <= it.offset.y + it.size.height
-                                        }
+                                    val target = bookmarkDropTarget(
+                                        gridState.layoutInfo.visibleItemsInfo, gridItemOffset, boards.size,
+                                        draggedCenterX, draggedCenterY,
+                                    )
                                     val targetIndex = target?.index?.minus(gridItemOffset)
                                         ?: return@detectDragGesturesAfterLongPress
                                     if (targetIndex != draggedIndex &&
                                         forumBoardViewModel.moveBookmark(draggedIndex, targetIndex)
                                     ) {
-                                        draggedOffset += Offset(
-                                            (draggedItem.offset.x - target.offset.x).toFloat(),
-                                            (draggedItem.offset.y - target.offset.y).toFloat(),
+                                        dragCandidate = forumBoardViewModel.bookmarkBoardsLiveData.value
+                                        // The new item's offset already includes the consumed scroll.
+                                        draggedOffset = offsetBeforeScroll + Offset(
+                                            (origin.x - target.offset.x).toFloat(),
+                                            (origin.y - target.offset.y).toFloat(),
                                         )
                                         draggedIndex = targetIndex
                                     }

@@ -107,9 +107,10 @@ object ForumBoardViewModel : ViewModel() {
         return moved
     }
 
-    fun cancelBookmarkReorder(snapshot: List<BoardEntity>) {
-        forumBoardModel.restoreBookmarkOrder(snapshot)
-        publishBookmarkBoards()
+    fun cancelBookmarkReorder(snapshot: List<BoardEntity>, candidate: List<BoardEntity>) {
+        if (forumBoardModel.restoreBookmarkOrderIfCurrent(candidate, snapshot)) {
+            publishBookmarkBoards()
+        }
     }
 
     fun commitBookmarkReorder(snapshot: List<BoardEntity>) {

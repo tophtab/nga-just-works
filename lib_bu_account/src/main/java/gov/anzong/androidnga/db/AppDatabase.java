@@ -7,6 +7,7 @@ import androidx.room.Room;
 import androidx.room.RoomDatabase;
 
 import gov.anzong.androidnga.db.user.UserDao;
+import com.justwent.androidnga.bu.AccountStartupObserver;
 import sp.phone.common.User;
 
 /**
@@ -22,6 +23,11 @@ public abstract class AppDatabase extends RoomDatabase {
     public static void init(Context context) {
         sInstance = Room.databaseBuilder(context, AppDatabase.class, MAIN_DB_NAME)
                 .allowMainThreadQueries()
+                .addCallback(new RoomDatabase.Callback() {
+                    @Override public void onOpen(@androidx.annotation.NonNull androidx.sqlite.db.SupportSQLiteDatabase db) {
+                        AccountStartupObserver.firstDatabaseOpened();
+                    }
+                })
                 .build();
     }
 

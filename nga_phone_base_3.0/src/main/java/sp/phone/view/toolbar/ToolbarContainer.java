@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.view.ViewStub;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 
 import androidx.annotation.Nullable;
@@ -29,15 +30,17 @@ public class ToolbarContainer extends LinearLayout
 
     private Runnable mAdjustImeRunnable;
 
+    private long mImeGeneration;
+
     private CategoryControlPanel mCategoryPanel;
 
     private EmoticonControlPanel mEmoticonPanel;
 
-    private View mFocusView;
+    private EditText mFocusView;
 
     private FormattedControlPanel mFormattedPanel;
 
-    private boolean mKeyboardActive;
+    private Integer mOriginalSoftInputMode;
 
     private int mKeyboardHeight;
 
@@ -61,6 +64,10 @@ public class ToolbarContainer extends LinearLayout
         findViewById(R.id.btn_attachment).setOnClickListener(v -> mPresenter.showFilePicker());
         findViewById(R.id.btn_emoticon).setOnClickListener(v -> toggleEmoticonPanel());
         super.onFinishInflate();
+    }
+
+    public void setWysiwygToggleListener(@Nullable View.OnClickListener listener) {
+        findViewById(R.id.btn_wysiwyg).setOnClickListener(listener);
     }
 
     public void setPresenter(Presenter presenter) {
@@ -98,82 +105,144 @@ public class ToolbarContainer extends LinearLayout
     }
 
     private void toggleControlPanel(ViewGroup controlPanel) {
-        if (mActivePanel == null || mActivePanel == controlPanel || !mActivePanel.isShown()) {
-            mActivePanel = controlPanel;
-            toggleInputMethod(controlPanel);
+        findFocusedEditor();
+        cancelImeAdjustment();
+        if (mActivePanel == controlPanel && controlPanel.isShown()) {
+            requestInputMethod();
             return;
         }
-        mActivePanel.setVisibility(GONE);
+        if (mActivePanel != null) mActivePanel.setVisibility(GONE);
         mActivePanel = controlPanel;
-        mActivePanel.setVisibility(VISIBLE);
+        controlPanel.setVisibility(VISIBLE);
+        setImeAdjustment(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        InputMethodManager imm = inputMethodManager();
+        if (imm != null) imm.hideSoftInputFromWindow(getWindowToken(), 0);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        rememberWindowMode();
+        ((KeyboardLayout) findViewById(R.id.keyboard_layout)).setListener(this);
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        removeCallbacks(mAdjustImeRunnable);
+        cancelImeAdjustment();
+        if (mActivePanel != null) mActivePanel.setVisibility(GONE);
+        mActivePanel = null;
+        mFocusView = null;
+        ((KeyboardLayout) findViewById(R.id.keyboard_layout)).setListener(null);
+        if (mOriginalSoftInputMode != null) {
+            mActivity.getWindow().setSoftInputMode(mOriginalSoftInputMode);
+            mOriginalSoftInputMode = null;
+        }
         super.onDetachedFromWindow();
     }
 
-    private void toggleInputMethod(ViewGroup controlPanel) {
-        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm == null) {
-            return;
+    private InputMethodManager inputMethodManager() {
+        return (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+    }
+
+    private EditText findFocusedEditor() {
+        // XML requestFocus may have happened before the Fragment installs its listeners.
+        View focused = getRootView().findFocus();
+        if (focused instanceof EditText) mFocusView = (EditText) focused;
+        return mFocusView;
+    }
+
+    private void requestInputMethod() {
+        EditText editor = findFocusedEditor();
+        InputMethodManager imm = inputMethodManager();
+        if (editor == null || imm == null) return;
+        if (!editor.hasFocus()) {
+            // A spinner/keyboard-accessible panel control may have taken focus. Do not let
+            // requestFocus collapse an existing (possibly reversed) title/body selection.
+            int start = editor.getSelectionStart();
+            int end = editor.getSelectionEnd();
+            if (!editor.requestFocus()) return;
+            if (start >= 0 && end >= 0) {
+                editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
+            }
         }
-        if (controlPanel.isShown()) {
-            imm.showSoftInput(mFocusView, 0);
-            adjustImeDelay();
-        } else if (mKeyboardActive) {
-            mActivity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-            controlPanel.setVisibility(VISIBLE);
-            imm.hideSoftInputFromWindow(getWindowToken(), 0);
-        } else {
-            controlPanel.setVisibility(VISIBLE);
-            mActivity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        // Install ownership before showSoftInput: visibility can be acknowledged immediately.
+        if (mActivePanel != null) adjustImeDelay();
+        setImeAdjustment(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        imm.showSoftInput(editor, 0);
+    }
+
+    private void rememberWindowMode() {
+        if (mOriginalSoftInputMode == null) {
+            mOriginalSoftInputMode = mActivity.getWindow().getAttributes().softInputMode;
         }
     }
 
+    private void setImeAdjustment(int adjustment) {
+        rememberWindowMode();
+        int current = mActivity.getWindow().getAttributes().softInputMode;
+        int mode = (current & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) | adjustment;
+        if (mode != current) mActivity.getWindow().setSoftInputMode(mode);
+    }
+
     private void adjustImeDelay() {
-        removeCallbacks(mAdjustImeRunnable);
+        cancelImeAdjustment();
+        final long generation = mImeGeneration;
+        final ViewGroup requestedPanel = mActivePanel;
         mAdjustImeRunnable = () -> {
-            if (mActivePanel != null) {
-                mActivePanel.setVisibility(GONE);
+            if (generation != mImeGeneration || requestedPanel != mActivePanel) {
+                return;
             }
-            mActivity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            mAdjustImeRunnable = null;
+            // A timeout is not evidence of IME visibility (hardware keyboard/IME refusal).
+            // Keep the original panel usable rather than blindly closing any active panel.
+            cancelImeAdjustment();
+            setImeAdjustment(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         };
         postDelayed(mAdjustImeRunnable, 500);
     }
 
+    private void cancelImeAdjustment() {
+        mImeGeneration++;
+        if (mAdjustImeRunnable != null) removeCallbacks(mAdjustImeRunnable);
+        mAdjustImeRunnable = null;
+    }
+
     @Override
     public void onKeyboardStateChanged(boolean isActive, int keyboardHeight) {
-        mKeyboardActive = isActive;
-        if (mKeyboardHeight < keyboardHeight) {
+        if (isActive && mKeyboardHeight < keyboardHeight) {
             mKeyboardHeight = keyboardHeight;
+        }
+        if (isActive && mAdjustImeRunnable != null) {
+            cancelImeAdjustment();
+            if (mActivePanel != null) mActivePanel.setVisibility(GONE);
+            mActivePanel = null;
+            setImeAdjustment(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
     }
 
     @Override
     public void onFocusChange(View v, boolean hasFocus) {
-        if (hasFocus) {
-            mFocusView = v;
-        }
+        if (hasFocus && v instanceof EditText) mFocusView = (EditText) v;
     }
 
     public boolean onBackPressed() {
         if (mActivePanel == null || !mActivePanel.isShown()) {
             return false;
         }
+        cancelImeAdjustment();
         mActivePanel.setVisibility(GONE);
+        mActivePanel = null;
+        setImeAdjustment(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         return true;
     }
 
     @Override
     public boolean onTouch(View v, MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_UP) {
+        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+            if (v instanceof EditText) mFocusView = (EditText) v;
             if (mActivePanel == null || !mActivePanel.isShown()) {
-                mActivity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                setImeAdjustment(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             } else {
-                adjustImeDelay();
+                requestInputMethod();
             }
         }
         return false;

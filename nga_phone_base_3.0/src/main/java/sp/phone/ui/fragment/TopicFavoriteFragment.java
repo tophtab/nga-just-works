@@ -8,6 +8,7 @@ import android.view.View;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
+import sp.phone.util.StringUtils;
 
 /**
  * Created by Justwen on 2017/11/19.
@@ -23,9 +24,19 @@ public class TopicFavoriteFragment extends TopicSearchFragment implements View.O
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ToastUtils.info("长按可删除收藏的帖子");
+        ToastUtils.info(getString(R.string.remove_favorite_hint));
         mAdapter.setOnLongClickListener(this);
-        mPresenter.getRemovedTopic().observe(getViewLifecycleOwner(), this::removeTopic);
+        if (mMiuix != null) mMiuix.setRemovalLabels(getString(R.string.remove_favorite_title), getString(R.string.remove_favorite_action));
+        mPresenter.getRemovedTopic().observe(getViewLifecycleOwner(), info -> {
+            if (info == null) return;
+            removeTopic(info);
+            mPresenter.getRemovedTopic().setValue(null);
+        });
+        mPresenter.getRemovalError().observe(getViewLifecycleOwner(), error -> {
+            if (error == null) return;
+            showToast(error);
+            mPresenter.getRemovalError().setValue(null);
+        });
     }
 
     @Override
@@ -40,23 +51,29 @@ public class TopicFavoriteFragment extends TopicSearchFragment implements View.O
 
     @Override
     public String miuixDeleteConfirmText(ThreadPageInfo info) {
-        return getString(R.string.delete_favo_confirm_text);
+        if (info == null) return null;
+        String subject = info.getSubject() == null ? "" : StringUtils.unEscapeHtml(info.getSubject());
+        return getString(R.string.delete_favo_confirm_text, subject);
     }
 
     @Override
     public void onMiuixDelete(ThreadPageInfo info) {
-        mPresenter.removeTopic(info, info.getPosition());
+        if (hasRemovalTarget(info)) mPresenter.removeTopic(info, info.getPosition());
     }
 
     @Override
     public boolean onLongClick(final View view) {
+        Object tag = view.getTag();
+        if (!(tag instanceof ThreadPageInfo)) return false;
+        final ThreadPageInfo info = (ThreadPageInfo) tag;
+        if (!hasRemovalTarget(info)) return false;
         final AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
-        builder.setMessage(this.getString(R.string.delete_favo_confirm_text))
-                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+        builder.setTitle(R.string.remove_favorite_title)
+                .setMessage(miuixDeleteConfirmText(info))
+                .setPositiveButton(R.string.remove_favorite_action, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        ThreadPageInfo info = (ThreadPageInfo) view.getTag();
-                        mPresenter.removeTopic(info, info.getPosition());
+                        onMiuixDelete(info);
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)

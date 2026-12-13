@@ -33,6 +33,16 @@ public class OperationResponseDecodeTest {
         assertThrows(RuntimeException.class, () -> SearchBoardTask.decodeBoard("{\"error\":{\"0\":\"denied\"}}"));
         assertThrows(RuntimeException.class, () -> SearchBoardTask.decodeBoard("{"));
     }
+    @Test public void boardSearchOnlyTreatsAnExplicitlyEmptyResultAsNoMatch() {
+        assertNull(SearchBoardTask.decodeBoard("{\"data\":{}}"));
+        assertNull(SearchBoardTask.decodeBoard("{\"data\":[]}"));
+        assertEquals(-17, SearchBoardTask.decodeBoard("{\"data\":[{\"fid\":-17}]}").fid);
+        for (String invalid : new String[] {"{}", "{\"data\":null}", "{\"data\":{\"0\":{}}}",
+                "{\"data\":{\"0\":{\"fid\":0}}}", "{\"data\":{},\"error\":{\"0\":\"denied\"}}"}) {
+            assertThrows(RuntimeException.class, () -> SearchBoardTask.decodeBoard(invalid));
+        }
+    }
+
     private static PostCommentTask.Response comment(String message, int code) {
         return PostCommentTask.Response.decode("<script>window.script_muti_get_var_store={\"data\":{\"__MESSAGE\":{\"1\":\"" + message + "\",\"3\":" + code + "}}}</script>");
     }
