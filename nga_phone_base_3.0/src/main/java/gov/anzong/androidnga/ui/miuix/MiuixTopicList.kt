@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -64,6 +66,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import androidx.compose.ui.graphics.Color
+import gov.anzong.androidnga.R
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
@@ -82,13 +85,13 @@ import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import sp.phone.ui.fragment.BoardSubTabs
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -138,7 +141,19 @@ class MiuixTopicRow(
  * loading, paging and click handling; the page only renders and reports gestures back.
  */
 class MiuixTopicListState {
-    var rows by mutableStateOf<List<MiuixTopicRow>>(emptyList())
+    private val visibleRows = mutableStateListOf<MiuixTopicRow>()
+    var rows: List<MiuixTopicRow>
+        get() = visibleRows
+        set(value) {
+            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                visibleRows.clear()
+                visibleRows.addAll(value)
+            }
+        }
+
+    internal fun appendRows(rows: List<MiuixTopicRow>) {
+        visibleRows.addAll(rows)
+    }
 
     /** Optional board navigation; searches, caches and other lists leave it empty. */
     var boardTabs by mutableStateOf<List<BoardSubTabs.Tab>>(emptyList())
@@ -153,7 +168,27 @@ class MiuixTopicListState {
     /** True until the first page arrived (or failed). */
     var initialLoading by mutableStateOf(true)
     var hasNextPage by mutableStateOf(true)
+    internal var nextPage by mutableIntStateOf(1)
     var emptyText by mutableStateOf("暂无内容")
+    /** Zero means no load failure; the presenter owns the actual page to retry. */
+    var failedPage by mutableIntStateOf(0)
+    var appending by mutableStateOf(false)
+
+    /** Capability is independent of whether the bridge supplies a gesture callback. */
+    var refreshEnabled by mutableStateOf(true)
+    var localEmptyText by mutableStateOf<String?>(null)
+    val canRefresh: Boolean
+        get() = refreshEnabled && localEmptyText == null
+    val canRetry: Boolean
+        get() = canRefresh && failedPage > 0 && !initialLoading && !refreshing && !appending
+
+    val canLoadNextPage: Boolean
+        get() = canRefresh && hasNextPage && rows.isNotEmpty() && failedPage == 0 &&
+            !initialLoading && !refreshing && !appending
+
+    /** Configured by the real deletion host, not inferred from the source row's position. */
+    var removalTitle by mutableStateOf("")
+    var removalActionText by mutableStateOf("")
 
     /** Bumped by the fragment to scroll the list back to the top. */
     var scrollToTopRequest by mutableIntStateOf(0)
@@ -161,6 +196,25 @@ class MiuixTopicListState {
 
     fun requestScrollToTop() {
         scrollToTopRequest++
+    }
+}
+
+/** The adapter can advance a page even when every incoming row was a duplicate. */
+internal class TopicPageGate {
+    private var requested: MiuixTopicRow? = null
+    private var requestedPage = 0
+    private var skippedDuplicate = false
+
+    fun tryRequest(tail: MiuixTopicRow?, enabled: Boolean, nextPage: Int): Boolean {
+        if (tail == null) requested = null
+        if (tail == null || !enabled) return false
+        // Allow one duplicate-only page per visible tail, then wait for a new scroll.
+        val sameTail = requested === tail
+        if (sameTail && (requestedPage == nextPage || skippedDuplicate)) return false
+        skippedDuplicate = sameTail
+        requested = tail
+        requestedPage = nextPage
+        return true
     }
 }
 
@@ -177,6 +231,15 @@ class MiuixTopicListCallbacks(
     val fabLongPressRepeat: (() -> Unit)? = null,
     val onScroll: ((consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit)? = null,
     val onBoardTabSelected: ((String, String) -> Unit)? = null,
+    /** Retry the presenter's recorded failed page; never substitute refresh. */
+    val onRetry: (() -> Unit)? = null,
+)
+
+private data class PendingTopicRemoval(
+    val row: MiuixTopicRow,
+    val title: String,
+    val message: String,
+    val actionText: String,
 )
 
 /**
@@ -216,7 +279,10 @@ private fun MiuixTopicListPage(
     @OptIn(ExperimentalFoundationApi::class)
     val listState = rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp))
     val scope = rememberCoroutineScope()
-    var pendingDelete by remember { mutableStateOf<Pair<MiuixTopicRow, String>?>(null) }
+    var pendingDelete by remember { mutableStateOf<PendingTopicRemoval?>(null) }
+    fun requestDelete(row: MiuixTopicRow, message: String) {
+        pendingDelete = PendingTopicRemoval(row, state.removalTitle, message, state.removalActionText)
+    }
     val boardKeys = state.boardTabs.map { it.key }
     val boardOwner = state.boardOwnerToken
     val boardSelected = state.boardSelectedKey
@@ -350,28 +416,36 @@ private fun MiuixTopicListPage(
                 // Only the committed route can display the single adapter snapshot. A page
                 // waiting for header/pager completion must show progress, not a blank surface.
                 if (boardKeys.getOrNull(index) == boardSelected) {
-                    TopicListBody(page, state, callbacks, listState) { row, message -> pendingDelete = row to message }
+                    TopicListBody(page, state, callbacks, listState, ::requestDelete)
                 } else {
                     MiuixLoading(Modifier.fillMaxSize().padding(top = page.padding.calculateTopPadding()))
                 }
             }
         } else {
-            TopicListBody(page, state, callbacks, listState) { row, message -> pendingDelete = row to message }
+            TopicListBody(page, state, callbacks, listState, ::requestDelete)
         }
     }
     val delete = pendingDelete
+    val canDelete = delete != null && state.rows.any { it.key == delete.row.key && it.source === delete.row.source }
+    LaunchedEffect(delete, canDelete) {
+        if (delete != null && !canDelete) pendingDelete = null
+    }
     WindowDialog(
         show = delete != null,
-        title = "删除",
-        summary = delete?.second,
+        title = delete?.title,
+        summary = delete?.message,
         onDismissRequest = { pendingDelete = null },
     ) {
         MiuixDialogButtons(
-            confirmText = "删除",
+            confirmText = delete?.actionText.orEmpty(),
+            confirmEnabled = canDelete,
             onDismiss = { pendingDelete = null },
             onConfirm = {
-                delete?.first?.let { callbacks.onDelete?.invoke(it) }
+                val confirmed = pendingDelete
                 pendingDelete = null
+                if (confirmed != null && state.rows.any { it.key == confirmed.row.key && it.source === confirmed.row.source }) {
+                    callbacks.onDelete?.invoke(confirmed.row)
+                }
             },
         )
     }
@@ -392,27 +466,36 @@ private fun TopicListBody(
         return
     }
     val rows = state.rows
+    val retry = callbacks.onRetry.takeIf { state.canRetry }
+    val failureText = stringResource(R.string.miuix_topic_first_load_failed)
+    val retryText = stringResource(R.string.btn_reload)
     val list: @Composable () -> Unit = {
         when {
+            rows.isEmpty() && state.failedPage > 0 && state.localEmptyText == null ->
+                MiuixMessage(
+                    text = failureText,
+                    modifier = Modifier.padding(page.padding).testTag("topic-first-error"),
+                    actionText = retryText.takeIf { retry != null },
+                    onAction = retry?.let { action -> { if (state.canRetry) action() } },
+                )
+
             rows.isEmpty() ->
                 MiuixMessage(
-                    text = state.emptyText,
+                    text = state.localEmptyText ?: state.emptyText,
                     modifier = Modifier.padding(top = page.padding.calculateTopPadding()),
-                    actionText = if (callbacks.onRefresh != null) "重试" else null,
-                    onAction = callbacks.onRefresh,
                 )
 
             else -> TopicLazyList(page, state, callbacks, listState, onRequestDelete)
         }
     }
-    val refresh = callbacks.onRefresh
+    val refresh = callbacks.onRefresh.takeIf { state.canRefresh }
     if (refresh == null) {
         list()
     } else {
         MiuixPullToRefresh(
             page = page,
             modifier = Modifier.testTag("topic-pull-refresh"),
-            isRefreshing = state.refreshing && !state.initialLoading,
+            isRefreshing = state.refreshing && !state.initialLoading && !state.appending,
             onRefresh = refresh,
         ) {
             list()
@@ -442,12 +525,16 @@ private fun TopicLazyList(
             }
         }
     }
-    // Same trigger as RecyclerViewEx: reaching the last item while a next page exists.
-    LaunchedEffect(listState, rows.size, state.hasNextPage) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .distinctUntilChanged()
-            .filter { last -> state.hasNextPage && !state.refreshing && rows.isNotEmpty() && last >= rows.size }
-            .collect { callbacks.onLoadNextPage() }
+    val loadNextPage by rememberUpdatedState(callbacks.onLoadNextPage)
+    LaunchedEffect(listState, state) {
+        val pageGate = TopicPageGate()
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val tail = state.rows.lastOrNull()?.takeIf { row -> visible.any { it.key == row.key } }
+            Triple(tail, state.canLoadNextPage, state.nextPage)
+        }.collect { (tail, enabled, nextPage) ->
+            if (pageGate.tryRequest(tail, enabled, nextPage)) loadNextPage()
+        }
     }
     LazyColumn(
         state = listState,
@@ -458,6 +545,11 @@ private fun TopicLazyList(
         contentPadding = miuixListPadding(page.padding, extraBottom = if (callbacks.fab != null) 96.dp else 12.dp),
     ) {
         item(key = "top-gap") { Box(Modifier.padding(top = 12.dp)) }
+        if (state.failedPage == 1 && state.localEmptyText == null) {
+            item(key = "first-load-error") {
+                TopicLoadError(state, callbacks, Modifier.testTag("topic-first-error"))
+            }
+        }
         itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, _ -> "topic" }) { _, row ->
             // One card per topic, like HyperOS list cards; cards are separated by spacing.
             Card(
@@ -466,14 +558,11 @@ private fun TopicLazyList(
                     .padding(bottom = 10.dp),
             ) {
                 val onClick = remember(row, callbacks) { { callbacks.onClick(row) } }
-                val onLongClick: (() -> Unit)? = remember(row, callbacks) {
+                val onLongClick: (() -> Unit)? = if (state.removalActionText.isNotEmpty()) {
                     callbacks.deleteConfirmText?.let { confirm ->
-                        {
-                            confirm(row)?.let { onRequestDelete(row, it) }
-                            Unit
-                        }
+                        { confirm(row)?.let { onRequestDelete(row, it) }; Unit }
                     }
-                }
+                } else null
                 TopicRowContent(
                     row = row,
                     titleSizeSp = state.titleSizeSp,
@@ -489,10 +578,42 @@ private fun TopicLazyList(
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (state.hasNextPage && state.refreshing) {
-                    InfiniteProgressIndicator(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                when {
+                    state.appending -> InfiniteProgressIndicator(
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.testTag("topic-append-loading"),
+                    )
+                    state.failedPage > 1 && state.localEmptyText == null ->
+                        TopicLoadError(state, callbacks, Modifier.testTag("topic-append-error"))
                 }
             }
+        }
+    }
+}
+
+/** A bounded list notice: unlike MiuixMessage it must not consume a full page at the footer. */
+@Composable
+private fun TopicLoadError(
+    state: MiuixTopicListState,
+    callbacks: MiuixTopicListCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val retry = callbacks.onRetry.takeIf { state.canRetry }
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(if (state.failedPage > 1) R.string.miuix_topic_append_load_failed else R.string.miuix_topic_first_load_failed),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = MiuixTheme.textStyles.body2,
+        )
+        if (retry != null) {
+            TextButton(
+                text = stringResource(R.string.btn_reload),
+                onClick = { if (state.canRetry) retry() },
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }

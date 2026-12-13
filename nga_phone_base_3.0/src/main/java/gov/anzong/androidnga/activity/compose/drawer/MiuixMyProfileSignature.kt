@@ -67,8 +67,7 @@ private class MiuixMyProfileSignatureView(context: Context) : WebViewEx(context)
     var onHeight: ((Int) -> Unit)? = null
     private var html: String? = null
     private var released = false
-    private var deliveredHeight = 0
-    private var pendingHeight: Runnable? = null
+    private val pendingHeight = SignatureHeightUpdate(::post) { onHeight?.invoke(it) }
 
     init {
         setLocalMode() // Reuse established local script, image and URL behavior; add no JS bridge.
@@ -102,18 +101,14 @@ private class MiuixMyProfileSignatureView(context: Context) : WebViewEx(context)
         // contentHeight tracks late image layout too. Post state updates out of the draw phase.
         @Suppress("DEPRECATION")
         val height = kotlin.math.ceil(contentHeight.toDouble() * scale).toInt().coerceAtLeast(1)
-        if (height == deliveredHeight) return
-        deliveredHeight = height
-        pendingHeight?.let(::removeCallbacks)
-        pendingHeight = Runnable { if (!released) onHeight?.invoke(height) }
-        post(pendingHeight)
+        pendingHeight.offer(height)
     }
 
     fun release() {
         if (released) return
         released = true
-        pendingHeight?.let(::removeCallbacks)
-        pendingHeight = null
+        pendingHeight.cancel()
+        removeCallbacks(pendingHeight)
         canNavigate = { false }
         onHeight = null
         stopLoading()
@@ -123,4 +118,30 @@ private class MiuixMyProfileSignatureView(context: Context) : WebViewEx(context)
         removeAllViews()
         destroy()
     }
+}
+
+/** One UI-thread callback per document. Late images can resize it several times before dispatch. */
+internal class SignatureHeightUpdate(
+    private val enqueue: (Runnable) -> Boolean,
+    private val deliver: (Int) -> Unit,
+) : Runnable {
+    private var latest = 0
+    private var delivered = 0
+    private var queued = false
+    private var cancelled = false
+
+    fun offer(height: Int) {
+        if (cancelled) return
+        latest = height
+        if (!queued && latest != delivered) queued = enqueue(this)
+    }
+
+    override fun run() {
+        queued = false
+        if (cancelled || delivered == latest) return
+        delivered = latest
+        deliver(latest)
+    }
+
+    fun cancel() { cancelled = true }
 }

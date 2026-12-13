@@ -68,10 +68,13 @@ class MiuixMyProfileActionFenceTest {
         f.fence.dispose(); f.fence.setHost(true, true); click()
         assertEquals(0, calls); assertNull(f.fence.capture())
     }
-    @Test fun selfSelectionHasSevenLegacyMenusPlusRefreshAndInlineSignatureOnlyWhenLoaded() {
+    @Test fun selfSelectionKeepsUsefulActionsButNeverOffersANewBlacklist() {
         val f = Fixture(a, details())
-        assertEquals(9, MiuixMyProfileActionFence.selection(f.state).size)
-        assertEquals(8, MiuixMyProfileActionFence.selection(f.state).count { it != Action.SIGNATURE })
+        val actions = MiuixMyProfileActionFence.selection(f.state)
+        assertTrue(actions.containsAll(listOf(Action.AI, Action.TOPICS, Action.REPLIES,
+            Action.AVATAR, Action.BROWSER, Action.COPY, Action.REFRESH, Action.SIGNATURE)))
+        assertFalse(Action.BLACKLIST in actions)
+        assertFalse(Action.MESSAGE in actions)
         assertEquals(listOf(Action.BROWSER, Action.COPY, Action.REFRESH),
             MiuixMyProfileActionFence.selection(f.state.copy(details = null)))
         assertEquals(listOf(Action.BROWSER, Action.COPY), MiuixMyProfileActionFence.selection(f.state.copy(loading = true)))

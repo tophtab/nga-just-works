@@ -5,4 +5,10 @@
 
     <string name="new_message">发新消息</string>
     <string name="reply_message">回短消息</string>
+    <string name="message_list_empty">暂无私信</string>
+    <string name="message_detail_empty">暂无消息内容</string>
+    <string name="message_initial_load_failed">暂时无法加载私信</string>
+    <string name="message_detail_load_failed">暂时无法加载消息内容</string>
+    <string name="message_append_load_failed">下一页加载失败</string>
+    <string name="message_retry">重试</string>
 </resources>

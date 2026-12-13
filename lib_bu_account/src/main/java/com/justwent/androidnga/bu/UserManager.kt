@@ -9,23 +9,28 @@ import sp.phone.common.User
 
 object UserManager {
 
-    private val activeIndexLiveData: MutableLiveData<Int> = MutableLiveData(0)
-
-    private var userListLiveData: MutableLiveData<List<User>> = MutableLiveData(mutableListOf())
-
-    private var activeUser: User? = null
+    private val activeIndexLiveData: MutableLiveData<Int>
+    private val userListLiveData: MutableLiveData<List<User>>
+    private var activeUser: User?
 
     init {
-        var index = PreferenceUtils.getData(PreferenceKey.USER_ACTIVE_INDEX, 0)
-        AppDatabase.getInstance().userDao().loadUser()?.let {
-            userListLiveData.postValue(it)
-            if (it.isNotEmpty()) {
-                if (index >= it.size || index < 0) {
-                    index = 0
-                }
-                activeIndexLiveData.postValue(index)
-                activeUser = it[index]
+        val initializationStarted = AccountStartupObserver.accountInitializationStarted()
+        try {
+            val saved = PreferenceUtils.getData(PreferenceKey.USER_ACTIVE_INDEX, 0)
+            val readStarted = AccountStartupObserver.accountReadStarted()
+            val users = try {
+                AccountStartupObserver.firstDatabaseUseStarted()
+                AppDatabase.getInstance().userDao().loadUser().orEmpty()
+            } finally {
+                AccountStartupObserver.accountReadFinished(readStarted)
             }
+            val selected = saved.takeIf { it in users.indices } ?: 0
+            // All readers see the same first snapshot, even before the main queue drains.
+            userListLiveData = MutableLiveData(users)
+            activeIndexLiveData = MutableLiveData(selected)
+            activeUser = users.getOrNull(selected)
+        } finally {
+            AccountStartupObserver.accountInitializationFinished(initializationStarted)
         }
     }
 

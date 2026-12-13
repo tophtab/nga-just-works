@@ -32,22 +32,8 @@
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-            <sp.phone.view.RecyclerViewEx
-                android:id="@+id/list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-            <include layout="@layout/list_empty_view" />
-
-        </FrameLayout>
-
-
+        <include layout="@layout/include_topic_list_content" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab_post"
@@ -59,7 +45,5 @@
         app:layout_behavior="sp.phone.view.behavior.ScrollAwareFabBehavior"
         app:srcCompat="@drawable/btn_ic_create"
         tools:ignore="VectorDrawableCompat" />
-
-    <include layout="@layout/list_loading_view" />
 
 </sp.phone.view.ClassicBoardSwipeContainer>

@@ -76,6 +76,32 @@ class MessageDetailParserTest {
     }
 
     @Test
+    fun nullMessageAfterAValidMessageIsAParseFailure() {
+        val raw = """{"data":{"0":{"currentPage":1,"nextPage":0,"allmsgs":{"0":{"content":"first","from":"42"},"1":null,"2":{"content":"last","from":"42"}}}}}"""
+        val result = MessageDetailParser.parse(raw, 1)
+
+        assertTrue(result is ApiResult.Failure && result.error is ApiError.JsonParse)
+    }
+
+    @Test
+    fun nullFirstMessageAndInvalidContainersAreParseFailures() {
+        for (messages in listOf("""{"0":null}""", "null", "[]")) {
+            val raw = """{"data":{"0":{"currentPage":1,"nextPage":0,"allmsgs":$messages}}}"""
+            val result = MessageDetailParser.parse(raw, 1)
+
+            assertTrue(messages, result is ApiResult.Failure && result.error is ApiError.JsonParse)
+        }
+    }
+
+    @Test
+    fun omittedMessageContainerPreservesTheEmptyPage() {
+        val raw = """{"data":{"0":{"currentPage":1,"nextPage":0}}}"""
+        val result = MessageDetailParser.parse(raw, 1)
+
+        assertTrue(result is ApiResult.Success && result.data.messageEntryList.isEmpty())
+    }
+
+    @Test
     fun nullResponseIsANetworkErrorAndInvalidJsonIsParse() {
         val nil = MessageDetailParser.parse(null, 1)
         assertEquals("网络错误", ((nil as ApiResult.Failure).error as ApiError.Business).message)

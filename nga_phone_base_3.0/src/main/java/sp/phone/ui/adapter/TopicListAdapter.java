@@ -17,6 +17,7 @@ import butterknife.ButterKnife;
 import gov.anzong.androidnga.R;
 import sp.phone.common.PhoneConfiguration;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
+import sp.phone.mvp.model.entity.ThreadPageKey;
 import sp.phone.param.TopicTitleHelper;
 import sp.phone.rxjava.RxUtils;
 import sp.phone.theme.ThemeManager;
@@ -25,6 +26,11 @@ public class TopicListAdapter extends BaseAppendableAdapter<ThreadPageInfo, Topi
 
     public TopicListAdapter(Context context) {
         super(context);
+    }
+
+    @Override
+    protected Object getItemKey(ThreadPageInfo item) {
+        return item == null ? null : ThreadPageKey.from(item);
     }
 
     @Override

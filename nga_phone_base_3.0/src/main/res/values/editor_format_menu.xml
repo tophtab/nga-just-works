@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_format_at">提及用户</string>
+    <string name="editor_format_quote">引用</string>
+    <string name="editor_format_url">链接</string>
+    <string name="editor_format_default">默认（不修改正文）</string>
+    <string name="editor_format_percent">%1$d%%</string>
+    <!-- Same order as EditorFormatChoices.colors; these are names, not raw BBCode. -->
+    <string-array name="editor_format_colors">
+        <item>天蓝色</item>
+        <item>品蓝色</item>
+        <item>蓝色</item>
+        <item>深蓝色</item>
+        <item>橙色</item>
+        <item>橙红色</item>
+        <item>深红色</item>
+        <item>红色</item>
+        <item>砖红色</item>
+        <item>暗红色</item>
+        <item>绿色</item>
+        <item>石灰绿</item>
+        <item>海绿色</item>
+        <item>蓝绿色</item>
+        <item>深粉色</item>
+        <item>番茄红</item>
+        <item>珊瑚色</item>
+        <item>紫色</item>
+        <item>靛蓝色</item>
+        <item>原木色</item>
+        <item>黄褐色</item>
+        <item>黄土色</item>
+        <item>巧克力色</item>
+        <item>银灰色</item>
+    </string-array>
+</resources>

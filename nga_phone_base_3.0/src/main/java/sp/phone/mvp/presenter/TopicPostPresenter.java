@@ -59,13 +59,24 @@ public class TopicPostPresenter extends BasePresenter<TopicPostFragment, TopicPo
             mBaseView.showToast(R.string.avoidWindfury);
             return;
         }
+        if (body.trim().isEmpty()) {
+            mBaseView.showToast(R.string.editor_body_required);
+            return;
+        }
+        // Keep quoted history and explicit BBCode intact. Only plain replies use the optional
+        // rainbow filter, which otherwise treats the first nested closing tag as the end.
+        String content = body;
+        int start = body.lastIndexOf("[/quote]");
+        start = start < 0 ? 0 : start + "[/quote]".length();
+        while (start < body.length() && Character.isWhitespace(body.charAt(start))) start++;
+        if (start < body.length() && body.indexOf('[', start) < 0 && body.indexOf(']', start) < 0) {
+            content = body.substring(0, start) + FunctionUtils.ColorTxtCheck(body.substring(start));
+        }
         mLoading = true;
         mPostParam.setAnonymous(isAnony);
         mPostParam.setPostSubject(title);
-        if (!body.isEmpty()) {
-            mPostParam.setPostContent(FunctionUtils.ColorTxtCheck(body));
-            mBaseModel.post(mPostParam, this);
-        }
+        mPostParam.setPostContent(content);
+        mBaseModel.post(mPostParam, this);
     }
 
     @Override
@@ -98,52 +109,52 @@ public class TopicPostPresenter extends BasePresenter<TopicPostFragment, TopicPo
 
     @Override
     public void insertAtFormat() {
-        mBaseView.insertBodyText("[@]", 2);
+        mBaseView.formatBodyText("[@", "]");
     }
 
     @Override
     public void insertQuoteFormat() {
-        mBaseView.insertBodyText("[quote][/quote]", "[quote]".length());
+        mBaseView.formatBodyText("[quote]", "[/quote]");
     }
 
     @Override
     public void insertUrlFormat() {
-        mBaseView.insertBodyText("[url][/url]", "[url]".length());
+        mBaseView.formatBodyText("[url]", "[/url]");
     }
 
     @Override
     public void insertBoldFormat() {
-        mBaseView.insertBodyText("[b][/b]", "[b]".length());
+        mBaseView.formatBodyText("[b]", "[/b]");
     }
 
     @Override
     public void insertItalicFormat() {
-        mBaseView.insertBodyText("[i][/i]", "[i]".length());
+        mBaseView.formatBodyText("[i]", "[/i]");
     }
 
     @Override
     public void insertUnderLineFormat() {
-        mBaseView.insertBodyText("[u][/u]", "[u]".length());
+        mBaseView.formatBodyText("[u]", "[/u]");
     }
 
     @Override
     public void insertDeleteLineFormat() {
-        mBaseView.insertBodyText("[del][/del]", "[del]".length());
+        mBaseView.formatBodyText("[del]", "[/del]");
     }
 
     @Override
     public void insertCollapseFormat() {
-        mBaseView.insertBodyText("[collapse][/collapse]", "[collapse]".length());
+        mBaseView.formatBodyText("[collapse]", "[/collapse]");
     }
 
     @Override
     public void insertFontColorFormat(String fontColor) {
-        mBaseView.insertBodyText(fontColor, fontColor.length() - "[/color]".length());
+        mBaseView.formatBodyText(fontColor.substring(0, fontColor.indexOf(']') + 1), "[/color]");
     }
 
     @Override
     public void insertFontSizeFormat(String fontSize) {
-        mBaseView.insertBodyText(fontSize, "[size=100%]".length());
+        mBaseView.formatBodyText(fontSize.substring(0, fontSize.indexOf(']') + 1), "[/size]");
     }
 
     @Override

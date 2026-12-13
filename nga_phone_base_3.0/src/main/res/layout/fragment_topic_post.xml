@@ -62,8 +62,7 @@
             android:background="?android:attr/colorPrimary"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingBottom="8dp"
-            android:paddingTop="8dp">
+            android:baselineAligned="false">
 
             <ImageButton
                 android:id="@+id/btn_category"
@@ -75,11 +74,28 @@
 
             <ImageButton
                 android:id="@+id/btn_text"
+                android:contentDescription="@string/editor_format_text"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@null"
                 android:src="@drawable/btn_ic_text_fields"/>
+
+            <Button
+                android:id="@+id/btn_wysiwyg"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
+                android:contentDescription="@string/editor_switch_source"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:saveEnabled="false"
+                android:text="@string/editor_source"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"/>
 
             <ImageButton
                 android:id="@+id/btn_attachment"

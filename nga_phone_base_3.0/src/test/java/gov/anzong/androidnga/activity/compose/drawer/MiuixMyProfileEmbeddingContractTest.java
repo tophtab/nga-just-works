@@ -40,14 +40,33 @@ public class MiuixMyProfileEmbeddingContractTest {
         assertFalse(screen.contains("TopAppBar("));
     }
 
+    @Test public void emptyAdminSectionIsOmittedInBothEmbeddedTargetsAndClassicProfile() throws Exception {
+        for (String file : Arrays.asList("MiuixMyProfileScreen.kt", "MiuixOtherProfileView.kt")) {
+            String source = text(DRAWER.resolve(file)).replaceAll("\\s+", "");
+            assertTrue(file + " must not render a management card with no forums",
+                    source.contains("if(details.adminForums.isNotEmpty()){item(key=\"admin-forums\")"));
+        }
+        String classic = text(MAIN.resolve("java/gov/anzong/androidnga/activity/ProfileActivity.java"));
+        assertTrue("Classic profile hides the empty admin card for both null and empty data",
+                classic.contains("adminForums != null && !adminForums.isEmpty() ? View.VISIBLE : View.GONE"));
+        assertTrue("Preserve existing self/other menu qualification coverage", classic.contains("boolean self = isCurrentProfile()"));
+    }
+
     @Test public void allActualLegacyMenuEntriesAndSelfOtherQualificationAreAccountedFor() throws Exception {
         assertEquals(Arrays.asList("menu_ai_summary", "menu_send_message", "menu_ban_this_one", "menu_search_post",
                 "menu_search_reply", "menu_modify_avatar"), menuIds("menu_user_profile.xml"));
         assertEquals(Arrays.asList("menu_share", "menu_open_by_browser", "menu_copy_url"), menuIds("menu_default.xml"));
         String legacy = text(MAIN.resolve("java/gov/anzong/androidnga/activity/ProfileActivity.java"));
-        assertTrue(legacy.contains("menu_send_message).setVisible(mProfileData != null && !mCurrentUser)"));
-        assertTrue(legacy.contains("menu_modify_avatar).setVisible(mProfileData != null && mCurrentUser)"));
+        assertTrue(legacy.contains("boolean self = isCurrentProfile()"));
+        assertTrue(legacy.contains("hasCurrentProfile() && BlacklistPolicy.isSelf(mProfileData.getUid()"));
+        assertTrue(legacy.contains("menu_send_message).setVisible(loaded && !self)"));
+        assertTrue(legacy.contains("menu_modify_avatar).setVisible(self)"));
         assertTrue(legacy.contains("checkBlackList(mProfileData.getUid())"));
+        assertTrue(legacy.contains("boolean visible = BlacklistPolicy.canToggle(mProfileData.getUid(), um.getUserId(), ban)"));
+        assertTrue(legacy.contains("item.setVisible(visible)"));
+        assertTrue(legacy.contains("mBlacklistTarget = mProfileData.getUid()"));
+        assertTrue(legacy.contains("mBlacklistWasBlocked = ban"));
+        assertTrue(legacy.contains("um.checkBlackList(uid) != mBlacklistWasBlocked"));
         String defaults = text(MAIN.resolve("res/menu/menu_default.xml"));
         assertFalse("Refresh is a new embedded recovery/action, not an inherited legacy menu", defaults.contains("menu_refresh"));
         assertTrue(defaults.contains("android:visible=\"false\""));
@@ -94,6 +113,13 @@ public class MiuixMyProfileEmbeddingContractTest {
         assertTrue(actions.contains("putExtra(\"prefix\", details.signature)"));
     }
 
+    @Test public void imageRelayoutDoesNotAllocateOrReplaceTheHeightCallbackInsideDraw() throws Exception {
+        String rich = text(DRAWER.resolve("MiuixMyProfileSignature.kt"));
+        String draw = rich.substring(rich.indexOf("override fun onDraw("), rich.indexOf("fun release()"));
+        assertFalse("The document must reuse its height callback", draw.contains("Runnable {"));
+        assertFalse("Do not rescan the main queue for every height change", draw.contains("removeCallbacks"));
+    }
+
     @Test public void eachHtmlDocumentOwnsItsViewHeightStateAndReleaseScope() throws Exception {
         String rich = text(DRAWER.resolve("MiuixMyProfileSignature.kt"));
         int documentKey = rich.indexOf("key(html) {");
@@ -104,7 +130,9 @@ public class MiuixMyProfileEmbeddingContractTest {
         String scope = rich.substring(documentKey, rich.indexOf("private fun Int.profileHex()"));
         assertTrue(scope.contains("factory = { context -> MiuixMyProfileSignatureView(context) }"));
         assertTrue(scope.contains("onRelease = { it.release() }"));
-        assertTrue(rich.contains("pendingHeight?.let(::removeCallbacks)"));
+        String release = rich.substring(rich.indexOf("fun release()"));
+        assertTrue(release.contains("pendingHeight.cancel()"));
+        assertTrue(release.contains("removeCallbacks(pendingHeight)"));
         assertTrue(rich.contains("if (released || !canNavigate()) true"));
     }
 

@@ -392,35 +392,13 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     @Override
     public void postComment(ArticleListParam param, ThreadRowInfo row) {
         if (!ArticleRowPresentation.hasSource(row) || !ArticleRowPresentation.isPost(row)) return;
-        final String quoteRegex = "\\[quote\\]([\\s\\S])*\\[/quote\\]";
-        final String replayRegex = "\\[b\\]Reply to \\[pid=\\d+,\\d+,\\d+\\]Reply\\[/pid\\] Post by .+?\\[/b\\]";
-        StringBuilder postPrefix = new StringBuilder();
-        String content = ArticleSourceText.normalizeReplyHeader(row.getContent())
-                .replaceAll(quoteRegex, "")
-                .replaceAll(replayRegex, "");
-        final String postTime = row.getPostdate();
-        content = FunctionUtils.checkContent(content);
-        content = StringUtils.unEscapeHtml(content);
-        String tidStr = String.valueOf(row.getTid());
-        if (row.getPid() != 0) {
-            postPrefix.append("[quote][pid=")
-                    .append(ArticleNavigation.quoteAddress(row))
-                    .append("]")// Topic
-                    .append("Reply");
-            postPrefix.append("[/pid] [b]Post by ")
-                    .append(ArticleQuote.authorMarkup(row)).append(" (");
-            postPrefix.append(postTime)
-                    .append("):[/b]\n")
-                    .append(content)
-                    .append("[/quote]\n");
-        }
+        String prefix = ArticleQuote.replyPrefix(row);
 
         Bundle bundle = new Bundle();
         bundle.putInt("pid", row.getPid());
         bundle.putInt("fid", row.getFid());
         bundle.putInt("tid", row.getTid());
 
-        String prefix = StringUtils.removeBrTag(postPrefix.toString());
         if (!StringUtils.isEmpty(prefix)) {
             prefix = prefix + "\n";
         }
@@ -491,37 +469,13 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     @Override
     public void quote(ArticleListParam param, ThreadRowInfo row) {
         if (!ArticleRowPresentation.canReply(row)) return;
-        final String quoteRegex = "\\[quote\\]([\\s\\S])*\\[/quote\\]";
-        final String replayRegex = "\\[b\\]Reply to \\[pid=\\d+,\\d+,\\d+\\]Reply\\[/pid\\] Post by .+?\\[/b\\]";
-        StringBuilder postPrefix = new StringBuilder();
-        String content = ArticleSourceText.normalizeReplyHeader(row.getContent())
-                .replaceAll(quoteRegex, "")
-                .replaceAll(replayRegex, "");
-        final String postTime = row.getPostdate();
-        String mention = null;
-        content = FunctionUtils.checkContent(content);
-        content = StringUtils.unEscapeHtml(content);
-        String tidStr = String.valueOf(row.getTid());
-        if (row.getPid() != 0) {
-            mention = ArticleQuote.mention(row);
-            postPrefix.append("[quote][pid=")
-                    .append(ArticleNavigation.quoteAddress(row))
-                    .append("]")// Topic
-                    .append("Reply");
-            postPrefix.append("[/pid] [b]Post by ")
-                    .append(ArticleQuote.authorMarkup(row)).append(" (");
-            postPrefix.append(postTime)
-                    .append("):[/b]\n")
-                    .append(content)
-                    .append("[/quote]\n");
-        }
-
+        String mention = ArticleQuote.mention(row);
         Intent intent = new Intent();
         if (!StringUtils.isEmpty(mention)) {
             intent.putExtra("mention", mention);
         }
-        intent.putExtra("prefix", StringUtils.removeBrTag(postPrefix.toString()));
-        intent.putExtra("tid", tidStr);
+        intent.putExtra("prefix", ArticleQuote.replyPrefix(row));
+        intent.putExtra("tid", String.valueOf(row.getTid()));
         intent.putExtra("action", "reply");
         mBaseView.startPostActivity(intent);
     }

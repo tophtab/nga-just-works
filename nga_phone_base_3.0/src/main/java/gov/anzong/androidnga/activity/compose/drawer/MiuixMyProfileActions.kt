@@ -13,15 +13,18 @@ import java.lang.ref.WeakReference
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.ParamKey
+import sp.phone.ui.profile.ProfileActionOrder
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Community
 import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Link
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.MindMap
+import top.yukonga.miuix.kmp.icon.extended.Reply
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileActionFence.Action
 
 /** Android routes only. Neither the pure state nor a saved menu closure owns an Activity. */
@@ -91,7 +94,8 @@ internal class MiuixMyProfileActions(
         publishedLease = lease
         publishedBan = banned
         val context = host() ?: return
-        val entries = MiuixMyProfileActionFence.selection(current).filterNot { it == Action.SIGNATURE }.map { action ->
+        val available = MiuixMyProfileActionFence.selection(current, banned).filterNot { it == Action.SIGNATURE }
+        val entries = ProfileActionOrder.ordered(available, current.target == null) { it.name }.map { action ->
             val title = when (action) {
                 Action.AI -> context.getString(R.string.ai_summary_profile_title)
                 Action.MESSAGE -> context.getString(R.string.menu_send_msg)
@@ -108,12 +112,16 @@ internal class MiuixMyProfileActions(
                 Action.AI -> MiuixIcons.MindMap
                 Action.MESSAGE -> MiuixIcons.Contacts
                 Action.REFRESH -> MiuixIcons.Refresh
-                Action.TOPICS, Action.REPLIES -> MiuixIcons.Community
+                Action.TOPICS -> MiuixIcons.Community
+                Action.REPLIES -> MiuixIcons.Reply
                 Action.AVATAR -> MiuixIcons.Contacts
-                Action.BROWSER, Action.COPY -> MiuixIcons.Link
+                Action.BROWSER -> MiuixIcons.Link
+                Action.COPY -> MiuixIcons.Copy
                 else -> MiuixIcons.Info
             }
-            MiuixDrawerEntry(title = title, icon = icon, onClick = fence.guard(lease, action) { dispatch(lease, action, it) })
+            MiuixDrawerEntry(title = title, icon = icon, onClick = fence.guard(lease, action, banned) {
+                dispatch(lease, action, it)
+            })
         }
         onEntriesChanged(entries)
     }
@@ -182,10 +190,16 @@ internal class MiuixMyProfileActions(
                 })
             }
             Action.BLACKLIST -> if (details != null) {
+                if (host() == null || publishedLease !== lease || publishedState !== state) return
                 val manager = UserManagerImpl.getInstance()
+                // A changed record invalidates the displayed action. Never toggle in the opposite direction.
                 val banned = manager.checkBlackList(uid)
-                if (banned) manager.removeFromBlackList(uid) else manager.addToBlackList(details.name, uid)
-                onFeedback(if (banned) "已取消屏蔽此人" else "已屏蔽此人")
+                if (banned == publishedBan) {
+                    if (banned) manager.removeFromBlackList(uid) else manager.addToBlackList(details.name, uid)
+                    if (manager.checkBlackList(uid) != banned) {
+                        onFeedback(if (banned) "已取消屏蔽此人" else "已屏蔽此人")
+                    }
+                }
                 fence.revoke()
                 publish() // Dynamic title must change without a second profile request.
             }

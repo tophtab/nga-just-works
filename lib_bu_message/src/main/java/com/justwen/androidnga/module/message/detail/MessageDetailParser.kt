@@ -50,8 +50,14 @@ internal object MessageDetailParser {
         val pageObject = data.get("0") as? JSONObject
             ?: return ApiResult.failure(BusinessException(message = RELOGIN_MESSAGE))
 
+        val entries = try {
+            convertRows(pageObject, page)
+        } catch (error: MalformedMessageRowException) {
+            return ApiResult.failure(ApiError.JsonParse(error.message, error))
+        }
+
         val info = MessageDetailInfo()
-        info.setMessageEntryList(convertRows(pageObject, page))
+        info.setMessageEntryList(entries)
         info.set__currentPage(pageObject.getIntValue("currentPage"))
         info.set__nextPage(pageObject.getIntValue("nextPage"))
         info.set_Alluser(parseAllUsers(pageObject.getString("allUsers")))
@@ -82,12 +88,25 @@ internal object MessageDetailParser {
         return ApiResult.failure(BusinessException(message = message))
     }
 
+    private class MalformedMessageRowException(key: String) :
+        IllegalArgumentException("message detail row $key is not an object")
+
+    private fun rowOrNull(rows: JSONObject, key: String): JSONObject? {
+        if (!rows.containsKey(key)) return null
+        val value = rows.get(key)
+        return value as? JSONObject ?: throw MalformedMessageRowException(key)
+    }
+
     /** Message rows start at `allmsgs."0"` and run while the next numeric key exists. */
     private fun convertRows(pageObject: JSONObject, page: Int): List<MessageArticlePageInfo> {
+        val hasRows = pageObject.containsKey("allmsgs")
         val rows = pageObject.get("allmsgs") as? JSONObject
         val userInfoMap = pageObject.get("userInfo") as? JSONObject
         val result = ArrayList<MessageArticlePageInfo>()
-        var row = rows?.get("0") as? JSONObject
+        if (hasRows && rows == null) {
+            throw MalformedMessageRowException("allmsgs")
+        }
+        var row = rows?.let { rowOrNull(it, "0") }
         var index = 1
         while (row != null) {
             val entry = MessageArticlePageInfo()
@@ -99,7 +118,7 @@ internal object MessageDetailParser {
             fillUserInfo(entry, userInfoMap)
             formatContent(entry)
             result.add(entry)
-            row = rows?.get(index.toString()) as? JSONObject
+            row = rows?.let { rowOrNull(it, index.toString()) }
             index++
         }
         return result

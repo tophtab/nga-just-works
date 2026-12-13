@@ -29,12 +29,15 @@ class MiuixTopicListBridge(
     private var detached = false
     private var awaitingBoardReceipt = false
 
+    private val rowCache = MiuixTopicRows.RowCache(replyResults)
+    private var publishedItems = 0
+
     private val observer = object : RecyclerView.AdapterDataObserver() {
         override fun onChanged() = publish()
         override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = publish()
-        override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = publish()
-        override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = publish()
-        override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = publish()
+        override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = publishInsertion(positionStart, itemCount)
+        override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = publish(reuseRows = true)
+        override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = publish(reuseRows = true)
     }
 
     fun wrap(classicView: View): View = miuixTopicListView(
@@ -42,8 +45,12 @@ class MiuixTopicListBridge(
         activity = fragment.requireActivity(),
         state = state,
         callbacks = MiuixTopicListCallbacks(
-            onRefresh = { if (host.isMiuixRefreshEnabled()) host.onMiuixRefresh() else setRefreshing(false) },
-            onLoadNextPage = host::onMiuixLoadNextPage,
+            onRefresh = {
+                if (!detached && state.canRefresh && host.isMiuixRefreshEnabled()) host.onMiuixRefresh()
+            },
+            onLoadNextPage = {
+                if (!detached && state.canLoadNextPage && host.isMiuixRefreshEnabled()) host.onMiuixLoadNextPage()
+            },
             onClick = { host.onMiuixItemClick(MiuixTopicRows.info(it)) },
             deleteConfirmText = { host.miuixDeleteConfirmText(MiuixTopicRows.info(it)) },
             onDelete = { host.onMiuixDelete(MiuixTopicRows.info(it)) },
@@ -54,6 +61,9 @@ class MiuixTopicListBridge(
             },
             onBoardTabSelected = { ownerToken, key ->
                 if (!detached) host.onMiuixBoardTabSelected(ownerToken, key)
+            },
+            onRetry = {
+                if (!detached && state.canRetry && host.isMiuixRefreshEnabled()) host.onMiuixRetry()
             },
         ),
     )
@@ -67,13 +77,49 @@ class MiuixTopicListBridge(
 
     fun isRefreshing(): Boolean = state.refreshing
 
+    /** Actual removal hosts supply the same labels used by their classic confirmation. */
+    fun setRemovalLabels(title: String, actionText: String) {
+        if (detached) return
+        Snapshot.withMutableSnapshot {
+            state.removalTitle = title
+            state.removalActionText = actionText
+        }
+    }
+
     fun setRefreshing(refreshing: Boolean) {
+        if (detached) return
         state.refreshing = refreshing
+        if (refreshing) state.failedPage = 0
         // Other host lists still use their existing refreshing=false completion contract.
         // Only an explicit board replacement must wait for its own data/error receipt.
         if (!refreshing && !awaitingBoardReceipt) state.initialLoading = false
-        // Rows did not change; only the paging flag may have.
-        adapter?.let { state.hasNextPage = it.hasNextPage() }
+        // A duplicate-only page emits no adapter insertion notification.
+        syncCapabilities()
+    }
+
+    /** A failure is a receipt, not an empty success, and never discards the existing rows. */
+    fun setLoadError(page: Int) {
+        if (detached) return
+        require(page >= 0)
+        state.failedPage = page
+        if (page > 0) {
+            awaitingBoardReceipt = false
+            state.initialLoading = false
+            state.refreshing = false
+            state.appending = false
+        }
+    }
+
+    fun setAppending(appending: Boolean) {
+        if (detached) return
+        state.appending = appending
+        if (appending) state.failedPage = 0
+    }
+
+    /** An empty label clears the local-source override when returning to a network list. */
+    fun setLocalEmptyText(text: String) {
+        if (detached) return
+        state.localEmptyText = text.takeIf { it.isNotBlank() }
     }
 
     /** Keep source replacement distinct from a user's pull-to-refresh gesture. */
@@ -81,6 +127,8 @@ class MiuixTopicListBridge(
         if (detached) return
         awaitingBoardReceipt = true
         state.initialLoading = true
+        state.failedPage = 0
+        state.appending = false
     }
 
     /** Publishes only the existing fragment's board projection; never loads another source. */
@@ -112,21 +160,35 @@ class MiuixTopicListBridge(
         awaitingBoardReceipt = false
         state.initialLoading = false
         state.refreshing = false
-        publish()
+        state.appending = false
+        syncCapabilities()
     }
 
-    /** Rows already built for adapter items, so unchanged rows keep their instance. */
-    private val rowCache = MiuixTopicRows.RowCache()
-
-    private fun publish() {
+    private fun publishInsertion(start: Int, count: Int) {
         val adapter = adapter ?: return
-        @Suppress("UNCHECKED_CAST")
-        val items = (0 until adapter.itemCount).map { adapter.getItem(it) as ThreadPageInfo }
-        val rows = rowCache.rows(items, replyResults)
-        // Same row instances in the same order: nothing to recompose.
-        if (rows.size != state.rows.size || rows.indices.any { rows[it] !== state.rows[it] }) {
-            state.rows = rows
+        if (count <= 0) return
+        if (start != publishedItems || adapter.itemCount - start != count) {
+            publish(reuseRows = true)
+            return
         }
+        val added = (start until adapter.itemCount).map { adapter.getItem(it) as ThreadPageInfo }
+        state.appendRows(rowCache.append(added))
+        publishedItems = adapter.itemCount
+        syncCapabilities()
+    }
+
+    private fun publish(reuseRows: Boolean = false) {
+        val adapter = adapter ?: return
+        val items = (0 until adapter.itemCount).map { adapter.getItem(it) as ThreadPageInfo }
+        state.rows = rowCache.rebuild(items, reuseRows)
+        publishedItems = items.size
+        syncCapabilities()
+    }
+
+    private fun syncCapabilities() {
+        val adapter = adapter ?: return
         state.hasNextPage = adapter.hasNextPage()
+        state.nextPage = adapter.nextPage
+        state.refreshEnabled = host.isMiuixRefreshEnabled()
     }
 }

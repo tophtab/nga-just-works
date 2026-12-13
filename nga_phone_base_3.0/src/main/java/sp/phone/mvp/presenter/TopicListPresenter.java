@@ -19,7 +19,8 @@ import java.io.File;
 import java.io.InputStream;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
-import java.util.Collections;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -52,33 +53,37 @@ import sp.phone.util.ARouterUtils;
 
 public class TopicListPresenter extends ViewModel implements LifecycleObserver {
 
-    // Following variables are for the 24 hour hot topic feature
-    // How many pages we query for twenty four hour hot topic
-    protected final int twentyFourPageCount = 5;
-    // How many total topics we want to show
-    protected final int twentyFourTopicCount = 50;
-    protected int pageQueriedCounter = 0;
-    protected int twentyFourCurPos = 0;
-    protected TopicListInfo twentyFourList = new TopicListInfo();
-    protected TopicListInfo twentyFourCurList = new TopicListInfo();
+    private static final int HOT_FETCH_PAGES = 5;
+    private static final int HOT_LIMIT = 50;
+    private static final int HOT_PAGE_SIZE = 20;
+    private final List<ThreadPageInfo> hotRanking = new ArrayList<>();
+    private int hotCursor;
 
     private TopicListParam mRequestParam;
-
+    private TopicListParam source;
+    private SubBoardSubscriptionOperations.Session account;
+    private int loadingPage;
+    private int failedPage;
     private boolean mBoardSwitching;
-    private final BoardRequestFence mBoardFence = new BoardRequestFence(() -> {
-        SubBoardSubscriptionOperations.Session owner = SubBoardSubscriptionOperations.session();
-        return SubBoardSubscriptionOperations.isCurrent(owner) ? owner : null;
-    });
+    private final List<TopicListInfo> pages = new ArrayList<>();
+    private final BoardRequestFence mBoardFence = new BoardRequestFence(SubBoardSubscriptionOperations::session);
 
-    /** Only real board lists opt in; other lists keep the original receipt path. */
     public void setBoardSwitching(boolean enabled) {
+        if (mBoardSwitching != enabled) resetSource();
         mBoardSwitching = enabled;
+    }
+
+    private void resetSource() {
         mBoardFence.invalidate();
-        if (enabled) {
-            mErrorMsg.setValue(null);
-            mFirstTopicList.setValue(null);
-            mNextTopicList.setValue(null);
-        }
+        loadingPage = failedPage = hotCursor = 0;
+        pages.clear();
+        hotRanking.clear();
+        mErrorMsg.setValue(null);
+        mRemovalError.setValue(null);
+        mRemovedTopic.setValue(null);
+        mFirstTopicList.setValue(null);
+        mNextTopicList.setValue(null);
+        mRefreshingState.setValue(false);
     }
 
     private MutableLiveData<TopicListInfo> mFirstTopicList = new MutableLiveData<>();
@@ -87,86 +92,76 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
 
     private MutableLiveData<String> mErrorMsg = new MutableLiveData<>();
 
+    // Deletion feedback must never enter the page-load error/retry channel.
+    private final MutableLiveData<String> mRemovalError = new MutableLiveData<>();
+
     private MutableLiveData<Boolean> mRefreshingState = new MutableLiveData<>();
 
     private MutableLiveData<ThreadPageInfo> mRemovedTopic = new MutableLiveData<>();
 
     private TopicListModel mBaseModel;
 
-    private OnHttpCallBack<TopicListInfo> mCallBack = new OnHttpCallBack<TopicListInfo>() {
-        @Override
-        public void onError(String text) {
-            mErrorMsg.setValue(text);
-            mRefreshingState.setValue(false);
+    public boolean isPageLoading() { return loadingPage != 0; }
+    public boolean isAppending() { return loadingPage > 1; }
+    public int getFailedPage() { return failedPage; }
+
+    // A new view starts with an empty adapter. A live one already consumed all but the tail.
+    public void replayFrom(int nextPage, java.util.function.Consumer<TopicListInfo> receive) {
+        for (int i = nextPage - 1; i < pages.size(); i++) receive.accept(pages.get(i));
+    }
+
+    private void forgetRow(ThreadPageInfo row) {
+        for (TopicListInfo page : pages) page.getThreadPageList().removeIf(row::equals);
+    }
+
+    private TopicListInfo replaceRanking(TopicListInfo batch) {
+        List<ThreadPageInfo> candidates = new ArrayList<>(batch.getThreadPageList());
+        candidates.removeIf(item -> item == null || (long) batch.curTime - item.getPostDate() > 86400);
+        candidates.sort((a, b) -> Integer.compare(b.getReplies(), a.getReplies()));
+        // Keep the highest ranked occurrence of a topic if adjacent source pages overlap.
+        HashSet<Integer> seen = new HashSet<>();
+        hotRanking.clear();
+        for (ThreadPageInfo candidate : candidates) {
+            if (seen.add(candidate.getTid())) hotRanking.add(candidate);
+            if (hotRanking.size() == HOT_LIMIT) break;
         }
+        hotCursor = 0;
+        TopicListInfo first = nextHotBatch();
+        first.setName(batch.getName());
+        first.getSubBoardList().addAll(batch.getSubBoardList());
+        first.curTime = batch.curTime;
+        return first;
+    }
 
-        @Override
-        public void onSuccess(TopicListInfo data) {
-            mRefreshingState.setValue(false);
-            mFirstTopicList.setValue(data);
-        }
-    };
-
-    private OnHttpCallBack<TopicListInfo> mNextPageCallBack = new OnHttpCallBack<TopicListInfo>() {
-        @Override
-        public void onError(String text) {
-            mErrorMsg.setValue(text);
-            mRefreshingState.setValue(false);
-        }
-
-        @Override
-        public void onSuccess(TopicListInfo data) {
-            mRefreshingState.setValue(false);
-            mNextTopicList.setValue(data);
-        }
-    };
-
-    /* callback for the twenty four hour hot topic list */
-    private OnHttpCallBack<TopicListInfo> mTwentyFourCallBack = new OnHttpCallBack<TopicListInfo>() {
-        @Override
-        public void onError(String text) {
-            mErrorMsg.setValue(text);
-            mRefreshingState.setValue(false);
-        }
-
-        @Override
-        public void onSuccess(TopicListInfo data) {
-            /* Concatenate the pages */
-            twentyFourList.getThreadPageList().addAll(data.getThreadPageList());
-            pageQueriedCounter++;
-
-            if (pageQueriedCounter == twentyFourPageCount) {
-                twentyFourCurPos = 0;
-                List<ThreadPageInfo> threadPageList = twentyFourList.getThreadPageList();
-                threadPageList.removeIf(item -> (data.curTime - item.getPostDate() > 24 * 60 * 60));
-                if (threadPageList.size() > twentyFourTopicCount) {
-                    threadPageList.subList(twentyFourTopicCount, threadPageList.size());
-                }
-                Collections.sort(twentyFourList.getThreadPageList(), (o1, o2) -> Integer.compare(o2.getReplies(), o1.getReplies()));
-                // We list 20 topics each time
-                int endPos = Math.min(twentyFourCurPos + 20, twentyFourList.getThreadPageList().size());
-                twentyFourCurList.setThreadPageList(twentyFourList.getThreadPageList().subList(0, endPos));
-                twentyFourCurPos = endPos;
-
-                mRefreshingState.setValue(false);
-                mNextTopicList.setValue(twentyFourCurList);
-            }
-        }
-    };
+    private TopicListInfo nextHotBatch() {
+        int end = Math.min(hotCursor + HOT_PAGE_SIZE, hotRanking.size());
+        TopicListInfo page = new TopicListInfo();
+        page.setThreadPageList(hotRanking.subList(hotCursor, end));
+        hotCursor = end;
+        page.setMoreHotTopics(end < hotRanking.size());
+        return page;
+    }
 
     public TopicListPresenter() {
-        mBaseModel = new TopicListModel();
         mBaseModel = onCreateModel();
     }
 
     public void setRequestParam(TopicListParam requestParam) {
-        if (mBoardSwitching) {
-            mBoardFence.invalidate();
-            mErrorMsg.setValue(null);
-            mFirstTopicList.setValue(null);
-            mNextTopicList.setValue(null);
+        SubBoardSubscriptionOperations.Session owner = SubBoardSubscriptionOperations.session();
+        if (!sameSource(source, requestParam) || account != owner) {
+            resetSource();
+            account = owner;
+            source = (TopicListParam) requestParam.clone();
         }
         mRequestParam = requestParam;
+    }
+
+    private static boolean sameSource(TopicListParam a, TopicListParam b) {
+        return a != null && b != null && a.fid == b.fid && a.stid == b.stid && a.twentyfour == b.twentyfour
+                && a.authorId == b.authorId && a.content == b.content && a.favor == b.favor
+                && a.searchPost == b.searchPost && a.recommend == b.recommend && a.loadCache == b.loadCache
+                && java.util.Objects.equals(a.key, b.key) && java.util.Objects.equals(a.author, b.author)
+                && java.util.Objects.equals(a.fidGroup, b.fidGroup);
     }
 
     public MutableLiveData<TopicListInfo> getFirstTopicList() {
@@ -185,6 +180,10 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
         return mErrorMsg;
     }
 
+    public MutableLiveData<String> getRemovalError() {
+        return mRemovalError;
+    }
+
     public MutableLiveData<ThreadPageInfo> getRemovedTopic() {
         return mRemovedTopic;
     }
@@ -194,69 +193,124 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
     }
 
     public void removeTopic(ThreadPageInfo info, final int position) {
+        final SubBoardSubscriptionOperations.Session owner = account;
+        final TopicListParam requestSource = source == null ? null : (TopicListParam) source.clone();
+        if (!SubBoardSubscriptionOperations.isCurrent(owner)) return;
+        mRemovalError.setValue(null);
         mBaseModel.removeTopic(info, new OnHttpCallBack<String>() {
+            private boolean current() {
+                return SubBoardSubscriptionOperations.isCurrent(owner) && account == owner
+                        && sameSource(source, requestSource);
+            }
+
             @Override
             public void onError(String text) {
-                mErrorMsg.setValue(text);
+                if (current()) mRemovalError.setValue(text);
             }
 
             @Override
             public void onSuccess(String data) {
+                if (!current()) return;
+                mRemovalError.setValue(null);
                 ToastUtils.show(data);
+                forgetRow(info);
                 mRemovedTopic.setValue(info);
             }
         });
     }
 
     public void removeCacheTopic(ThreadPageInfo info) {
+        final SubBoardSubscriptionOperations.Session owner = account;
+        final TopicListParam requestSource = source == null ? null : (TopicListParam) source.clone();
+        if (!SubBoardSubscriptionOperations.isCurrent(owner)) return;
+        mRemovalError.setValue(null);
         mBaseModel.removeCacheTopic(info, new OnHttpCallBack<String>() {
+            private boolean current() {
+                return SubBoardSubscriptionOperations.isCurrent(owner) && account == owner
+                        && sameSource(source, requestSource);
+            }
+
             @Override
             public void onError(String text) {
-                mErrorMsg.postValue("删除失败！");
+                if (current()) mRemovalError.setValue(text);
             }
 
             @Override
             public void onSuccess(String data) {
+                if (!current()) return;
+                mRemovalError.setValue(null);
                 ToastUtils.showToast("删除成功！");
-                mRemovedTopic.postValue(info);
+                forgetRow(info);
+                mRemovedTopic.setValue(info);
             }
         });
-
     }
 
     public void loadPage(int page, TopicListParam requestInfo) {
-        if (mBoardSwitching) {
-            mBoardFence.invalidate();
-            // Retained LiveData must not replay an older attempt's failure after view recreation.
-            mErrorMsg.setValue(null);
-        }
-        mRefreshingState.setValue(true);
-        if (requestInfo.twentyfour == 1) {
-            // preload pages
-            twentyFourList.getThreadPageList().clear();
-            pageQueriedCounter = 0;
-            mBaseModel.loadTwentyFourList(requestInfo, mTwentyFourCallBack, twentyFourPageCount);
-        } else {
-            mBaseModel.loadTopicList(page, requestInfo,
-                    mBoardSwitching ? mBoardFence.guard(mCallBack) : mCallBack);
-        }
+        if (requestInfo == null || page != 1) return;
+        setRequestParam(requestInfo);
+        if (!isPageLoading()) request(1);
     }
 
     public void loadCachePage() {
-        mBaseModel.loadCache(mCallBack);
+        if (mRequestParam == null || !mRequestParam.loadCache) return;
+        setRequestParam(mRequestParam);
+        if (!isPageLoading()) request(1);
     }
 
     public void loadNextPage(int page, TopicListParam requestInfo) {
+        if (isPageLoading() || failedPage != 0 || pages.isEmpty() || page != pages.size() + 1
+                || !sameSource(source, requestInfo) || source.loadCache || !SubBoardSubscriptionOperations.isCurrent(account)) return;
+        if (source.twentyfour == 1 && hotCursor >= hotRanking.size()) return;
+        request(page);
+    }
+
+    public void retryFailedPage() {
+        if (!isPageLoading() && failedPage > 0 && source != null && !source.loadCache
+                && SubBoardSubscriptionOperations.isCurrent(account)) request(failedPage);
+    }
+
+    private void request(final int page) {
+        final TopicListParam param = (TopicListParam) source.clone();
+        mBoardFence.invalidate();
+        loadingPage = page;
+        failedPage = 0;
+        OnHttpCallBack<TopicListInfo> result = mBoardFence.guard(new OnHttpCallBack<TopicListInfo>() {
+            @Override public void onError(String text, Throwable error) { onError(text); }
+
+            @Override public void onError(String text) {
+                mBoardFence.invalidate();
+                loadingPage = 0;
+                failedPage = page;
+                mErrorMsg.setValue(text == null || text.trim().isEmpty() ? "加载失败" : text);
+                if (!isPageLoading()) mRefreshingState.setValue(false);
+            }
+
+            @Override public void onSuccess(TopicListInfo data) {
+                if (data == null) { onError(null); return; }
+                mBoardFence.invalidate();
+                if (page == 1) {
+                    if (param.twentyfour == 1) data = replaceRanking(data);
+                    pages.clear();
+                    mNextTopicList.setValue(null);
+                }
+                pages.add(data);
+                loadingPage = 0;
+                if (page == 1) mFirstTopicList.setValue(data);
+                else mNextTopicList.setValue(data);
+                if (!isPageLoading()) mRefreshingState.setValue(false);
+            }
+        });
+        mErrorMsg.setValue(null);
         mRefreshingState.setValue(true);
-        if (requestInfo.twentyfour == 1) {
-            int endPos = Math.min(twentyFourCurPos + 20, twentyFourList.getThreadPageList().size());
-            twentyFourCurList.setThreadPageList(twentyFourList.getThreadPageList().subList(0, endPos));
-            twentyFourCurPos = endPos;
-            mRefreshingState.setValue(false);
-            mNextTopicList.setValue(twentyFourCurList);
-        } else {
-            mBaseModel.loadTopicList(page, requestInfo,
-                    mBoardSwitching ? mBoardFence.guard(mNextPageCallBack) : mNextPageCallBack);
+        try {
+            if (param.loadCache) mBaseModel.loadCache(result);
+            else if (param.twentyfour != 1) mBaseModel.loadTopicList(page, param, result);
+            else if (page == 1) mBaseModel.loadTwentyFourList(param, result, HOT_FETCH_PAGES);
+            else result.onSuccess(nextHotBatch());
+        } catch (RuntimeException failure) {
+            if (loadingPage != page) throw failure;
+            result.onError(null);
         }
     }
 
@@ -279,9 +333,18 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
                 .navigation(ContextUtils.getContext());
     }
 
+    @OnLifecycleEvent(value = Lifecycle.Event.ON_RESUME)
+    public void onViewResumed() {
+        if (mRequestParam != null && !SubBoardSubscriptionOperations.isCurrent(account)) {
+            setRequestParam(mRequestParam);
+            onViewCreated();
+        }
+    }
+
     @OnLifecycleEvent(value = Lifecycle.Event.ON_CREATE)
     public void onViewCreated() {
-        if (mRequestParam != null && mRequestParam.loadCache) {
+        if (mRequestParam == null || !pages.isEmpty() || failedPage != 0 || isPageLoading()) return;
+        if (mRequestParam.loadCache) {
             loadCachePage();
         } else {
             loadPage(1, mRequestParam);

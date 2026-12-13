@@ -1,8 +1,10 @@
 package gov.anzong.androidnga.activity.compose.filter
 
 import com.alibaba.fastjson2.JSON
+import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.base.kv.DataStore
 import gov.anzong.androidnga.base.util.PreferenceUtils
+import sp.phone.common.BlacklistPolicy
 import sp.phone.common.User
 import sp.phone.mvp.model.entity.ThreadPageInfo
 
@@ -55,16 +57,18 @@ object FilterManager {
         }
     }
 
-    fun addFilterUser(userName: String, uid: String) {
-        addFilterUser(User(uid, userName))
-    }
+    fun addFilterUser(userName: String, uid: String): Boolean = addFilterUser(User(uid, userName))
 
-    fun addFilterUser(user: User) {
+    fun addFilterUser(user: User): Boolean {
+        // This is the shared write boundary for profiles, reader actions and manual UID entry.
+        // Keep legacy records intact: removal remains an explicit action in the existing manager.
+        if (!BlacklistPolicy.canAdd(user.userId, UserManager.getActiveUser()?.userId)) return false
         if (userFilterList.contains(user)) {
-            return
+            return true
         } else {
             userFilterList.add(user)
             filterDataStore.putData(FILTER_USER_KEY, JSON.toJSONString(userFilterList))
+            return true
         }
     }
 

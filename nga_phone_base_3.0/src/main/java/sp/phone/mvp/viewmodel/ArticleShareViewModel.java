@@ -15,11 +15,16 @@ import sp.phone.mvp.model.thread.ArticleQuery;
 import sp.phone.mvp.model.thread.ArticleReaderSession;
 import sp.phone.mvp.model.thread.ArticleReaderState;
 import sp.phone.mvp.model.thread.ArticleRequestKey;
+import sp.phone.ui.reply.ArticleReplyNavigation;
 
 /**
  * @author yangyihang
  */
 public class ArticleShareViewModel extends ViewModel {
+
+    private final ArticleReplyNavigation mReplyNavigation = new ArticleReplyNavigation();
+
+    public ArticleReplyNavigation getReplyNavigation() { return mReplyNavigation; }
 
     private ArticleReaderSession mReaderSession;
     private final MutableLiveData<ArticleReaderState> mReaderState = new MutableLiveData<>();
@@ -44,6 +49,13 @@ public class ArticleShareViewModel extends ViewModel {
 
     public ArticleReaderSession getReaderSession() { return mReaderSession; }
     public LiveData<ArticleReaderState> getReaderState() { return mReaderState; }
+
+    /** Disabled replies are consumed here, never mistaken for a single-page refresh fallback. */
+    public void handleReplySuccess(int tid, int page, boolean refreshEnabled) {
+        if (!refreshEnabled || tid <= 0 || mReaderSession == null
+                || mReaderSession.state().query.tid != tid) return;
+        if (!refreshAfterReply(tid)) setRefreshPage(page);
+    }
 
     public boolean refreshAfterReply(int tid) {
         if (mReaderSession == null || !mReaderSession.invalidatePagesForReply(tid)) return false;

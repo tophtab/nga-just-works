@@ -37,11 +37,17 @@ internal object MessageListParser {
         val page = data.get("0") as? JSONObject
             ?: return ApiResult.failure(BusinessException(message = RELOGIN_MESSAGE))
 
+        val entries = try {
+            parseEntries(page)
+        } catch (error: MalformedMessageRowException) {
+            return ApiResult.failure(ApiError.JsonParse(error.message, error))
+        }
+
         val info = MessageListInfo()
         info.set__nextPage(page.getIntValue("nextPage"))
         info.set__currentPage(page.getIntValue("currentPage"))
         info.set__rowsPerPage(page.getIntValue("rowsPerPage"))
-        info.setMessageEntryList(parseEntries(page))
+        info.setMessageEntryList(entries)
         return ApiResult.success(info)
     }
 
@@ -54,9 +60,18 @@ internal object MessageListParser {
      * Rows start at key `0` and continue while the next numeric key exists. This is the
      * old factory's indexing; `0` also holds the page coordinates.
      */
+    private class MalformedMessageRowException(key: String) :
+        IllegalArgumentException("message list row $key is not an object")
+
+    private fun rowOrNull(page: JSONObject, key: String): JSONObject? {
+        if (!page.containsKey(key)) return null
+        val value = page.get(key)
+        return value as? JSONObject ?: throw MalformedMessageRowException(key)
+    }
+
     private fun parseEntries(page: JSONObject): List<MessageThreadPageInfo> {
         val entries = ArrayList<MessageThreadPageInfo>()
-        var row = page.get("0") as? JSONObject
+        var row = rowOrNull(page, "0")
         var index = 1
         while (row != null) {
             val entry = MessageThreadPageInfo()
@@ -68,7 +83,7 @@ internal object MessageListParser {
             entry.time = formatTime(row.getIntValue("time"))
             entry.lastTime = formatTime(row.getIntValue("last_modify"))
             entries.add(entry)
-            row = page.get(index.toString()) as? JSONObject
+            row = rowOrNull(page, index.toString())
             index++
         }
         return entries

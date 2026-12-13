@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_topic_first_load_failed">暂时无法加载主题</string>
+    <string name="miuix_topic_append_load_failed">下一页加载失败</string>
+    <string name="topic_list_empty">暂无内容</string>
+    <string name="topic_history_empty">还没有浏览历史</string>
+    <string name="topic_cache_empty">还没有缓存的帖子</string>
+    <string name="topic_cache_failed">读取本机缓存失败</string>
+    <string name="topic_append_loading">正在加载下一页</string>
+</resources>

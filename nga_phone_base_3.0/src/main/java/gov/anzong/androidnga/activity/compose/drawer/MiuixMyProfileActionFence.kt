@@ -63,8 +63,9 @@ internal class MiuixMyProfileActionFence(
         }
     }
 
-    fun guard(lease: Lease, action: Action, block: (MiuixMyProfileState) -> Unit): () -> Unit = {
-        current(lease)?.takeIf { action in selection(it) }?.let(block)
+    fun guard(lease: Lease, action: Action, alreadyBlocked: Boolean = false,
+              block: (MiuixMyProfileState) -> Unit): () -> Unit = {
+        current(lease)?.takeIf { action in selection(it, alreadyBlocked) }?.let(block)
     }
 
     fun beginEdit(lease: Lease, action: Action): EditTicket? =
@@ -93,17 +94,22 @@ internal class MiuixMyProfileActionFence(
 
     companion object {
         /** Self-only destination: no other-user message action or permanently hidden share. */
-        fun selection(state: MiuixMyProfileState): List<Action> {
+        fun selection(state: MiuixMyProfileState, alreadyBlocked: Boolean = false): List<Action> {
             val owner = state.owner ?: return emptyList()
             val loaded = !state.loading && if (state.target == null) state.details?.uid == owner.uid
                 else state.details?.let { state.target.accepts(it.uid) } == true
             if (state.target != null && !loaded) {
                 return if (!state.loading) listOf(Action.REFRESH) else emptyList()
             }
+            val self = loaded && owner.uid.isNotEmpty() && state.details?.uid == owner.uid
             return buildList {
-                if (loaded) addAll(if (state.target == null)
-                    listOf(Action.AI, Action.BLACKLIST, Action.TOPICS, Action.REPLIES, Action.AVATAR)
-                else listOf(Action.AI, Action.MESSAGE, Action.BLACKLIST, Action.TOPICS, Action.REPLIES))
+                if (loaded) {
+                    add(Action.AI)
+                    if (state.target != null && !self) add(Action.MESSAGE)
+                    if (!self || alreadyBlocked) add(Action.BLACKLIST)
+                    addAll(listOf(Action.TOPICS, Action.REPLIES))
+                    if (state.target == null) add(Action.AVATAR)
+                }
                 addAll(listOf(Action.BROWSER, Action.COPY))
                 if (!state.loading) add(Action.REFRESH)
                 if (loaded && state.target == null) add(Action.SIGNATURE) // Inline, not a second Shell menu entry.

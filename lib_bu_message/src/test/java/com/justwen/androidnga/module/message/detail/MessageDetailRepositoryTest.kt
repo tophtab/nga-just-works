@@ -68,6 +68,54 @@ class MessageDetailRepositoryTest {
         )
     }
 
+    @Test
+    fun successfulEmptyFirstPageIsNotALoginFailure() {
+        val source = MessageDetailPagingSource(
+            "42", request = { """{"data":{"0":{"currentPage":1,"nextPage":0,"allmsgs":{}}}}""" },
+        )
+
+        val result = load(source, 1)
+
+        assertTrue("A successful empty response must be a Page, not a login error", result is PagingSource.LoadResult.Page)
+        val page = result as PagingSource.LoadResult.Page
+        assertTrue(page.data.isEmpty())
+        assertEquals(null, page.prevKey)
+        assertEquals(null, page.nextKey)
+    }
+
+    @Test
+    fun nullMessageContainerIsNotReportedAsAnEmptySuccess() {
+        val source = MessageDetailPagingSource("42", request = {
+            """{"data":{"0":{"currentPage":1,"nextPage":2,"allmsgs":null}}}"""
+        })
+
+        val result = load(source, 1)
+
+        assertTrue("A null message container must reach the paging error state", result is PagingSource.LoadResult.Error)
+    }
+
+    @Test
+    fun malformedFirstMessageIsNotReportedAsAnEmptySuccess() {
+        val source = MessageDetailPagingSource("42", request = {
+            """{"data":{"0":{"currentPage":1,"nextPage":2,"allmsgs":{"0":17},"userInfo":{}}}}"""
+        })
+
+        val result = load(source, 1)
+
+        assertTrue("A malformed first message must reach the paging error state", result is PagingSource.LoadResult.Error)
+    }
+
+    @Test
+    fun malformedContinuationMessageDoesNotSilentlyTruncateThePage() {
+        val source = MessageDetailPagingSource("42", request = {
+            """{"data":{"0":{"currentPage":1,"nextPage":2,"allmsgs":{"0":{"content":"ok","subject":"first","from":"42","time":0},"1":"not a message"},"userInfo":{}}}}"""
+        })
+
+        val result = load(source, 1)
+
+        assertTrue("A malformed continuation message must not publish a partial page", result is PagingSource.LoadResult.Error)
+    }
+
     private fun load(
         source: PagingSource<Int, MessageArticlePageInfo>,
         page: Int,
