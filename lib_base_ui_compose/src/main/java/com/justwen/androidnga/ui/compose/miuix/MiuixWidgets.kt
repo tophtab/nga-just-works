@@ -12,10 +12,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +84,25 @@ fun MiuixMessage(
     }
 }
 
+@Composable
+private fun MiuixPagingFeedback(text: String, retryText: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = text,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = MiuixTheme.textStyles.body2,
+            textAlign = TextAlign.Center,
+        )
+        TextButton(text = retryText, onClick = onRetry)
+    }
+}
+
 /**
  * HyperOS pull-to-refresh for a Miuix page body, bound to the page's collapsing top app bar.
  * [isRefreshing] stays hoisted by the caller; the indicator sits below the top app bar.
@@ -122,7 +137,9 @@ fun <T : Any> MiuixPagingList(
     page: MiuixPageContent,
     items: LazyPagingItems<T>,
     errorText: String,
+    emptyText: String,
     retryText: String,
+    appendErrorText: String,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     /** Extra bottom space so the last item clears a floating action button. */
@@ -130,17 +147,11 @@ fun <T : Any> MiuixPagingList(
     itemContent: @Composable (T) -> Unit,
 ) {
     val refreshState = items.loadState.refresh
-    var userRefreshing by remember { mutableStateOf(false) }
-    if (userRefreshing && refreshState !is LoadState.Loading) {
-        userRefreshing = false
-    }
     val count = items.itemCount
+    val isRefreshing = refreshState is LoadState.Loading && count > 0
     PullToRefresh(
-        isRefreshing = userRefreshing,
-        onRefresh = {
-            userRefreshing = true
-            items.refresh()
-        },
+        isRefreshing = isRefreshing,
+        onRefresh = { items.refresh() },
         pullToRefreshState = rememberPullToRefreshState(),
         // Indicator only: no "Pull down to refresh" / "Release to refresh" captions.
         refreshTexts = emptyList(),
@@ -148,47 +159,75 @@ fun <T : Any> MiuixPagingList(
         contentPadding = PaddingValues(top = page.padding.calculateTopPadding() + 12.dp),
         modifier = modifier.fillMaxSize(),
     ) {
-        when {
-            count == 0 && refreshState is LoadState.Loading && !userRefreshing ->
-                MiuixLoading(Modifier.padding(top = page.padding.calculateTopPadding()))
-
-            count == 0 && refreshState is LoadState.Error ->
-                MiuixMessage(
-                    text = errorText,
-                    actionText = retryText,
-                    onAction = { items.retry() },
-                    modifier = Modifier.padding(top = page.padding.calculateTopPadding()),
-                )
-
-            else -> LazyColumn(
-                state = state,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(page.scrollModifier),
-                contentPadding = miuixListPadding(page.padding, extraBottom = bottomClearance),
-            ) {
-                item(key = "miuix-top-gap") { Box(Modifier.padding(top = 12.dp)) }
-                items(count) { index ->
-                    val item = items[index] ?: return@items
-                    // One Miuix card per item, separated by spacing, like HyperOS list cards.
-                    Card(
-                        modifier = Modifier
-                            .padding(horizontal = MiuixCardHorizontalMargin)
-                            .padding(bottom = 10.dp),
-                    ) {
-                        itemContent(item)
+        LazyColumn(
+            state = state,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(page.scrollModifier),
+            contentPadding = miuixListPadding(page.padding, extraBottom = bottomClearance),
+        ) {
+            when {
+                count == 0 && refreshState is LoadState.Loading -> {
+                    item(key = "miuix-initial-loading") {
+                        MiuixLoading(
+                            modifier = Modifier.fillParentMaxSize()
+                                .padding(top = page.padding.calculateTopPadding()),
+                        )
                     }
                 }
-                if (items.loadState.append is LoadState.Loading) {
-                    item(key = "miuix-append") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            InfiniteProgressIndicator(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                count == 0 && refreshState is LoadState.Error -> {
+                    item(key = "miuix-initial-error") {
+                        MiuixMessage(
+                            text = errorText,
+                            actionText = retryText,
+                            onAction = { items.retry() },
+                            modifier = Modifier.fillParentMaxSize()
+                                .padding(top = page.padding.calculateTopPadding()),
+                        )
+                    }
+                }
+                count == 0 -> {
+                    item(key = "miuix-empty") {
+                        MiuixMessage(
+                            text = emptyText,
+                            modifier = Modifier.fillParentMaxSize()
+                                .padding(top = page.padding.calculateTopPadding()),
+                        )
+                    }
+                }
+                else -> {
+                    item(key = "miuix-top-gap") { Box(Modifier.padding(top = 12.dp)) }
+                    if (refreshState is LoadState.Error) {
+                        item(key = "miuix-refresh-error") {
+                            MiuixPagingFeedback(errorText, retryText) { items.retry() }
                         }
+                    }
+                    items(count) { index ->
+                        val item = items[index] ?: return@items
+                        // One Miuix card per item, separated by spacing, like HyperOS list cards.
+                        Card(
+                            modifier = Modifier
+                                .padding(horizontal = MiuixCardHorizontalMargin)
+                                .padding(bottom = 10.dp),
+                        ) {
+                            itemContent(item)
+                        }
+                    }
+                    when (items.loadState.append) {
+                        is LoadState.Loading -> item(key = "miuix-append-loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                InfiniteProgressIndicator(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                        is LoadState.Error -> item(key = "miuix-append-error") {
+                            MiuixPagingFeedback(appendErrorText, retryText) { items.retry() }
+                        }
+                        else -> Unit
                     }
                 }
             }

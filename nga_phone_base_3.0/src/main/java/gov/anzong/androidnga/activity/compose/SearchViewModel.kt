@@ -1,18 +1,16 @@
 package gov.anzong.androidnga.activity.compose
 
-import android.content.Context
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.alibaba.android.arouter.launcher.ARouter
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.core.board.data.BoardEntity
-import sp.phone.mvp.model.entity.Board
+import io.reactivex.disposables.Disposable
 import sp.phone.param.ParamKey
 import sp.phone.task.SearchBoardTask
-import sp.phone.util.ActivityUtils
 
-class SearchViewModel : ViewModel() {
+class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
 
     companion object {
         const val SEARCH_MODE_USER: Int = 0
@@ -38,119 +36,146 @@ class SearchViewModel : ViewModel() {
         Pair("用户ID", SEARCH_MODE_USER_ID),
     )
 
-    val searchTopicData: List<Pair<String, String>> = listOf(
-        Pair("当前板块", SEARCH_MODE_TOPIC_CURRENT),
-        Pair("全部板块", SEARCH_MODE_TOPIC_ALL),
+    private val fid = saved.get<Int>(ParamKey.KEY_FID) ?: 0
+    val searchTopicData = buildList {
+        if (fid != 0) add("当前板块" to SEARCH_MODE_TOPIC_CURRENT)
+        add("全站" to SEARCH_MODE_TOPIC_ALL)
+    }
+
+    data class SearchState(
+        val text: String,
+        val mode: Int,
+        val topicMode: String,
+        val userMode: String,
+        val withContent: Boolean,
     )
 
-    var searchMode: MutableLiveData<Int> = object : MutableLiveData<Int>(SEARCH_MODE_TOPIC) {
+    private val draft = MutableLiveData(SearchState(
+        text = saved.get<String>("search.text").orEmpty(),
+        mode = saved.get<Int>("search.mode")?.takeIf { mode -> searchData.any { it.second == mode } }
+            ?: SEARCH_MODE_TOPIC,
+        topicMode = searchTopicData.firstOrNull { it.second == saved.get<String>("search.scope") }?.second
+            ?: searchTopicData.first().second,
+        userMode = searchUserData.firstOrNull { it.second == saved.get<String>("search.user") }?.second
+            ?: SEARCH_MODE_USER_NAME,
+        withContent = saved.get<Boolean>("search.content") ?: false,
+    ))
+    private val current get() = requireNotNull(draft.value)
+    val state: LiveData<SearchState> = draft
+    private val searchModel = SearchModel()
+    private val history = MutableLiveData(searchModel.getSearchHistory(current.mode))
+    val keyList: LiveData<List<String>> = history
 
-        override fun setValue(value: Int?) {
-            if (getValue() == value) return
-            keyList.value = searchModel.getSearchHistory(value!!)
-            super.setValue(value)
-        }
+    enum class BoardStatus(val label: String) {
+        IDLE(""), LOADING("正在搜索板块…"), EMPTY("未找到相关板块"), FAILURE("板块搜索失败")
+    }
+    private val status = MutableLiveData(BoardStatus.IDLE)
+    val boardStatus: LiveData<BoardStatus> = status
+    private var boardRequest: Disposable? = null
+    private var generation = 0L
 
-        override fun postValue(value: Int?) {
-            if (getValue() == value) return
-            keyList.value = searchModel.getSearchHistory(value!!)
-            super.postValue(value)
+    fun edit(text: String) {
+        if (text == current.text) return
+        cancelBoardSearch()
+        saved["search.text"] = text
+        draft.value = current.copy(text = text)
+    }
+
+    fun selectMode(mode: Int) {
+        if (mode == current.mode || searchData.none { it.second == mode }) return
+        cancelBoardSearch()
+        saved["search.mode"] = mode
+        draft.value = current.copy(mode = mode)
+        history.value = searchModel.getSearchHistory(mode)
+    }
+
+    fun selectTopicMode(scope: String) {
+        if (searchTopicData.none { it.second == scope }) return
+        saved["search.scope"] = scope
+        draft.value = current.copy(topicMode = scope)
+    }
+
+    fun selectUserMode(mode: String) {
+        if (searchUserData.none { it.second == mode }) return
+        saved["search.user"] = mode
+        draft.value = current.copy(userMode = mode)
+    }
+
+    fun includeContent(include: Boolean) {
+        saved["search.content"] = include
+        draft.value = current.copy(withContent = include)
+    }
+
+    fun query(text: String) {
+        edit(text)
+        if (text.isBlank() || status.value == BoardStatus.LOADING) return
+        val options = current
+        searchModel.putHistory(options.mode, text)?.let { history.value = it }
+        when (options.mode) {
+            SEARCH_MODE_USER -> ARouter.getInstance()
+                .build(ARouterConstants.ACTIVITY_PROFILE)
+                .withString("mode", options.userMode)
+                .withString(options.userMode, text)
+                .navigation()
+            SEARCH_MODE_TOPIC -> {
+                val route = ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
+                    .withInt("content", if (options.withContent) 1 else 0)
+                    .withString("key", text)
+                if (options.topicMode == SEARCH_MODE_TOPIC_CURRENT && fid != 0) {
+                    route.withInt(ParamKey.KEY_FID, fid)
+                }
+                route.navigation()
+            }
+            SEARCH_MODE_BOARD -> queryBoard(text)
         }
     }
 
-    var searchUserMode: String = SEARCH_MODE_USER_NAME
-
-    var searchTopicMode: String = SEARCH_MODE_TOPIC_CURRENT
-
-    var searchTopicWithContent: Boolean = false
-
-    var fid: Int = 0
-
-    var keyList = MutableLiveData<List<String>>()
-
-    private val searchModel: SearchModel = SearchModel()
-
-    init {
-        keyList.value = searchModel.getSearchHistory(searchMode.value!!)
-    }
-
-    fun query(context: Context, query: String) {
-        when (searchMode.value) {
-            SEARCH_MODE_USER -> queryUser(query)
-            SEARCH_MODE_TOPIC -> queryTopic(query)
-            SEARCH_MODE_BOARD -> queryBoard(context, query)
-        }
-    }
-
-    private fun queryBoard(context: Context, query: String) {
-        if (query.isEmpty()) {
-            return
-        }
-        putHistory(searchMode.value!!, query)
-
-        ActivityUtils.getInstance().noticeSaying(context)
-
-        SearchBoardTask.execute(query) { data: BoardEntity? ->
-            ActivityUtils.getInstance().dismiss()
-            if (data == null) {
-                ToastUtils.info("没有找到符合条件的版面或者网络错误")
-            } else {
-                ARouter.getInstance()
-                    .build(ARouterConstants.ACTIVITY_TOPIC_LIST)
-                    .withInt(ParamKey.KEY_FID, data.fid)
-                    .withString(ParamKey.BOARD_HEAD, data.head)
-                    .withString(ParamKey.KEY_TITLE, data.name)
-                    .navigation()
+    private fun queryBoard(text: String) {
+        val ticket = ++generation
+        status.value = BoardStatus.LOADING
+        boardRequest = SearchBoardTask.executeSearch(text) { result ->
+            if (ticket != generation) return@executeSearch
+            generation++
+            boardRequest = null
+            when (result.status) {
+                SearchBoardTask.Status.EMPTY -> status.value = BoardStatus.EMPTY
+                SearchBoardTask.Status.FAILURE -> status.value = BoardStatus.FAILURE
+                SearchBoardTask.Status.FOUND -> {
+                    status.value = BoardStatus.IDLE
+                    val board = result.board
+                    ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
+                        .withInt(ParamKey.KEY_FID, board.fid)
+                        .withString(ParamKey.BOARD_HEAD, board.head)
+                        .withString(ParamKey.KEY_TITLE, board.name)
+                        .navigation()
+                }
             }
         }
     }
 
-    private fun queryUser(query: String) {
-        if (query.isEmpty()) {
-            return
+    fun retryBoard() {
+        if (current.mode == SEARCH_MODE_BOARD && status.value == BoardStatus.FAILURE) {
+            queryBoard(current.text)
         }
-        putHistory(searchMode.value!!, query)
-
-        ARouter.getInstance()
-            .build(ARouterConstants.ACTIVITY_PROFILE)
-            .withString("mode", searchUserMode)
-            .withString(searchUserMode, query)
-            .navigation()
     }
 
-    private fun queryTopic(query: String) {
-        if (query.isEmpty()) {
-            return
-        }
-
-        putHistory(searchMode.value!!, query)
-
-        val postcard = ARouter.getInstance()
-            .build(ARouterConstants.ACTIVITY_TOPIC_LIST)
-            .withInt("content", if (searchTopicWithContent) 1 else 0)
-            .withString("key", query)
-        if (searchTopicMode == SEARCH_MODE_TOPIC_CURRENT && fid != 0) {
-            postcard.withInt("fid", fid)
-        }
-        postcard.navigation()
+    fun cancelBoardSearch() {
+        generation++
+        boardRequest?.dispose()
+        boardRequest = null
+        if (status.value != BoardStatus.IDLE) status.value = BoardStatus.IDLE
     }
 
-    private fun putHistory(searchMode: Int, key: String) {
-        val newKeyList = searchModel.putHistory(searchMode, key)
-        newKeyList?.let {
-            keyList.value = it
-        }
+    override fun onCleared() {
+        cancelBoardSearch()
+        super.onCleared()
     }
 
     fun deleteHistory(key: String) {
-        val newKeyList = searchModel.deleteHistory(searchMode.value!!, key)
-        newKeyList?.let {
-            keyList.value = it
-        }
+        searchModel.deleteHistory(current.mode, key)?.let { history.value = it }
     }
 
     fun clearHistory() {
-        keyList.value = searchModel.clearHistory(searchMode.value!!)
+        history.value = searchModel.clearHistory(current.mode)
     }
-
 }

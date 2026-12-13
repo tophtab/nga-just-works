@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -13,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -29,6 +32,8 @@ import sp.phone.param.ParamKey;
 import sp.phone.rxjava.RxEvent;
 import sp.phone.view.editor.InlineMediaDecorator;
 import sp.phone.view.editor.InlineMediaEditText;
+import sp.phone.view.editor.PostBody;
+import sp.phone.view.editor.PostFormatSpans;
 import sp.phone.view.toolbar.ToolbarContainer;
 
 public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> implements TopicPostContract.View {
@@ -40,6 +45,27 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
     private InlineMediaEditText mBodyEditText;
 
     private InlineMediaDecorator mMediaDecorator;
+
+    private PostBody mBodyModel;
+    private PostFormatSpans mBodySpans;
+    private boolean mWysiwyg;
+    private boolean mChangingText;
+
+    // IMEs may move the selection before onTextChanged. Only explicit moves end typing mode.
+    private final TextWatcher mBodyWatcher = new TextWatcher() {
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            mChangingText = true;
+        }
+
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+            mBodyModel.replace(start, before, s.subSequence(start, start + count).toString());
+        }
+
+        @Override public void afterTextChanged(Editable text) {
+            mChangingText = false;
+            mBodySpans.apply(mBodyEditText, mBodyModel);
+        }
+    };
 
     private Bundle mRetainedDraft;
 
@@ -94,18 +120,18 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         if (draft == null || !draft.containsKey("body")) {
             draft = getArguments().getBundle("savedInstanceState");
         }
-        if (draft != null && draft.containsKey("body")) {
-            mBodyEditText.setText(draft.getString("body", ""));
-            mTitleEditText.setText(draft.getString("title", ""));
-            mAnonyCheckBox.setChecked(draft.getBoolean("anony", draft.getBoolean("anoay")));
-            int length = mBodyEditText.length();
-            mBodyEditText.setSelection(Math.max(0, Math.min(length, draft.getInt("selectionStart", length))),
-                    Math.max(0, Math.min(length, draft.getInt("selectionEnd", length))));
-        } else {
-            mBodyEditText.setText(mPresenter.getInitialBody());
-            mTitleEditText.setText(mPresenter.getInitialTitle());
-            mBodyEditText.setSelection(mBodyEditText.length());
-        }
+        boolean restoring = draft != null && draft.containsKey("body");
+        String source = restoring ? draft.getString("body", "") : mPresenter.getInitialBody();
+        if (source == null) source = "";
+        mTitleEditText.setText(restoring ? draft.getString("title", "") : mPresenter.getInitialTitle());
+        if (restoring) mAnonyCheckBox.setChecked(draft.getBoolean("anony", draft.getBoolean("anoay")));
+        showBody(source, !restoring || draft.getBoolean("wysiwyg", false),
+                restoring ? draft.getInt("selectionStart", source.length()) : source.length(),
+                restoring ? draft.getInt("selectionEnd", source.length()) : source.length());
+        mToolbarContainer.setWysiwygToggleListener(v -> {
+            int[] range = sourceSelection();
+            showBody(getPostBodySource(), !mWysiwyg, range[0], range[1]);
+        });
         mMediaDecorator = new InlineMediaDecorator(mBodyEditText);
         super.onViewCreated(view, savedInstanceState);
     }
@@ -117,18 +143,62 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         else if (mRetainedDraft != null) outState.putAll(mRetainedDraft);
     }
 
+    private void showBody(String source, boolean visual, int anchor, int focus) {
+        mBodyEditText.removeTextChangedListener(mBodyWatcher);
+        mBodyEditText.setOnSelectionChangedListener(null);
+        anchor = Math.max(0, Math.min(source.length(), anchor));
+        focus = Math.max(0, Math.min(source.length(), focus));
+        mWysiwyg = visual;
+        mBodyModel = visual ? PostBody.parse(source) : null;
+        mBodySpans = visual ? new PostFormatSpans() : null;
+        if (visual) {
+            anchor = mBodyModel.toDisplay(anchor);
+            focus = mBodyModel.toDisplay(focus);
+            mBodyEditText.setText(mBodyModel.text());
+            mBodySpans.apply(mBodyEditText, mBodyModel);
+            mBodyEditText.addTextChangedListener(mBodyWatcher);
+            mBodyEditText.setOnSelectionChangedListener((start, end) -> {
+                if (!mChangingText) mBodyModel.moveCursor(start, end);
+            });
+        } else {
+            mBodyEditText.setText(source);
+        }
+        mBodyEditText.setSelection(anchor, focus);
+        TextView toggle = mToolbarContainer.findViewById(R.id.btn_wysiwyg);
+        toggle.setText(visual ? R.string.editor_source : R.string.editor_visual);
+        toggle.setContentDescription(getString(visual ? R.string.editor_switch_source : R.string.editor_switch_visual));
+    }
+
+    private String getPostBodySource() {
+        return mWysiwyg ? mBodyModel.source() : mBodyEditText.getText().toString();
+    }
+
+    private int[] sourceSelection() {
+        int a = Math.max(0, mBodyEditText.getSelectionStart());
+        int b = Math.max(0, mBodyEditText.getSelectionEnd());
+        return mWysiwyg ? new int[]{mBodyModel.toSource(a, a <= b), mBodyModel.toSource(b, b <= a)}
+                : new int[]{a, b};
+    }
+
     private void saveDraft(Bundle state) {
-        state.putString("body", mBodyEditText.getText().toString());
+        state.putString("body", getPostBodySource());
+        state.putBoolean("wysiwyg", mWysiwyg);
         state.putString("title", mTitleEditText.getText().toString());
         state.putBoolean("anony", mAnonyCheckBox.isChecked());
-        state.putInt("selectionStart", mBodyEditText.getSelectionStart());
-        state.putInt("selectionEnd", mBodyEditText.getSelectionEnd());
+        int[] range = sourceSelection();
+        state.putInt("selectionStart", range[0]);
+        state.putInt("selectionEnd", range[1]);
     }
 
     @Override
     public void onDestroyView() {
         mRetainedDraft = new Bundle();
         saveDraft(mRetainedDraft);
+        mToolbarContainer.setWysiwygToggleListener(null);
+        mBodyEditText.setOnSelectionChangedListener(null);
+        mBodyEditText.removeTextChangedListener(mBodyWatcher);
+        mBodySpans = null;
+        mBodyModel = null;
         mMediaDecorator.close();
         mMediaDecorator = null;
         mBodyEditText = null;
@@ -151,24 +221,40 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
 
     @Override
     public void insertBodyText(CharSequence text) {
-        insertBodyText(text, 0);
-    }
-
-    @Override
-    public void insertBodyText(CharSequence text, int position) {
         if (mBodyEditText == null) {
-            // An explicit upload may finish while the Fragment has no view.
+            // An explicit upload can complete after onDestroyView. The draft stores BBCode.
             if (mRetainedDraft != null) {
                 String body = mRetainedDraft.getString("body", "");
                 mRetainedDraft.putString("body", body + text);
             }
             return;
         }
-        mBodyEditText.requestFocus();
         int start = Math.max(0, Math.min(mBodyEditText.getSelectionStart(), mBodyEditText.getSelectionEnd()));
         int end = Math.max(start, Math.max(mBodyEditText.getSelectionStart(), mBodyEditText.getSelectionEnd()));
+        mBodyEditText.requestFocus();
         mBodyEditText.getText().replace(start, end, text);
-        mBodyEditText.setSelection(Math.min(mBodyEditText.length(), start + (position > 0 ? position : text.length())));
+        mBodyEditText.setSelection(Math.min(mBodyEditText.length(), start + text.length()));
+    }
+
+    @Override
+    public void formatBodyText(String open, String close) {
+        if (mBodyEditText == null) return;
+        int anchor = Math.max(0, mBodyEditText.getSelectionStart());
+        int focus = Math.max(0, mBodyEditText.getSelectionEnd());
+        if (!mBodyEditText.hasFocus()) {
+            mBodyEditText.requestFocus();
+            mBodyEditText.setSelection(anchor, focus);
+        }
+        if (mWysiwyg && !open.equals("[@")) {
+            mBodyModel.format(anchor, focus, open, close);
+            mBodySpans.apply(mBodyEditText, mBodyModel);
+            return;
+        }
+        // Source mode and NGA's editable mention template wrap, never replace, the selection.
+        int start = Math.min(anchor, focus), end = Math.max(anchor, focus);
+        Editable text = mBodyEditText.getText();
+        text.replace(start, end, open + text.subSequence(start, end).toString() + close);
+        mBodyEditText.setSelection(anchor + open.length(), focus + open.length());
     }
 
     @Override
@@ -220,7 +306,7 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.send) {
-            mPresenter.post(mTitleEditText.getText().toString(), mBodyEditText.getText().toString(), mAnonyCheckBox.isChecked());
+            mPresenter.post(mTitleEditText.getText().toString(), getPostBodySource(), mAnonyCheckBox.isChecked());
             return true;
         } else {
             return super.onOptionsItemSelected(item);

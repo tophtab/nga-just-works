@@ -102,6 +102,11 @@ public class TopicListModel extends BaseModel implements TopicListContract.Model
                             callBack.onError("操作失败!");
                         }
                     }
+
+                    @Override
+                    public void onError(@NonNull Throwable error) {
+                        callBack.onError("移出收藏失败，请检查网络后重试");
+                    }
                 });
     }
 
@@ -157,6 +162,21 @@ public class TopicListModel extends BaseModel implements TopicListContract.Model
                         }
                     }
                 })
+                // A failed page must not publish a partially successful replacement ranking.
+                .toList()
+                .map(pages -> {
+                    TopicListInfo result = new TopicListInfo();
+                    for (TopicListInfo page : pages) {
+                        if (result.getName() == null) {
+                            result.setName(page.getName());
+                            result.getSubBoardList().addAll(page.getSubBoardList());
+                        }
+                        result.curTime = Math.max(result.curTime, page.curTime);
+                        result.getThreadPageList().addAll(page.getThreadPageList());
+                    }
+                    return result;
+                })
+                .toObservable()
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(new BaseSubscriber<TopicListInfo>() {
                     @Override

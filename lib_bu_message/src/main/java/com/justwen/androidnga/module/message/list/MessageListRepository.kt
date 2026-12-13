@@ -56,13 +56,10 @@ class MessageListPagingSource(
                 when (val parsed = MessageListParser.parse(raw)) {
                     is ApiResult.Success -> {
                         val entries = parsed.data.messageEntryList.orEmpty()
-                        if (entries.isEmpty()) {
-                            // Empty and unparsable lists stay the same legacy paging error.
-                            ApiResult.failure(BusinessException(message = RELOGIN_MESSAGE))
-                        } else {
-                            nextKey = if (parsed.data.get__nextPage() > 0) page + 1 else null
-                            ApiResult.success(entries)
-                        }
+                        // A parsed empty page is an empty success, not an expired login.
+                        // Stop on empty pages even if the server still advertises a next page.
+                        nextKey = if (entries.isNotEmpty() && parsed.data.get__nextPage() > 0) page + 1 else null
+                        ApiResult.success(entries)
                     }
                     is ApiResult.Failure -> parsed
                 }

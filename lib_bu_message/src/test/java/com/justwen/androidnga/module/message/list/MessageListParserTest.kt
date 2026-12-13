@@ -55,6 +55,14 @@ class MessageListParserTest {
     }
 
     @Test
+    fun nullRowAfterAValidThreadIsAParseFailure() {
+        val raw = """{"data":{"0":{"currentPage":1,"nextPage":0,"0":{"mid":11,"subject":"first"},"1":null,"2":{"mid":12,"subject":"last"}}}}"""
+        val result = MessageListParser.parse(raw)
+
+        assertTrue(result is ApiResult.Failure && result.error is ApiError.JsonParse)
+    }
+
+    @Test
     fun invalidJsonIsClassifiedAsJsonParse() {
         val result = MessageListParser.parse("{")
         assertTrue((result as ApiResult.Failure).error is ApiError.JsonParse)

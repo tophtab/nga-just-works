@@ -1,213 +1,198 @@
 package sp.phone.mvp.presenter;
 
 import static org.junit.Assert.*;
+
 import androidx.arch.core.executor.ArchTaskExecutor;
 import androidx.arch.core.executor.TaskExecutor;
-import java.io.File;
-import java.net.URL;
-import java.net.URLClassLoader;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.LifecycleRegistry;
+import androidx.lifecycle.Observer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import sp.phone.mvp.model.entity.ThreadPageInfo;
+import sp.phone.mvp.model.entity.TopicListInfo;
+import sp.phone.param.TopicListParam;
 
-/**
- * Runs verbatim current Presenter request/callback methods and Fragment LiveData observers with
- * real LifecycleRegistry/MutableLiveData, destroying and recreating a view owner. Only external
- * requests and Android drawing/adapter operations are recording boundaries. Not device rotation.
- */
+/** Current presenter receipts and real Lifecycle/LiveData behavior at Java view boundaries. */
 public class BoardErrorReplayTest {
-    private static Class<?> fixture;
-    private Object flow;
+    private static Path root;
+    private TopicListPresenterBoundary flow;
+    private Owner owner;
+    private final List<String> errors = new ArrayList<>();
+    private final List<TopicListInfo> firstPages = new ArrayList<>();
 
-    @BeforeClass public static void compileCurrentProductionBoundary() throws Exception {
-        Path root = Paths.get("").toAbsolutePath();
+    @BeforeClass public static void compileCurrentPresenter() throws Exception {
+        root = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
         while (root != null && !Files.isDirectory(root.resolve("nga_phone_base_3.0/src/main"))) root = root.getParent();
-        assertNotNull(root);
-        String presenter = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/sp/phone/mvp/presenter/TopicListPresenter.java"));
-        String fragment = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/sp/phone/ui/fragment/TopicSearchFragment.java"));
-        String callback = presenter.substring(presenter.indexOf("    private OnHttpCallBack<TopicListInfo> mCallBack ="),
-                presenter.indexOf("    private OnHttpCallBack<TopicListInfo> mNextPageCallBack ="));
-        String observers = fragment.substring(fragment.indexOf("        mPresenter.getFirstTopicList().observe("),
-                fragment.indexOf("        ToolbarUtils.setOnTitleClickListener(", fragment.indexOf("        mPresenter.getFirstTopicList().observe(")));
-        String methods = method(presenter, "public void setBoardSwitching(") + method(presenter, "public void setRequestParam(")
-                + method(presenter, "public void loadPage(");
-        String code = SHELL.replace("/* PRODUCTION_CALLBACK */", callback).replace("/* PRODUCTION_REQUEST_METHODS */", methods)
-                .replace("/* PRODUCTION_OBSERVERS */", observers);
-        Path scratch = Paths.get(System.getProperty("user.home"), ".hermes", "cache", "scratch");
-        Files.createDirectories(scratch);
-        Path work = Files.createTempDirectory(scratch, "nga-error-replay-");
-        Path source = work.resolve("fixture/BoardReplay.java");
-        Files.createDirectories(source.getParent());
-        Files.writeString(source, code);
-        Path classes = Files.createDirectories(work.resolve("classes"));
-        Set<Path> paths = new LinkedHashSet<>();
-        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) if (!entry.isEmpty()) paths.add(Paths.get(entry));
-        for (ClassLoader loader = BoardErrorReplayTest.class.getClassLoader(); loader != null; loader = loader.getParent()) {
-            if (loader instanceof URLClassLoader urls) for (URL u : urls.getURLs()) if (u.getProtocol().equals("file")) paths.add(Paths.get(u.toURI()));
-        }
-        for (Class<?> type : List.of(androidx.lifecycle.MutableLiveData.class, androidx.lifecycle.LifecycleRegistry.class,
-                BoardRequestFence.class, sp.phone.param.TopicListParam.class, gov.anzong.androidnga.http.OnHttpCallBack.class, kotlin.Unit.class)) {
-            paths.add(Paths.get(type.getProtectionDomain().getCodeSource().getLocation().toURI()));
-        }
-        List<String> command = new ArrayList<>(List.of(Paths.get(System.getProperty("java.home"), "bin", "javac").toString(),
-                "--release", "17", "-proc:none", "-classpath", String.join(File.pathSeparator, paths.stream().map(Path::toString).toList()),
-                "-d", classes.toString(), source.toString()));
-        Process compilation = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(compilation.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertEquals("Boundary compile failure is not behavior RED: " + output, 0, compilation.waitFor());
-        fixture = new URLClassLoader(new URL[]{classes.toUri().toURL()}, BoardErrorReplayTest.class.getClassLoader()).loadClass("fixture.BoardReplay");
-    }
-
-    private static String method(String source, String declaration) {
-        int start = source.indexOf(declaration);
-        assertTrue(start >= 0);
-        int opening = source.indexOf('{', start), depth = 1, end = opening + 1;
-        for (; end < source.length() && depth > 0; end++) {
-            if (source.charAt(end) == '{') depth++;
-            else if (source.charAt(end) == '}') depth--;
-        }
-        assertEquals(0, depth);
-        return source.substring(start, end) + "\n";
+        assertNotNull("Cannot locate current production sources", root);
+        TopicListPresenterBoundary.compile();
     }
 
     @Before public void mainThreadBoundary() throws Exception {
         ArchTaskExecutor.getInstance().setDelegate(new TaskExecutor() {
-            public void executeOnDiskIO(Runnable runnable) { runnable.run(); }
-            public void postToMainThread(Runnable runnable) { runnable.run(); }
-            public boolean isMainThread() { return true; }
+            @Override public void executeOnDiskIO(Runnable runnable) { runnable.run(); }
+            @Override public void postToMainThread(Runnable runnable) { runnable.run(); }
+            @Override public boolean isMainThread() { return true; }
         });
-        flow = fixture.getConstructor().newInstance();
-    }
-    @After public void cleanUp() throws Exception {
-        try { invoke("detach"); } finally { ArchTaskExecutor.getInstance().setDelegate(null); }
-    }
-    private Object invoke(String name) throws Exception { return fixture.getMethod(name).invoke(flow); }
-    private int number(String name) throws Exception { return (Integer) invoke(name); }
-
-    @Test public void failedHomeRetrySuccessThenPendingChildAndViewRecreationCannotReplayTheHomeError() throws Exception {
-        invoke("enableBoard"); invoke("loadHome"); invoke("attach"); invoke("failCurrent");
-        assertEquals(1, number("loaded"));
-        invoke("retryHome"); invoke("succeedCurrent"); invoke("loadChild");
-        invoke("detach"); invoke("attach");
-        assertEquals("Historical LiveData error must not complete a new source on recreated view", 0, number("loaded"));
-        assertEquals("Historical errors and null clear markers cannot replay a toast", 0, number("toasts"));
-        invoke("succeedCurrent");
-        assertEquals(1, number("loaded"));
-        assertEquals(1, number("rows"));
+        flow = new TopicListPresenterBoundary();
+        owner = new Owner();
+        flow.error().observe(owner, errors::add);
+        flow.first().observe(owner, firstPages::add);
     }
 
-    @Test public void retryClearsErrorBeforeRefreshingTrueAndNullClearCannotMarkLoaded() throws Exception {
-        invoke("enableBoard"); invoke("loadHome"); invoke("attach"); invoke("failCurrent");
-        int completed = number("loaded");
-        invoke("watchRefresh"); invoke("retryHome");
-        assertEquals("Refresh observers must never see the previous attempt's error", 0, number("staleAtRefresh"));
-        assertEquals("Null is a reset, not a terminal receipt", completed, number("loaded"));
+    @After public void destroyViewAndResetMainThread() {
+        if (owner != null) owner.registry.setCurrentState(Lifecycle.State.DESTROYED);
+        ArchTaskExecutor.getInstance().setDelegate(null);
     }
 
-    @Test public void retainedPresenterReinitializationClearsErrorBeforeNewObserversRegister() throws Exception {
-        invoke("enableBoard"); invoke("loadHome"); invoke("failCurrent");
-        invoke("enableBoard"); invoke("attach");
-        assertEquals(0, number("loaded"));
-        assertEquals(0, number("toasts"));
+    @Test public void resumeAfterAccountChangeReplacesThePendingPageAndIgnoresLateReceipts() throws Exception {
+        TopicListParam home = board(8);
+        flow.bind(home);
+        owner.registry.addObserver((androidx.lifecycle.LifecycleObserver) flow.presenter);
+        owner.registry.setCurrentState(Lifecycle.State.RESUMED);
+        assertEquals(1, flow.requestCount());
+        flow.callback(0).onSuccess(page(topic(1)));
+        flow.append(2, home);
+        owner.registry.setCurrentState(Lifecycle.State.STARTED);
+        flow.rotateAccount();
+        owner.registry.setCurrentState(Lifecycle.State.RESUMED);
+
+        assertEquals("The previous account's append must not keep the new account busy", 3, flow.requestCount());
+        assertEquals(1, flow.page(2));
+        assertNull(flow.first().getValue());
+        assertFalse(flow.appending());
+        flow.callback(1).onError("retired account");
+        flow.callback(1).onSuccess(page(topic(2)));
+        assertTrue(flow.loading());
+        assertNull(flow.error().getValue());
+        assertNull(flow.next().getValue());
+        TopicListInfo fresh = page(topic(3));
+        flow.callback(2).onSuccess(fresh);
+        assertSame(fresh, flow.first().getValue());
+        assertFalse(flow.loading());
+        owner.registry.setCurrentState(Lifecycle.State.STARTED);
+        owner.registry.setCurrentState(Lifecycle.State.RESUMED);
+        assertEquals("Returning without an account change must not refresh", 3, flow.requestCount());
     }
 
-    @Test public void actualCurrentFailureStillCompletesWhileOldGenerationFailureIsRejected() throws Exception {
-        invoke("enableBoard"); invoke("loadHome"); invoke("rememberOld"); invoke("loadChild"); invoke("attach");
-        invoke("failOld");
-        assertEquals(0, number("loaded"));
-        invoke("failCurrent");
-        assertEquals(1, number("loaded"));
-        assertEquals(1, number("toasts"));
+    @Test public void resumingWithAnotherAccountCannotRetryThePreviousFailure() throws Exception {
+        TopicListParam home = board(8);
+        flow.bind(home);
+        owner.registry.addObserver((androidx.lifecycle.LifecycleObserver) flow.presenter);
+        owner.registry.setCurrentState(Lifecycle.State.RESUMED);
+        flow.callback(0).onSuccess(page(topic(1)));
+        flow.append(2, home);
+        flow.callback(1).onError("append failed");
+        assertEquals(2, flow.failedPage());
+        owner.registry.setCurrentState(Lifecycle.State.CREATED);
+        flow.rotateAccount();
+        flow.retry();
+        assertEquals(2, flow.requestCount());
+        owner.registry.setCurrentState(Lifecycle.State.RESUMED);
+        assertEquals(0, flow.failedPage());
+        assertNull(flow.error().getValue());
+        assertNull(flow.first().getValue());
+        assertEquals(3, flow.requestCount());
+        assertEquals(1, flow.page(2));
     }
 
-    @Test public void nonBoardRequestsKeepTheirOriginalRetainedErrorContract() throws Exception {
-        invoke("loadHome"); invoke("failCurrent"); invoke("loadChild");
-        assertEquals("current failure", invoke("error"));
+    @Test public void retryAndViewRecreationDoNotReplayThePreviousFailure() throws Exception {
+        TopicListParam home = board(8);
+        flow.bind(home);
+        flow.load(1, home);
+        flow.callback(0).onError("home failure");
+        assertEquals(List.of("home failure"), errors.stream().filter(java.util.Objects::nonNull).toList());
+        assertEquals(1, flow.failedPage());
+
+        flow.retry();
+        assertEquals(0, flow.failedPage());
+        assertTrue(flow.loading());
+        assertNull(flow.error().getValue());
+        flow.callback(0).onError("stale home failure");
+        assertNull("a superseded callback cannot restore a prior error", flow.error().getValue());
+
+        owner.registry.setCurrentState(Lifecycle.State.DESTROYED);
+        owner = new Owner();
+        List<String> recreatedErrors = new ArrayList<>();
+        flow.error().observe(owner, recreatedErrors::add);
+        flow.first().observe(owner, firstPages::add);
+        assertEquals(java.util.Collections.singletonList(null), recreatedErrors);
+        assertTrue("the pending retry remains active after its view is recreated", flow.loading());
+
+        TopicListInfo result = page(topic(101));
+        flow.callback(1).onSuccess(result);
+        assertSame(result, flow.first().getValue());
+        assertSame(result, firstPages.get(firstPages.size() - 1));
+        assertFalse(flow.loading());
+        assertEquals(0, flow.failedPage());
     }
 
-    private static final String SHELL = """
-        package fixture;
-        import androidx.lifecycle.*;
-        import gov.anzong.androidnga.http.OnHttpCallBack;
-        import sp.phone.mvp.model.entity.TopicListInfo;
-        import sp.phone.param.TopicListParam;
-        import sp.phone.mvp.presenter.BoardRequestFence;
-        public final class BoardReplay {
-            private boolean mBoardSwitching;
-            private final Object account = new Object();
-            private final BoardRequestFence mBoardFence = new BoardRequestFence(() -> account);
-            private final MutableLiveData<TopicListInfo> mFirstTopicList = new MutableLiveData<>();
-            private final MutableLiveData<TopicListInfo> mNextTopicList = new MutableLiveData<>();
-            private final MutableLiveData<String> mErrorMsg = new MutableLiveData<>();
-            private final MutableLiveData<Boolean> mRefreshingState = new MutableLiveData<>(false);
-            private TopicListParam mRequestParam;
-            private final Model mBaseModel = new Model();
-            private final TopicListInfo twentyFourList = new TopicListInfo();
-            private int twentyFourPageCount = 5, pageQueriedCounter;
-            private OnHttpCallBack<TopicListInfo> mTwentyFourCallBack;
-            /* PRODUCTION_CALLBACK */
-            /* PRODUCTION_REQUEST_METHODS */
-            private final BoardReplay mPresenter = this;
-            private Owner owner;
-            private Ui mMiuix = new Ui();
-            private int toastCount, rowCount, staleRefreshes;
-            public MutableLiveData<TopicListInfo> getFirstTopicList() { return mFirstTopicList; }
-            public MutableLiveData<TopicListInfo> getNextTopicList() { return mNextTopicList; }
-            public MutableLiveData<String> getErrorMsg() { return mErrorMsg; }
-            public MutableLiveData<Boolean> isRefreshing() { return mRefreshingState; }
-            private LifecycleOwner getViewLifecycleOwner() { return owner; }
-            public void attach() {
-                owner = new Owner(); owner.registry.setCurrentState(Lifecycle.State.STARTED);
-                mMiuix = new Ui(); toastCount = 0; rowCount = 0;
-                /* PRODUCTION_OBSERVERS */
-            }
-            public void detach() { if (owner != null) { owner.registry.setCurrentState(Lifecycle.State.DESTROYED); owner = null; } }
-            public void enableBoard() { setBoardSwitching(true); }
-            private TopicListParam param(int id) { TopicListParam p = new TopicListParam(); p.fid = id; return p; }
-            public void loadHome() { TopicListParam p = param(8); setRequestParam(p); loadPage(1, p); }
-            public void retryHome() { loadPage(1, mRequestParam); }
-            public void loadChild() { TopicListParam p = param(123); setRequestParam(p); loadPage(1, p); }
-            public void failCurrent() { mBaseModel.current.onError("current failure"); }
-            public void succeedCurrent() { mBaseModel.current.onSuccess(new TopicListInfo()); }
-            private OnHttpCallBack<TopicListInfo> old;
-            public void rememberOld() { old = mBaseModel.current; }
-            public void failOld() { old.onError("old failure"); }
-            public void watchRefresh() { mRefreshingState.observeForever(value -> { if (Boolean.TRUE.equals(value) && mErrorMsg.getValue() != null) staleRefreshes++; }); }
-            public int staleAtRefresh() { return staleRefreshes; }
-            public String error() { return mErrorMsg.getValue(); }
-            public int loaded() { return mMiuix.completions; }
-            public int toasts() { return toastCount; }
-            public int rows() { return rowCount; }
-            private void scrollTo(int index) { }
-            private void clearData() { rowCount = 0; }
-            private void setData(TopicListInfo value) { rowCount++; }
-            private void showToast(String message) { toastCount++; }
-            private void setNextPageEnabled(boolean value) { }
-            private void setRefreshing(boolean value) { }
-            private void hideLoadingView() { }
-            private static final class Owner implements LifecycleOwner {
-                final LifecycleRegistry registry = new LifecycleRegistry(this);
-                public Lifecycle getLifecycle() { return registry; }
-            }
-            private static final class Ui {
-                int completions;
-                void markLoaded() { completions++; }
-                void setRefreshing(boolean value) { }
-            }
-            private static final class Model {
-                OnHttpCallBack<TopicListInfo> current;
-                void loadTopicList(int page, TopicListParam p, OnHttpCallBack<TopicListInfo> callback) { current = callback; }
-                void loadTwentyFourList(TopicListParam p, OnHttpCallBack<TopicListInfo> callback, int count) { throw new AssertionError("out of scope"); }
-            }
-        }
-        """;
+    @Test public void oldBoardFailureCannotChangeTheNewBoardAfterObserverRecreation() throws Exception {
+        TopicListParam oldBoard = board(8);
+        flow.bind(oldBoard);
+        flow.load(1, oldBoard);
+        flow.bind(board(88));
+        TopicListParam newBoard = board(88);
+        flow.load(1, newBoard);
+
+        flow.callback(0).onError("old board failure");
+        assertNull(flow.error().getValue());
+        assertTrue(flow.loading());
+        assertEquals(0, flow.failedPage());
+
+        owner.registry.setCurrentState(Lifecycle.State.DESTROYED);
+        owner = new Owner();
+        List<String> recreatedErrors = new ArrayList<>();
+        flow.error().observe(owner, recreatedErrors::add);
+        flow.callback(1).onError("new board failure");
+        assertEquals(java.util.Collections.singletonList(null), recreatedErrors.subList(0, 1));
+        assertEquals("new board failure", flow.error().getValue());
+        assertFalse(flow.loading());
+        assertEquals(1, flow.failedPage());
+    }
+
+    @Test public void actualKotlinHostBindsViewLifecycleAndRetriesTheFailedPage() throws Exception {
+        String host = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/ui/fragment/TopicListBaseFragment.kt"), StandardCharsets.UTF_8)
+                .replaceAll("\\s+", "");
+        assertTrue("The retained presenter must bind the restored route", host.contains("topicListPresenter.setRequestParam(mRequestParam)"));
+        assertTrue("The new view must observe only while its view lifecycle is active", host.contains("mPresenter.errorMsg.observe(viewLifecycleOwner)"));
+        assertTrue("Source invalidation must discard the prior account's rows before the next receipt",
+                host.contains("mPresenter.firstTopicList.observe(viewLifecycleOwner){page->if(page==null){mAdapter.clear()}else{"));
+        assertTrue("Only an actual page failure should update current load UI", host.contains("if(error!=null&&mPresenter.failedPage>0)renderLoadingState()"));
+        assertTrue("Retry must use the presenter’s recorded failed page", host.contains("mPresenter.retryFailedPage()"));
+        assertTrue("A pending request must remain single-flight at the real scroll callback", host.contains("if(!mPresenter.isPageLoading&&TopicListLoadUi.canAppend(mAdapter,mPresenter.failedPage)){mPresenter.loadNextPage(mAdapter.nextPage,mRequestParam)}"));
+    }
+
+    private static TopicListParam board(int fid) {
+        TopicListParam param = new TopicListParam();
+        param.fid = fid;
+        return param;
+    }
+
+    private static TopicListInfo page(ThreadPageInfo row) {
+        TopicListInfo page = new TopicListInfo();
+        page.addThreadPage(row);
+        return page;
+    }
+
+    private static ThreadPageInfo topic(int tid) {
+        ThreadPageInfo row = new ThreadPageInfo();
+        row.setTid(tid);
+        return row;
+    }
+
+    private static final class Owner implements LifecycleOwner {
+        final LifecycleRegistry registry = new LifecycleRegistry(this);
+        Owner() { registry.setCurrentState(Lifecycle.State.STARTED); }
+        @Override public Lifecycle getLifecycle() { return registry; }
+    }
 }

@@ -21,9 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.paging.compose.LazyPagingItems
 import com.justwen.androidnga.core.data.MessageArticlePageInfo
+import com.justwen.androidnga.module.message.R
 import com.justwen.androidnga.ui.compose.widget.PullRefreshColumn
 
 /** Default (classic Compose) private-message thread. Rendering only. */
@@ -35,6 +37,10 @@ internal fun MessageDetailScreen(
     PullRefreshColumn(
         columnItem = { MessageDetailItem(messageInfo = it, onOpenLink = onOpenLink) },
         lazyPagingItems = items,
+        emptyText = stringResource(R.string.message_detail_empty),
+        errorText = stringResource(R.string.message_detail_load_failed),
+        appendErrorText = stringResource(R.string.message_append_load_failed),
+        retryText = stringResource(R.string.message_retry),
         onRefresh = { items.refresh() },
     )
 }

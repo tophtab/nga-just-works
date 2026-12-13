@@ -36,8 +36,10 @@ internal fun MiuixMessageListScreen(
     MiuixPagingList(
         page = page,
         items = items,
-        errorText = stringResource(com.justwen.androidnga.ui.compose.R.string.error_load_failed),
-        retryText = "重试",
+        errorText = stringResource(R.string.message_initial_load_failed),
+        emptyText = stringResource(R.string.message_list_empty),
+        retryText = stringResource(R.string.message_retry),
+        appendErrorText = stringResource(R.string.message_append_load_failed),
         // Clear the compose button of the Miuix page.
         bottomClearance = 88.dp,
     ) { message ->

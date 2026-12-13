@@ -61,6 +61,7 @@ public class NgaClientApp extends Application {
     @Override
     public void onCreate() {
         StartupTiming.begin();
+        com.justwent.androidnga.bu.AccountStartupObserver.begin(BuildConfig.DEBUG);
         ContextUtils.setApplication(this);
         gov.anzong.androidnga.appearance.AppearanceExitController.install(this);
         initLogger();

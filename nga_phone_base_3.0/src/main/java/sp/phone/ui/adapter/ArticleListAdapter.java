@@ -1,6 +1,5 @@
 package sp.phone.ui.adapter;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -27,19 +26,15 @@ import butterknife.ButterKnife;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderStyle;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.arouter.ARouterConstants;
-import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.DeviceUtils;
 import io.reactivex.Observable;
-import io.reactivex.ObservableOnSubscribe;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.schedulers.Schedulers;
 import sp.phone.common.PhoneConfiguration;
-import sp.phone.common.UserManagerImpl;
+import sp.phone.ui.reply.ArticleReplyNavigation;
 import sp.phone.http.bean.ThreadData;
 import sp.phone.http.bean.ThreadRowInfo;
-import sp.phone.mvp.model.thread.ArticleNavigation;
 import sp.phone.mvp.model.thread.ArticleQuote;
-import sp.phone.mvp.model.thread.ArticleSourceText;
 import sp.phone.mvp.model.thread.ArticleRowPresentation;
 import sp.phone.profile.AuthorLocationRepository;
 import sp.phone.rxjava.BaseSubscriber;
@@ -215,45 +210,13 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
 
         private Intent getReplyIntent(ThreadRowInfo row) {
             Intent intent = new Intent();
-            StringBuilder postPrefix = new StringBuilder();
-            String mention = null;
-
-            final String quote_regex = "\\[quote\\]([\\s\\S])*\\[/quote\\]";
-            final String replay_regex = "\\[b\\]Reply to \\[pid=\\d+,\\d+,\\d+\\]Reply\\[/pid\\] Post by .+?\\[/b\\]";
-            String content = ArticleSourceText.normalizeReplyHeader(row.getContent());
-            content = content.replaceAll(quote_regex, "");
-            content = content.replaceAll(replay_regex, "");
-            final String postTime = row.getPostdate();
-            final String tidStr = String.valueOf(row.getTid());
-            content = FunctionUtils.checkContent(content);
-            content = StringUtils.unEscapeHtml(content);
-            if (row.getPid() != 0 || row.getLou() == 0) {
-                mention = ArticleQuote.mention(row);
-                postPrefix.append("[quote][pid=");
-                postPrefix.append(ArticleNavigation.quoteAddress(row));
-                postPrefix.append("]");// Topic
-                postPrefix.append("Reply");
-                postPrefix.append("[/pid] [b]Post by ")
-                        .append(ArticleQuote.authorMarkup(row)).append(" (");
-                postPrefix.append(postTime);
-                postPrefix.append("):[/b]\n");
-                postPrefix.append(content);
-                postPrefix.append("[/quote]\n");
-            }
+            String mention = ArticleQuote.mention(row);
             if (!StringUtils.isEmpty(mention))
                 intent.putExtra("mention", mention);
-            intent.putExtra("prefix",
-                    StringUtils.removeBrTag(postPrefix.toString()));
-            intent.putExtra("tid", tidStr);
+            intent.putExtra("prefix", ArticleQuote.replyPrefix(row));
+            intent.putExtra("tid", String.valueOf(row.getTid()));
             intent.putExtra("action", "reply");
 
-            if (UserManagerImpl.getInstance().hasValidUser()) {// 登入了才能发
-                intent.setClass(
-                        ContextUtils.getContext(),
-                        PhoneConfiguration.getInstance().postActivityClass);
-            } else {
-                ActivityUtils.startLoginActivity(mContext);
-            }
             return intent;
         }
 
@@ -263,24 +226,34 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
             ThreadRowInfo row = (ThreadRowInfo) view.getTag();
             if (!ArticleRowPresentation.canReply(row)) return;
 
-            Observable.create((ObservableOnSubscribe<Intent>) emitter -> {
-                emitter.onNext(getReplyIntent(row));
-                emitter.onComplete();
-
-            }).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(new BaseSubscriber<Intent>() {
-                @Override
-                public void onNext(@io.reactivex.annotations.NonNull Intent intent) {
-                    try {
-                        view.setEnabled(true);
-                        ((Activity) view.getContext()).startActivityForResult(intent, ActivityUtils.REQUEST_CODE_TOPIC_POST);
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                    super.onNext(intent);
-                }
-            });
+            final androidx.fragment.app.Fragment source = mReplySource;
+            final ArticleReplyNavigation navigation = mReplyNavigation;
+            if (source == null || navigation == null) return;
+            ArticleReplyNavigation.Request request = navigation.begin(source);
+            if (request == null) return;
+            long generation = mDataGeneration;
+            Observable.fromCallable(() -> getReplyIntent(row))
+                    .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(new BaseSubscriber<Intent>() {
+                        @Override public void onNext(@io.reactivex.annotations.NonNull Intent intent) {
+                            navigation.launch(source, request, intent, view.getTag() == row
+                                    && generation == mDataGeneration && view.isAttachedToWindow(), true);
+                        }
+                        @Override public void onError(Throwable error) {
+                            navigation.cancel(request);
+                            super.onError(error);
+                        }
+                    });
         }
     };
+
+    private androidx.fragment.app.Fragment mReplySource;
+    private ArticleReplyNavigation mReplyNavigation;
+
+    public void setReplySource(androidx.fragment.app.Fragment source, ArticleReplyNavigation navigation) {
+        mReplySource = source;
+        mReplyNavigation = navigation;
+    }
 
     private View.OnClickListener mOnProfileClickListener = new View.OnClickListener() {
         @Override

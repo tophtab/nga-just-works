@@ -245,11 +245,13 @@ private fun MiuixMyProfileSelfScreen(
                             MiuixMyProfileInfo(details)
                         }
                     }
-                    item(key = "admin-forums") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            BasicComponent(title = "管理权限", summary = if (details.adminForums.isEmpty()) "无管理板块" else "在以下版面担任版主")
-                            details.adminForums.forEach { forum ->
-                                BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid))
+                    if (details.adminForums.isNotEmpty()) {
+                        item(key = "admin-forums") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                BasicComponent(title = "管理权限", summary = "在以下版面担任版主")
+                                details.adminForums.forEach { forum ->
+                                    BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid))
+                                }
                             }
                         }
                     }

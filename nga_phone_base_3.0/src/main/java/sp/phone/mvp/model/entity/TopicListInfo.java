@@ -40,6 +40,12 @@ public class TopicListInfo {
         return mSubBoardList;
     }
 
+    private boolean moreHotTopics = true;
+
+    public boolean hasMoreHotTopics() { return moreHotTopics; }
+
+    public void setMoreHotTopics(boolean more) { moreHotTopics = more; }
+
     public int curTime;
 
 }

@@ -49,6 +49,7 @@ import sp.phone.param.ParamKey;
 import sp.phone.profile.AuthorLocationService;
 import sp.phone.task.BookmarkTask;
 import sp.phone.ui.adapter.ArticleListAdapter;
+import sp.phone.ui.reply.ArticleReplyNavigation;
 import sp.phone.ui.fragment.dialog.BaseDialogFragment;
 import sp.phone.ui.fragment.dialog.AiSummaryDialog;
 import sp.phone.ui.fragment.dialog.PostCommentDialogFragment;
@@ -307,7 +308,10 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
             requireActivity().getSupportFragmentManager().setFragmentResultListener(
                     mPostCommentResultKey, this, (key, result) -> {
                         int tid = result.getInt(sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, 0);
-                        if (tid > 0) getReaderViewModel().refreshAfterReply(tid);
+                        if (tid > 0 && tid == mRequestParam.tid) {
+                            getReaderViewModel().handleReplySuccess(tid, mRequestParam.page,
+                                    PhoneConfiguration.getInstance().needUpdateAfterPost());
+                        }
                     });
         }
     }
@@ -423,6 +427,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @Override public void onResume() {
         super.onResume();
+        getReaderViewModel().getReplyNavigation().onReaderResumed();
         consumePendingAnchor();
         if (getActivity() != null) getActivity().invalidateOptionsMenu();
     }
@@ -445,6 +450,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
         mLoadingView.bindToLifecycle(getViewLifecycleOwner());
         ((BaseActivity) getActivity()).setupToolbar();
         mArticleAdapter = new ArticleListAdapter(getContext(),getActivity().getSupportFragmentManager());
+        mArticleAdapter.setReplySource(this, getReaderViewModel().getReplyNavigation());
         mArticleAdapter.setSupportListener(mSupportListener);
         mArticleAdapter.setOpposeListener(mOpposeListener);
         mArticleAdapter.setMenuTogglerListener(mMenuTogglerListener);
@@ -637,21 +643,23 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     @Override
     public void startPostActivity(Intent intent) {
-        if (!StringUtils.isEmpty(UserManagerImpl.getInstance().getUserName())) {// 登入了才能发
-            intent.setClass(getActivity(), PhoneConfiguration.getInstance().postActivityClass);
-        } else {
-            ActivityUtils.startLoginActivity(getActivity());
-        }
-        startActivityForResult(intent, ActivityUtils.REQUEST_CODE_TOPIC_POST);
+        ArticleReplyNavigation navigation = getReaderViewModel().getReplyNavigation();
+        ArticleReplyNavigation.Request request = navigation.begin(this);
+        if (request == null) return;
+        navigation.launch(this, request, intent, true, false);
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode == Activity.RESULT_OK && requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST) {
-            int tid = data == null ? 0 : data.getIntExtra(
-                    sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, 0);
+            String replyTidKey = sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID;
+            boolean hasReplyResult = data != null && data.hasExtra(replyTidKey);
+            int tid = hasReplyResult ? data.getIntExtra(replyTidKey, 0) : 0;
             ArticleShareViewModel reader = getReaderViewModel();
-            if (tid <= 0 || (tid == mRequestParam.tid && !reader.refreshAfterReply(tid))) {
+            if (hasReplyResult) {
+                if (tid == mRequestParam.tid) reader.handleReplySuccess(tid, mRequestParam.page,
+                        PhoneConfiguration.getInstance().needUpdateAfterPost());
+            } else {
                 reader.setRefreshPage(mRequestParam.page);
             }
             return;

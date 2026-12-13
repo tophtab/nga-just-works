@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_visual">可视</string>
+    <string name="editor_source">源码</string>
+    <string name="editor_switch_visual">切换到所见即所得编辑</string>
+    <string name="editor_switch_source">切换到论坛源码编辑</string>
+    <string name="editor_body_required">请输入正文</string>
+    <string name="editor_format_text">文字格式</string>
+</resources>

@@ -12,6 +12,9 @@ interface MiuixTopicListHost {
 
     fun onMiuixRefresh()
 
+    /** Network hosts override this to retryFailedPage(); local hosts have no retry action. */
+    fun onMiuixRetry() = Unit
+
     /** End of the list reached; load the next page when the fragment pages. */
     fun onMiuixLoadNextPage()
 

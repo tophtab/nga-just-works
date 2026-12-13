@@ -50,24 +50,28 @@ object MiuixTopicRows {
         )
     }
 
-    /**
-     * Keeps the row built for each adapter item instance. Paging appends and refresh-state
-     * changes then reuse existing rows, so Compose skips unchanged cards and titles are not
-     * formatted again; only new items are converted.
-     */
-    class RowCache {
-        private var cache = java.util.IdentityHashMap<ThreadPageInfo, MiuixTopicRow>()
+    /** Keeps occurrence keys and built rows across verified tail insertions. */
+    internal class RowCache(private val replyResults: Boolean) {
+        private val seen = HashMap<String, Int>()
+        private var byItem = java.util.IdentityHashMap<ThreadPageInfo, MiuixTopicRow>()
 
-        fun rows(items: List<ThreadPageInfo>, replyResults: Boolean): List<MiuixTopicRow> {
-            val next = java.util.IdentityHashMap<ThreadPageInfo, MiuixTopicRow>(items.size)
-            val rows = keyed(items).mapNotNull { (info, key) ->
-                val cached = cache[info]?.takeIf { it.key == key }
-                val row = cached ?: (if (replyResults) reply(info, key) else topic(info, key))
-                row?.also { next[info] = it }
+        fun rebuild(items: List<ThreadPageInfo>, reuseRows: Boolean): List<MiuixTopicRow> {
+            val previous = byItem
+            byItem = java.util.IdentityHashMap(items.size)
+            seen.clear()
+            return items.mapNotNull { item ->
+                val key = nextKey(item, seen)
+                val old = if (reuseRows) previous[item]?.takeIf { it.key == key } else null
+                (old ?: build(item, key))?.also { byItem[item] = it }
             }
-            cache = next
-            return rows
         }
+
+        fun append(items: List<ThreadPageInfo>): List<MiuixTopicRow> = items.mapNotNull { item ->
+            build(item, nextKey(item, seen))?.also { byItem[item] = it }
+        }
+
+        private fun build(item: ThreadPageInfo, key: String) =
+            if (replyResults) reply(item, key) else topic(item, key)
     }
 
     @JvmStatic
@@ -83,11 +87,13 @@ object MiuixTopicRows {
      */
     internal fun keyed(list: List<ThreadPageInfo>?): List<Pair<ThreadPageInfo, String>> {
         val seen = HashMap<String, Int>()
-        return list.orEmpty().map { info ->
-            val base = "${info.tid}:${info.pid}:${info.cacheEntry?.hashCode() ?: 0}"
-            val n = seen.merge(base, 1, Int::plus) ?: 1
-            info to if (n == 1) base else "$base#$n"
-        }
+        return list.orEmpty().map { info -> info to nextKey(info, seen) }
+    }
+
+    private fun nextKey(info: ThreadPageInfo, seen: MutableMap<String, Int>): String {
+        val base = "${info.tid}:${info.pid}:${info.cacheEntry?.hashCode() ?: 0}"
+        val occurrence = seen.merge(base, 1, Int::plus) ?: 1
+        return if (occurrence == 1) base else "$base#$occurrence"
     }
 
     private val QuoteBlock = Regex("""\[quote].*?\[/quote]""", RegexOption.DOT_MATCHES_ALL)

@@ -59,6 +59,7 @@ import sp.phone.ui.adapter.ArticlePagerAdapter;
 import sp.phone.ui.fragment.dialog.GotoDialogFragment;
 import sp.phone.ui.scroll.FabScrollController;
 import sp.phone.ui.scroll.FabScrollPreferenceBinding;
+import sp.phone.ui.reply.ArticleReplyNavigation;
 import sp.phone.util.ARouterUtils;
 import sp.phone.util.ActivityUtils;
 import sp.phone.util.StringUtils;
@@ -249,6 +250,7 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     @Override
     public void onResume() {
         registerRxBus(FragmentEvent.PAUSE);
+        getActivityViewModel().getReplyNavigation().onReaderResumed();
         resetReplyFabScroll();
         super.onResume();
     }
@@ -299,18 +301,15 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
 
     @OnClick(R.id.fab_post)
     public void reply() {
+        ArticleReplyNavigation navigation = getActivityViewModel().getReplyNavigation();
+        ArticleReplyNavigation.Request request = navigation.begin(this);
+        if (request == null) return;
         Intent intent = new Intent();
         String tid = String.valueOf(mRequestParam.tid);
         intent.putExtra("prefix", "");
         intent.putExtra("tid", tid);
         intent.putExtra("action", "reply");
-        if (!StringUtils.isEmpty(UserManagerImpl.getInstance().getUserName())) {// 登入了才能发
-            intent.setClass(getContext(),
-                    PhoneConfiguration.getInstance().postActivityClass);
-        } else {
-            ActivityUtils.startLoginActivity(getContext());
-        }
-        getActivity().startActivityForResult(intent, ActivityUtils.REQUEST_CODE_TOPIC_POST);
+        navigation.launch(this, request, intent, mRequestParam.tid > 0, true);
     }
 
     @Override
@@ -471,10 +470,14 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST && resultCode == Activity.RESULT_OK) {
             ArticleShareViewModel reader = getActivityViewModel();
-            int tid = data == null ? 0 : data.getIntExtra(
-                    sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID, 0);
-            if (tid <= 0 || (tid == mRequestParam.tid && !reader.refreshAfterReply(tid))) {
-                // Preserve current-page refresh for author/lookup and legacy edit results.
+            String replyTidKey = sp.phone.param.PostParam.EXTRA_REPLY_REFRESH_TID;
+            boolean hasReplyResult = data != null && data.hasExtra(replyTidKey);
+            int tid = hasReplyResult ? data.getIntExtra(replyTidKey, 0) : 0;
+            if (hasReplyResult) {
+                if (tid == mRequestParam.tid) reader.handleReplySuccess(tid, mCurrentPage,
+                        PhoneConfiguration.getInstance().needUpdateAfterPost());
+            } else {
+                // Unmarked legacy/edit results keep their independent current-page refresh.
                 reader.setRefreshPage(mCurrentPage);
             }
         } else if (requestCode == ActivityUtils.REQUEST_CODE_JUMP_PAGE && resultCode == Activity.RESULT_OK && data != null) {

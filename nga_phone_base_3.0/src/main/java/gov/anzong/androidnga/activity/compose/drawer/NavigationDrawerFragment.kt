@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -403,6 +404,13 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                     forumBoardViewModel = forumBoardViewModel,
                     pagerModifier = Modifier.onGloballyPositioned {
                         drawerGestureState.pagerBounds = it.boundsInRoot()
+                    }.semantics {
+                        this[ClassicHomePagerObservationKey] = {
+                            ClassicHomePagerObservation(
+                                settledPage = drawerGestureState.settledPage,
+                                isScrollInProgress = !drawerGestureState.pagerSettled,
+                            )
+                        }
                     },
                     onPagerInteractionChanged = {
                         drawerGestureState.settledPage = it?.settledPage ?: -1

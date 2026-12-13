@@ -2,25 +2,26 @@ package gov.anzong.androidnga.ui.fragment
 
 import android.os.Bundle
 import android.view.View
-import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import gov.anzong.androidnga.base.widget.DividerItemDecorationEx
 import gov.anzong.androidnga.ui.miuix.MiuixTopicListBridge
 import gov.anzong.androidnga.ui.miuix.MiuixTopicListHost
 import sp.phone.mvp.model.entity.ThreadPageInfo
+import sp.phone.mvp.model.entity.TopicListInfo
+import sp.phone.view.LoadingLayout
 import sp.phone.mvp.presenter.TopicListPresenter
 import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
 import sp.phone.ui.adapter.BaseAppendableAdapter
 import sp.phone.ui.adapter.TopicListAdapter
 import sp.phone.ui.fragment.TopicListFragment
+import sp.phone.ui.fragment.TopicListLoadUi
 import sp.phone.view.RecyclerViewEx
 
 /**
@@ -51,39 +52,57 @@ open class TopicListBaseFragment : BaseFragment(R.layout.fragment_topic_list_bas
         mRequestParam = requireArguments().getParcelable(ParamKey.KEY_PARAM)
         mPresenter = onCreatePresenter()
         lifecycle.addObserver(mPresenter)
-        initState()
     }
+
+    private var mClassicStatus: TopicListLoadUi? = null
 
     private fun initState() {
-        mPresenter.isRefreshing.observe(this, Observer {
-            mRefreshLayout.isRefreshing = it
-            mMiuix?.setRefreshing(it)
-        })
-        mPresenter.errorMsg.observe(this, Observer {
-            ToastUtils.error(it)
-        })
-        mPresenter.firstTopicList.observe(this, Observer {
-            if (it == null) {
-                setData(null, false)
-            } else{
-                mListView.scrollToPosition(0)
-                setData(it.threadPageList, false)
+        mPresenter.firstTopicList.observe(viewLifecycleOwner) { page ->
+            if (page == null) {
+                mAdapter.clear()
+            } else {
+                if (mAdapter.itemCount > 0) {
+                    mListView.scrollToPosition(0)
+                    mMiuix?.scrollToTop()
+                }
+                mAdapter.clear()
+                publishPage(page)
+                mMiuix?.markLoaded()
+                renderLoadingState()
             }
-        })
-
-        mPresenter.nextTopicList.observe(this, Observer {
-            it?.let { setData(it.threadPageList, true) }
-        })
+        }
+        mPresenter.nextTopicList.observe(viewLifecycleOwner) { page ->
+            if (page != null) {
+                mPresenter.replayFrom(mAdapter.nextPage, ::publishPage)
+                renderLoadingState()
+            }
+        }
+        mPresenter.errorMsg.observe(viewLifecycleOwner) { error ->
+            if (error != null && mPresenter.failedPage > 0) renderLoadingState()
+        }
+        mPresenter.isRefreshing.observe(viewLifecycleOwner) { renderLoadingState() }
     }
 
-    private fun setData(data: MutableList<ThreadPageInfo>?, append: Boolean) {
-        if (!append) {
-            mAdapter.clear()
-            mMiuix?.scrollToTop()
+    private fun publishPage(page: TopicListInfo) {
+        mAdapter.setData(page.threadPageList)
+        mAdapter.setNextPageEnabled(page.threadPageList.isNotEmpty() && page.hasMoreHotTopics())
+    }
+
+    private fun renderLoadingState() {
+        val loading = mPresenter.isPageLoading
+        val appending = mPresenter.isAppending
+        val initial = loading && mAdapter.itemCount == 0
+        val refreshing = loading && !appending && !initial
+        mClassicStatus?.let {
+            mRefreshLayout.isRefreshing = refreshing
+            it.render(loading, appending, mPresenter.failedPage)
         }
-        mAdapter.setData(data)
-        mRefreshLayout.isRefreshing = false
-        mMiuix?.setRefreshing(false)
+        mMiuix?.let {
+            if (initial) it.beginBoardSwitch()
+            it.setRefreshing(refreshing)
+            it.setAppending(appending)
+            it.setLoadError(mPresenter.failedPage)
+        }
     }
 
     /**
@@ -107,7 +126,7 @@ open class TopicListBaseFragment : BaseFragment(R.layout.fragment_topic_list_bas
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         mRefreshLayout = view.findViewById(R.id.swipe_refresh)
-        mRefreshLayout.setOnRefreshListener { mPresenter.loadPage(1, mRequestParam) }
+        mRefreshLayout.setOnRefreshListener { onMiuixRefresh() }
 
         mAdapter = createAdapter()
         mAdapter.setOnClickListener(this)
@@ -117,11 +136,19 @@ open class TopicListBaseFragment : BaseFragment(R.layout.fragment_topic_list_bas
         mMiuix?.attach(mAdapter)
         val padding = resources.getDimension(R.dimen.topic_list_item_padding)
         mListView.addItemDecoration(DividerItemDecorationEx(view.context, padding.toInt(), DividerItemDecoration.VERTICAL))
-        mListView.setOnNextPageLoadListener {
-            if (!mRefreshLayout.isRefreshing) {
-                mPresenter.loadNextPage(mAdapter.nextPage, mRequestParam)
-            }
+        mListView.setOnNextPageLoadListener { onMiuixLoadNextPage() }
+        if (mMiuix == null) {
+            view.findViewById<LoadingLayout>(R.id.loading_view).bindToLifecycle(viewLifecycleOwner)
+            mClassicStatus = TopicListLoadUi(view, false, ::onMiuixRetry)
         }
+        initState()
+    }
+
+    override fun onDestroyView() {
+        mMiuix?.detach()
+        mMiuix = null
+        mClassicStatus = null
+        super.onDestroyView()
     }
 
     open fun createAdapter(): BaseAppendableAdapter<ThreadPageInfo, *> {
@@ -133,7 +160,8 @@ open class TopicListBaseFragment : BaseFragment(R.layout.fragment_topic_list_bas
      */
     protected open fun onTitleClick() {
         mListView.scrollToPosition(0)
-        if (mRefreshLayout.isEnabled && !mRefreshLayout.isRefreshing) {
+        mMiuix?.scrollToTop()
+        if (mRefreshLayout.isEnabled && !mPresenter.isPageLoading) {
             mPresenter.loadPage(1, mRequestParam)
         }
     }
@@ -147,13 +175,18 @@ open class TopicListBaseFragment : BaseFragment(R.layout.fragment_topic_list_bas
     override fun isMiuixRefreshEnabled(): Boolean = mRefreshLayout.isEnabled
 
     override fun onMiuixRefresh() {
-        if (!mRefreshLayout.isRefreshing) {
-            mPresenter.loadPage(1, mRequestParam)
-        }
+        if (!mPresenter.isPageLoading) mPresenter.loadPage(1, mRequestParam)
+        renderLoadingState()
+    }
+
+    override fun onMiuixRetry() {
+        if (mPresenter.isPageLoading) return
+        mPresenter.retryFailedPage()
+        renderLoadingState()
     }
 
     override fun onMiuixLoadNextPage() {
-        if (!mRefreshLayout.isRefreshing && mAdapter.hasNextPage()) {
+        if (!mPresenter.isPageLoading && TopicListLoadUi.canAppend(mAdapter, mPresenter.failedPage)) {
             mPresenter.loadNextPage(mAdapter.nextPage, mRequestParam)
         }
     }

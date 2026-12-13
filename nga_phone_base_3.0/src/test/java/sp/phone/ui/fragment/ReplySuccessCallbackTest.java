@@ -26,9 +26,16 @@ public class ReplySuccessCallbackTest {
         String tabs = method(main.resolve("sp/phone/ui/fragment/ArticleTabFragment.java"), "onActivityResult");
         String page = method(main.resolve("sp/phone/ui/fragment/ArticleListFragment.java"), "onActivityResult");
         String comment = method(main.resolve("sp/phone/ui/fragment/dialog/PostCommentDialogFragment.java"), "OnPostCommentFinished");
+        String commentReceiver = lambdaBody(main.resolve("sp/phone/ui/fragment/ArticleListFragment.java"),
+                "mPostCommentResultKey, this, (key, result) ->");
+        Path viewModel = main.resolve("sp/phone/mvp/viewmodel/ArticleShareViewModel.java");
+        String replyPolicy = Files.readString(viewModel).contains("public void handleReplySuccess(")
+                ? method(viewModel, "handleReplySuccess") : "";
         // The isolated namespace is the only source translation. Method statements remain intact.
         String source = SOURCE.replace("/* SENDER */", sender).replace("/* TABS */", tabs)
                 .replace("/* PAGE */", page).replace("/* COMMENT */", comment)
+                .replace("/* COMMENT_RECEIVER */", commentReceiver)
+                .replace("/* REPLY_POLICY */", replyPolicy)
                 .replace("sp.phone.param.PostParam.", "PostParam.");
         Path scratch = Path.of(System.getProperty("user.home"), ".hermes/cache/scratch");
         Files.createDirectories(scratch);
@@ -56,10 +63,28 @@ public class ReplySuccessCallbackTest {
         throw new AssertionError("unclosed callback " + name);
     }
 
+    private static String lambdaBody(Path path, String marker) throws Exception {
+        String source = Files.readString(path);
+        int start = source.indexOf(marker);
+        assertTrue(path + " must contain the result listener", start >= 0);
+        int open = source.indexOf('{', start), depth = 0;
+        for (int i = open; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c == '{') depth++;
+            if (c == '}') { depth--; if (depth == 0) return source.substring(open + 1, i); }
+        }
+        throw new AssertionError("unclosed result listener");
+    }
+
     @Test public void onlyAcknowledgedReplyCarriesExactThreadIdentity() throws Exception { run("sender"); }
     @Test public void activityAndFragmentResultsInvalidateWholeThreadOnce() throws Exception { run("receivers"); }
     @Test public void cancellationAndLegacyEditsKeepTheirExistingResultScope() throws Exception { run("negative"); }
     @Test public void commentDialogPublishesOnlyAcknowledgedSuccess() throws Exception { run("comment"); }
+    @Test public void disabledReplyRefreshPreservesBothResultReceivers() throws Exception { run("disabled"); }
+    @Test public void disabledReplyRefreshAlsoPreservesCommentReceivers() throws Exception { run("disabledComment"); }
+    @Test public void enabledCommentUsesTheSameSinglePageFallback() throws Exception { run("enabledComment"); }
+    @Test public void staleReplyCannotInvalidateOrRefreshAnotherThread() throws Exception { run("staleReply"); }
+    @Test public void malformedMarkedReplyDoesNotFallThroughToLegacyRefresh() throws Exception { run("malformedReply"); }
     private static void run(String name) throws Exception {
         try { fixture.getMethod(name).invoke(null); }
         catch (java.lang.reflect.InvocationTargetException e) { throw new AssertionError(e.getCause()); }
@@ -101,6 +126,12 @@ public class ReplySuccessCallbackTest {
                 static ActivityUtils getInstance() { return new ActivityUtils(); } void dismiss() {}
             }
             static class StringUtils { static boolean isEmpty(String v) { return v==null||v.isEmpty(); } }
+            static class PhoneConfiguration {
+                static final PhoneConfiguration INSTANCE=new PhoneConfiguration();
+                boolean enabled=true;
+                static PhoneConfiguration getInstance() { return INSTANCE; }
+                boolean needUpdateAfterPost() { return enabled; }
+            }
             static class ToastUtils { static void showShortToast(String v) {} }
             static class NLog { static void i(String a,String b) {} }
             static class Base {
@@ -114,15 +145,18 @@ public class ReplySuccessCallbackTest {
                 Base mBaseView=new Base();PostParam mPostParam;boolean mLoading=true;
                 /* SENDER */
             }
-            static class ArticleReaderState { long generation=1;Paging paging=new Paging(); }
+            static class Query { int tid=12345; }
+            static class ArticleReaderState { long generation=1;Paging paging=new Paging();Query query=new Query(); }
             static class Paging { Integer candidatePage(int floor) { return 1; } }
             static class ArticleAnchor { ArticleAnchor(long g,int p,Integer pid,Integer floor) {} }
-            static class Session { ArticleReaderState state() { return new ArticleReaderState(); } }
+            static class Session { ArticleReaderState current=new ArticleReaderState();ArticleReaderState state() { return current; } }
             static class ArticleShareViewModel {
                 int invalidations,legacyPage=-1,tid;boolean full=true;
+                Session mReaderSession=new Session();
                 boolean refreshAfterReply(int tid) { this.tid=tid;if(!full)return false;invalidations++;return true; }
                 void setRefreshPage(int page) { legacyPage=page; }
-                Session getReaderSession() { return new Session(); } void setPendingAnchor(ArticleAnchor a) {}
+                Session getReaderSession() { return mReaderSession; } void setPendingAnchor(ArticleAnchor a) {}
+                /* REPLY_POLICY */
             }
             static class Pager {
                 int positionOfPage(int p) { return p; } ArticleListFragment getCurrentFragment() { return null; }
@@ -141,6 +175,7 @@ public class ReplySuccessCallbackTest {
                 Params mRequestParam=new Params();ArticleShareViewModel reader=new ArticleShareViewModel();
                 ArticleShareViewModel getReaderViewModel() { return reader; } boolean containsFloor(int f) { return false; }
                 /* PAGE */
+                void receiveComment(Bundle result) { /* COMMENT_RECEIVER */ }
             }
             static class DialogBase { private boolean mShowing; }
             static class Dialog extends DialogBase {}
@@ -201,6 +236,71 @@ public class ReplySuccessCallbackTest {
                 check(c.manager.result.getInt(PostParam.EXTRA_REPLY_REFRESH_TID,0)==12345);
                 Comment invalid=new Comment();invalid.args.putInt("tid",0);invalid.OnPostCommentFinished("ok",true);
                 check(invalid.manager.writes==0);
+            }
+            public static void disabled() {
+                PhoneConfiguration.INSTANCE.enabled=false;
+                try {
+                    Intent reply=new Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID,12345);
+                    for(boolean full:new boolean[]{true,false}) {
+                        Tabs tabs=new Tabs();tabs.reader.full=full;tabs.onActivityResult(7,-1,reply);
+                        check(tabs.reader.invalidations==0&&tabs.reader.legacyPage==-1);
+                        ArticleListFragment page=new ArticleListFragment();page.reader.full=full;
+                        page.onActivityResult(7,-1,reply);
+                        check(page.reader.invalidations==0&&page.reader.legacyPage==-1);
+                    }
+                } finally { PhoneConfiguration.INSTANCE.enabled=true; }
+            }
+            public static void malformedReply() {
+                try {
+                    for(boolean enabled:new boolean[]{true,false}) {
+                        PhoneConfiguration.INSTANCE.enabled=enabled;
+                        for(int tid:new int[]{0,-1}) {
+                            Intent reply=new Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID,tid);
+                            Tabs tabs=new Tabs();tabs.onActivityResult(7,-1,reply);
+                            check(tabs.reader.invalidations==0&&tabs.reader.legacyPage==-1);
+                            ArticleListFragment page=new ArticleListFragment();page.onActivityResult(7,-1,reply);
+                            check(page.reader.invalidations==0&&page.reader.legacyPage==-1);
+                        }
+                    }
+                } finally { PhoneConfiguration.INSTANCE.enabled=true; }
+            }
+            public static void staleReply() {
+                Intent reply=new Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID,12345);
+                Tabs tabs=new Tabs();tabs.reader.mReaderSession.current.query.tid=54321;
+                tabs.onActivityResult(7,-1,reply);
+                check(tabs.reader.invalidations==0&&tabs.reader.legacyPage==-1);
+                ArticleListFragment page=new ArticleListFragment();page.reader.mReaderSession.current.query.tid=54321;
+                page.onActivityResult(7,-1,reply);
+                check(page.reader.invalidations==0&&page.reader.legacyPage==-1);
+                Bundle result=new Bundle();result.putInt(PostParam.EXTRA_REPLY_REFRESH_TID,12345);
+                page.receiveComment(result);check(page.reader.invalidations==0&&page.reader.legacyPage==-1);
+                ArticleListFragment moved=new ArticleListFragment();moved.mRequestParam.tid=54321;
+                moved.receiveComment(result);check(moved.reader.invalidations==0&&moved.reader.legacyPage==-1);
+                Tabs detached=new Tabs();detached.reader.mReaderSession=null;detached.onActivityResult(7,-1,reply);
+                check(detached.reader.invalidations==0&&detached.reader.legacyPage==-1);
+            }
+            public static void enabledComment() {
+                Comment comment=new Comment();comment.args.putInt("tid",12345);
+                comment.OnPostCommentFinished("ok",true);
+                for(boolean full:new boolean[]{true,false}) {
+                    ArticleListFragment page=new ArticleListFragment();page.reader.full=full;
+                    page.receiveComment(comment.manager.result);
+                    check(page.reader.invalidations==(full?1:0));
+                    check(page.reader.legacyPage==(full?-1:4));
+                }
+            }
+            public static void disabledComment() {
+                PhoneConfiguration.INSTANCE.enabled=false;
+                try {
+                    Comment comment=new Comment();comment.args.putInt("tid",12345);
+                    comment.OnPostCommentFinished("ok",true);
+                    check(comment.manager.writes==1&&comment.dismissals==1);
+                    for(boolean full:new boolean[]{true,false}) {
+                        ArticleListFragment page=new ArticleListFragment();page.reader.full=full;
+                        page.receiveComment(comment.manager.result);
+                        check(page.reader.invalidations==0&&page.reader.legacyPage==-1);
+                    }
+                } finally { PhoneConfiguration.INSTANCE.enabled=true; }
             }
         }
         """;

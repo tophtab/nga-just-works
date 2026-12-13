@@ -1654,7 +1654,10 @@ public class SubBoardSubscriptionFlowTest {
                     protected android.view.View mFab; protected androidx.appcompat.widget.Toolbar mToolbar; protected com.google.android.material.appbar.AppBarLayout mAppBarLayout=new com.google.android.material.appbar.AppBarLayout();
                     // Only list rendering is synthetic; production TopicSearchFragment#setData is injected.
                     protected final ListRenderingBoundary mAdapter=new ListRenderingBoundary();
-                    protected static class ListRenderingBoundary { public void setData(java.util.List<sp.phone.mvp.model.entity.ThreadPageInfo> rows) {} }
+                    protected static class ListRenderingBoundary {
+                        public void setData(java.util.List<sp.phone.mvp.model.entity.ThreadPageInfo> rows) {}
+                        public void setNextPageEnabled(boolean enabled) {}
+                    }
                     protected void setTitle() {} /* REAL_PARENT_SET_DATA */
                     protected sp.phone.mvp.presenter.TopicListPresenter onCreatePresenter() { return mPresenter; }
                     // Interface adaptation only: the real TopicListFragment MUST supply the scoped owner.

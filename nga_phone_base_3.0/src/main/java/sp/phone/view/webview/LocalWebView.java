@@ -11,7 +11,6 @@ import android.webkit.WebSettings;
 
 import androidx.annotation.Nullable;
 
-import gov.anzong.androidnga.common.util.LogUtils;
 import gov.anzong.androidnga.common.view.WebViewEx;
 import sp.phone.common.PhoneConfiguration;
 
@@ -83,7 +82,6 @@ public class LocalWebView extends WebViewEx implements DownloadListener {
     @Override
     public void loadDataWithBaseURL(@Nullable String baseUrl, String data, @Nullable String mimeType, @Nullable String encoding, @Nullable String historyUrl) {
         if (data.equals(mContentData)) {
-            LogUtils.d("Data is not changed, ignore this update");
             return;
         }
         mContentData = data;

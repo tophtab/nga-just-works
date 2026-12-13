@@ -38,6 +38,7 @@ public final class InlineMediaDecorator implements TextWatcher {
     private final InlineMediaEditText editor;
     private final RequestManager requests;
     private final InlineMediaSource.Revision revision = new InlineMediaSource.Revision();
+    private final InlineMediaScan scan = new InlineMediaScan();
     private final List<MediaTarget> targets = new ArrayList<>();
     private final InlineMediaLoadQueue queue = new InlineMediaLoadQueue(MAX_IN_FLIGHT);
     private final Map<String, Uri> localImages = new HashMap<>();
@@ -55,9 +56,12 @@ public final class InlineMediaDecorator implements TextWatcher {
         schedule();
     }
 
-    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        scan.beforeChange(s, start, count, after);
+    }
     @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
         revision.changed(); // Reject delivery immediately, before the posted rebuild runs.
+        scan.changed(s, start, before, count);
     }
     @Override public void afterTextChanged(Editable s) { schedule(); }
 
@@ -81,7 +85,7 @@ public final class InlineMediaDecorator implements TextWatcher {
         }
         List<InlineMediaSource.Token> pending = new ArrayList<>();
         pendingRevision = revision.current();
-        for (InlineMediaSource.Token token : InlineMediaSource.parse(text.toString(), NgaImageHost.attachmentsPrefix())) {
+        for (InlineMediaSource.Token token : scan.scan(text, NgaImageHost.attachmentsPrefix())) {
             if (token.image && !PhoneConfiguration.getInstance().isImageLoadEnabled()) continue;
             if (failedResources.contains(token.resource)) continue;
             if (text.getSpans(token.start, token.end, ImageSpan.class).length == 0) pending.add(token);
@@ -131,6 +135,7 @@ public final class InlineMediaDecorator implements TextWatcher {
     }
 
     private void clear() {
+        scan.invalidate();
         editor.removeCallbacks(rebuild);
         editor.removeCallbacks(pump);
         queue.reset(Collections.emptyList());

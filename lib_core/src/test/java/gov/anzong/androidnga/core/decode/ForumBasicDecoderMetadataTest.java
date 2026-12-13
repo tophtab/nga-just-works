@@ -46,9 +46,84 @@ public class ForumBasicDecoderMetadataTest {
         String source = "[b]Reply to [pid=50120,100001,7]Reply[/pid] Post by [uid=42]Alice[/uid] (" + DATE + ")[/b]正文 Reply to [Topic]";
         String html = decode(source, true);
         assertTrue(html, html.startsWith("<div class='quote post-meta-only' ><div class='post-meta'>"));
-        assertTrue(html, html.contains(label("回复")));
+        assertFalse(html, html.contains(label("回复")));
+        assertEquals(html, 1, html.split(">回复<", -1).length - 1);
         assertTrue(html, html.contains(">回复</a>"));
         assertTrue(html, html.endsWith("</div></div>正文 Reply to [Topic]"));
+    }
+
+    @Test public void classicReplyHeaderHasOnlyOneReplyLabelAndKeepsTheTargetAndBody() {
+        String source = "[b]Reply to [pid=50120,100001,7]Reply[/pid] Post by [uid=42]Alice[/uid] (" + DATE + ")[/b]首段<br/><br/>后续正文";
+        String html = decode(source, false);
+        assertFalse(html, html.contains("Reply to"));
+        assertEquals(html, 1, html.split("\\[Reply\\]", -1).length - 1);
+        assertTrue(html, html.contains("read.php?searchpost=1&pid=50120&tid=100001"));
+        assertTrue(html, html.contains("Alice"));
+        assertTrue(html, html.contains(DATE));
+        assertTrue(html, html.endsWith("首段<br/><br/>后续正文"));
+    }
+
+    @Test public void classicNicknameBbcodeNeverCreatesAQuoteOrReplyTarget() {
+        String name = "Name[quote][pid=999]Reply[/pid][/quote][b]literal[/b]";
+        String source = "[quote][pid=50120,100001,7]Reply[/pid] [b]Post by [uid=42]" + name + "[/uid] (" + DATE + "):[/b]正文[/quote]";
+        for (boolean miuix : new boolean[]{false, true}) {
+            String html = decode(source, miuix);
+            assertEquals(html, 1, html.split("<div class='quote", -1).length - 1);
+            assertFalse(html, html.contains("read.php?pid=999"));
+            assertFalse(html, html.contains("<b>literal</b>"));
+            assertTrue(html, html.contains("Name&#91;quote&#93;&#91;pid=999&#93;Reply&#91;/pid&#93;&#91;/quote&#93;&#91;b&#93;literal&#91;/b&#93;"));
+            assertTrue(html, html.endsWith("正文</div>"));
+        }
+    }
+
+    @Test public void bareHtmlReplyHeaderUsesOneRealTargetAndPreservesSubsequentParagraphs() {
+        String source = "<B>Reply to [pid=50120,100001,7]Reply[/pid] Post by [uid=42]Alice[/uid] (" + DATE + ")</B>首段<br/><br/>后续正文";
+        for (boolean miuix : new boolean[]{false, true}) {
+            String html = decode(source, miuix);
+            assertFalse(html, html.contains("Reply to"));
+            assertEquals(html, 1, html.split(miuix ? ">回复<" : "\\[Reply\\]", -1).length - 1);
+            assertTrue(html, html.contains(miuix ? "pid=50120&amp;tid=100001" : "pid=50120&tid=100001"));
+            assertTrue(html, html.endsWith("首段<br/><br/>后续正文"));
+        }
+        String ordinary = "<b>普通加粗内容</b>正文 Reply to [Topic]";
+        assertEquals(ordinary, decode(ordinary, true));
+        assertEquals(ordinary, decode(ordinary, false));
+    }
+
+    @Test public void htmlReplyLikeTextInsideUidNicknameStaysLiteral() {
+        String name = "<b>Reply to [pid=999,100001,1]Reply[/pid] Post by Bob (" + DATE + ")</b>";
+        for (boolean miuix : new boolean[]{false, true}) {
+            String source = "[quote][b]Post by [uid=42]" + name + "[/uid] (" + DATE + "):[/b]正文[/quote]";
+            String html = decode(source, miuix);
+            assertTrue(html, html.contains("&lt;b&gt;Reply to &#91;pid=999,100001,1&#93;Reply&#91;/pid&#93; Post by Bob (" + DATE + ")&lt;/b&gt;"));
+            assertFalse(html, html.contains("read.php?searchpost=1&pid=999") || html.contains("read.php?searchpost=1&amp;pid=999"));
+            assertTrue(html, html.endsWith("正文</div>"));
+        }
+    }
+
+    @Test public void pidOnlyTargetHasOneReplyLabelWhileTopicStillKeepsItsReplyVerb() {
+        String pid = decode("[b]Reply to [pid=50120]Reply[/pid] Post by [uid=42]Alice[/uid] (" + DATE + ")[/b]正文", true);
+        assertEquals(pid, 1, pid.split(">回复<", -1).length - 1);
+        assertTrue(pid, pid.contains("read.php?pid=50120'>回复</a>"));
+        assertFalse(pid, pid.contains("searchpost=") || pid.contains("tid="));
+        String topic = decode("[b]Reply to [tid=100001]Topic[/tid] Post by [uid=42]Alice[/uid] (" + DATE + ")[/b]正文", true);
+        assertTrue(topic, topic.contains(label("回复")));
+        assertTrue(topic, topic.contains("read.php?tid=100001'>主题</a>"));
+        String plain = decode("[b]回复 [回复] 发表者 [Alice] (" + DATE + ")[/b]正文", true);
+        assertEquals(plain, 1, plain.split(">回复<", -1).length - 1);
+        assertFalse(plain, plain.contains("href="));
+    }
+
+    @Test public void incompleteHeaderCannotConsumeBodyOrTheNextCompleteHeader() {
+        String incomplete = "[b]Reply to [pid=11,100001,1]Reply[/pid] Post by 未完成[/b]";
+        String complete = "[b]Reply to [pid=22,100001,1]Reply[/pid] Post by [uid=42]Alice[/uid] (" + DATE + ")[/b]";
+        for (boolean miuix : new boolean[]{false, true}) {
+            String source = incomplete + "不能吞的中段正文" + complete + "后续正文";
+            String html = decode(source, miuix);
+            assertTrue(html, html.contains("</div>不能吞的中段正文"));
+            assertTrue(html, html.endsWith("后续正文"));
+            if (miuix) assertEquals(html, 1, html.split("class='post-meta'", -1).length - 1);
+        }
     }
 
     @Test public void topicTargetsAreLocalizedWithoutInventingLinksForPlainTopicOrBracketedName() {

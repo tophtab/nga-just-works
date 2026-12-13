@@ -4,14 +4,22 @@ import android.app.Activity;
 import android.os.SystemClock;
 import android.os.Trace;
 import android.util.Log;
+
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
-/** Debug observability only: no waits, disk writes, listeners after the first main frame, or PII. */
+/** Debug observability only: one-shot listeners, no waits, disk writes, or PII. */
 public final class StartupTiming {
     private static long started;
     private static long applicationReady;
     private static boolean firstFrame;
+    private static long firstMainDrawAt;
+    private static boolean interactiveReady;
+
+    public interface InteractiveReadinessGate {
+        boolean isReady();
+    }
 
     private StartupTiming() { }
 
@@ -19,11 +27,15 @@ public final class StartupTiming {
         if (BuildConfig.DEBUG) started = SystemClock.elapsedRealtimeNanos();
     }
     public static void stage(String label, Runnable work) {
-        long before = BuildConfig.DEBUG ? SystemClock.elapsedRealtimeNanos() : 0;
+        if (!BuildConfig.DEBUG) {
+            work.run();
+            return;
+        }
+        long before = SystemClock.elapsedRealtimeNanos();
         Trace.beginSection("NGA startup " + label);
         try { work.run(); } finally {
             Trace.endSection();
-            if (BuildConfig.DEBUG) Log.i("NGA_STARTUP", "stage=" + label + " nanos=" + (SystemClock.elapsedRealtimeNanos() - before));
+            Log.i("NGA_STARTUP", "stage=" + label + " nanos=" + (SystemClock.elapsedRealtimeNanos() - before));
         }
     }
     public static void applicationReady() {
@@ -39,15 +51,66 @@ public final class StartupTiming {
             @Override public void onDraw() {
                 if (delivered) return;
                 delivered = true;
+                final long draw = SystemClock.elapsedRealtimeNanos();
+                if (firstMainDrawAt == 0) firstMainDrawAt = draw;
                 view.post(() -> {
                     if (view.getViewTreeObserver().isAlive()) view.getViewTreeObserver().removeOnDrawListener(this);
                     if (firstFrame) return;
                     firstFrame = true;
-                    long draw = SystemClock.elapsedRealtimeNanos();
                     Log.i("NGA_STARTUP", "firstMainDrawNs=" + (draw - started)
-                            + " afterApplicationNs=" + (draw - applicationReady)
+                            + " afterApplicationNs=" + (applicationReady == 0 ? -1 : draw - applicationReady)
                             + " processAgeMs=" + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()));
                 });
+            }
+        });
+    }
+
+    /**
+     * Observes a resumed, focused, non-modal root; this is not proof of input handling,
+     * completed Compose content, splash dismissal, or fully presented pixels.
+     */
+    public static void observeMainInteractiveReady(Activity activity, InteractiveReadinessGate gate) {
+        if (!BuildConfig.DEBUG || interactiveReady || started == 0) return;
+        final View decor = activity.getWindow().getDecorView();
+        final View content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+        if (!(content instanceof ViewGroup)) return;
+        final ViewGroup contentGroup = (ViewGroup) content;
+        final ViewTreeObserver observer = decor.getViewTreeObserver();
+        observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            private boolean callbackQueued;
+
+            @Override public boolean onPreDraw() {
+                if (interactiveReady) {
+                    if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                    return true;
+                }
+                if (activity.isFinishing()) {
+                    if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                    return true;
+                }
+                if (callbackQueued || !gate.isReady() || contentGroup.getChildCount() == 0 || !content.isShown()
+                        || !decor.hasWindowFocus() || !activity.hasWindowFocus()) {
+                    return true;
+                }
+                callbackQueued = true;
+                decor.post(() -> {
+                    callbackQueued = false;
+                    if (interactiveReady || activity.isFinishing()) {
+                        if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                        return;
+                    }
+                    if (!gate.isReady() || contentGroup.getChildCount() == 0 || !content.isShown()
+                            || !decor.hasWindowFocus() || !activity.hasWindowFocus()) return;
+                    if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                    interactiveReady = true;
+                    long ready = SystemClock.elapsedRealtimeNanos();
+                    Log.i("NGA_STARTUP", "mainInteractionEligibleNs=" + (ready - started)
+                            + " afterFirstMainDrawNs=" + (firstMainDrawAt == 0 ? -1 : ready - firstMainDrawAt)
+                            + " afterApplicationNs=" + (applicationReady == 0 ? -1 : ready - applicationReady));
+                    Log.i("NGA_STARTUP", "mainInteractiveReady=unmeasured reason=root-eligibility-only");
+                });
+                return true;
             }
         });
     }
