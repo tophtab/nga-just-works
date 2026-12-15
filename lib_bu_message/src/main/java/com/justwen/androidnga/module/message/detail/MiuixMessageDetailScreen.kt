@@ -3,7 +3,6 @@ package com.justwen.androidnga.module.message.detail
 import android.text.TextUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.ClickableText
@@ -91,7 +90,9 @@ private fun MiuixMessageArticle(message: MessageArticlePageInfo, onOpenLink: (St
             },
         )
         HorizontalDivider(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // Keep both metadata lines readable in narrow windows and at large font sizes.
+        // The paging list remains the sole scroll owner for the unabridged message body.
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = message.author.takeUnless(TextUtils::isEmpty) ?: SystemSender,
                 style = MiuixTheme.textStyles.footnote1,

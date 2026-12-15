@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_filter_input_hint">用户ID/用户名或关键词</string>
+</resources>

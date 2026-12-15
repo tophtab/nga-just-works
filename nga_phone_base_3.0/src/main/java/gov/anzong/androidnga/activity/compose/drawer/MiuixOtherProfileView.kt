@@ -104,7 +104,7 @@ internal fun MiuixOtherProfileScreen(
     val actions = remember(activity, lifecycleOwner, session, fence) {
         MiuixMyProfileActions(activity, fence, session,
             onEntriesChanged = { inlineEntries = it }, onFeedback = ::showMiuixProfileFeedback,
-            launchSignature = { _, _ -> }, launchAvatar = { _, _ -> },
+            launchSignature = { _, _ -> },
         )
     }
     SideEffect {
@@ -174,6 +174,7 @@ internal fun MiuixOtherProfileScreen(
         onNavigationClick = activity::finish,
     ) { page ->
         key(state.ownerKey) {
+            val motion = rememberProfileMotion(visible = started.value, ready = details != null)
             LazyColumn(
                 modifier = Modifier.fillMaxSize().then(page.scrollModifier),
                 state = rememberLazyListState(),
@@ -182,7 +183,7 @@ internal fun MiuixOtherProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "profile-header") {
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(Modifier.fillMaxWidth().then(motion.account)) {
                         BasicComponent(
                             title = details?.name ?: target.username ?: target.uid?.let { "UID $it" } ?: "个人资料",
                             summary = details?.uid?.let { "UID $it" } ?: "正在读取服务器资料",
@@ -200,7 +201,7 @@ internal fun MiuixOtherProfileScreen(
                 }
                 if (state.loading || state.failed || details == null) {
                     item(key = "load-state") {
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth().then(motion.account)) {
                             when {
                                 state.loading -> BasicComponent(title = "正在读取个人资料", endActions = { InfiniteProgressIndicator() })
                                 state.failed -> BasicComponent(title = "个人资料加载失败", summary = "未能读取目标资料，点击重试。", onClick = actions.retry())
@@ -210,21 +211,21 @@ internal fun MiuixOtherProfileScreen(
                     }
                 }
                 if (inlineEntries.isNotEmpty()) item(key = "profile-actions") {
-                    Card(Modifier.fillMaxWidth()) { MiuixMyProfileActionGrid(inlineEntries) }
+                    Card(Modifier.fillMaxWidth().then(motion.account).animateItem(fadeOutSpec = null)) { MiuixMyProfileActionGrid(inlineEntries) }
                 }
                 if (details != null) {
-                    item(key = "basic-info") { Card(Modifier.fillMaxWidth()) { MiuixMyProfileInfo(details) } }
+                    item(key = "basic-info") { Card(Modifier.fillMaxWidth().then(motion.details)) { MiuixMyProfileInfo(details) } }
                     if (details.adminForums.isNotEmpty()) {
                         item(key = "admin-forums") {
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth().then(motion.details)) {
                                 BasicComponent(title = "管理权限", summary = "在以下版面担任版主")
                                 details.adminForums.forEach { forum -> BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid)) }
                             }
                         }
                     }
-                    item(key = "reputation") { Card(Modifier.fillMaxWidth()) { MiuixMyProfileReputation(details) } }
+                    item(key = "reputation") { Card(Modifier.fillMaxWidth().then(motion.details)) { MiuixMyProfileReputation(details) } }
                     item(key = "signature") {
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth().then(motion.details)) {
                             Column(Modifier.padding(16.dp)) {
                                 Text("签名", style = MiuixTheme.textStyles.body1)
                                 Spacer(Modifier.height(8.dp))

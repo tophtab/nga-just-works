@@ -95,7 +95,10 @@ public class MiuixMyProfileEmbeddingContractTest {
         assertTrue(screen.contains("rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult())"));
         assertTrue(screen.contains("fence.acceptsResult(ticket, result.resultCode"));
         assertTrue(screen.contains("getStringExtra(\"sign\")"));
-        assertTrue(screen.contains("getStringExtra(\"avatar\")"));
+        assertFalse("Avatar Flow does not return an ActivityResult", screen.contains("getStringExtra(\"avatar\")"));
+        String actions = text(DRAWER.resolve("MiuixMyProfileActions.kt"));
+        assertTrue(actions.contains("AvatarChangeFlow.start(hostActivity)"));
+        assertTrue(actions.contains("fence.acceptsAvatarCompletion(ticket)"));
         assertTrue(screen.contains("session.refreshAfterEdit()"));
         assertTrue(rich.contains("onRelease = { it.release() }"));
         assertTrue(rich.contains("stopLoading()"));

@@ -18,6 +18,26 @@ import gov.anzong.androidnga.R
  */
 object MiuixProfileStyle {
 
+    /** Only used when a new document becomes visible in the standalone profile. */
+    @JvmStatic
+    fun reveal(body: View?) {
+        if (body == null) return
+        resetReveal(body)
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return
+        body.alpha = 0.30f
+        body.translationY = 8f * body.resources.displayMetrics.density
+        body.animate().alpha(1f).translationY(0f).setDuration(250L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    @JvmStatic
+    fun resetReveal(body: View?) {
+        if (body == null) return
+        body.animate().cancel()
+        body.alpha = 1f
+        body.translationY = 0f
+    }
+
     @JvmStatic
     fun style(root: View) {
         val context = root.context

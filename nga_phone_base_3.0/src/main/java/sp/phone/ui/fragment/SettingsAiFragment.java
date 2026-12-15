@@ -38,11 +38,17 @@ import androidx.core.content.ContextCompat;
 import androidx.preference.Preference;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.LauncherSubActivity;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import gov.anzong.androidnga.ui.fragment.BasePreferenceFragment;
+import gov.anzong.androidnga.ui.miuix.MiuixPreferencesKt;
+import gov.anzong.androidnga.ui.miuix.MiuixSettingsDialogSpec;
 import okhttp3.Call;
 import sp.phone.ai.AiConfig;
 import sp.phone.ai.AiConfigStore;
@@ -70,6 +76,7 @@ public class SettingsAiFragment extends BasePreferenceFragment {
     private Preference mProfilePromptPreference;
     private Preference mTestPreference;
     private AlertDialog mDialog;
+    private MiuixSettingsDialogSpec mMiuixDialog;
     private Call mTestCall;
     private Call mModelsCall;
     private long mTestGeneration;
@@ -171,6 +178,9 @@ public class SettingsAiFragment extends BasePreferenceFragment {
         invalidateConnectionTest();
         dismissEditor();
         String key = preference.getKey();
+        if (MiuixChromeKt.isMiuixHost(requireActivity()) && showMiuixFieldEditor(preference)) {
+            return true;
+        }
         if (KEY_MODEL.equals(key)) {
             showModelEditor();
             return true;
@@ -224,6 +234,146 @@ public class SettingsAiFragment extends BasePreferenceFragment {
             dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         }
         return true;
+    }
+
+    private boolean showMiuixFieldEditor(Preference preference) {
+        String key = preference.getKey();
+        if (KEY_MODEL.equals(key)) return showMiuixModelEditor();
+        if (KEY_PROFILE_PROMPT.equals(key)) return showMiuixProfilePromptEditor();
+        boolean secret = KEY_API_KEY.equals(key);
+        int hint = secret ? (mHasSavedConfig || !mPendingApiKey.isEmpty()
+                ? R.string.ai_settings_key_keep_hint : R.string.ai_settings_key_hint)
+                : R.string.ai_settings_endpoint_hint;
+        MiuixSettingsDialogSpec request = new MiuixSettingsDialogSpec(
+                preference.getTitle().toString(), secret ? "" : mEndpoint, getString(hint),
+                false, secret, Collections.emptyList(), -1, -1, false,
+                (text, selected) -> {
+                    updateField(key, text);
+                    mMiuixDialog = null;
+                    return true;
+                }, () -> mMiuixDialog = null);
+        // Never prefill an existing or pending Key. The shared field is a masked password editor.
+        request.setUriInput(!secret);
+        mMiuixDialog = request;
+        if (MiuixPreferencesKt.showSettingsDialog(this, request)) return true;
+        request.dismiss();
+        return false;
+    }
+
+    private boolean showMiuixProfilePromptEditor() {
+        final long generation = mProfilePromptEditorState.open();
+        AiProfilePrompt.Style[] styles = AiProfilePrompt.Style.values();
+        List<String> titles = new ArrayList<>();
+        for (AiProfilePrompt.Style style : styles) titles.add(getString(profilePromptTitle(style)));
+        final MiuixSettingsDialogSpec[] holder = new MiuixSettingsDialogSpec[1];
+        MiuixSettingsDialogSpec request = new MiuixSettingsDialogSpec(
+                getString(R.string.ai_settings_profile_prompt_title), mProfilePromptEditorState.getCustomText(),
+                getString(R.string.ai_settings_profile_prompt_hint), true, false, titles,
+                mProfilePromptEditorState.getSelectedStyle().ordinal(), AiProfilePrompt.Style.CUSTOM.ordinal(), false,
+                (text, selected) -> {
+                    if (!mProfilePromptEditorState.isActive(generation)) return false;
+                    mProfilePromptEditorState.selectStyle(styles[selected]);
+                    mProfilePromptEditorState.setCustomText(text);
+                    try {
+                        AiProfilePrompt previous = mProfilePromptEditorState.getPrompt();
+                        AiProfilePrompt updated = mProfilePromptEditorState.confirm();
+                        mHasChanges |= !previous.equals(updated);
+                        renderConfiguration();
+                        mMiuixDialog = null;
+                        return true;
+                    } catch (IllegalArgumentException error) {
+                        holder[0].setError(error.getMessage());
+                        return false;
+                    }
+                }, () -> {
+                    if (mProfilePromptEditorState.isActive(generation)) mProfilePromptEditorState.close();
+                    if (mMiuixDialog == holder[0]) mMiuixDialog = null;
+                });
+        holder[0] = request;
+        mMiuixDialog = request;
+        if (MiuixPreferencesKt.showSettingsDialog(this, request)) return true;
+        request.dismiss();
+        return false;
+    }
+
+    private boolean showMiuixModelEditor() {
+        final long generation = mModelEditorState.open(mModel);
+        final MiuixSettingsDialogSpec[] holder = new MiuixSettingsDialogSpec[1];
+        MiuixSettingsDialogSpec request = new MiuixSettingsDialogSpec(
+                getString(R.string.ai_settings_model_title), mModelEditorState.getCustomModel(),
+                getString(R.string.ai_settings_model_hint), false, false, Collections.emptyList(), -1, -1, false,
+                (text, selected) -> {
+                    if (!mModelEditorState.isActive(generation)) return false;
+                    MiuixSettingsDialogSpec current = holder[0];
+                    if (selected == current.getInputOption()) {
+                        mModelEditorState.selectCustom();
+                        mModelEditorState.setCustomModel(text);
+                    } else if (selected >= 0 && selected < current.getOptions().size()) {
+                        mModelEditorState.selectModel(current.getOptions().get(selected));
+                    } else return false;
+                    updateField(KEY_MODEL, mModelEditorState.getModel());
+                    mMiuixDialog = null;
+                    return true;
+                }, () -> {
+                    if (mModelEditorState.isActive(generation)) invalidateModelDiscovery();
+                    if (mMiuixDialog == holder[0]) mMiuixDialog = null;
+                });
+        holder[0] = request;
+        request.setOnOptionChange(selected -> {
+            if (!mModelEditorState.isActive(generation)) return;
+            // Use the displayed immutable rows: selecting custom can shrink getModels() when
+            // discovery omitted the previous selection. Indexing that newer list would save
+            // the wrong model or fail to accept the custom row that is still on screen.
+            if (selected == request.getInputOption()) mModelEditorState.selectCustom();
+            else mModelEditorState.selectModel(request.getOptions().get(selected));
+        });
+        renderMiuixModelEditor(request);
+        mMiuixDialog = request;
+        if (!MiuixPreferencesKt.showSettingsDialog(this, request)) {
+            request.dismiss();
+            return false;
+        }
+        try {
+            mModelsCall = mClient.listModels(mEndpoint, currentApiKey(), new AiSummaryClient.ModelsCallback() {
+                @Override public void onSuccess(List<String> models) {
+                    mMainHandler.post(() -> finishMiuixModelDiscovery(generation, request, models));
+                }
+                @Override public void onError(AiError error) {
+                    mMainHandler.post(() -> finishMiuixModelDiscovery(generation, request, null));
+                }
+            });
+        } catch (AiConfigStore.StorageException | RuntimeException ignored) {
+            finishMiuixModelDiscovery(generation, request, null);
+        }
+        return true;
+    }
+
+    private void renderMiuixModelEditor(MiuixSettingsDialogSpec request) {
+        List<String> models = mModelEditorState.getModels();
+        List<String> titles = new ArrayList<>(models);
+        titles.add(getString(R.string.ai_settings_model_custom));
+        int status;
+        switch (mModelEditorState.getLoadStatus()) {
+            case LOADING: status = R.string.ai_settings_models_loading; break;
+            case EMPTY: status = R.string.ai_settings_models_empty; break;
+            case FAILED: status = R.string.ai_settings_models_failed; break;
+            default: status = 0;
+        }
+        // Only rows/status change; the shared TextFieldState keeps exact text and cursor selection.
+        request.updateOptions(titles, mModelEditorState.isCustom()
+                ? models.size() : models.indexOf(mModelEditorState.getModel()), models.size(),
+                status == 0 ? "" : getString(status));
+    }
+
+    private void finishMiuixModelDiscovery(long generation, MiuixSettingsDialogSpec request,
+                                          @Nullable List<String> models) {
+        if (mMiuixDialog != request || !request.getShow() || !isAdded() || !isResumed()) return;
+        boolean accepted = models == null ? mModelEditorState.loadFailed(generation)
+                : mModelEditorState.modelsLoaded(generation, models);
+        if (accepted) {
+            mModelsCall = null;
+            renderMiuixModelEditor(request);
+        }
     }
 
     private AppCompatEditText createInput(Context context) {
@@ -656,6 +806,11 @@ public class SettingsAiFragment extends BasePreferenceFragment {
     private void dismissEditor() {
         invalidateModelDiscovery();
         mProfilePromptEditorState.close();
+        if (mMiuixDialog != null) {
+            MiuixSettingsDialogSpec request = mMiuixDialog;
+            mMiuixDialog = null;
+            MiuixPreferencesKt.dismissSettingsDialog(this, request);
+        }
         if (mDialog != null) {
             AlertDialog dialog = mDialog;
             mDialog = null;

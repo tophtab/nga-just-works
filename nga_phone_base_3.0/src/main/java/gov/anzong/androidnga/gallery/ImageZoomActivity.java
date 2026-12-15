@@ -22,6 +22,7 @@ import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.BaseActivity;
 import gov.anzong.androidnga.base.util.ShareUtils;
 import sp.phone.http.OnSimpleHttpCallBack;
+import sp.phone.ui.fragment.dialog.LegacyMiuixDialog;
 
 /**
  * 显示图片
@@ -180,6 +181,11 @@ public class ImageZoomActivity extends BaseActivity {
     }
 
     private void showDownloadAllDialog() {
+        if (LegacyMiuixDialog.show(this, null, getString(R.string.miuix_remaining_download_all_question),
+                getString(android.R.string.ok), getString(android.R.string.cancel),
+                () -> saveBitmap(mGalleryUrls), null) != null) {
+            return;
+        }
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setMessage("是否要下载全部图片 ？")
                 .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {

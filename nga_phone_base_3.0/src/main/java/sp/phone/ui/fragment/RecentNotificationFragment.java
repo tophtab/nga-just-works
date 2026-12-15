@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.ui.miuix.MiuixListStyle;
@@ -107,6 +108,13 @@ public class RecentNotificationFragment extends BaseRxFragment implements OnHttp
     public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
             case R.id.delete_all:
+                if (MiuixConfirmationDialogs.show(this, getViewLifecycleOwner(), null,
+                        getText(R.string.delete_recentreply_confirm_text),
+                        getText(android.R.string.ok), getText(android.R.string.cancel),
+                        (dialog, which) -> {
+                            mNotificationTask.clearAllNotification();
+                            mNotificationAdapter.setRecentReplyList(null);
+                        }, null)) break;
                 AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
                 builder.setMessage(this.getString(R.string.delete_recentreply_confirm_text))
                         .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {

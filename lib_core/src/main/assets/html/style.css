@@ -14,6 +14,24 @@ div.quote {
     padding: 10px;
 }
 
+div.quote > .reply-context-body {
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+
+div.quote > .reply-context-body > :first-child {
+    margin-top: 0;
+}
+
+div.quote > .reply-context-body > :last-child {
+    margin-bottom: 0;
+}
+
+.reply-context-source {
+    font-size: 0.85em;
+    opacity: 0.8;
+}
+
 div.title {
     font-weight: bold;
 }

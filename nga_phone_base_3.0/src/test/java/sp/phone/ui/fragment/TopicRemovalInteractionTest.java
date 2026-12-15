@@ -161,7 +161,7 @@ public class TopicRemovalInteractionTest {
         String page = source("java/gov/anzong/androidnga/ui/miuix/MiuixTopicList.kt");
         assertTrue("The Miuix dialog must not hardcode generic 删除", page.contains("title = delete?.title"));
         assertTrue(page.contains("confirmText = delete?.actionText"));
-        assertTrue("Confirmation must be claimed before dispatch", page.contains("val confirmed = pendingDelete\n                pendingDelete = null"));
+        assertTrue("Confirmation must be claimed before dispatch", page.replaceAll("\\s+", " ").contains("val confirmed = pendingDelete pendingDelete = null"));
         assertTrue("A replaced row cannot use an old confirmation", page.contains("it.source === confirmed.row.source"));
         String bridge = source("java/gov/anzong/androidnga/ui/miuix/MiuixTopicListBridge.kt");
         assertTrue(bridge.contains("fun setRemovalLabels("));
@@ -170,6 +170,15 @@ public class TopicRemovalInteractionTest {
         String history = source("java/sp/phone/ui/fragment/TopicHistoryFragment.java");
         for (String host : List.of(favorite, cache, history)) assertTrue("Actual deletion hosts configure the labels", host.contains("mMiuix.setRemovalLabels("));
         for (String host : List.of(favorite, cache)) assertTrue("Only removal hosts observe deletion failures", host.contains("mPresenter.getRemovalError().observe("));
+    }
+
+    @Test public void miuixRejectsReplacedFavoriteAndCancellingDoesNotRemoveCache() throws Exception {
+        call("enableMiuix"); call("openFavorite"); call("replaceFavoriteRows"); call("confirm");
+        assertEquals(-1, call("requestedTid"));
+        call("openCache"); call("cancel");
+        assertEquals(-1, call("requestedTid"));
+        call("openCache"); call("rebindView"); call("confirm");
+        assertEquals(11, call("requestedTid"));
     }
 
     private static final String SHELL = """
@@ -214,12 +223,30 @@ public class TopicRemovalInteractionTest {
             public String miuixFavoriteMessage() { return favorite.miuixDeleteConfirmText(a); }
             public String miuixCacheMessage() { return cache.miuixDeleteConfirmText(a); }
             public void replaceFavoriteRows() { favorite.mAdapter.items.clear(); favorite.mAdapter.items.add(b); }
+            // Only replace the rendering boundary. Execute the same captured callbacks in both modes.
+            private boolean miuix;
+            public void enableMiuix() { miuix = true; }
+            private final class DialogHost {
+                boolean show(Host host, Object lifecycle, String title, String message,
+                             String confirm, String cancel, DialogInterface.OnClickListener positive,
+                             DialogInterface.OnClickListener negative) {
+                    if (!miuix) return false;
+                    if (host != lifecycle) throw new AssertionError("Unexpected lifecycle");
+                    Dialog dialog = new Dialog();
+                    dialog.title = title; dialog.message = message; dialog.positiveText = confirm;
+                    dialog.positive = positive; dialog.negative = negative; dialog.show();
+                    return true;
+                }
+            }
+            private final DialogHost MiuixConfirmationDialogs = new DialogHost();
             private class Host implements View.OnLongClickListener {
                 final Presenter mPresenter = presenter; final Adapter mAdapter = new Adapter();
                 public boolean onLongClick(View view) { return false; }
                 public void onMiuixDelete(ThreadPageInfo info) { }
                 public String miuixDeleteConfirmText(ThreadPageInfo info) { return null; }
                 Object getContext() { return this; }
+                Object getViewLifecycleOwner() { return this; }
+                String getText(int id) { return label(id); }
                 String getString(int id, Object... values) { return String.format(java.util.Locale.ROOT, label(id), values); }
                 /* BASE */
             }

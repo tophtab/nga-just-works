@@ -10,12 +10,22 @@ internal data class AppearanceStatisticsProfile(
     val tabletMode: String,
     val tabletSplit: String,
     val homeLayout: String,
+    val predictiveBack: String = UNKNOWN,
+    val autoClearCache: String = UNKNOWN,
+    val boardTabs: String = UNKNOWN,
+    val autoCheckUpdates: String = UNKNOWN,
 ) {
-    fun isValid(): Boolean = VERSION.matches(version) && bottomBar in BOTTOM_BARS && when (tabletMode) {
-        "phone" -> tabletSplit == NOT_APPLICABLE && homeLayout == NOT_APPLICABLE
-        "tablet" -> tabletSplit in setOf("enabled", "disabled") && homeLayout in setOf("fill", "compact")
-        else -> false
-    }
+    // Old records contain no settings. Only two shapes are valid, never a partial snapshot.
+    val legacy: Boolean get() = predictiveBack == UNKNOWN && autoClearCache == UNKNOWN &&
+        boardTabs == UNKNOWN && autoCheckUpdates == UNKNOWN
+
+    fun isValid(): Boolean = VERSION.matches(version) && bottomBar in BOTTOM_BARS &&
+        (legacy || predictiveBack in BOOL_VALUES && autoClearCache in CLEAR_VALUES &&
+            boardTabs in BOOL_VALUES && autoCheckUpdates in BOOL_VALUES) && when (tabletMode) {
+            "phone" -> tabletSplit == NOT_APPLICABLE && homeLayout == NOT_APPLICABLE
+            "tablet" -> tabletSplit in BOOL_VALUES && homeLayout in setOf("fill", "compact")
+            else -> false
+        }
 
     fun isValidFor(appearance: String?): Boolean = isValid() && when (appearance) {
         "classic" -> bottomBar == NOT_APPLICABLE
@@ -25,16 +35,28 @@ internal data class AppearanceStatisticsProfile(
 
     companion object {
         const val NOT_APPLICABLE = "not_applicable"
+        const val UNKNOWN = "unknown"
+        private val BOOL_VALUES = setOf("enabled", "disabled")
+        private val CLEAR_VALUES = setOf("0", "50", "100", "200")
         private val VERSION = Regex("[A-Za-z0-9._+-]{1,64}")
         private val BOTTOM_BARS = setOf("classic", "floating", "os4", NOT_APPLICABLE)
 
         /** bottomBar is already platform-resolved; rail and current split visibility are irrelevant. */
         fun fromConfiguration(version: String, appearance: String, bottomBar: String, tablet: Boolean,
-                              splitEnabled: Boolean, homeLayout: String): AppearanceStatisticsProfile =
+                              splitEnabled: Boolean, homeLayout: String,
+                              predictiveBack: Boolean? = null, autoClearCache: String? = null,
+                              boardTabs: Boolean? = null, autoCheckUpdates: Boolean? = null): AppearanceStatisticsProfile =
             AppearanceStatisticsProfile(version, if (appearance == "classic") NOT_APPLICABLE else bottomBar,
                 if (tablet) "tablet" else "phone",
                 if (!tablet) NOT_APPLICABLE else if (splitEnabled) "enabled" else "disabled",
-                if (!tablet) NOT_APPLICABLE else if (homeLayout == "compact") "compact" else "fill")
+                if (!tablet) NOT_APPLICABLE else if (homeLayout == "compact") "compact" else "fill",
+                toggle(predictiveBack), autoClearCache ?: UNKNOWN, toggle(boardTabs), toggle(autoCheckUpdates))
+
+        private fun toggle(value: Boolean?) = when (value) {
+            true -> "enabled"
+            false -> "disabled"
+            null -> UNKNOWN
+        }
     }
 }
 
@@ -103,8 +125,14 @@ internal class AppearanceStatisticsCoordinator(
             // A higher sequence supersedes any legacy opt-out, including a pending withdrawal.
             event(current, appearance, profile)
         } else if (current.pending != null) {
-            dispatch()
-        } else if (now() - current.lastReportAt >= DAY_MS) {
+            // Yesterday's request may have committed even if its acknowledgement was lost.
+            // A duplicate would return 204 without recording today's foreground.
+            if (beijingDay(now()) > beijingDay(current.lastObservedAt)) {
+                event(current, appearance, profile)
+            } else {
+                dispatch()
+            }
+        } else if (beijingDay(now()) > beijingDay(current.lastReportAt)) {
             event(current, appearance, profile)
         }
     }
@@ -156,15 +184,16 @@ internal class AppearanceStatisticsCoordinator(
         if (inFlight == pending.event || pending.nextAttemptAt > now()) return
         if (!current.enabled || pending.event.appearance !in APPEARANCES) return
         inFlight = pending.event
+        val sentAt = now()
         try {
-            val sent = transport.send(pending.event) { success -> owner.execute { finish(pending.event, success) } }
+            val sent = transport.send(pending.event) { success -> owner.execute { finish(pending.event, success, sentAt) } }
             if (inFlight == pending.event) request = sent else sent.cancel()
         } catch (_: Exception) {
-            finish(pending.event, false)
+            finish(pending.event, false, sentAt)
         }
     }
 
-    private fun finish(event: AppearanceStatisticsEvent, success: Boolean) {
+    private fun finish(event: AppearanceStatisticsEvent, success: Boolean, sentAt: Long) {
         if (blocked || inFlight != event || state?.pending?.event != event) return
         inFlight = null
         request = null
@@ -172,12 +201,15 @@ internal class AppearanceStatisticsCoordinator(
         val time = now()
         if (success) {
             save(current.copy(pending = null, sentProfile = event.profile, lastObservedAt = time,
-                lastReportAt = if (event.appearance != null) time else current.lastReportAt))
+                lastReportAt = if (event.appearance != null) sentAt.coerceAtMost(time) else current.lastReportAt))
         } else {
             val pending = current.pending ?: return
             val attempts = (pending.attempts + 1).coerceAtMost(30)
             val delay = RETRY_DELAYS[(attempts - 1).coerceAtMost(RETRY_DELAYS.lastIndex)]
-            save(current.copy(lastObservedAt = time, pending = pending.copy(attempts = attempts, nextAttemptAt = addTime(time, delay))))
+            // Preserve the attempt's day across a delayed failure and a process restart.
+            val observedAt = if (beijingDay(time) > beijingDay(sentAt)) sentAt else time
+            save(current.copy(lastObservedAt = observedAt,
+                pending = pending.copy(attempts = attempts, nextAttemptAt = addTime(time, delay))))
             // No timer or immediate resubmission: another foreground must trigger retry.
         }
     }
@@ -202,6 +234,9 @@ internal class AppearanceStatisticsCoordinator(
     }
 
     private fun now() = clock().coerceAtLeast(0L)
+    // The reporting day is UTC+08 regardless of device time zone. Divide before adding the offset
+    // so even a corrupt far-future clock cannot overflow.
+    private fun beijingDay(time: Long) = time / DAY_MS + (time % DAY_MS + 8 * 3_600_000L) / DAY_MS
     private fun addTime(value: Long, delta: Long) = if (Long.MAX_VALUE - value < delta) Long.MAX_VALUE else value + delta
 
     companion object {

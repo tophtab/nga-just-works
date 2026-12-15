@@ -14,6 +14,7 @@ class MiuixAiSummarySurfaceState {
     var reasoningExpanded by mutableStateOf(false)
         private set
     private var shown = false
+    private var dismissNotified = false
     private var finished = false
 
     val loading: Boolean get() = result?.status == SummaryController.Status.LOADING
@@ -47,6 +48,13 @@ class MiuixAiSummarySurfaceState {
     }
 
     fun requestDismiss() { show = false }
+
+    fun notifyDismissOnce(action: Runnable) {
+        if (dismissNotified) return
+        dismissNotified = true
+        requestDismiss()
+        action.run()
+    }
 
     fun finishDismiss(cleanup: Runnable) {
         if (show || finished) return

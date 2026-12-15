@@ -61,12 +61,9 @@ import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.icon.extended.Community
 import top.yukonga.miuix.kmp.icon.extended.Contacts
-import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Link
 import com.justwen.androidnga.ui.compose.theme.AppTheme
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.ScaffoldApp
@@ -120,15 +117,6 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             menu = getOptionMenuData(includeSettings = false),
             forumBoardViewModel = forumBoardViewModel,
             entries = listOf(
-                MiuixDrawerEntry("添加版面ID", MiuixIcons.AddCircle) {
-                    viewModel.showAddBoardDialog(this@NavigationDrawerFragment)
-                },
-                MiuixDrawerEntry("由URL读取", MiuixIcons.Link) {
-                    viewModel.forwardWithUrl(this@NavigationDrawerFragment)
-                },
-                MiuixDrawerEntry("清理收藏板块", MiuixIcons.Delete) {
-                    viewModel.showClearFavoriteBoards(requireContext())
-                },
                 MiuixDrawerEntry("设置", MiuixIcons.Info) { viewModel.startSettingsPage(activity) },
             ),
             onNotifications = { viewModel.startNotificationActivity(activity) },
@@ -376,7 +364,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         NavigationItem(
                             label = "清理收藏板块",
                             iconId = R.drawable.ic_action_warning,
-                            onClick = { viewModel.showClearFavoriteBoards(requireContext()) })
+                            onClick = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) })
 
                         val replyCount = viewModel.replyCount.observeAsState()
                         var extra: String? = null

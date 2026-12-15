@@ -71,8 +71,11 @@ object ArticleQuote {
 
     @JvmStatic fun authorMarkup(row: ThreadRowInfo): String {
         // Nicknames are text, never structural BBCode or HTML in the generated attribution.
-        val name = MiuixPostMetadata.escapeText(row.author?.takeIf { it.isNotBlank() } ?: "未知用户")
-            .replace("[", "&#91;").replace("]", "&#93;")
+        // row.author is semantic text, not encoded source. Escape its ampersands first:
+        // a literal "&amp;" nickname must still be literal after metadata decodes one layer.
+        val name = MiuixPostMetadata.escapeText(
+            (row.author?.takeIf { it.isNotBlank() } ?: "未知用户").replace("&", "&amp;"),
+        ).replace("[", "&#91;").replace("]", "&#93;")
         val uid = if (row.isanonymous) -1 else row.authorid.takeIf { ArticleRowPresentation.hasUser(row) }
         val attribution = if (row.isanonymous && ArticleRowPresentation.hasFloor(row)) "$name (${row.lou}楼)" else name
         return if (uid == null) attribution else "[uid=$uid]$attribution[/uid]"

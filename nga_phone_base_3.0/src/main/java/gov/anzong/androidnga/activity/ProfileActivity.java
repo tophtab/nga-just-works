@@ -5,9 +5,12 @@ import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -15,6 +18,9 @@ import android.widget.TextView;
 
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.NestedScrollView;
+import androidx.fragment.app.DialogFragment;
+import androidx.fragment.app.Fragment;
 
 import com.alibaba.android.arouter.facade.annotation.Route;
 import com.alibaba.android.arouter.launcher.ARouter;
@@ -49,6 +55,9 @@ import sp.phone.http.bean.AdminForumsData;
 import sp.phone.http.bean.ProfileData;
 import sp.phone.http.bean.ReputationData;
 import sp.phone.param.ParamKey;
+import sp.phone.profile.ProfileDataCache;
+import sp.phone.profile.ProfileDataCacheAccounts;
+import sp.phone.profile.ProfileOwnedTask;
 import sp.phone.task.JsonProfileLoadTask;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.fragment.dialog.AiSummaryDialog;
@@ -62,8 +71,27 @@ import sp.phone.view.webview.WebViewEx;
 public class ProfileActivity extends BaseActivity implements OnHttpCallBack<ProfileData> {
 
     private static final String TAG = "ProfileActivity";
+    private static final String PROFILE_PROGRESS_TAG = TAG + ".profile_data_loading";
 
     private ProfileData mProfileData;
+
+    private final ProfileDataCache mProfileDataCache = ProfileDataCache.getInstance();
+    private final Handler mProfileHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mProfileAccountChanged = this::onProfileAccountChanged;
+    private final Runnable mProfileReload = () -> refresh(false);
+    private ProfileDataCacheAccounts mProfileAccounts;
+    private ProfileDataCache.Request mProfileRequest;
+    private long mProfileDataGeneration = -1L;
+    private long mRenderedProfileVersion;
+    private long mSignatureEditGeneration = -1L;
+    private View mProfileBody;
+    private boolean mProfileHostBound;
+    private boolean mProfileHostActive;
+    private ActivityUtils.SayingDialogFragment mProfileProgressDialog;
+    private boolean mForceProfileRefresh;
+
+    private static final String STATE_CACHE_INSTANCE = "profile.data.cache.instance";
+    private static final String STATE_SIGNATURE_EDIT = "profile.data.signature.edit";
 
     private AiSummaryDialog mAiSummaryDialog;
 
@@ -127,6 +155,7 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     public WebViewEx mSignWebView;
 
     private JsonProfileLoadTask mProfileLoadTask;
+    private ProfileOwnedTask mProfileOwnedTask;
 
     private Menu mOptionMenu;
 
@@ -134,6 +163,12 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     protected void onCreate(Bundle savedInstanceState) {
         setToolbarEnabled(true);
         super.onCreate(savedInstanceState);
+        dismissProfileProgress(); // A restored spinner never represents a request of this instance.
+        mProfileAccounts = ProfileDataCacheAccounts.getInstance();
+        if (savedInstanceState != null && mProfileDataCache.getProcessInstanceId()
+                .equals(savedInstanceState.getString(STATE_CACHE_INSTANCE))) {
+            mSignatureEditGeneration = savedInstanceState.getLong(STATE_SIGNATURE_EDIT, -1L);
+        }
 
         Intent intent = getIntent();
         if (intent.hasExtra("uid")) {
@@ -141,9 +176,9 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
             mParams = "uid=" + uid;
         } else if (intent.hasExtra("username")) {
             String userName = intent.getStringExtra("username");
-            if (userName.startsWith("UID")) {
+            if (userName != null && userName.startsWith("UID")) {
                 mParams = "uid=" + userName.substring(3);
-            } else {
+            } else if (userName != null) {
                 mParams = "username=" + StringUtils.encodeUrl(userName, "gbk");
             }
         }
@@ -163,26 +198,214 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
             setContentView(classic);
         }
         ButterKnife.bind(this);
+        ViewGroup profileRoot = (ViewGroup) classic;
+        for (int i = 0; i < profileRoot.getChildCount(); i++) {
+            if (profileRoot.getChildAt(i) instanceof NestedScrollView) {
+                mProfileBody = profileRoot.getChildAt(i);
+                break;
+            }
+        }
         setupActionBar();
-        refresh();
+        mProfileHostBound = true;
+        mProfileHostActive = true;
+        mProfileAccounts.addListener(mProfileAccountChanged);
+        refresh(false);
     }
 
     private void refresh() {
-        dismissAiSummary();
-        mProfileOwner = ProfileActionOwner.capture(UserManagerImpl.getInstance().getActiveUser());
-        mProfileData = null;
-        invalidateOptionsMenu();
-        ActivityUtils.getInstance().noticeSaying(this);
-        mProfileLoadTask = new JsonProfileLoadTask(this);
-        mProfileLoadTask.execute(mParams);
+        refresh(true);
     }
 
+    private void refresh(boolean force) {
+        if (!mProfileHostBound || isFinishing() || isDestroyed()) return;
+        mProfileHandler.removeCallbacks(mProfileReload);
+        mForceProfileRefresh |= force;
+        if (!mProfileHostActive) return;
+        if (!mForceProfileRefresh && mRenderedProfileVersion != 0L && hasCurrentProfile()) {
+            String uid = mProfileAccounts.getOwnedUid(mParams);
+            if (uid != null && uid.equals(mProfileData.getUid()) && mRenderedProfileVersion ==
+                    mProfileDataCache.ownedVersion(uid, mProfileAccounts.getOwnedIdentity(uid))) {
+                invalidateOptionsMenu();
+                return;
+            }
+        }
+        dismissAiSummary();
+        retireProfileRequest();
+        clearProfileData();
+        if (!mProfileAccounts.isReady()) return;
+        ProfileDataCache.Login owner = mProfileDataCache.getLogin();
+        boolean self = mProfileAccounts.isSelfTarget(mParams);
+        boolean refreshRequested = mForceProfileRefresh;
+        if (refreshRequested && self) mProfileDataCache.invalidate(owner);
+        mForceProfileRefresh = false;
+        mProfileOwner = ProfileActionOwner.capture(mProfileAccounts.getCurrentUser());
+        mProfileDataGeneration = mProfileDataCache.generation();
+        String ownedUid = mProfileAccounts.getOwnedUid(mParams);
+        String ownedIdentity = mProfileAccounts.getOwnedIdentity(ownedUid);
+        if (ownedUid != null) {
+            if (refreshRequested && !self) mProfileDataCache.invalidateOwned(ownedUid, ownedIdentity);
+            ProfileData cached = self && owner != null ? mProfileDataCache.get(owner, owner.getUid())
+                    : mProfileDataCache.getOwned(ownedUid, ownedIdentity);
+            if (cached != null) {
+                applyProfileData(cached);
+                return;
+            }
+        }
+        if (mParams == null || mParams.isEmpty()) return;
+        final ProfileDataCache.Request request = ownedUid != null && !self
+                ? mProfileDataCache.beginOwnedRequest(mParams, ownedUid, ownedIdentity)
+                : mProfileDataCache.beginRequest(mParams, self);
+        mProfileRequest = request;
+        if (ownedUid != null && !refreshRequested) {
+            mProfileAccounts.restorePersistent(ownedUid, ownedIdentity, cached -> {
+                if (!isCurrentProfileRequest(request)) return;
+                // A newer write can win between the disk callback and the main thread.
+                ProfileData latest = mProfileDataCache.getOwned(ownedUid, ownedIdentity);
+                if (latest != null) {
+                    finishProfileRequest(request);
+                    applyProfileData(latest);
+                } else {
+                    startProfileNetworkRequest(request);
+                }
+            });
+        } else {
+            startProfileNetworkRequest(request);
+        }
+    }
+
+    private void startProfileNetworkRequest(ProfileDataCache.Request request) {
+        if (!isCurrentProfileRequest(request)) return;
+        mProfileProgressDialog = new ActivityUtils.SayingDialogFragment();
+        mProfileProgressDialog.show(getSupportFragmentManager(), PROFILE_PROGRESS_TAG);
+        // The quiet overload actually disposes Observable requests. This Activity alone owns its
+        // progress dialog, so an old callback cannot dismiss a newer request's progress.
+        OnHttpCallBack<ProfileData> callback = new OnHttpCallBack<ProfileData>() {
+            @Override public void onSuccess(ProfileData data) {
+                onProfileLoaded(request, data);
+            }
+            @Override public void onError(String text) {
+                onProfileLoadError(request, text);
+            }
+            @Override public void onError(String text, Throwable error) {
+                onProfileLoadError(request, text);
+            }
+        };
+        if (request.isSelfRequest() && request.getLogin() == null) {
+            sp.phone.common.User held = mProfileAccounts.getHeldUser(request.getTargetUid());
+            if (held == null) {
+                onProfileLoadError(request, getString(R.string.network_error));
+                return;
+            }
+            mProfileOwnedTask = new ProfileOwnedTask(callback);
+            mProfileOwnedTask.execute(Utils.getNGAHost(), held.getUserId(), held.getCid());
+        } else {
+            mProfileLoadTask = new JsonProfileLoadTask(callback, true);
+            mProfileLoadTask.execute(mParams);
+        }
+    }
+
+    private void retireProfileRequest() {
+        ProfileDataCache.Request request = mProfileRequest;
+        mProfileRequest = null; // Retire before cancel(), which may synchronously call back.
+        mProfileDataCache.retire(request);
+        if (mProfileLoadTask != null) {
+            JsonProfileLoadTask task = mProfileLoadTask;
+            mProfileLoadTask = null;
+            task.cancel();
+        }
+        if (mProfileOwnedTask != null) {
+            ProfileOwnedTask task = mProfileOwnedTask;
+            mProfileOwnedTask = null;
+            task.cancel();
+        }
+        dismissProfileProgress();
+    }
+
+    private void dismissProfileProgress() {
+        ActivityUtils.SayingDialogFragment owned = mProfileProgressDialog;
+        mProfileProgressDialog = null;
+        if (owned != null) {
+            owned.dismissAllowingStateLoss();
+        } else {
+            Fragment restored = getSupportFragmentManager().findFragmentByTag(PROFILE_PROGRESS_TAG);
+            if (restored instanceof DialogFragment) {
+                ((DialogFragment) restored).dismissAllowingStateLoss();
+            }
+        }
+    }
+
+    private void clearProfileData() {
+        mProfileData = null;
+        mProfileOwner = null;
+        mProfileDataGeneration = -1L;
+        mRenderedProfileVersion = 0L;
+        mBlacklistTarget = null;
+        setProfileContentVisible(false);
+        invalidateOptionsMenu();
+    }
+
+    private void setProfileContentVisible(boolean visible) {
+        if (!mProfileHostBound) return;
+        int visibility = visible ? View.VISIBLE : View.INVISIBLE;
+        if (mProfileBody != null) mProfileBody.setVisibility(visibility);
+        if (isMiuixPage()) {
+            if (visible) MiuixProfileStyle.reveal(mProfileBody);
+            else MiuixProfileStyle.resetReveal(mProfileBody);
+        }
+        mAvatarIv.setVisibility(visibility);
+        findViewById(R.id.iv_toolbar_layout_bg).setVisibility(visibility);
+        if (!visible) {
+            mToolbarLayout.setTitle("");
+            if (isMiuixPage()) setTitle("");
+            mModifySignBtn.setVisibility(View.GONE);
+        }
+    }
+
+    private void onProfileAccountChanged() {
+        if (!mProfileHostBound || isDestroyed()) return;
+        mProfileHandler.removeCallbacks(mProfileReload);
+        dismissAiSummary();
+        retireProfileRequest();
+        clearProfileData(); // Do not leave an old account's private fields visible while settling.
+        if (mProfileHostActive) mProfileHandler.post(mProfileReload);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (mProfileHostBound && !mProfileHostActive) {
+            mProfileHostActive = true;
+            refresh(false);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        mProfileHostActive = false;
+        if (isMiuixPage()) MiuixProfileStyle.resetReveal(mProfileBody);
+        mProfileHandler.removeCallbacks(mProfileReload);
+        retireProfileRequest();
+        super.onStop();
+    }
 
     @Override
     protected void onDestroy() {
         dismissAiSummary();
-        if (mProfileLoadTask != null) mProfileLoadTask.cancel();
+        mProfileHostActive = false;
+        mProfileHandler.removeCallbacks(mProfileReload);
+        retireProfileRequest();
+        if (mProfileAccounts != null) mProfileAccounts.removeListener(mProfileAccountChanged);
+        mProfileHostBound = false;
         super.onDestroy();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        // No profile DTO or credentials enter saved state. A process marker prevents generation
+        // collisions if Android recreates the parent of an editor after process death.
+        outState.putString(STATE_CACHE_INSTANCE, mProfileDataCache.getProcessInstanceId());
+        outState.putLong(STATE_SIGNATURE_EDIT, mSignatureEditGeneration);
+        super.onSaveInstanceState(outState);
     }
 
     private void loadBasicProfile(ProfileData profileInfo) {
@@ -234,13 +457,14 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
 
     private void handleUserMoney(ProfileData profileInfo) {
 
-        int money = Integer.parseInt(profileInfo.getMoney());
-        int gold = money / 10000;
-        int silver = (money - gold * 10000) / 100;
-        int copper = (money - gold * 10000 - silver * 100);
-        mMoneyGoldTv.setText(String.valueOf(gold));
-        mMoneySilverTv.setText(String.valueOf(silver));
-        mMoneyCopperTv.setText(String.valueOf(copper));
+        java.math.BigInteger money;
+        try { money = new java.math.BigInteger(profileInfo.getMoney() == null ? "0" : profileInfo.getMoney()); }
+        catch (NumberFormatException ignored) { money = java.math.BigInteger.ZERO; }
+        java.math.BigInteger hundred = java.math.BigInteger.valueOf(100);
+        java.math.BigInteger tenThousand = java.math.BigInteger.valueOf(10000);
+        mMoneyGoldTv.setText(money.divide(tenThousand).toString());
+        mMoneySilverTv.setText(money.remainder(tenThousand).divide(hundred).toString());
+        mMoneyCopperTv.setText(money.remainder(hundred).toString());
     }
 
     protected String getUrl() {
@@ -266,6 +490,7 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
 
     @OnClick(R.id.btn_modify_sign)
     public void startChangeSignActivity() {
+        if (!isCurrentProfile()) return;
         Intent intent = new Intent();
         intent.putExtra("prefix", mProfileData.getSign());
         intent.setClass(this, PhoneConfiguration.getInstance().signPostActivityClass);
@@ -286,8 +511,8 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
         String frame = ret.getFrame();
         try {
             frame = String.valueOf(Double.parseDouble(ret.getFrame()) / 10.0d);
-        } catch (IllegalStateException e) {
-            e.printStackTrace();
+        } catch (NumberFormatException | NullPointerException ignored) {
+            frame = "暂无资料";
         }
         StringBuilder builder = new StringBuilder("<ul style=\"padding: 0px; margin: 0px;\">");
         builder.append("<li style=\"display: block;float: left;width: 33%;\">")
@@ -316,6 +541,10 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu_user_profile, menu);
         getMenuInflater().inflate(R.menu.menu_default, menu);
+        if (mProfileHostBound && menu.findItem(R.id.item_refresh) == null) {
+            menu.add(Menu.NONE, R.id.item_refresh, Menu.NONE, R.string.refresh)
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        }
         mOptionMenu = menu;
         return super.onCreateOptionsMenu(menu);
     }
@@ -357,6 +586,9 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
+            case R.id.item_refresh:
+                refresh();
+                break;
             case R.id.menu_ai_summary:
                 showAiSummary();
                 break;
@@ -409,7 +641,9 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
 
     private boolean hasCurrentProfile() {
         return mProfileData != null && mProfileOwner != null && !isFinishing() && !isDestroyed()
-                && mProfileOwner.sameSession(UserManagerImpl.getInstance().getActiveUser());
+                && mProfileAccounts != null && mProfileAccounts.isReady()
+                && mProfileDataGeneration == mProfileDataCache.generation()
+                && mProfileOwner.sameSession(mProfileAccounts.getCurrentUser());
     }
 
     private boolean isCurrentProfile() {
@@ -418,10 +652,8 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     }
 
     private void startModifyAvatar() {
-        Intent intent = new Intent();
-        intent.putExtra("prefix", mProfileData.getSign());
-        intent.setClass(this, AvatarPostActivity.class);
-        startActivity(intent);
+        if (!isCurrentProfile()) return;
+        AvatarChangeFlow.start(this, profileDataRefreshAfterEdit());
     }
 
     private void sendShortMessage() {
@@ -474,21 +706,57 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     }
 
     @Override
+    public void startActivityForResult(Intent intent, int requestCode) {
+        long generation = isCurrentProfile() ? mProfileDataGeneration : -1L;
+        if (requestCode == 321) mSignatureEditGeneration = generation;
+        super.startActivityForResult(intent, requestCode);
+    }
+
+    @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == 321 && resultCode == Activity.RESULT_OK) {
-            String signData = data.getStringExtra("sign");
-            if (mProfileData != null) {
-                mProfileData.setSign(signData);
-                mSignWebView.requestLayout();
-                handleSignWebView(mSignWebView, mProfileData);
+        if (requestCode == 321) {
+            long editGeneration = mSignatureEditGeneration;
+            mSignatureEditGeneration = -1L;
+            if (resultCode == Activity.RESULT_OK && isSameLoginGeneration(editGeneration)) {
+                invalidateProfileDataAndRefresh();
             }
-        } else if (requestCode == 123 && resultCode == Activity.RESULT_OK) {
-            String avatarData = data.getStringExtra("avatar");
-            mProfileData.setAvatarUrl(avatarData);
-            mSignWebView.requestLayout();
-            //  handleAvatar(avatarImage, mProfileData);
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private boolean isSameLoginGeneration(long generation) {
+        return mProfileAccounts != null && mProfileAccounts.isReady()
+                && mProfileDataCache.isSameLoginGeneration(generation)
+                && mProfileAccounts.isSelfTarget(mParams);
+    }
+
+    /** The system picker may stop and restart this Activity, replacing its request owner. */
+    Runnable profileDataRefreshAfterEdit() {
+        final long generation = isCurrentProfile() ? mProfileDataGeneration : -1L;
+        final ProfileActionOwner owner = mProfileOwner;
+        return new Runnable() {
+            private boolean completed;
+
+            @Override public void run() {
+                if (completed) return;
+                completed = true;
+                if (owner != null && isSameLoginGeneration(generation)
+                        && owner.sameSession(mProfileAccounts.getCurrentUser())) {
+                    invalidateProfileDataAndRefresh();
+                }
+            }
+        };
+    }
+
+    /** Success-only edit invalidation; a stopped parent fetches on its next START. */
+    public void invalidateProfileDataAndRefresh() {
+        if (!mProfileHostBound || isFinishing() || isDestroyed()
+                || mProfileAccounts == null || !mProfileAccounts.isSelfTarget(mParams)) return;
+        ProfileDataCache.Login owner = mProfileDataCache.getLogin();
+        mProfileDataCache.invalidate(owner);
+        retireProfileRequest();
+        clearProfileData();
+        refresh(false);
     }
 
     private void handleSignWebView(WebViewEx contentTV, ProfileData ret) {
@@ -617,34 +885,79 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
 
     @Override
     public void onError(String text) {
-        ActivityUtils.showToast(text);
+        onProfileLoadError(mProfileRequest, text);
     }
 
     @Override
     public void onSuccess(ProfileData data) {
+        onProfileLoaded(mProfileRequest, data);
+    }
+
+    private boolean isCurrentProfileRequest(ProfileDataCache.Request request) {
+        return request != null && request == mProfileRequest && mProfileHostActive
+                && !isFinishing() && !isDestroyed() && mProfileAccounts != null
+                && mProfileAccounts.isReady() && mProfileDataCache.isCurrent(request);
+    }
+
+    private void onProfileLoaded(ProfileDataCache.Request request, ProfileData data) {
+        if (!isCurrentProfileRequest(request)) return;
+        if (data == null || !mProfileDataCache.accepts(request, data.getUid())
+                || data.getUserName() == null || data.getUserName().trim().isEmpty()) {
+            onProfileLoadError(request, getString(R.string.network_error));
+            return;
+        }
+        if (request.isSelfRequest() && !mProfileDataCache.put(request, data)) {
+            ProfileData newest = mProfileDataCache.getOwned(request.getTargetUid(), request.getIdentity());
+            finishProfileRequest(request);
+            applyProfileData(newest != null ? newest : data);
+            return;
+        }
+        finishProfileRequest(request);
+        applyProfileData(data);
+    }
+
+    private void onProfileLoadError(ProfileDataCache.Request request, String text) {
+        if (!isCurrentProfileRequest(request)) return;
+        finishProfileRequest(request);
+        ActivityUtils.showToast(text);
+    }
+
+    private void finishProfileRequest(ProfileDataCache.Request request) {
+        if (request != mProfileRequest) return;
+        mProfileRequest = null;
+        mProfileLoadTask = null;
+        mProfileOwnedTask = null;
+        mProfileDataCache.retire(request);
+        dismissProfileProgress();
+    }
+
+    private void applyProfileData(ProfileData data) {
+        if (data == null || !mProfileHostBound || !mProfileHostActive || isFinishing() || isDestroyed()
+                || !mProfileAccounts.isReady() || mProfileDataGeneration != mProfileDataCache.generation()) return;
         if (data == null || mProfileData == null || !Objects.equals(data.getUid(), mProfileData.getUid())) {
             dismissAiSummary();
         }
-        mProfileData = data;
-        if (data != null) {
-            loadProfileInfo(data);
-        }
+        String uid = mProfileAccounts.getOwnedUid(mParams);
+        mRenderedProfileVersion = uid != null && uid.equals(data.getUid())
+                ? mProfileDataCache.ownedVersion(uid, mProfileAccounts.getOwnedIdentity(uid)) : 0L;
+        mProfileData = ProfileDataCache.copy(data);
+        loadProfileInfo(mProfileData);
+        setProfileContentVisible(true);
         invalidateOptionsMenu();
     }
 
     private static boolean isCurrentUserTarget(Intent intent) {
         if (intent == null) return false;
-        UserManager users = UserManagerImpl.getInstance();
-        String activeUid = users.getUserId();
         if (intent.hasExtra("uid")) {
             String targetUid = intent.getStringExtra("uid");
-            return targetUid != null && !targetUid.isEmpty() && targetUid.equals(activeUid);
+            return targetUid != null && ProfileDataCacheAccounts.getInstance()
+                    .isSelfTargetForRouting("uid=" + targetUid);
         }
         String target = intent.getStringExtra("username");
         if (target == null || target.isEmpty()) return false;
-        if (target.startsWith("UID") && target.substring(3).equals(activeUid)) return true;
-        String activeUsername = users.getUserName();
-        return activeUsername != null && target.equals(activeUsername);
+        String query = target.startsWith("UID") ? "uid=" + target.substring(3)
+                : "username=" + StringUtils.encodeUrl(target, "gbk");
+        return ProfileDataCacheAccounts.getInstance().isSelfTargetForRouting(query);
     }
 
     @Override

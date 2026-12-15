@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reply_context_parent_source">原回复</string>
+    <string name="reply_context_topic_source">原帖</string>
+</resources>

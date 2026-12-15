@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 
 
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import com.justwen.androidnga.ui.compose.theme.AppTheme
 import java.util.function.Consumer
@@ -64,6 +65,8 @@ internal fun BoardSubTabsBar(
     modifier: Modifier = Modifier,
     animationToken: Any? = null,
     onAnimationFinished: ((Int, Any?) -> Unit)? = null,
+    /** The topic page already supplies a sampled background behind its entire topBarExtra. */
+    backgroundBlurred: Boolean = false,
 ) {
     if (tabs.size <= 1) return
     val selectedIndex = tabs.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
@@ -79,15 +82,20 @@ internal fun BoardSubTabsBar(
 
     if (isMiuixComposition) {
         val titles = remember(tabs) { tabs.map { it.title } }
-        SharedMiuixTabRow(
-            titles = titles,
-            keys = tabs.map { it.key },
-            selectedIndex = selectedIndex,
-            onSelect = { index -> tabs.getOrNull(index)?.key?.let(select) },
-            modifier = modifier.fillMaxWidth(),
-            animationToken = animationToken,
-            onAnimationFinished = onAnimationFinished,
-        )
+        val row: @Composable () -> Unit = {
+            SharedMiuixTabRow(
+                titles = titles,
+                keys = tabs.map { it.key },
+                selectedIndex = selectedIndex,
+                onSelect = { index -> tabs.getOrNull(index)?.key?.let(select) },
+                modifier = modifier.fillMaxWidth(),
+                animationToken = animationToken,
+                onAnimationFinished = onAnimationFinished,
+            )
+        }
+        // The Miuix page background lies behind its topBarExtra. Clear only the small track;
+        // the shared row paints the sampled background in a foreground-free sibling.
+        if (backgroundBlurred) BoardTabBlurSurface(content = row) else row()
     } else {
         val colors = MaterialTheme.colors
         ScrollableTabRow(

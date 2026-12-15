@@ -23,15 +23,23 @@ public class AiProfileMiuixFloatingContractTest {
         return text.replaceAll("(?s)/\\*.*?\\*/|//[^\\r\\n]*", "").replaceAll("\\s+", "");
     }
 
-    @Test public void miuixProfileUsesOneNewSurfaceAndTheExistingController() throws Exception {
+    @Test public void floorAndProfileShareMiuixSurfaceAndExistingController() throws Exception {
         String dialog = compact(text("AiSummaryDialog.java"));
-        assertTrue("Profile-only presentation seam", dialog.contains("miuixProfile?MiuixAiSummarySurface.create("));
-        assertTrue(dialog.contains("AiSummarySources.floor(input),currentTarget,false)"));
-        assertTrue(dialog.contains("AiSummarySources.profile(uid,userName),currentTarget,true)"));
+        assertTrue("Both entry points use the host-aware shared Miuix surface", dialog.contains("MiuixAiSummarySurface.create(context,title,this::retry,()->copy(context),this::dismiss)"));
+        assertTrue(dialog.contains("AiSummarySources.floor(input),currentTarget)"));
+        assertTrue(dialog.contains("AiSummarySources.profile(uid,userName),currentTarget)"));
+        assertFalse("Routing no longer depends on which AI summary entry point opened", dialog.contains("miuixProfile"));
         assertTrue(dialog.contains("miuixSurface.render(state);return;"));
         assertTrue(dialog.contains("miuixSurface.dismiss()"));
         assertEquals(1, dialog.split("newSummaryController\\(", -1).length - 1);
+        assertEquals("One surface selection point is shared by both sources", 1,
+                dialog.split("MiuixAiSummarySurface.create\\(", -1).length - 1);
+        assertEquals("Both profile and floor keep the original classic fallback", 2,
+                dialog.split("newAiSummaryDialog\\(", -1).length - 1);
         assertTrue("The classic renderer stays available", dialog.contains("R.layout.dialog_ai_summary"));
+        assertTrue("The classic and Miuix renderers are mutually exclusive", dialog.contains("if(miuixSurface!=null){dialog=null;")
+                && dialog.contains("}else{AlertDialog.Builder"));
+        assertTrue("Repeated back/outside/lifecycle callbacks cancel only once", dialog.contains("if(dismissed)return;dismissed=true;"));
         String surface = text("MiuixAiSummarySurface.kt");
         assertFalse(surface.contains("new AiSummaryClient"));
         assertFalse(surface.contains("AiConfigStore("));
@@ -46,6 +54,13 @@ public class AiProfileMiuixFloatingContractTest {
         assertTrue(sheet.contains("defaultWindowInsetsPadding=true"));
         assertTrue(sheet.contains("BoxWithConstraints"));
         assertTrue(sheet.contains("Modifier.weight(1f,fill=false)"));
+        assertTrue(sheet.contains("verticalScroll(rememberScrollState())"));
+        assertFalse("Only the Miuix summary drops its explicit close button", sheet.contains("ai_summary_close"));
+        assertTrue(compact(text("AiSummaryDialog.java")).contains(".setNeutralButton(R.string.ai_summary_close,"));
+        assertFalse("A short result must leave the surrounding window tappable", sheet.contains("fillMaxSize("));
+        assertTrue("Even long answers must leave space to tap outside", sheet.contains("heightIn(max=maxHeight-outsideSpace)"));
+        assertTrue(sheet.contains("R.string.ai_summary_retry"));
+        assertTrue(sheet.contains("R.string.ai_summary_copy"));
         assertTrue(sheet.contains("testTag(\"ai_summary_actions\")"));
         assertTrue(sheet.contains("SelectionContainer"));
         assertTrue(sheet.contains("state.canRetry"));
@@ -57,6 +72,7 @@ public class AiProfileMiuixFloatingContractTest {
 
     @Test public void surfaceAttachmentAndDismissalHaveExplicitOwners() throws Exception {
         String surface = compact(text("MiuixAiSummarySurface.kt"));
+        String sheet = compact(text("MiuixAiSummarySheet.kt"));
         assertTrue(surface.contains("isMiuixHost(activity)"));
         assertTrue(surface.contains("activity.initializeViewTreeOwners()"));
         assertTrue(surface.contains("setViewTreeNavigationEventDispatcherOwner(activity)"));
@@ -64,6 +80,16 @@ public class AiProfileMiuixFloatingContractTest {
         assertTrue(surface.contains("disposeComposition()"));
         assertTrue(surface.contains("removeView("));
         assertTrue(surface.contains("onDismissFinished="));
+        assertTrue(surface.contains("overridefunonStop(owner:LifecycleOwner)"));
+        assertTrue(surface.contains("overridefunonDestroy(owner:LifecycleOwner)"));
+        assertTrue(surface.contains("onDismiss={state.notifyDismissOnce(onDismiss)}"));
+        assertTrue("WindowDialog must invoke the surface-owned, already one-shot outside/back handler",
+                sheet.contains("onDismissRequest=onDismiss"));
+        assertFalse("Do not shadow official outside-tap handling with a second scrim gesture", sheet.contains("pointerInput("));
+        assertTrue("Back is consumed inside this dialog only", sheet.contains("NavigationBackHandler(")
+                && sheet.contains("onBackCompleted={}"));
+        assertEquals("Window close plus both lifecycle exits share a one-shot dismiss gate", 3,
+                surface.split(java.util.regex.Pattern.quote("state.notifyDismissOnce(onDismiss)"), -1).length - 1);
         assertFalse("No second native dialog or scrim", surface.contains("AlertDialog"));
         assertFalse(surface.contains("Bundle"));
     }

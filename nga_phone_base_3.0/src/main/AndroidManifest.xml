@@ -102,9 +102,6 @@
             android:configChanges="orientation|screenSize"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".activity.AvatarPostActivity"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
             android:name=".activity.SignPostActivity"
             android:windowSoftInputMode="adjustResize" />
         <activity

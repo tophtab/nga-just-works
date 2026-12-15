@@ -115,13 +115,41 @@
             android:key="key_clear_cache"
             android:title="清除缓存"/>
 
+        <ListPreference
+            android:defaultValue="0"
+            android:entries="@array/auto_cache_cleanup_entries"
+            android:entryValues="@array/auto_cache_cleanup_values"
+            android:key="auto_clear_cache_mb"
+            android:title="@string/settings_auto_cache_cleanup_title" />
+
         <Preference
             android:key="key_reset_emoticon_order"
             android:title="重置表情顺序"/>
 
+        <PreferenceScreen
+            android:fragment="sp.phone.ui.fragment.SettingsLabFragment"
+            android:title="实验室" />
+
+        <PreferenceScreen
+            android:fragment="sp.phone.ui.fragment.SettingsAiFragment"
+            android:key="pref_ai_settings"
+            android:title="@string/ai_settings_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="主题列表设置">
+
+        <Preference
+            android:key="board_add_by_id"
+            android:title="@string/settings_board_add_by_id" />
+
+        <Preference
+            android:key="board_read_url"
+            android:title="@string/settings_board_read_url" />
+
+        <Preference
+            android:key="board_clear_favorites"
+            android:title="@string/settings_board_clear_favorites" />
 
         <SwitchPreference
             android:defaultValue="false"
@@ -178,14 +206,6 @@
             android:title="@string/refresh_after_post_setting_mode" />
 
     </PreferenceCategory>
-
-    <PreferenceScreen
-        android:title="实验室" android:fragment="sp.phone.ui.fragment.SettingsLabFragment"/>
-
-    <PreferenceScreen
-        android:fragment="sp.phone.ui.fragment.SettingsAiFragment"
-        android:key="pref_ai_settings"
-        android:title="@string/ai_settings_title" />
 
     <PreferenceCategory>
         <SwitchPreference

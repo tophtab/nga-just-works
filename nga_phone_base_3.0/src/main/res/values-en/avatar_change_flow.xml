@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="avatar_change_title">Change avatar</string>
+    <string name="avatar_change_preview_description">Preview of the new avatar</string>
+    <string name="avatar_change_preview_summary">Resized to avatar dimensions with metadata removed. Animated images use the first frame. Upload and apply only after confirmation.</string>
+    <string name="avatar_change_cancel_notice">Cancellation stops further processing. A change already submitted may still take effect.</string>
+    <string name="avatar_change_confirm">Confirm change</string>
+    <string name="avatar_change_cancel">Cancel</string>
+    <string name="avatar_change_uploading">Uploading avatar…</string>
+    <string name="avatar_change_applying">Applying avatar…</string>
+    <string name="avatar_change_success">Avatar changed</string>
+    <string name="avatar_change_login_required">Sign in before changing your avatar</string>
+    <string name="avatar_change_account_changed">Account changed. This avatar change was cancelled.</string>
+    <string name="avatar_change_picker_unavailable">Cannot open the system image picker</string>
+    <string name="avatar_change_image_failed">Cannot read this image, or it exceeds 12 MB, 8192 pixels per side, or 24 megapixels. Choose another image.</string>
+    <string name="avatar_change_upload_failed">Avatar upload failed. Select an image to try again.</string>
+    <string name="avatar_change_apply_failed">Avatar change was not confirmed. Refresh your profile before trying again.</string>
+</resources>

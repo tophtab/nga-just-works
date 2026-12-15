@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_post_editor_visual">可视化</string>
+    <string name="miuix_post_editor_title_hint">请输入标题</string>
+    <string name="miuix_post_editor_body_hint">请输入正文</string>
+    <string name="miuix_post_editor_category">主题分类</string>
+    <string name="miuix_post_editor_image">添加图片</string>
+    <string name="miuix_post_editor_emoticon">添加表情</string>
+</resources>

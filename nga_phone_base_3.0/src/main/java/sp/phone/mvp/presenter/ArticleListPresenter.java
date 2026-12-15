@@ -17,6 +17,22 @@ import androidx.lifecycle.OnLifecycleEvent;
 import com.justwen.androidnga.base.activity.ARouterConstants;
 
 import java.util.Map;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+import com.trello.rxlifecycle2.android.FragmentEvent;
+import io.reactivex.Observable;
+import io.reactivex.android.schedulers.AndroidSchedulers;
+import io.reactivex.schedulers.Schedulers;
+import gov.anzong.androidnga.base.util.ContextUtils;
+import sp.phone.rxjava.BaseSubscriber;
+import sp.phone.mvp.model.convert.ReplyContextRenderer;
+import sp.phone.replycontext.ReplyContextBody;
+import sp.phone.replycontext.ReplyContextCoordinator;
+import sp.phone.replycontext.ReplyContextOrigin;
+import sp.phone.replycontext.ReplyHeaderReference;
+import sp.phone.replycontext.ReplyHeaderReference.Target;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.Utils;
@@ -53,6 +69,10 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     private boolean mForeground;
     private long mSequence;
     private ArticleRequestKey mActiveKey;
+    private ReplyContextCoordinator mReplyContexts;
+    private ThreadData mReplySnapshot;
+    private long mReplySequence;
+    private String mReplyFingerprint;
     private String mCacheError;
 
     @Override protected ArticleListModel onCreateModel() { return new ArticleListModel(); }
@@ -83,6 +103,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
 
     private void showData(ThreadData data) {
         mThreadData = data;
+        bindReplyContexts(data);
         mCacheError = null;
         mPageRequestState.completeForegroundLoad();
         if (mBaseView != null) {
@@ -90,6 +111,119 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
             mBaseView.setRefreshing(false);
             mBaseView.hideLoadingView();
         }
+        if (mReplyContexts != null) mReplyContexts.resume();
+    }
+
+    /** Called from the single Adapter body seam; only a bound child can request its direct parent. */
+    public ReplyContextBody getReplyContext(ThreadData snapshot, ThreadRowInfo row) {
+        if (mReplyContexts == null || snapshot != mReplySnapshot || mReplyFingerprint == null
+                || snapshot.getRowList() == null || !snapshot.getRowList().contains(row)
+                || !replySnapshotCurrent(snapshot, mReplySequence, mReplyFingerprint, compatEnabled())) return null;
+        return mReplyContexts.getOrRequest(replyTarget(row));
+    }
+
+    private Target replyTarget(ThreadRowInfo row) {
+        if (row == null || !ArticleRowPresentation.isPost(row) || !ArticleRowPresentation.hasSource(row)
+                || row.get_isInBlackList()) return null;
+        int tid = row.getTid();
+        if (tid == 0 && mThreadData != null && mThreadData.getRowList() != null
+                && mThreadData.getRowList().contains(row) && mThreadData.getPagingInfo() != null) {
+            tid = mThreadData.getPagingInfo().resolvedTid; // Existing response context; never assigned to the row.
+        }
+        return ReplyHeaderReference.find(row.getContent(), tid, row.getPid());
+    }
+
+    private boolean replySnapshotCurrent(ThreadData snapshot, long sequence, String fingerprint, boolean enabled) {
+        if (mBaseView == null || mRequestParam == null || mThreadData != snapshot || sequence != mSequence
+                || !fingerprint.equals(ArticleAccounts.fingerprint())) return false;
+        if (mRequestParam.loadCache) return mRequestParam.cacheOwner == null
+                || mRequestParam.cacheOwner.equals(ArticleAccounts.currentOwner());
+        ArticlePagingInfo paging = snapshot.getPagingInfo();
+        return mActiveKey != null && paging != null && paging.generation == mRequestParam.readerGeneration
+                && paging.effectivePage == mRequestParam.page && paging.source == mActiveKey.source
+                && current(sequence, mActiveKey, fingerprint, enabled);
+    }
+
+    private void clearReplyContexts() {
+        if (mReplyContexts != null) mReplyContexts.close();
+        mReplyContexts = null; mReplySnapshot = null; mReplyFingerprint = null;
+    }
+
+    private void bindReplyContexts(ThreadData snapshot) {
+        final String fingerprint = ArticleAccounts.fingerprint();
+        if (mReplyContexts != null && mReplySnapshot == snapshot && mReplySequence == mSequence
+                && fingerprint.equals(mReplyFingerprint)) return;
+        clearReplyContexts();
+        if (snapshot == null || snapshot.getRowList() == null || mRequestParam == null) return;
+        final long sequence = mSequence;
+        final boolean enabled = compatEnabled();
+        final String owner = ArticleAccounts.currentOwner();
+        final ArticleListParam request = (ArticleListParam) mRequestParam.clone();
+        final boolean externalAllowed = ReplyContextOrigin.canLoadExternally(snapshot);
+        Set<Target> targets = new LinkedHashSet<>();
+        for (ThreadRowInfo row : snapshot.getRowList()) {
+            Target target = replyTarget(row);
+            if (target != null) targets.add(target);
+            if (targets.size() >= ReplyContextCoordinator.MAX_TARGETS) break;
+        }
+        mReplySnapshot = snapshot; mReplySequence = sequence; mReplyFingerprint = fingerprint;
+        mReplyContexts = new ReplyContextCoordinator(targets, new ReplyContextCoordinator.Source() {
+            @Override public ReplyContextCoordinator.Original original(Target target) {
+                boolean present = ReplyContextRenderer.hasExactRow(snapshot, target);
+                ThreadRowInfo parent = ReplyContextRenderer.find(snapshot, target);
+                ReplyContextBody body = null;
+                if (present) try { body = ReplyContextRenderer.render(snapshot, parent, target); }
+                catch (RuntimeException ignored) { /* Never replace a known but unusable parent. */ }
+                return new ReplyContextCoordinator.Original(present, body);
+            }
+            @Override public void cached(Set<Target> references,
+                    ReplyContextCoordinator.Result<Map<Target, ReplyContextBody>> callback) {
+                if (!externalAllowed) { callback.complete(Collections.emptyMap()); return; }
+                Observable.fromCallable(() -> ReplyContextCachedPages.load(ContextUtils.getContext().getFilesDir(),
+                        snapshot, request, owner, references, () -> fingerprint.equals(ArticleAccounts.fingerprint())))
+                        .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                        .compose(mBaseView.getLifecycleProvider().<Map<Target, ReplyContextBody>>bindUntilEvent(FragmentEvent.DETACH))
+                        .subscribe(new BaseSubscriber<Map<Target, ReplyContextBody>>() {
+                            @Override public void onNext(Map<Target, ReplyContextBody> value) { callback.complete(value); }
+                            @Override public void onError(Throwable error) { callback.complete(Collections.emptyMap()); }
+                        });
+            }
+            @Override public void load(Target target, ReplyContextCoordinator.Result<ReplyContextBody> callback) {
+                if (!externalAllowed || request.loadCache || !mForeground || !replySnapshotCurrent(snapshot, sequence, fingerprint, enabled)) {
+                    callback.complete(null); return;
+                }
+                final ArticleAccount account;
+                try { account = ArticleAccounts.capture(); }
+                catch (ArticleFailure failure) { callback.complete(null); return; }
+                if (!java.util.Objects.equals(owner, account.owner) || !fingerprint.equals(ArticleAccounts.fingerprint())) {
+                    callback.complete(null); return;
+                }
+                ArticleSource source = snapshot.getPagingInfo().source;
+                ArticleQuery query = new ArticleQuery(target.tid, target.pid, 0, target.pid > 0 ? 1 : 0);
+                ArticleRequestKey key = new ArticleRequestKey(query, request.readerGeneration, source,
+                        snapshot.getPagingInfo().pageSize, account.owner, 1);
+                // PID directs one legal lookup. Header page hints never become full-topic page requests.
+                ArticleOperation operation = new ArticleOperation(key, reader().origin(), account,
+                        com.justwen.androidnga.base.network.retrofit.RetrofitHelper.getInstance().getUserAgent(), source, 1);
+                mBaseModel.loadScopedPage(operation, new OnHttpCallBack<ThreadData>() {
+                    @Override public void onSuccess(ThreadData data) {
+                        if (!replySnapshotCurrent(snapshot, sequence, fingerprint, enabled)
+                                || !ArticleAccounts.isCurrent(account) || data == null || data.getPagingInfo() == null
+                                || data.getPagingInfo().source != source || !query.equals(data.getPagingInfo().query)
+                                || !account.owner.equals(data.getPagingInfo().owner)) { callback.complete(null); return; }
+                        try { callback.complete(ReplyContextRenderer.render(data, ReplyContextRenderer.find(data, target), target)); }
+                        catch (RuntimeException ignored) { callback.complete(null); }
+                    }
+                    @Override public void onError(String message) { callback.complete(null); }
+                    @Override public void onError(String message, Throwable error) { callback.complete(null); }
+                });
+            }
+        }, () -> replySnapshotCurrent(snapshot, sequence, fingerprint, enabled), () -> mForeground, target -> {
+            if (mBaseView == null || !replySnapshotCurrent(snapshot, sequence, fingerprint, enabled)) return;
+            for (ThreadRowInfo row : snapshot.getRowList()) if (target.equals(replyTarget(row))) {
+                mBaseView.onReplyContextChanged(snapshot, row);
+            }
+        });
     }
 
     private void finishError(String message, boolean browser) {
@@ -111,6 +245,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     }
 
     public void onReaderChanged() {
+        clearReplyContexts();
         mSequence++;
         mActiveKey = null;
         mThreadData = null;
@@ -163,6 +298,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
             // Resume/repeated refresh must keep waiting for the current request, even with old data.
             mBaseView.setRefreshing(true);
         } else if (decision == ArticlePageRequestState.ForegroundLoadDecision.START) {
+            clearReplyContexts();
             mBaseView.setRefreshing(true);
             final long sequence = ++mSequence;
             if (enabled) {
@@ -263,6 +399,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
         }
         @Override public void onSuccess(ThreadData data) {
             if (!current(sequence, key, fingerprint, false)) { finishSilently(sequence); return; }
+            if (!mayRetry) ReplyContextOrigin.unverified(data);
             data.setPagingInfo(ArticlePagingInfo.normal(key.query, key.page, data).withRequest(null, key.generation));
             int adoption = viewModel().adoptPage(key, data, mForeground);
             if (adoption == 2 || sequence != mSequence || mBaseView == null
@@ -541,6 +678,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     }
 
     @Override protected void onDestroy() {
+        clearReplyContexts();
         mSequence++;
         mPageRequestState.reset();
         mThreadData = null;

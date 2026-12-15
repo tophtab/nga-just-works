@@ -188,6 +188,46 @@ class AppearanceStatisticsDimensionsTest {
         assertEquals(0, h.ids)
     }
 
+    @Test fun v2FileRestoresFiveValuesAndEnrichesOnSameIdentityOnlyOnce() {
+        val pending = AppearanceStatisticsPending(AppearanceStatisticsEvent(ID, 42, "miuix", TABLET), 2, NOW + 300_000)
+        val old = legacy(true, true).copy(desiredProfile = TABLET, sentProfile = PHONE, pending = pending)
+        writeBinary(old, 2, temporary.root)
+        val file = AppearanceStatisticsFileStore { temporary.root }
+        assertEquals(old, file.read())
+        val h = Harness(file)
+        val current = TABLET.copy(predictiveBack = "enabled", autoClearCache = "200", boardTabs = "disabled", autoCheckUpdates = "enabled")
+        h.coordinator.onForeground("miuix", current)
+        assertEquals(AppearanceStatisticsEvent(ID, 43, "miuix", current), h.transport.sent.single().event)
+        assertEquals(current, file.read()!!.pending!!.event.profile)
+        h.transport.complete(0, true)
+        val next = Harness(file)
+        next.coordinator.onForeground("miuix", current)
+        assertTrue(next.transport.sent.isEmpty())
+        assertEquals(current, next.state.sentProfile)
+        assertEquals(0, h.ids + next.ids)
+    }
+
+    @Test fun allDailyPreferencesAffectSequenceAndInvalidCacheCannotEnterPayload() {
+        val h = Harness()
+        val profile = AppearanceStatisticsProfile.fromConfiguration("6.5.0", "miuix", "os4", false, true, "fill",
+            predictiveBack = false, autoClearCache = "0", boardTabs = true, autoCheckUpdates = true)
+        assertEquals(listOf("disabled", "0", "enabled", "enabled"), listOf(profile.predictiveBack,
+            profile.autoClearCache, profile.boardTabs, profile.autoCheckUpdates))
+        val frames = listOf(profile, profile.copy(predictiveBack = "enabled"), profile,
+            profile.copy(boardTabs = "disabled"), profile, profile.copy(autoCheckUpdates = "disabled"), profile,
+            profile.copy(autoClearCache = "50"), profile.copy(autoClearCache = "100"), profile.copy(autoClearCache = "200"))
+        frames.forEachIndexed { index, sample ->
+            repeat(2) { h.coordinator.onForeground("miuix", sample) }
+            assertEquals(index + 1L, h.state.sequence)
+            assertEquals(sample, h.transport.sent.last().event.profile)
+            h.transport.complete(index, true)
+        }
+        assertFalse(profile.copy(autoClearCache = "500").isValid())
+        assertFalse(profile.copy(boardTabs = "yes").isValid())
+        assertFalse(profile.copy(autoCheckUpdates = "false").isValid())
+        assertFalse(profile.copy(predictiveBack = "unknown").isValid())
+    }
+
     @Test fun independentRawV1FixturesPreserveEveryIdentitySequenceDisabledAndPendingField() {
         for (enabled in listOf(false, true)) for (pending in listOf(false, true)) {
             val folder = temporary.newFolder()
@@ -199,7 +239,7 @@ class AppearanceStatisticsDimensionsTest {
         }
     }
 
-    @Test fun v1MetadataMigrationUsesAHigherSequenceAndV2FileWithoutResettingTheOldIdentity() {
+    @Test fun v1MetadataMigrationUsesAHigherSequenceAndV3FileWithoutResettingTheOldIdentity() {
         for (enabled in listOf(false, true)) {
             val folder = temporary.newFolder()
             val previous = legacy(enabled, true)
@@ -218,7 +258,7 @@ class AppearanceStatisticsDimensionsTest {
             assertNull(files.read()!!.sentProfile)
             DataInputStream(File(folder, FILE).inputStream()).use { input ->
                 assertEquals(0x4E475341, input.readInt())
-                assertEquals(2, input.readInt())
+                assertEquals(3, input.readInt())
             }
             val restarted = Harness(AppearanceStatisticsFileStore { folder })
             restarted.coordinator.onForeground("miuix", TABLET)

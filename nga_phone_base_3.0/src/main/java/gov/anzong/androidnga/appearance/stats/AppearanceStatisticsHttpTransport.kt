@@ -39,7 +39,9 @@ internal class AppearanceStatisticsHttpTransport(private val injectedCalls: Call
             val path = if (event.appearance == null) "/v1/opt-out" else "/v1/appearance"
             val appearance = event.appearance?.let { ",\"appearance\":\"$it\"" } ?: ""
             val details = if (event.appearance != null) event.profile?.let {
-                ",\"details\":{\"version\":\"${it.version}\",\"bottom_bar\":\"${it.bottomBar}\",\"tablet_mode\":\"${it.tabletMode}\",\"tablet_split\":\"${it.tabletSplit}\",\"home_layout\":\"${it.homeLayout}\"}"
+                val settings = if (it.legacy) "" else
+                    ",\"predictive_back\":\"${it.predictiveBack}\",\"auto_clear_cache\":\"${it.autoClearCache}\",\"board_tabs\":\"${it.boardTabs}\",\"auto_check_updates\":\"${it.autoCheckUpdates}\""
+                ",\"details\":{\"version\":\"${it.version}\",\"bottom_bar\":\"${it.bottomBar}\",\"tablet_mode\":\"${it.tabletMode}\",\"tablet_split\":\"${it.tabletSplit}\",\"home_layout\":\"${it.homeLayout}\"$settings}"
             } ?: "" else ""
             val body = "{\"installation_id\":\"${event.installationId}\",\"sequence\":${event.sequence}$appearance$details}"
             return Request.Builder().url("https://$HOST$path").header("Content-Type", JSON)

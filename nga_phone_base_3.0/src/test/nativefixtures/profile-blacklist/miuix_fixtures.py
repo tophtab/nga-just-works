@@ -29,7 +29,20 @@ JAVA = {
         public Class<?> topicActivityClass=Object.class, signPostActivityClass=Object.class; }''',
     "sp/phone/param/ParamKey.java": '''package sp.phone.param; public class ParamKey {
         public static final String KEY_ACTION="action",KEY_AUTHOR_ID="authorid",KEY_AUTHOR="author",KEY_SEARCH_POST="searchpost"; }''',
-    "gov/anzong/androidnga/activity/AvatarPostActivity.java": '''package gov.anzong.androidnga.activity; public class AvatarPostActivity {}''',
+    "androidx/fragment/app/FragmentActivity.java": '''package androidx.fragment.app;
+        public class FragmentActivity extends android.app.Activity {
+            public boolean queueUi; public final java.util.List<Runnable> ui = new java.util.ArrayList<>();
+            public void runOnUiThread(Runnable work){if(queueUi)ui.add(work);else work.run();}
+            public void drainUi(){for(Runnable work:new java.util.ArrayList<>(ui))work.run();ui.clear();}
+        }''',
+    "gov/anzong/androidnga/activity/AvatarChangeFlow.java": '''package gov.anzong.androidnga.activity;
+        import androidx.fragment.app.FragmentActivity;
+        /** Only the caller boundary: no picker, confirmation, upload or Flow implementation. */
+        public final class AvatarChangeFlow {
+            public static int starts; public static FragmentActivity lastHost; public static Runnable success;
+            public static void start(FragmentActivity host, Runnable callback){ starts++; lastHost=host; success=callback; }
+            public static void reset(){ starts=0; lastHost=null; success=null; }
+        }''',
     "gov/anzong/androidnga/activity/TopicListActivity.java": '''package gov.anzong.androidnga.activity; public class TopicListActivity {}''',
     "sp/phone/util/FunctionUtils.java": '''package sp.phone.util; import android.content.Context;
         public class FunctionUtils { public static void copyToClipboard(Context context,String text){}

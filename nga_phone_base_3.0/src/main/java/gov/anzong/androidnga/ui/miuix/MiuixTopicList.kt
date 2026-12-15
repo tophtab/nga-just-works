@@ -70,7 +70,7 @@ import gov.anzong.androidnga.R
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
-import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
@@ -92,7 +92,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -388,6 +387,7 @@ private fun MiuixTopicListPage(
                     },
                     animationToken = boardIndicator,
                     onAnimationFinished = indicatorFinished,
+                    backgroundBlurred = true,
                 )
                 }
             }
@@ -406,6 +406,9 @@ private fun MiuixTopicListPage(
                 titleClick()
             }
         },
+        // Compose topic rows only: the page's single sampler already feeds topBarExtra.
+        // Keep MiuixReaderShell's native WebView on its separate capture=false path.
+        captureContentForBlur = true,
     ) { page ->
         if (boardKeys.size > 1 && boardOwner.isNotBlank()) {
             HorizontalPager(
@@ -430,25 +433,23 @@ private fun MiuixTopicListPage(
     LaunchedEffect(delete, canDelete) {
         if (delete != null && !canDelete) pendingDelete = null
     }
-    WindowDialog(
+    MiuixConfirmationDialog(
         show = delete != null,
         title = delete?.title,
-        summary = delete?.message,
-        onDismissRequest = { pendingDelete = null },
-    ) {
-        MiuixDialogButtons(
-            confirmText = delete?.actionText.orEmpty(),
-            confirmEnabled = canDelete,
-            onDismiss = { pendingDelete = null },
-            onConfirm = {
-                val confirmed = pendingDelete
-                pendingDelete = null
-                if (confirmed != null && state.rows.any { it.key == confirmed.row.key && it.source === confirmed.row.source }) {
-                    callbacks.onDelete?.invoke(confirmed.row)
-                }
-            },
-        )
-    }
+        message = delete?.message.orEmpty(),
+        confirmText = delete?.actionText.orEmpty(),
+        cancelText = stringResource(android.R.string.cancel),
+        confirmEnabled = canDelete,
+        onNegative = { pendingDelete = null },
+        onCancel = { pendingDelete = null },
+        onConfirm = {
+            val confirmed = pendingDelete
+            pendingDelete = null
+            if (confirmed != null && state.rows.any { it.key == confirmed.row.key && it.source === confirmed.row.source }) {
+                callbacks.onDelete?.invoke(confirmed.row)
+            }
+        },
+    )
 }
 
 @Composable

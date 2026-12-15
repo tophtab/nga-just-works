@@ -170,7 +170,12 @@ public class UserManagerImpl implements sp.phone.common.UserManager {
     }
 
     @Override
-    public void clearAvatarUrl() {
-        mAvatarPreferences.edit().clear().apply();
+    public boolean clearAvatarUrl() {
+        if (mAvatarPreferences == null) return false;
+        try {
+            return mAvatarPreferences.edit().clear().commit() && mAvatarPreferences.getAll().isEmpty();
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 }

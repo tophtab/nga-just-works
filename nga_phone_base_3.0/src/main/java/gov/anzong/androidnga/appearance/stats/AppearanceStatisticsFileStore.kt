@@ -20,7 +20,7 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
         return DataInputStream(base.inputStream()).use { input ->
             if (input.readInt() != MAGIC) throw IOException("Invalid stats state format")
             val format = input.readInt()
-            if (format !in 1..2) throw IOException("Invalid stats state format")
+            if (format !in 1..3) throw IOException("Invalid stats state format")
             val id = input.readUTF()
             val sequence = input.readLong()
             val enabled = input.readBoolean()
@@ -29,11 +29,11 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
             val observedAt = input.readLong()
             val pending = if (input.readBoolean()) {
                 AppearanceStatisticsPending(AppearanceStatisticsEvent(input.readUTF(), input.readLong(), input.readNullable(),
-                    if (format == 2) input.readProfile() else null),
+                    if (format >= 2) input.readProfile(format) else null),
                     input.readInt(), input.readLong())
             } else null
             val state = AppearanceStatisticsState(id, sequence, enabled, appearance, reportAt, observedAt, pending,
-                if (format == 2) input.readProfile() else null, if (format == 2) input.readProfile() else null)
+                if (format >= 2) input.readProfile(format) else null, if (format >= 2) input.readProfile(format) else null)
             if (!valid(state) || input.read() != -1) throw IOException("Invalid stats state values")
             state
         }
@@ -49,7 +49,7 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
         try {
             FileOutputStream(next).use { file ->
                 val out = DataOutputStream(file)
-                out.writeInt(MAGIC); out.writeInt(2)
+                out.writeInt(MAGIC); out.writeInt(3)
                 out.writeUTF(state.installationId); out.writeLong(state.sequence); out.writeBoolean(state.enabled)
                 out.writeNullable(state.lastAppearance); out.writeLong(state.lastReportAt); out.writeLong(state.lastObservedAt)
                 out.writeBoolean(state.pending != null)
@@ -89,13 +89,18 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
             (s.enabled && p.event.appearance == s.lastAppearance || !s.enabled && p.event.appearance == null)
     }
 
-    private fun DataInputStream.readProfile(): AppearanceStatisticsProfile? = if (readBoolean())
-        AppearanceStatisticsProfile(readUTF(), readUTF(), readUTF(), readUTF(), readUTF()) else null
+    private fun DataInputStream.readProfile(format: Int): AppearanceStatisticsProfile? = if (readBoolean())
+        AppearanceStatisticsProfile(readUTF(), readUTF(), readUTF(), readUTF(), readUTF(),
+            if (format >= 3) readUTF() else AppearanceStatisticsProfile.UNKNOWN,
+            if (format >= 3) readUTF() else AppearanceStatisticsProfile.UNKNOWN,
+            if (format >= 3) readUTF() else AppearanceStatisticsProfile.UNKNOWN,
+            if (format >= 3) readUTF() else AppearanceStatisticsProfile.UNKNOWN) else null
     private fun DataOutputStream.writeProfile(value: AppearanceStatisticsProfile?) {
         writeBoolean(value != null)
         if (value != null) {
             writeUTF(value.version); writeUTF(value.bottomBar); writeUTF(value.tabletMode)
-            writeUTF(value.tabletSplit); writeUTF(value.homeLayout)
+            writeUTF(value.tabletSplit); writeUTF(value.homeLayout); writeUTF(value.predictiveBack)
+            writeUTF(value.autoClearCache); writeUTF(value.boardTabs); writeUTF(value.autoCheckUpdates)
         }
     }
 

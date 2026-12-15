@@ -4,23 +4,44 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
@@ -29,16 +50,23 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import kotlinx.coroutines.launch
 import sp.phone.common.User
+import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private sealed interface FilterDialog {
-    data class Add(val state: FilterState<*>) : FilterDialog
-    data class Delete(val label: String, val onConfirm: () -> Unit) : FilterDialog
+    val session: FilterDialogSessionState
+    class Add(val state: FilterState<*>) : FilterDialog {
+        override val session = FilterDialogSessionState()
+    }
+    class Delete(val label: String, val onConfirm: () -> Unit) : FilterDialog {
+        override val session = FilterDialogSessionState()
+    }
 }
 
 /**
@@ -59,10 +87,10 @@ internal fun MiuixFilterWordPage(page: MiuixPageContent, viewModel: FilterWordVi
             .padding(top = page.padding.calculateTopPadding()),
     ) {
         TabRowWithContour(
-            tabs = states.map { it.title },
+            tabs = states.map { it.title.removeSuffix("屏蔽") },
             selectedTabIndex = pagerState.currentPage,
             onTabSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
         )
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { index ->
             FilterTab(
@@ -73,11 +101,13 @@ internal fun MiuixFilterWordPage(page: MiuixPageContent, viewModel: FilterWordVi
         }
     }
     if (current?.addAction != null) {
+        val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val actionBottomPadding = maxOf(page.padding.calculateBottomPadding(), navigation) + 24.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp)
-                .padding(bottom = miuixListPadding(page.padding).calculateBottomPadding()),
+                .padding(horizontal = 12.dp)
+                .padding(bottom = actionBottomPadding),
             verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.End,
         ) {
@@ -104,8 +134,9 @@ private fun FilterTab(
             .fillMaxSize()
             .then(page.scrollModifier),
         contentPadding = PaddingValues(
-            top = 8.dp,
-            bottom = miuixListPadding(page.padding, extraBottom = 96.dp).calculateBottomPadding(),
+            top = 12.dp,
+            bottom = miuixListPadding(page.padding, extraBottom = if (state.addAction != null) 96.dp else 24.dp)
+                .calculateBottomPadding(),
         ),
     ) {
         if (!state.tips.isNullOrEmpty()) {
@@ -146,43 +177,90 @@ private fun filterLabel(item: Any): String = when (item) {
 
 @Composable
 private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
-    var input by remember(dialog) { mutableStateOf("") }
-    WindowDialog(
-        show = dialog is FilterDialog.Add,
-        title = "新增屏蔽项",
-        summary = "用户请输入\"用户ID/用户名\"，关键词直接输入",
-        onDismissRequest = onDismiss,
-    ) {
-        TextField(
-            value = input,
-            onValueChange = { input = it },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-        )
-        MiuixDialogButtons(
-            confirmText = "确定",
-            onDismiss = onDismiss,
-            onConfirm = {
-                (dialog as? FilterDialog.Add)?.state?.addAction?.invoke(input)
-                onDismiss()
-            },
-        )
+    val session = remember(dialog?.session) { dialog?.session ?: FilterDialogSessionState() }
+    var input by remember(session) { mutableStateOf("") }
+    var closing by remember(session) { mutableStateOf(false) }
+    val focus = remember(session) { FocusRequester() }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentDialog by rememberUpdatedState(dialog)
+    val dismiss = {
+        if (dialog != null && currentDialog === dialog && session.requestClose()) {
+            closing = true
+        }
+    }
+    val finish = {
+        if (currentDialog === dialog) session.finishClose { currentOnDismiss() }
+    }
+    val confirm = {
+        if (dialog != null && currentDialog === dialog && session.requestClose()) {
+            closing = true
+            when (val active = currentDialog) {
+                is FilterDialog.Add -> active.state.addAction?.invoke(input)
+                is FilterDialog.Delete -> active.onConfirm()
+                null -> Unit
+            }
+        }
     }
     WindowDialog(
-        show = dialog is FilterDialog.Delete,
-        title = "删除屏蔽项",
-        summary = (dialog as? FilterDialog.Delete)?.let { "确定要删除屏蔽项 “${it.label}” 吗？" },
-        onDismissRequest = onDismiss,
+        show = dialog != null && !closing,
+        modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+        title = stringResource(when (dialog) {
+            is FilterDialog.Add -> R.string.miuix_filter_add_title
+            is FilterDialog.Delete -> R.string.miuix_filter_delete_title
+            null -> null
+        } ?: R.string.miuix_filter_add_title),
+        outsideMargin = DialogDefaults.outsideMargin,
+        insideMargin = DpSize(24.dp, 24.dp),
+        defaultWindowInsetsPadding = true,
+        maxWidth = 640.dp,
+        largeScreen = false,
+        onDismissRequest = dismiss,
+        onDismissFinished = finish,
     ) {
-        MiuixDialogButtons(
-            confirmText = "删除",
-            onDismiss = onDismiss,
-            onConfirm = {
-                (dialog as? FilterDialog.Delete)?.onConfirm?.invoke()
-                onDismiss()
-            },
-        )
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(dialog) {
+            withFrameNanos { }
+            if (dialog is FilterDialog.Add && !closing && currentDialog === dialog) {
+                focus.requestFocus()
+                keyboard?.show()
+            }
+        }
+        // One active WindowDialog per flow avoids overlapping exit surfaces when the user
+        // opens another rule while the previous window is still animating out.
+        BoxWithConstraints {
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    when (val active = dialog) {
+                        is FilterDialog.Add -> {
+                            Text(
+                                text = stringResource(R.string.miuix_filter_add_help),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                            )
+                            TextField(
+                                value = input,
+                                onValueChange = { input = it },
+                                label = stringResource(R.string.miuix_filter_input_hint),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                            )
+                        }
+                        is FilterDialog.Delete -> Text(
+                            text = stringResource(R.string.miuix_filter_delete_confirmation, active.label),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        null -> Unit
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                MiuixDialogButtons(
+                    confirmText = stringResource(if (dialog is FilterDialog.Delete) R.string.miuix_filter_delete_action else R.string.ok),
+                    onDismiss = dismiss,
+                    onConfirm = confirm,
+                    confirmEnabled = dialog != null && !closing,
+                )
+            }
+        }
     }
 }

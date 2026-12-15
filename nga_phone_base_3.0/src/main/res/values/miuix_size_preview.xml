@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_size_body">帖子内字体大小</string>
+    <string name="miuix_size_controls">大小</string>
+    <string name="miuix_size_topics">帖子列表</string>
+    <string name="miuix_size_post">示例帖子</string>
+    <string name="miuix_size_subject">周末去哪里看日落？</string>
+    <string name="miuix_size_meta">海边散步　·　12 条回复　·　刚刚</string>
+    <string name="miuix_size_author">海边散步</string>
+    <string name="miuix_size_floor">楼主　·　刚刚</string>
+    <string name="miuix_size_paragraph">沿着海岸走到灯塔，刚好赶上落日。</string>
+    <string name="miuix_size_avatar_label">示例头像</string>
+    <string name="miuix_size_face_label">示例表情</string>
+</resources>

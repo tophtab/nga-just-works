@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +28,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -32,7 +40,7 @@ import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-/** One bottom-floating window. Only the body scrolls; close, retry and copy stay reachable. */
+/** WindowDialog owns outside taps. The host handles dismissal once for the entire session. */
 @Composable
 internal fun MiuixAiSummarySheet(
     title: String,
@@ -44,7 +52,8 @@ internal fun MiuixAiSummarySheet(
 ) {
     WindowDialog(
         show = state.show,
-        modifier = Modifier.testTag("ai_profile_floating_surface"),
+        modifier = Modifier.testTag("ai_profile_floating_surface")
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         outsideMargin = DialogDefaults.outsideMargin,
         insideMargin = DpSize(24.dp, 24.dp),
         maxWidth = 640.dp,
@@ -53,17 +62,19 @@ internal fun MiuixAiSummarySheet(
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
+        // This handler belongs to the dialog window only. The scrim remains its sole user exit.
+        NavigationBackHandler(
+            state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+            isBackEnabled = state.show,
+            onBackCompleted = {},
+        )
         BoxWithConstraints {
-            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface)
-                    Spacer(Modifier.width(12.dp))
-                    TextButton(stringResource(R.string.ai_summary_close), onDismiss,
-                        modifier = Modifier.testTag("ai_summary_close"), enabled = state.show,
-                        minWidth = 48.dp, minHeight = 48.dp)
-                }
+            // Leave an accessible area above long results, within the inset-adjusted viewport.
+            val outsideSpace = minOf(48.dp, maxHeight * 0.18f)
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight - outsideSpace)) {
+                Text(title, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() },
+                    style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface)
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("ai_summary_scroll").verticalScroll(rememberScrollState())) {
                     val result = state.result

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_remaining_download_all_question">是否要下载全部图片 ？</string>
+    <string name="miuix_remaining_account_switch_title">切换账号</string>
+    <string name="miuix_remaining_account_switched">切换账户成功,当前账户名:%1$s</string>
+    <string name="miuix_remaining_avatar_title">%1$s的头像</string>
+    <string name="miuix_remaining_vote_title">投票/投注</string>
+    <string name="miuix_remaining_close">关闭</string>
+    <string name="miuix_remaining_loading">请稍候</string>
+    <string name="miuix_remaining_progress">%1$d%%</string>
+</resources>

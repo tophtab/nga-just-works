@@ -47,6 +47,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
+import com.justwen.androidnga.ui.compose.miuix.boardTabTrackColor
+import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurBackground
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -73,7 +75,8 @@ internal fun rememberMiuixTabColors(): MiuixTabColors? {
     val colors = MiuixTheme.colorScheme
     val body = MiuixTheme.textStyles.body1
     return MiuixTabColors(
-        track = colors.surface,
+        // Scoped board tabs clear only the track; non-board tabs keep the original surface.
+        track = boardTabTrackColor(colors.surface),
         selectedBackground = colors.surfaceContainer,
         selectedContent = colors.onBackground,
         unselectedContent = colors.onSurfaceVariantSummary,
@@ -122,6 +125,7 @@ internal fun MiuixReorderableTabRow(
             .background(tabs.track)
             .onSizeChanged { viewport = it.width },
     ) {
+        BoardTabBlurBackground(Modifier.matchParentSize())
         Box(Modifier.fillMaxHeight().horizontalScroll(scroll)) {
             if (target != null && width > 0) {
                 Box(

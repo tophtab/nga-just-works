@@ -66,13 +66,13 @@ class AppearanceStatisticsClientTest {
         assertEquals(1, h.ids)
     }
 
-    @Test fun resumeHeartbeatWaitsExactlyTwentyFourHoursAndDoesNotDuplicateInFlight() {
-        val h = Harness()
+    @Test fun resumeHeartbeatUsesBeijingCalendarDaysAndDoesNotDuplicateInFlight() {
+        val h = Harness(initialNow = java.time.Instant.parse("2026-12-31T15:59:59Z").toEpochMilli())
         h.coordinator.onForeground("classic")
         repeat(3) { h.coordinator.onForeground("classic") }
         assertEquals(1, h.transport.sent.size)
         h.transport.complete(0, true)
-        h.now += DAY - 1
+        h.now += 999
         h.coordinator.onForeground("classic")
         assertEquals(1, h.transport.sent.size)
         h.now++
@@ -81,6 +81,55 @@ class AppearanceStatisticsClientTest {
         h.transport.complete(1, true)
         h.coordinator.onForeground("classic")
         assertEquals(2, h.transport.sent.size)
+    }
+
+    @Test fun sameBeijingDayRestartDoesNotResendAndMidnightDoesNotDependOnTheAckTime() {
+        val store = MemoryStore()
+        val start = java.time.Instant.parse("2026-12-31T15:59:59Z").toEpochMilli()
+        val h = Harness(store, start)
+        h.coordinator.onForeground("classic")
+        h.now = start + 1200
+        h.transport.complete(0, true)
+        val next = Harness(store, h.now)
+        next.coordinator.onForeground("classic")
+        assertEquals(2L, next.transport.sent.single().event.sequence)
+        next.transport.complete(0, true)
+        val again = Harness(store, h.now + 1200)
+        repeat(5) { again.coordinator.onForeground("classic") }
+        assertTrue(again.transport.sent.isEmpty())
+    }
+
+    @Test fun lostResponseAcrossBeijingMidnightRequiresFreshSequenceAfterRestart() {
+        val start = java.time.Instant.parse("2026-12-31T15:59:59Z").toEpochMilli()
+        for (delay in listOf(0L, 1500L)) {
+            val dir = temporary.newFolder()
+            val first = Harness(AppearanceStatisticsFileStore { dir }, start)
+            first.coordinator.onForeground("classic")
+            val old = first.transport.sent.single().event
+            first.now += delay
+            first.transport.complete(0, false) // The server may already have committed this event.
+            val files = AppearanceStatisticsFileStore { dir }
+            val next = Harness(files, start + 90_000L)
+            repeat(2) { next.coordinator.onForeground("classic") }
+            val fresh = next.transport.sent.single().event
+            assertEquals(old.installationId, fresh.installationId)
+            assertEquals(old.sequence + 1, fresh.sequence)
+            assertEquals(fresh, files.read()!!.pending!!.event)
+            next.transport.complete(0, true)
+            next.coordinator.onForeground("classic")
+            assertEquals(1, next.transport.sent.size)
+        }
+    }
+
+    @Test fun pendingFromYesterdayIsSupersededOnceAndOldCallbackIsFenced() {
+        val h = Harness(initialNow = java.time.Instant.parse("2026-12-31T15:59:59Z").toEpochMilli())
+        h.coordinator.onForeground("classic")
+        h.now += 1000
+        repeat(3) { h.coordinator.onForeground("classic") }
+        assertEquals(listOf(1L, 2L), h.transport.sent.map { it.event.sequence })
+        assertTrue(h.transport.sent.first().cancelled)
+        h.transport.complete(0, true)
+        assertEquals(2L, h.store.value!!.pending!!.event.sequence)
     }
 
     @Test fun onlyEffectiveAppearanceInputChangesTheReportBeforeTheDailyHeartbeat() {
@@ -436,6 +485,20 @@ class AppearanceStatisticsClientTest {
         }
         assertEquals(listOf(true, false, false, false, false), acknowledgements)
         assertEquals(5, calls.requests.size)
+    }
+
+    @Test fun boundedDailySnapshotUsesExactWireKeysAndStaysWithinTheBodyLimit() {
+        for (cache in listOf("0", "50", "100", "200")) {
+            val profile = AppearanceStatisticsProfile.fromConfiguration("a".repeat(64), "classic", "os4", false, true,
+                "fill", false, cache, true, false)
+            val request = AppearanceStatisticsHttpTransport.request(AppearanceStatisticsEvent(ID,
+                AppearanceStatisticsEvent.MAX_SEQUENCE, "classic", profile))
+            val payload = body(request)
+            assertTrue(payload.endsWith("\"predictive_back\":\"disabled\",\"auto_clear_cache\":\"$cache\"," +
+                "\"board_tabs\":\"enabled\",\"auto_check_updates\":\"disabled\"}}"))
+            assertTrue(payload.toByteArray().size <= 512)
+            assertEquals(setOf("Content-Type"), request.headers.names())
+        }
     }
 
     @Test fun profileProtocolContainsExactlyTheFiveAllowedDetailsKeys() {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -67,6 +68,9 @@ import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
 import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
+import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
+import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
+import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationPolicy
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.justwen.androidnga.ui.compose.widget.PagerInteractionState
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
@@ -115,13 +119,33 @@ fun ForumBoardView(
         val tabs = boards.map { it.name }
         val tabKeys = boards.map { it.id }
         val initialPage = if (forumBoardViewModel.bookmarkSizeLiveData.value!! > 0) 0 else 1
-        TabLayoutWithPager(
+        val miuix = isMiuixComposition
+        val boardSurface = if (miuix) rememberMiuixChromeSurface(captureContent = true) else null
+        val boardContent: @Composable (Int) -> Unit = { pageIndex ->
+            HomePage(compact) {
+                ForumBoardContent(pageIndex, forumBoardViewModel) { active ->
+                    favoriteReorderActive = active
+                    currentOnFavoriteReorderActiveChanged(active)
+                }
+            }
+        }
+        val overlayContent: (@Composable (Int, Dp) -> Unit)? = if (miuix) {
+            { pageIndex, headerHeight ->
+                CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides headerHeight) {
+                    boardContent(pageIndex)
+                }
+            }
+        } else null
+        val renderTabs: @Composable () -> Unit = {
+          TabLayoutWithPager(
             tabs = tabs,
             initialPage = initialPage,
             userScrollEnabled = pagerUserScrollEnabled &&
                 !favoriteReorderActive &&
                 !tabReorderActive,
-            pagerModifier = pagerModifier,
+            // Capture only the full-width pager body, before HomePage's compact-width layout.
+            // The measured overlay header is a sibling, so labels never enter the recording.
+            pagerModifier = pagerModifier.then(boardSurface?.contentModifier ?: Modifier),
             onPagerInteractionChanged = onPagerInteractionChanged,
             tabKeys = tabKeys,
             reorderableTabRange = if (boards.size > 1) 1..boards.lastIndex else null,
@@ -146,14 +170,58 @@ fun ForumBoardView(
                 homeOrderSnapshot = null
             },
             onTabReorderActiveChanged = { tabReorderActive = it },
-        ) { pageIndex ->
-            HomePage(compact) {
-                ForumBoardContent(pageIndex, forumBoardViewModel) { active ->
-                    favoriteReorderActive = active
-                    currentOnFavoriteReorderActiveChanged(active)
-                }
-            }
+            overlayTabs = miuix,
+            tabsTopPadding = if (miuix) LocalMiuixHomeContentTopPadding.current else 0.dp,
+            overlayPageContent = overlayContent,
+            content = boardContent,
+          )
         }
+        if (boardSurface != null) BoardTabBlurSurface(boardSurface, renderTabs) else renderTabs()
+    }
+}
+
+/**
+ * Board-owned entry for the Miuix home's All destination. Its existing category pager remains
+ * click-only so horizontal destination swipes keep their current owner. The home title stays
+ * in MiuixHomeScreen; the parent integration only delegates its private category-body function.
+ */
+@Composable
+fun MiuixForumBoardCategories(
+    forumBoardViewModel: ForumBoardViewModel,
+    includeSystemBottomInset: Boolean,
+    contentBottomPadding: Dp,
+) {
+    val boards by forumBoardViewModel.boardLiveData.observeAsState(emptyList())
+    val indices = MiuixHomeNavigationPolicy.allBoardIndices(boards.map { it.id })
+    val categories = indices.map { boards[it] }
+    val currentCategories = rememberUpdatedState(categories)
+    if (categories.isEmpty()) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+    val boardSurface = rememberMiuixChromeSurface(captureContent = true)
+    val topPadding = LocalMiuixHomeContentTopPadding.current
+    BoardTabBlurSurface(boardSurface) {
+        TabLayoutWithPager(
+            tabs = categories.map { it.name },
+            tabKeys = categories.map { it.id },
+            initialPage = 0,
+            userScrollEnabled = false,
+            pagerModifier = Modifier.fillMaxSize().then(boardSurface.contentModifier),
+            overlayTabs = true,
+            tabsTopPadding = topPadding,
+            overlayPageContent = { page, headerHeight ->
+                CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides headerHeight) {
+                    val id = currentCategories.value.getOrNull(page)?.id
+                    val index = boards.indexOfFirst { it.id == id }
+                    if (index >= 0) MiuixAdaptiveHomePage {
+                        ForumBoardContent(index, forumBoardViewModel,
+                            includeSystemBottomInset = includeSystemBottomInset,
+                            contentBottomPadding = contentBottomPadding)
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -12,6 +12,8 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs;
+
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.ArticleCacheActivity;
 import gov.anzong.androidnga.base.util.ToastUtils;
@@ -91,6 +93,10 @@ public class TopicCacheFragment extends TopicSearchFragment implements View.OnLo
         if (!(tag instanceof ThreadPageInfo)) return false;
         final ThreadPageInfo info = (ThreadPageInfo) tag;
         if (!hasRemovalTarget(info)) return false;
+        if (MiuixConfirmationDialogs.show(this, getViewLifecycleOwner(),
+                getText(R.string.delete_cache_title), miuixDeleteConfirmText(info),
+                getText(R.string.delete_cache_action), getText(android.R.string.cancel),
+                (dialog, which) -> onMiuixDelete(info), null)) return true;
         final AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
         builder.setTitle(R.string.delete_cache_title)
                 .setMessage(miuixDeleteConfirmText(info))

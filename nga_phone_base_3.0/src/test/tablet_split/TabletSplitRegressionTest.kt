@@ -103,6 +103,27 @@ class TabletSplitRegressionTest {
         }
     }
 
+    @Test fun editorActionsUseTheSameActivityAndNativeSplitPolicyInBothAppearances() {
+        for (miuix in listOf(false, true)) {
+            configure(miuix)
+            TabletSplit.apply(Boundary.application)
+            val source = ArticleListActivity()
+            for (action in listOf("reply", "quote", "new", "modify")) {
+                val target = Intent(source, PostActivity::class.java).putExtra("action", action)
+                TabletSplit.preparePageTransition(source, target)
+                assertEquals(action, target.getStringExtra("action"))
+                assertEquals(null, target.action)
+                assertTrue("$miuix $action", rules().flatMap { it.filters }
+                    .any { it.matchesActivityIntentPair(source, target) })
+                val editor = PostActivity().apply { intent = target }
+                assertTrue(TabletSplit.ownsPageTransition(editor))
+                Boundary.embedded = true
+                assertTrue(TabletSplit.ownsPageTransition(editor))
+                Boundary.embedded = false
+            }
+        }
+    }
+
     @Test fun fixedEqualWidthAndNativeAnimationAttributesHoldAtEveryExtension() {
         val create = TabletSplit::class.java.getDeclaredMethod("splitAttributes", Int::class.javaPrimitiveType)
         create.isAccessible = true

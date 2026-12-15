@@ -1,6 +1,5 @@
 package sp.phone.ui.fragment;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.WindowManager;
@@ -10,12 +9,6 @@ import androidx.annotation.Nullable;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 
-import com.bumptech.glide.Glide;
-
-import org.apache.commons.io.FileUtils;
-
-import java.io.IOException;
-
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.AboutActivity;
 import gov.anzong.androidnga.activity.BaseActivity;
@@ -24,18 +17,22 @@ import gov.anzong.androidnga.activity.SettingsActivity;
 import gov.anzong.androidnga.activity.compose.TemplateComposeActivity;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository;
 import gov.anzong.androidnga.update.GithubUpdateDialog;
+import gov.anzong.androidnga.util.AppCacheCoordinator;
+import gov.anzong.androidnga.util.AutoClearCache;
 import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.PreferenceUtils;
 import gov.anzong.androidnga.base.util.ThreadUtils;
 import gov.anzong.androidnga.ui.TabletSplit;
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import gov.anzong.androidnga.common.PreferenceKey;
 import gov.anzong.androidnga.common.util.EmoticonOrderStore;
 import gov.anzong.androidnga.ui.fragment.BasePreferenceFragment;
 import gov.anzong.androidnga.ui.miuix.MiuixPreferencesKt;
-import sp.phone.common.UserManagerImpl;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.fragment.dialog.AlertDialogFragment;
+import sp.phone.ui.fragment.dialog.BoardSettingsActions;
 import sp.phone.ui.fragment.dialog.ImageDomainDialogFragment;
 
 public class SettingsFragment extends BasePreferenceFragment
@@ -68,7 +65,31 @@ public class SettingsFragment extends BasePreferenceFragment
             showResetEmoticonOrderDialog();
             return true;
         });
+        boolean showBoardTools = MiuixChromeKt.isMiuixHost(getActivity());
+        String[] boardToolKeys = {
+                BoardSettingsActions.ADD_BY_ID,
+                BoardSettingsActions.READ_URL,
+                BoardSettingsActions.CLEAR_FAVORITES
+        };
+        for (String key : boardToolKeys) {
+            Preference boardTool = findPreference(key);
+            if (boardTool != null) {
+                boardTool.setVisible(showBoardTools);
+                if (showBoardTools) attachBoardSettingsAction(key);
+            }
+        }
 
+    }
+
+    private void attachBoardSettingsAction(@NonNull String key) {
+        Preference preference = findPreference(key);
+        if (preference == null) {
+            return;
+        }
+        preference.setOnPreferenceClickListener(clicked -> {
+            BoardSettingsActions.show(this, key);
+            return true;
+        });
     }
 
     /** Only the bar appearance is configurable; the three destinations are fixed. */
@@ -130,26 +151,25 @@ public class SettingsFragment extends BasePreferenceFragment
     }
 
     private void showClearCacheDialog() {
+        if (MiuixConfirmationDialogs.show(this, getViewLifecycleOwner(),
+                getText(R.string.miuix_clear_cache_title), getText(R.string.miuix_clear_cache_scope),
+                getText(R.string.miuix_clear_cache_confirm), getText(android.R.string.cancel),
+                (dialog, which) -> clearCache(), null, true)) return;
         AlertDialogFragment dialogFragment = AlertDialogFragment.create("确认要清除缓存吗？");
         dialogFragment.setPositiveClickListener((dialog, which) -> clearCache());
         dialogFragment.show(((BaseActivity)getActivity()).getSupportFragmentManager(),"clear_cache");
     }
 
     private void clearCache() {
-        ThreadUtils.postOnSubThread(() -> {
-            // 清除glide缓存
-            Glide.get(ContextUtils.getContext()).clearDiskCache();
-            // 清除avatar数据
-            UserManagerImpl.getInstance().clearAvatarUrl();
-            // 清除之前的使用过的awp缓存数据
-            try {
-                FileUtils.deleteDirectory(ContextUtils.getContext().getDir("awp", Context.MODE_PRIVATE));
-                FileUtils.deleteDirectory(ContextUtils.getContext().getDir("sogou_webview", Context.MODE_PRIVATE));
-            } catch (IOException e) {
-                e.printStackTrace();
+        AutoClearCache.clearManually(ContextUtils.getContext(), result -> {
+            if (result == AppCacheCoordinator.Result.CLEARED) {
+                ToastUtils.success("缓存清除成功");
+            } else if (result == AppCacheCoordinator.Result.BUSY) {
+                ToastUtils.info("缓存正在清除，请稍后重试");
+            } else {
+                ToastUtils.error("缓存未完全清除，请稍后重试");
             }
         });
-        ToastUtils.success("缓存清除成功");
     }
 
     /**

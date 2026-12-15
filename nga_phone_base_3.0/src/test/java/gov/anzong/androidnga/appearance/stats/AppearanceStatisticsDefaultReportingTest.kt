@@ -203,8 +203,21 @@ class AppearanceStatisticsDefaultReportingTest {
         assertTrue(source.contains("ThemeManager.getInstance().isMiuixStyle"))
         assertTrue(source.contains("application.noBackupFilesDir"))
         listOf("setEnabledByUser", "ConsentStatus", "PREFERENCE_KEY", "onConsentChanged", "addListener").forEach {
-            assertFalse("Retired statistics API: $it", source.contains(it))
+            assertFalse("Retired statistics API: $it", source.replace("AutoClearCachePolicy.PREFERENCE_KEY", "").contains(it))
         }
+    }
+
+    @Test fun reporterObservesAllFourSettingsAndKeepsTheRealDefaults() {
+        val source = moduleRoot().resolve("src/main/java/gov/anzong/androidnga/appearance/stats/AppearanceStatisticsReporter.kt").readText()
+        val keys = source.substringAfter("private val SNAPSHOT_KEYS")
+        for (key in listOf("PreferenceKey.KEY_PREDICTIVE_BACK", "AutoClearCachePolicy.PREFERENCE_KEY",
+                "PreferenceKey.KEY_BOARD_SUB_TABS", "PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES")) {
+            assertTrue(key, keys.contains(key))
+        }
+        assertTrue(source.contains("KEY_PREDICTIVE_BACK, false"))
+        assertTrue(source.contains("AutoClearCachePolicy.PREFERENCE_KEY, \"0\""))
+        assertTrue(source.contains("BoardSubTabs.isEnabled()"))
+        assertTrue(source.contains("KEY_GITHUB_AUTO_CHECK_UPDATES, true"))
     }
 
     @Test fun reporterSamplesExistingFiveDimensionOwnersFromAnActualResumedActivity() {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
@@ -113,6 +114,14 @@ private fun PreferenceRow(preference: Preference, revision: Int, onClick: (Prefe
             }
         }
 
+        is EditTextPreference -> ArrowPreference(
+            title = title,
+            summary = preference.summary?.toString()?.takeIf(String::isNotEmpty),
+            enabled = enabled,
+            // The host edits the existing Preference, not a second persisted Compose value.
+            onClick = { onClick(preference) },
+        )
+
         else -> ArrowPreference(
             title = title,
             summary = preference.summary?.toString()?.takeIf(String::isNotEmpty),
@@ -126,4 +135,4 @@ private fun PreferenceRow(preference: Preference, revision: Int, onClick: (Prefe
  * List preferences whose fragment overrides the dialog (the image-domain picker needs a text
  * field next to one option) keep their custom flow; they opt in with [EXTRA_CUSTOM_DIALOG].
  */
-private fun ListPreference.hasCustomDialog(): Boolean = extras.getBoolean(EXTRA_CUSTOM_DIALOG, false)
+private fun ListPreference.hasCustomDialog(): Boolean = hasCustomSettingsDialog()

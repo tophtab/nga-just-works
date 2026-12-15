@@ -92,7 +92,6 @@ private fun MiuixMyProfileSelfScreen(
         }.also { it.setActive(active) }
     }
     val signTicket = remember(lifecycleOwner) { arrayOfNulls<MiuixMyProfileActionFence.EditTicket>(1) }
-    val avatarTicket = remember(lifecycleOwner) { arrayOfNulls<MiuixMyProfileActionFence.EditTicket>(1) }
     val signLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val ticket = signTicket[0]
         signTicket[0] = null
@@ -102,20 +101,10 @@ private fun MiuixMyProfileSelfScreen(
             session.refreshAfterEdit()
         }
     }
-    val avatarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val ticket = avatarTicket[0]
-        avatarTicket[0] = null
-        if (ticket != null && fence.acceptsResult(ticket, result.resultCode, result.data?.getStringExtra("avatar") != null)) {
-            fence.revoke()
-            showMiuixProfileFeedback("头像已提交；若未更新，可能需要重新登录。")
-            session.refreshAfterEdit()
-        }
-    }
     val actions = remember(activity, lifecycleOwner, session, fence) {
         MiuixMyProfileActions(activity, fence, session,
             onEntriesChanged = { inlineEntries = it }, onFeedback = ::showMiuixProfileFeedback,
             launchSignature = { ticket, intent -> signTicket[0] = ticket; signLauncher.launch(intent) },
-            launchAvatar = { ticket, intent -> avatarTicket[0] = ticket; avatarLauncher.launch(intent) },
         )
     }
     SideEffect {
@@ -169,7 +158,6 @@ private fun MiuixMyProfileSelfScreen(
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             session.dispose()
             signTicket[0] = null
-            avatarTicket[0] = null
         }
     }
 
@@ -177,6 +165,7 @@ private fun MiuixMyProfileSelfScreen(
     val owner = state.owner
     val details = state.details
     key(state.ownerKey) {
+        val motion = rememberProfileMotion(visible = active && started.value, ready = details != null)
         val scrollState = rememberLazyListState()
         LazyColumn(
             modifier = modifier.fillMaxSize(),
@@ -186,7 +175,7 @@ private fun MiuixMyProfileSelfScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "account") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth().then(motion.account)) {
                     BasicComponent(
                         title = details?.name ?: owner?.name ?: "未登录",
                         summary = owner?.let { "UID ${it.uid}" }.orEmpty(),
@@ -211,43 +200,42 @@ private fun MiuixMyProfileSelfScreen(
             }
             if (owner == null) {
                 item(key = "guest") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().then(motion.account)) {
                         BasicComponent(title = "个人资料", summary = "登录后可在这里查看账号资料。")
                     }
                 }
             } else {
-                if (state.loading || state.failed || details == null) {
+                if (state.loading || state.failed) {
                     item(key = "load-state") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth().then(motion.account)) {
                             when {
                                 state.loading -> BasicComponent(title = "正在读取个人资料", endActions = { InfiniteProgressIndicator() })
-                                state.failed -> BasicComponent(
+                                else -> BasicComponent(
                                     title = "个人资料加载失败",
                                     summary = if (details == null) "未能读取服务器资料，点击重试。"
                                         else "刷新失败，当前显示本次页面已读取的资料。点击重试。",
                                     onClick = actions.retry(),
                                 )
-                                else -> BasicComponent(title = "个人资料", summary = "正在准备读取服务器资料。")
                             }
                         }
                     }
                 }
                 if (inlineEntries.isNotEmpty()) {
                     item(key = "profile-actions") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth().then(motion.account).animateItem(fadeOutSpec = null)) {
                             MiuixMyProfileActionGrid(inlineEntries)
                         }
                     }
                 }
                 if (details != null) {
                     item(key = "basic-info") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth().then(motion.details)) {
                             MiuixMyProfileInfo(details)
                         }
                     }
                     if (details.adminForums.isNotEmpty()) {
                         item(key = "admin-forums") {
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            Card(modifier = Modifier.fillMaxWidth().then(motion.details)) {
                                 BasicComponent(title = "管理权限", summary = "在以下版面担任版主")
                                 details.adminForums.forEach { forum ->
                                     BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid))
@@ -256,12 +244,12 @@ private fun MiuixMyProfileSelfScreen(
                         }
                     }
                     item(key = "reputation") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth().then(motion.details)) {
                             MiuixMyProfileReputation(details)
                         }
                     }
                     item(key = "signature") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth().then(motion.details)) {
                             Column(Modifier.padding(16.dp)) {
                                 Text("签名", style = MiuixTheme.textStyles.body1)
                                 Spacer(Modifier.height(8.dp))

@@ -58,8 +58,10 @@ public class MiuixRecommendationFloatingPresentationContractTest {
         assertEquals("Keep IME/nav/caption handling in the official window layout", "true",
                 popup.args.get("defaultWindowInsetsPadding"));
         String modifier = popup.args.get("modifier");
-        assertTrue("Do not fake the outer gap with a root padding/offset modifier",
-                modifier == null || "Modifier".equals(modifier));
+        assertTrue("Horizontal display-cutout protection is safe; popup defaults still own the outside gap",
+                modifier == null || "Modifier".equals(modifier)
+                        || "Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))"
+                        .equals(modifier));
         assertFalse("The official all-corner radius is derived from the screen; do not square it",
                 popup.args.containsKey("cornerRadius"));
     }

@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity.compose
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,6 +77,7 @@ class SearchActivity : BaseComposeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isMiuixStyle) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             // The search field lives in the top bar, so the page owns its whole Scaffold.
             setContent {
                 MiuixSearchPage(

@@ -4,20 +4,27 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Rect;
 import android.util.AttributeSet;
+import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
-/**
- * Created by Justwen on 2018/6/8.
- */
+/** Observe the current window's IME without adding or consuming any insets. */
 public class KeyboardLayout extends FrameLayout {
 
     private int mKeyboardHeight;
 
     private boolean mKeyboardActive;
+
+    private boolean mStateKnown;
+
+    private ViewTreeObserver mObservedTree;
+
+    private final ViewTreeObserver.OnGlobalLayoutListener mGlobalLayoutListener = this::observeKeyboard;
 
     private KeyboardLayoutListener mListener;
 
@@ -29,43 +36,69 @@ public class KeyboardLayout extends FrameLayout {
         void onKeyboardStateChanged(boolean isActive, int keyboardHeight);
     }
 
-    private class KeyboardOnGlobalChangeListener implements ViewTreeObserver.OnGlobalLayoutListener {
-
-        int mScreenHeight = 0;
-
-        private int getScreenHeight() {
-            if (mScreenHeight > 0) {
-                return mScreenHeight;
-            }
-            mScreenHeight = getContext().getResources().getDisplayMetrics().heightPixels;
-            return mScreenHeight;
+    private void observeKeyboard() {
+        if (mObservedTree == null) return;
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
+        boolean active;
+        int height;
+        if (insets != null) {
+            active = insets.isVisible(WindowInsetsCompat.Type.ime());
+            height = active ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+        } else {
+            // Pre-insets fallback uses the live window, never a cached physical display height.
+            View decor = ((Activity) getContext()).getWindow().getDecorView();
+            Rect visible = new Rect();
+            decor.getWindowVisibleDisplayFrame(visible);
+            int windowHeight = decor.getHeight();
+            int hiddenHeight = Math.max(0, windowHeight - visible.bottom);
+            int threshold = Math.max((int) (100 * getResources().getDisplayMetrics().density), windowHeight / 5);
+            active = hiddenHeight > threshold;
+            height = active ? hiddenHeight : 0;
         }
+        if (mStateKnown && active == mKeyboardActive && height == mKeyboardHeight) return;
+        mStateKnown = true;
+        mKeyboardActive = active;
+        mKeyboardHeight = height;
+        if (mListener != null) mListener.onKeyboardStateChanged(active, height);
+    }
 
-        @Override
-        public void onGlobalLayout() {
-            Rect rect = new Rect();
-            // 获取当前页面窗口的显示范围
-            ((Activity) getContext()).getWindow().getDecorView().getWindowVisibleDisplayFrame(rect);
-            int screenHeight = getScreenHeight();
-            int keyboardHeight = screenHeight - rect.bottom; // 输入法的高度
-            boolean isActive = false;
-            if (Math.abs(keyboardHeight) > screenHeight / 5) {
-                isActive = true; // 超过屏幕五分之一则表示弹出了输入法
-                mKeyboardHeight = keyboardHeight;
-            }
-            mKeyboardActive = isActive;
-            if (mListener != null) {
-                mListener.onKeyboardStateChanged(isActive, keyboardHeight);
-            }
+    private void registerObserver() {
+        ViewTreeObserver tree = getViewTreeObserver();
+        if (tree == mObservedTree) return;
+        unregisterObserver();
+        mObservedTree = tree;
+        tree.addOnGlobalLayoutListener(mGlobalLayoutListener);
+    }
+
+    private void unregisterObserver() {
+        if (mObservedTree != null && mObservedTree.isAlive()) {
+            mObservedTree.removeOnGlobalLayoutListener(mGlobalLayoutListener);
         }
+        mObservedTree = null;
     }
 
     public KeyboardLayout(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
-        getViewTreeObserver().addOnGlobalLayoutListener(new KeyboardOnGlobalChangeListener());
+        registerObserver();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        registerObserver();
+        ViewCompat.requestApplyInsets(this);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        unregisterObserver();
+        mStateKnown = false;
+        super.onDetachedFromWindow();
     }
 
     public void setListener(KeyboardLayoutListener listener) {
+        if (mListener == listener) return;
         mListener = listener;
+        if (listener != null && mStateKnown) listener.onKeyboardStateChanged(mKeyboardActive, mKeyboardHeight);
     }
 }

@@ -19,7 +19,9 @@ class MiuixProfileFeedbackContractTest {
         }
         val self = File(folder, "MiuixMyProfileScreen.kt").readText()
         assertTrue(self.contains("showMiuixProfileFeedback(\"签名已提交"))
-        assertTrue(self.contains("showMiuixProfileFeedback(\"头像已提交"))
+        val actions = File(folder, "MiuixMyProfileActions.kt").readText()
+        assertTrue("Avatar feedback/confirmation belongs to the shared Flow", actions.contains("AvatarChangeFlow.start(hostActivity)"))
+        assertFalse("Avatar has no legacy ActivityResult toast", self.contains("showMiuixProfileFeedback(\"头像已提交"))
     }
 
     @Test fun originalPublishAndCacheWorkNoLongerRunsFromEveryParentSideEffect() {

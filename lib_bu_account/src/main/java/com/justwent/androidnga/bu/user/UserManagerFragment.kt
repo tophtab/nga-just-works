@@ -3,6 +3,10 @@ package com.justwent.androidnga.bu.user
 import android.os.Bundle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +58,7 @@ class UserManagerFragment : BaseComposeFragment() {
             modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AddAccountItem()
-            LazyColumn {
+            LazyColumn(Modifier.selectableGroup()) {
                 val userList = userListState.value
                 items(userList.size) { index ->
                     AccountItem(userList[index], index)
@@ -70,7 +74,6 @@ class UserManagerFragment : BaseComposeFragment() {
             onAddAccount = {
                 ARouter.getInstance().build(ARouterConstants.ACTIVITY_LOGIN).navigation()
             },
-            onShowProfile = ::showUserProfile,
         )
     }
 
@@ -99,14 +102,18 @@ class UserManagerFragment : BaseComposeFragment() {
 
     @Composable
     private fun AccountItem(user: User, index: Int) {
+        val activeIndex = UserManager.getActiveIndexLiveData().observeAsState()
+        val selected = activeIndex.value == index
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clickable {
-                        showUserProfile(user)
+                    .selectable(selected = selected, role = Role.RadioButton) {
+                        if (activeIndex.value != index && UserManager.getUserListLiveData().value?.getOrNull(index) === user) {
+                            UserManager.setActiveIndex(index)
+                        }
                     }
                     .weight(1f)
                     .padding(top = 4.dp, bottom = 4.dp),
@@ -116,16 +123,7 @@ class UserManagerFragment : BaseComposeFragment() {
                     error = painterResource(id = R.drawable.drawerdefaulticon),
                     placeholder = painterResource(id = R.drawable.drawerdefaulticon),
                 )
-                val activeIndex = UserManager.getActiveIndexLiveData().observeAsState()
-                val selected = (activeIndex.value == index)
-                RadioButton(
-                    selected = selected,
-                    onClick = {
-                        if (!selected) {
-                            UserManager.setActiveIndex(index)
-                        }
-                    }
-                )
+                RadioButton(selected = selected, onClick = null)
 
                 Image(
                     contentScale = ContentScale.Crop,
@@ -133,7 +131,7 @@ class UserManagerFragment : BaseComposeFragment() {
                         .size(36.dp)
                         .clip(shape = CircleShape),
                     painter = avatarPainter,
-                    contentDescription = ""
+                    contentDescription = null
                 )
                 Text(
                     text = user.mNickName,
@@ -148,18 +146,11 @@ class UserManagerFragment : BaseComposeFragment() {
                 Icon(
                     imageVector = Icons.Default.Delete,
                     tint = Color.Gray,
-                    contentDescription = "新增",
+                    contentDescription = stringResource(R.string.miuix_account_delete_title),
                 )
             }
 
         }
 
     }
-
-    private fun showUserProfile(user: User) {
-        ARouter.getInstance().build(ARouterConstants.ACTIVITY_PROFILE)
-            .withString("mode", "username").withString("username", user.mNickName).navigation()
-    }
-
-
 }

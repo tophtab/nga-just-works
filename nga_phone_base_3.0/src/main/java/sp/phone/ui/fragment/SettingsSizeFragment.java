@@ -21,6 +21,7 @@ import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.base.widget.SeekBarEx;
 import sp.phone.common.Constants;
 import gov.anzong.androidnga.ui.miuix.MiuixSizeItem;
+import gov.anzong.androidnga.ui.miuix.MiuixSizeOption;
 import gov.anzong.androidnga.ui.miuix.MiuixSizeSettingsPageKt;
 import kotlin.Unit;
 import sp.phone.common.PhoneConfiguration;
@@ -33,11 +34,11 @@ public class SettingsSizeFragment extends BaseFragment implements  SignSeekBar.O
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        View rootView = inflater.inflate(R.layout.fragment_settings_size, container, false);
-        initView(rootView);
         if (MiuixChromeKt.isMiuixHost(getActivity())) {
             return createMiuixView();
         }
+        View rootView = inflater.inflate(R.layout.fragment_settings_size, container, false);
+        initView(rootView);
         return rootView;
     }
 
@@ -49,41 +50,35 @@ public class SettingsSizeFragment extends BaseFragment implements  SignSeekBar.O
 
     /**
      * Miuix sliders for the same four values; each commits through the PhoneConfiguration
-     * setter the classic SeekBar uses on action up. The classic preview WebView is reused.
+     * setter the classic SeekBar uses on action up.
      */
     private View createMiuixView() {
         List<MiuixSizeItem> items = Arrays.asList(
-                new MiuixSizeItem(getString(R.string.text_size), Constants.TOPIC_TITLE_SIZE_MIN,
+                new MiuixSizeItem(MiuixSizeOption.TOPIC, getString(R.string.text_size), Constants.TOPIC_TITLE_SIZE_MIN,
                         Constants.TOPIC_TITLE_SIZE_MAX, (int) mConfiguration.getTopicTitleSize(),
-                        value -> Unit.INSTANCE,
                         value -> {
                             mConfiguration.setTopicTitleSize(value);
                             return Unit.INSTANCE;
                         }),
-                new MiuixSizeItem(getString(R.string.avatar_size), Constants.AVATAR_SIZE_MIN,
+                new MiuixSizeItem(MiuixSizeOption.AVATAR, getString(R.string.avatar_size), Constants.AVATAR_SIZE_MIN,
                         Constants.AVATAR_SIZE_MAX, mConfiguration.getAvatarSize(),
-                        value -> Unit.INSTANCE,
                         value -> {
                             mConfiguration.setAvatarSize(value);
                             return Unit.INSTANCE;
                         }),
-                new MiuixSizeItem(getString(R.string.emotion_size), Constants.EMOTICON_SIZE_MIN,
+                new MiuixSizeItem(MiuixSizeOption.EMOTICON, getString(R.string.emotion_size), Constants.EMOTICON_SIZE_MIN,
                         Constants.EMOTICON_SIZE_MAX, mConfiguration.getEmoticonSize(),
-                        value -> Unit.INSTANCE,
                         value -> {
                             mConfiguration.setEmoticonSize(value);
                             return Unit.INSTANCE;
                         }),
-                new MiuixSizeItem("帖子内字体大小", 1, 100, mConfiguration.getWebViewTextZoom(),
-                        value -> {
-                            MiuixSizeSettingsPageKt.applyPreviewZoom(mWebView, value);
-                            return Unit.INSTANCE;
-                        },
+                new MiuixSizeItem(MiuixSizeOption.BODY, getString(R.string.miuix_size_body),
+                        1, 100, mConfiguration.getWebViewTextZoom(),
                         value -> {
                             mConfiguration.setWebViewTextZoom(value);
                             return Unit.INSTANCE;
                         }));
-        return MiuixSizeSettingsPageKt.miuixSizeSettingsView(requireActivity(), items, mWebView);
+        return MiuixSizeSettingsPageKt.miuixSizeSettingsView(requireActivity(), items);
     }
 
     private void initView(View rootView) {

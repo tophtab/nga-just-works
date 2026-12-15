@@ -30,7 +30,9 @@ class MiuixHomeNavigationContractTest {
 
     @Test fun sourceContractAllCategoriesAreClickOnlyWithoutChangingSharedOrClassicPager() {
         val home = source(drawer + "MiuixHomeScreen.kt")
-        val all = compact(home.substringAfter("private fun MiuixAllBoardsPage").substringBefore("private fun MiuixHomeAccount"))
+        val all = compact(source(base + "gov/anzong/androidnga/activity/compose/board/ForumBoardView.kt")
+            .substringAfter("fun MiuixForumBoardCategories(").substringBefore("/** Content-only Miuix host"))
+        assertTrue(home.contains("MiuixForumBoardCategories(viewModel, includeSystemBottomInset, contentBottomPadding)"))
         assertTrue("Only this Miuix caller disables category swipes", all.contains("userScrollEnabled=false,"))
         assertTrue(all.contains("MiuixHomeNavigationPolicy.allBoardIndices"))
         assertTrue(all.contains("tabKeys=categories.map{it.id}"))

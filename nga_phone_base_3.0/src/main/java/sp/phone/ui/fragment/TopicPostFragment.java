@@ -24,11 +24,13 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.ui.miuix.MiuixEditorStyle;
+import gov.anzong.androidnga.ui.miuix.MiuixPostEditorOptions;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import gov.anzong.androidnga.base.widget.ProgressBarEx;
 import sp.phone.mvp.contract.TopicPostContract;
 import sp.phone.mvp.presenter.TopicPostPresenter;
 import sp.phone.param.ParamKey;
+import sp.phone.param.PostParam;
 import sp.phone.rxjava.RxEvent;
 import sp.phone.view.editor.InlineMediaDecorator;
 import sp.phone.view.editor.InlineMediaEditText;
@@ -77,10 +79,16 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
 
     private Uri mUploadFilePath;
 
+    private boolean mMiuixEditor;
+    private String mPostAction;
+    private MiuixPostEditorOptions mMiuixOptions;
+
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        mPresenter.setPostParam(getArguments().getParcelable("param"));
+        PostParam postParam = getArguments().getParcelable("param");
+        mPostAction = postParam.getPostAction();
+        mPresenter.setPostParam(postParam);
         registerRxBus();
     }
 
@@ -95,8 +103,9 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         mTitleEditText = rootView.findViewById(R.id.reply_titile_edittext);
         mBodyEditText = rootView.findViewById(R.id.reply_body_edittext);
         mAnonyCheckBox = rootView.findViewById(R.id.anony);
-        if (MiuixChromeKt.isMiuixHost(getActivity())) {
-            MiuixEditorStyle.style(rootView);
+        mMiuixEditor = MiuixChromeKt.isMiuixHost(getActivity());
+        if (mMiuixEditor) {
+            mMiuixOptions = MiuixEditorStyle.style(rootView, mPostAction);
         }
         return rootView;
     }
@@ -108,6 +117,7 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
             if (isChecked) {
                 ToastUtils.info("匿名发帖/回复每次将扣除一百铜币,慎重");
             }
+            syncMiuixOptions();
         });
         mToolbarContainer = view.findViewById(R.id.control_panel);
         mToolbarContainer.setPresenter(mPresenter);
@@ -128,10 +138,13 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         showBody(source, !restoring || draft.getBoolean("wysiwyg", false),
                 restoring ? draft.getInt("selectionStart", source.length()) : source.length(),
                 restoring ? draft.getInt("selectionEnd", source.length()) : source.length());
-        mToolbarContainer.setWysiwygToggleListener(v -> {
-            int[] range = sourceSelection();
-            showBody(getPostBodySource(), !mWysiwyg, range[0], range[1]);
-        });
+        mToolbarContainer.setWysiwygToggleListener(v -> toggleEditorMode());
+        if (mMiuixOptions != null) {
+            mMiuixOptions.setOnVisualChanged(visual -> {
+                if (visual != mWysiwyg) toggleEditorMode();
+            });
+            mMiuixOptions.setOnAnonymousChanged(anonymous -> mAnonyCheckBox.setChecked(anonymous));
+        }
         mMediaDecorator = new InlineMediaDecorator(mBodyEditText);
         super.onViewCreated(view, savedInstanceState);
     }
@@ -149,8 +162,8 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         anchor = Math.max(0, Math.min(source.length(), anchor));
         focus = Math.max(0, Math.min(source.length(), focus));
         mWysiwyg = visual;
-        mBodyModel = visual ? PostBody.parse(source) : null;
-        mBodySpans = visual ? new PostFormatSpans() : null;
+        mBodyModel = visual ? PostBody.parse(source, mMiuixEditor) : null;
+        mBodySpans = visual ? new PostFormatSpans(mMiuixEditor) : null;
         if (visual) {
             anchor = mBodyModel.toDisplay(anchor);
             focus = mBodyModel.toDisplay(focus);
@@ -167,6 +180,19 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         TextView toggle = mToolbarContainer.findViewById(R.id.btn_wysiwyg);
         toggle.setText(visual ? R.string.editor_source : R.string.editor_visual);
         toggle.setContentDescription(getString(visual ? R.string.editor_switch_source : R.string.editor_switch_visual));
+        syncMiuixOptions();
+    }
+
+    private void toggleEditorMode() {
+        if (mBodyEditText == null) return;
+        int[] range = sourceSelection();
+        showBody(getPostBodySource(), !mWysiwyg, range[0], range[1]);
+    }
+
+    private void syncMiuixOptions() {
+        if (mMiuixOptions != null) {
+            mMiuixOptions.setState(mWysiwyg, mAnonyCheckBox.isChecked());
+        }
     }
 
     private String getPostBodySource() {
@@ -194,6 +220,12 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
     public void onDestroyView() {
         mRetainedDraft = new Bundle();
         saveDraft(mRetainedDraft);
+        if (mMiuixOptions != null) {
+            mMiuixOptions.setOnVisualChanged(null);
+            mMiuixOptions.setOnAnonymousChanged(null);
+            mMiuixOptions = null;
+        }
+        mAnonyCheckBox.setOnCheckedChangeListener(null);
         mToolbarContainer.setWysiwygToggleListener(null);
         mBodyEditText.setOnSelectionChangedListener(null);
         mBodyEditText.removeTextChangedListener(mBodyWatcher);
@@ -210,6 +242,7 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
 
     @Override
     public void onPause() {
+        if (mToolbarContainer != null) mToolbarContainer.setEditorResumed(false);
         if (mMediaDecorator != null) mMediaDecorator.suspend();
         super.onPause();
     }
@@ -239,6 +272,7 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
     @Override
     public void formatBodyText(String open, String close) {
         if (mBodyEditText == null) return;
+        if (mToolbarContainer != null) mToolbarContainer.restoreEditorSelection();
         int anchor = Math.max(0, mBodyEditText.getSelectionStart());
         int focus = Math.max(0, mBodyEditText.getSelectionEnd());
         if (!mBodyEditText.hasFocus()) {
@@ -248,6 +282,7 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         if (mWysiwyg && !open.equals("[@")) {
             mBodyModel.format(anchor, focus, open, close);
             mBodySpans.apply(mBodyEditText, mBodyModel);
+            if (mToolbarContainer != null) mToolbarContainer.captureCurrentEditorSelection();
             return;
         }
         // Source mode and NGA's editable mention template wrap, never replace, the selection.
@@ -255,6 +290,7 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
         Editable text = mBodyEditText.getText();
         text.replace(start, end, open + text.subSequence(start, end).toString() + close);
         mBodyEditText.setSelection(anchor + open.length(), focus + open.length());
+        if (mToolbarContainer != null) mToolbarContainer.captureCurrentEditorSelection();
     }
 
     @Override
@@ -306,11 +342,16 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.send) {
-            mPresenter.post(mTitleEditText.getText().toString(), getPostBodySource(), mAnonyCheckBox.isChecked());
+            submitPost();
             return true;
         } else {
             return super.onOptionsItemSelected(item);
         }
+    }
+
+    private void submitPost() {
+        if (mBodyEditText == null || mTitleEditText == null || mAnonyCheckBox == null) return;
+        mPresenter.post(mTitleEditText.getText().toString(), getPostBodySource(), mAnonyCheckBox.isChecked());
     }
 
     @Override
@@ -322,12 +363,15 @@ public class TopicPostFragment extends BaseMvpFragment<TopicPostPresenter> imple
 
     @Override
     public void onResume() {
+        if (mToolbarContainer != null) mToolbarContainer.setEditorResumed(true);
         if (mMediaDecorator != null) mMediaDecorator.resume();
         if (mUploadFilePath != null) {
             mPresenter.startUploadTask(mUploadFilePath);
             mUploadFilePath = null;
         }
-        if (!"new".equals(getArguments().getString(ParamKey.KEY_ACTION))) {
+        if (mMiuixEditor) {
+            if (!"new".equals(mPostAction)) mBodyEditText.requestFocus();
+        } else if (!"new".equals(getArguments().getString(ParamKey.KEY_ACTION))) {
             mTitleEditText.setHint(R.string.titlecannull);
             mBodyEditText.requestFocus();
         }

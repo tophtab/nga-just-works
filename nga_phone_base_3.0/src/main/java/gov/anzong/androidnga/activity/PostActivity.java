@@ -4,22 +4,23 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.ViewGroup;
 
-import androidx.appcompat.app.AlertDialog;
+import androidx.compose.ui.platform.ComposeView;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
 
+import com.alibaba.android.arouter.facade.annotation.Route;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import gov.anzong.androidnga.R;
+import gov.anzong.androidnga.activity.post.MiuixPostAccountSheet;
+import gov.anzong.androidnga.arouter.ARouterConstants;
 import sp.phone.common.User;
 import sp.phone.common.UserManager;
 import sp.phone.common.UserManagerImpl;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.BackgroundColorSpan;
-import android.text.style.StyleSpan;
-
-import com.alibaba.android.arouter.facade.annotation.Route;
-import com.justwen.androidnga.cloud.CloudServerManager;
-
-import gov.anzong.androidnga.R;
-import gov.anzong.androidnga.arouter.ARouterConstants;
 import sp.phone.param.ParamKey;
 import sp.phone.param.PostParam;
 import sp.phone.ui.fragment.TopicPostFragment;
@@ -27,36 +28,59 @@ import sp.phone.ui.fragment.TopicPostFragment;
 @Route(path = ARouterConstants.ACTIVITY_POST)
 public class PostActivity extends BaseActivity {
 
+    private static final String POST_FRAGMENT_TAG = "post_editor";
+    private static final String STATE_ACCOUNT_OPEN = "post_account_open";
+
     private TopicPostFragment mPostFragment;
+    private boolean mRestoreAccountSheet;
+    private ComposeView mAccountSheetView;
+    private MiuixPostAccountSheet.State mAccountState;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         setToolbarEnabled(true);
         super.onCreate(savedInstanceState);
-        setClassicOrMiuixContentView(R.layout.activity_post, R.id.content);
-        setupToolbar();
-        getOnBackPressedDispatcher().addCallback(this, new FragmentBackCallback(
-                () -> mPostFragment != null && mPostFragment.isAdded() && mPostFragment.getView() != null,
-                () -> mPostFragment.onBackPressed(),
-                () -> getOnBackPressedDispatcher().onBackPressed()));
+
         PostParam act = getPostParam();
         if (act.getPostAction() == null) {
             finish();
             return;
         }
         setTitle(getTitleResId(act.getPostAction()));
-        Bundle bundle = new Bundle();
-        bundle.putString(ParamKey.KEY_ACTION, act.getPostAction());
-        bundle.putParcelable("param", act);
-        if (savedInstanceState != null) {
-            bundle.putBundle("savedInstanceState", savedInstanceState);
-        }
-        mPostFragment = new TopicPostFragment();
-        mPostFragment.setArguments(bundle);
-        mPostFragment.setHasOptionsMenu(true);
-        compatActivityAdjustResize(this);
+        mRestoreAccountSheet = savedInstanceState != null && savedInstanceState.getBoolean(STATE_ACCOUNT_OPEN);
 
-        getSupportFragmentManager().beginTransaction().replace(R.id.content, mPostFragment).commit();
+        setClassicOrMiuixContentView(R.layout.activity_post, R.id.content);
+        setupToolbar();
+        if (!isMiuixPage()) compatActivityAdjustResize(this);
+        bindEditor(act, savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, new FragmentBackCallback(
+                () -> mPostFragment != null && mPostFragment.isAdded() && mPostFragment.getView() != null,
+                () -> {
+                    if (mAccountState != null) {
+                        mAccountState.requestDismiss();
+                        return true;
+                    }
+                    return mPostFragment.onBackPressed();
+                },
+                () -> getOnBackPressedDispatcher().onBackPressed()));
+    }
+
+    private void bindEditor(PostParam act, Bundle savedInstanceState) {
+        Fragment restored = getSupportFragmentManager().findFragmentByTag(POST_FRAGMENT_TAG);
+        if (restored == null) restored = getSupportFragmentManager().findFragmentById(R.id.content);
+        if (restored instanceof TopicPostFragment) {
+            mPostFragment = (TopicPostFragment) restored;
+        } else {
+            Bundle bundle = new Bundle();
+            bundle.putString(ParamKey.KEY_ACTION, act.getPostAction());
+            bundle.putParcelable("param", act);
+            if (savedInstanceState != null) bundle.putBundle("savedInstanceState", savedInstanceState);
+            mPostFragment = new TopicPostFragment();
+            mPostFragment.setArguments(bundle);
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.content, mPostFragment, POST_FRAGMENT_TAG).commitNow();
+        }
+        mPostFragment.setHasOptionsMenu(true);
     }
 
     @Override
@@ -64,10 +88,15 @@ public class PostActivity extends BaseActivity {
         return isMiuixStyle();
     }
 
-    /**
-     * The classic toolbar carries an account spinner. The Miuix top app bar has no slot for it,
-     * so the same choice is offered as an options-menu entry while more than one account exists.
-     */
+    @Override
+    protected void onResumeFragments() {
+        super.onResumeFragments();
+        if (mRestoreAccountSheet && !isFinishing()) {
+            mRestoreAccountSheet = false;
+            showAccountChooser();
+        }
+    }
+
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         boolean created = super.onCreateOptionsMenu(menu);
@@ -88,41 +117,63 @@ public class PostActivity extends BaseActivity {
     }
 
     private void showAccountChooser() {
+        if (!isMiuixPage() || isFinishing() || isDestroyed() || mAccountSheetView != null
+                || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) return;
         UserManager manager = UserManagerImpl.getInstance();
-        java.util.List<User> users = manager.getUserList();
-        CharSequence[] names = new CharSequence[users.size()];
-        for (int i = 0; i < names.length; i++) {
-            names[i] = users.get(i).getNickName();
+        List<User> snapshot = new ArrayList<>(manager.getUserList());
+        if (snapshot.size() <= 1) return;
+        List<String> names = new ArrayList<>(snapshot.size());
+        for (User user : snapshot) {
+            String name = user.getNickName();
+            names.add(name == null ? "" : name);
         }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.miuix_switch_account)
-                .setSingleChoiceItems(names, manager.getActiveUserIndex(), (dialog, which) -> {
-                    if (which != manager.getActiveUserIndex()) {
-                        manager.setActiveUser(which);
-                    }
-                    dialog.dismiss();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        final MiuixPostAccountSheet.State state = new MiuixPostAccountSheet.State(snapshot.size());
+        mAccountState = state;
+        mAccountSheetView = MiuixPostAccountSheet.createView(this, names, manager.getActiveUserIndex(), state,
+                which -> {
+                    if (isFinishing() || isDestroyed()
+                            || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) return;
+                    List<User> current = manager.getUserList();
+                    if (which < 0 || which >= current.size() || current.get(which) != snapshot.get(which)) return;
+                    if (which != manager.getActiveUserIndex()) manager.setActiveUser(which);
+                    invalidateOptionsMenu();
+                },
+                () -> clearAccountChooser(state));
+        ((ViewGroup) findViewById(android.R.id.content)).addView(mAccountSheetView,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void clearAccountChooser(MiuixPostAccountSheet.State expected) {
+        if (mAccountState != expected) return;
+        ComposeView view = mAccountSheetView;
+        mAccountState = null;
+        mAccountSheetView = null;
+        if (view != null) {
+            view.disposeComposition();
+            if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        }
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+        outState.putBoolean(STATE_ACCOUNT_OPEN, mAccountState != null && mAccountState.getShow());
+        // FragmentManager owns the editor's saved state. Calling it again here loses selections
+        // and duplicates draft saves on view recreation.
         super.onSaveInstanceState(outState);
-        mPostFragment.onSaveInstanceState(outState);
+    }
+
+    @Override
+    protected void onDestroy() {
+        clearAccountChooser(mAccountState);
+        super.onDestroy();
     }
 
     private int getTitleResId(String action) {
-        if (action == null) {
-            CloudServerManager.putCrashData(this, "post_intent", getIntent().toString());
-        }
         switch (action) {
             case "reply":
-                return R.string.reply_thread;
-            case "modify":
-                return R.string.modify_thread;
-            default:
-                return R.string.new_thread;
+            case "quote": return R.string.reply_thread;
+            case "modify": return R.string.modify_thread;
+            default: return R.string.new_thread;
         }
     }
 
@@ -135,18 +186,12 @@ public class PostActivity extends BaseActivity {
         String action = intent.getStringExtra(ParamKey.KEY_ACTION);
         String prefix = intent.getStringExtra("prefix");
         String stid = intent.getStringExtra(ParamKey.KEY_STID);
-        if (prefix != null && prefix.startsWith("[quote][pid=") && prefix.endsWith("[/quote]\n")) {
-            SpannableString spanString = new SpannableString(prefix);
-            spanString.setSpan(new BackgroundColorSpan(-1513240), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            spanString.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), prefix.indexOf("[b]Post by"), prefix.indexOf("):[/b]") + 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            prefix = spanString.toString();
-        }
-        PostParam act = new PostParam(tid, "", "");
+        // Keep the actual caller-supplied quote/source unchanged. Styling belongs to the editor;
+        // a temporary SpannableString converted straight back to String cannot style it anyway.
+        PostParam act = new PostParam(tid, title, prefix);
         act.setPostAction(action);
-        act.setPostFid(fid);
         act.setPostPid(pid);
-        act.setPostContent(prefix);
-        act.setPostSubject(title);
+        act.setPostFid(fid);
         act.setStid(stid);
         return act;
     }
