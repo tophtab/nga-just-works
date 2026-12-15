@@ -10,12 +10,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
@@ -35,8 +44,10 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
@@ -67,7 +78,10 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MiuixTheme.colorScheme.surface)
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        )
                         .padding(start = MiuixCardHorizontalMargin, end = MiuixCardHorizontalMargin, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -85,11 +99,22 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                 }
             },
         ) { padding ->
+            val contentPadding = miuixListPadding(padding, extraBottom = 24.dp)
+            val contentInsets = PaddingValues(
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() - 24.dp,
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = padding.calculateTopPadding())
-                    .verticalScroll(rememberScrollState()),
+                    .windowInsetsPadding(
+                        WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+                    )
+                    .padding(contentInsets)
+                    .consumeWindowInsets(contentInsets)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
             ) {
                 TabRowWithContour(
                     tabs = viewModel.searchData.map { it.first },
@@ -203,7 +228,7 @@ internal fun SearchHistoryContent(
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = MiuixCardHorizontalMargin),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -271,19 +296,25 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
             .clip(CircleShape)
             .background(colors.surfaceContainerHigh)
             .clickable(onClick = onClick)
-            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = text, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceContainer)
-        Icon(
-            imageVector = MiuixIcons.Close,
-            contentDescription = "删除",
-            tint = colors.onSurfaceVariantSummary,
-            modifier = Modifier
-                .padding(start = 6.dp)
-                .size(16.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onDelete),
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2,
+            color = colors.onSurfaceContainer,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
         )
+        IconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
+            Icon(
+                imageVector = MiuixIcons.Close,
+                contentDescription = "删除",
+                tint = colors.onSurfaceVariantSummary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }

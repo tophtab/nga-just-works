@@ -81,9 +81,12 @@ public class BoardSubTabsContractTest {
         assertFalse("Do not duplicate public-row equal-width measurement", bar.contains("rememberTextMeasurer("));
         String homepage = compact(repositorySource("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/activity/compose/drawer/MiuixHomeScreen.kt"));
         String allBoards = compact(repositorySource("lib_base_ui_compose/src/main/java/com/justwen/androidnga/ui/compose/widget/TabLayoutWithPager.kt"));
-        assertTrue(homepage.contains("TabLayoutWithPager("));
+        String categories = compact(repositorySource("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/activity/compose/board/ForumBoardView.kt"));
+        assertTrue("Home category body must delegate to the board-owned blur host", homepage.contains("MiuixForumBoardCategories(viewModel,includeSystemBottomInset,contentBottomPadding)"));
+        assertTrue("Keep category tabs on the existing shared pager", categories.contains("TabLayoutWithPager("));
         assertTrue(allBoards.contains("MiuixReorderableTabRow("));
         assertTrue(allBoards.contains("MiuixTab("));
+        assertTrue("Board pages opt into a background-only sibling", categories.contains("BoardTabBlurSurface(boardSurface,renderTabs)"));
     }
 
     @Test public void homeOnlyIsRemovedBeforeEitherHeaderCanReserveHeight() throws Exception {

@@ -11,7 +11,7 @@ internal class MiuixMyProfileSession(
     private var disposed = false
     private var generation = 0L
     private var scheduled: MiuixMyProfileCancel? = null
-    private var editedOwnerKey: Any? = null
+    private var forcedOwnerKey: Any? = null
 
     /** Visibility and STOP both retire requests while retaining this owner's successful snapshot. */
     fun setActive(value: Boolean) {
@@ -56,11 +56,12 @@ internal class MiuixMyProfileSession(
                 // active-index may have fired before activeUser was assigned; re-read the
                 // independent list/index snapshot only after that notification batch settles.
                 controller.select(readOwner())
-                val edited = editedOwnerKey === controller.state.ownerKey
-                editedOwnerKey = null
-                // Page/account notifications restore a successful snapshot without network.
-                // Explicit refresh and editor returns remain the only forced reload paths.
-                if (force || edited || controller.state.details == null) controller.load(force || edited)
+                val requested = forcedOwnerKey === controller.state.ownerKey
+                forcedOwnerKey = null
+                // A shared own-profile hit is synchronous; only an expired/missing success may
+                // revalidate on entry. Other-profile routes retain their existing page behavior.
+                if (force || requested || controller.state.details == null || controller.hasSelfProfileCache)
+                    controller.load(force || requested)
             }
         }
         if (!delivered && ticket == generation) scheduled = request else request.cancel()
@@ -75,21 +76,29 @@ internal class MiuixMyProfileSession(
     fun dispose() {
         stop()
         disposed = true
-        editedOwnerKey = null
-        controller.select(null)
+        forcedOwnerKey = null
+        controller.dispose()
     }
 
     /** Result can arrive before ON_START. Keep its forced refresh scoped to the same owner. */
     fun refreshAfterEdit() {
         if (disposed) return
         controller.select(readOwner())
-        editedOwnerKey = controller.state.ownerKey
+        controller.invalidateDetails()
+        forcedOwnerKey = controller.state.ownerKey
         settle(force = false)
     }
 
     fun refresh() {
         if (disposed) return
         controller.select(readOwner())
-        settle(force = true)
+        if (controller.hasSelfProfileCache) {
+            controller.prepareRefresh()
+            // Preserve explicit intent across STOP and same-owner index/list re-emissions.
+            forcedOwnerKey = controller.state.ownerKey
+            settle(force = false)
+        } else {
+            settle(force = true)
+        }
     }
 }

@@ -38,6 +38,14 @@ public final class MiuixPostMetadata {
     private static final Pattern AUTHOR_ENTITY = Pattern.compile("&(amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);");
     private static final Pattern PID = Pattern.compile("\\[pid=(\\d+)(?:,(\\d+),(\\d+))?\\].*", FLAGS);
     private static final Pattern TID = Pattern.compile("\\[tid=(\\d+)\\].*", FLAGS);
+    // Link coordinates must finish at their own opening tag. Wildcards here can
+    // cross a PID-only tag and hide every intervening body character in href.
+    // UID nickname contents are opaque, just as they are in metadata headers.
+    private static final Pattern POST_LINK = Pattern.compile(
+            "(?>\\[uid=-?\\d{1,50}\\][\\s\\S]*?\\[/uid\\])"
+                    + "|\\[pid=(?<pid>\\d{1,50})(?:,(?<replyTid>\\d{1,50}),(?<page>\\d{1,50}))?\\]"
+                    + "(?<replyText>[^\\[\\]]*)\\[/pid\\]"
+                    + "|\\[tid=(?<tid>\\d{1,50})\\](?<topicText>[^\\[\\]]*)\\[/tid\\]", FLAGS);
     private static final Pattern COLLAPSE_TAG = Pattern.compile("\\[collapse(?:=([^\\]]*))?\\]|\\[/collapse\\]", FLAGS);
 
     private MiuixPostMetadata() { }
@@ -107,6 +115,30 @@ public final class MiuixPostMetadata {
         return "<a href='" + href.replace("'", "&#39;").replace("\"", "&quot;")
                 .replace("<", "&lt;").replace(">", "&gt;")
                 + "' style='font-weight: bold;color:#3181f4'>[" + displayText(text) + "]</a>";
+    }
+
+    /** Decode bare targets without borrowing coordinates/body from a later tag. */
+    static String preparePostLinks(String source, Prepared prepared, String host) {
+        String safeHost = safeForumHost(host);
+        Matcher link = POST_LINK.matcher(source);
+        StringBuffer result = new StringBuffer();
+        while (link.find()) {
+            String pid = link.group("pid");
+            String tid = link.group("tid");
+            if (pid == null && tid == null) continue; // An opaque UID nickname.
+            String text = link.group(pid == null ? "topicText" : "replyText");
+            if (text.isEmpty()) text = pid == null ? "Topic" : "Reply";
+            String replyTid = link.group("replyTid");
+            String path = pid == null ? "read.php?tid=" + tid
+                    : replyTid == null ? "read.php?pid=" + pid
+                    : "read.php?searchpost=1&pid=" + pid + "&tid=" + replyTid;
+            // Labels are encoded source, unlike semantic row.author values.
+            String name = authorName(text);
+            String html = safeHost == null ? "[" + displayText(name) + "]" : classicLink(safeHost + path, name);
+            link.appendReplacement(result, Matcher.quoteReplacement(prepared.protect(html)));
+        }
+        link.appendTail(result);
+        return result.toString();
     }
 
     static Prepared prepare(String source, String host) {

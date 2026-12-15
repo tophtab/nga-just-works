@@ -19,13 +19,14 @@ fun MiuixDialogButtons(
     confirmEnabled: Boolean = true,
 ) {
     Row {
-        TextButton(text = dismissText, onClick = onDismiss, modifier = Modifier.weight(1f))
+        TextButton(text = dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), minHeight = 48.dp)
         Spacer(Modifier.width(20.dp))
         TextButton(
             text = confirmText,
             onClick = onConfirm,
             enabled = confirmEnabled,
             modifier = Modifier.weight(1f),
+            minHeight = 48.dp,
             colors = ButtonDefaults.textButtonColorsPrimary(),
         )
     }

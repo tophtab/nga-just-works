@@ -6,8 +6,9 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import com.justwent.androidnga.bu.UserManager
+import androidx.fragment.app.FragmentActivity
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.activity.AvatarPostActivity
+import gov.anzong.androidnga.activity.AvatarChangeFlow
 import gov.anzong.androidnga.activity.TopicListActivity
 import java.lang.ref.WeakReference
 import sp.phone.common.PhoneConfiguration
@@ -35,7 +36,6 @@ internal class MiuixMyProfileActions(
     private var onEntriesChanged: (List<MiuixDrawerEntry>) -> Unit,
     private var onFeedback: (String?) -> Unit,
     private var launchSignature: (MiuixMyProfileActionFence.EditTicket, Intent) -> Unit,
-    private var launchAvatar: (MiuixMyProfileActionFence.EditTicket, Intent) -> Unit,
 ) {
     private val activity = WeakReference(activity)
     private var dialog: AiSummaryDialog? = null
@@ -69,7 +69,6 @@ internal class MiuixMyProfileActions(
         clearPublishedEntries()
         activity.clear()
         launchSignature = { _, _ -> }
-        launchAvatar = { _, _ -> }
         onEntriesChanged = {}
         onFeedback = {}
     }
@@ -209,14 +208,25 @@ internal class MiuixMyProfileActions(
                     if (host() != null && fence.current(lease)?.details?.uid == uid) "profile:$uid" else null
                 }
             }
-            Action.SIGNATURE, Action.AVATAR -> if (details != null) withHost {
+            Action.SIGNATURE -> if (details != null) withHost {
                 val ticket = fence.beginEdit(lease, action) ?: return@withHost
                 val intent = Intent().apply {
-                    putExtra("prefix", details.signature) // Both legacy launchers pass the original signature.
-                    setClass(this@withHost, if (action == Action.AVATAR) AvatarPostActivity::class.java
-                        else PhoneConfiguration.getInstance().signPostActivityClass)
+                    putExtra("prefix", details.signature)
+                    setClass(this@withHost, PhoneConfiguration.getInstance().signPostActivityClass)
                 }
-                if (action == Action.AVATAR) launchAvatar(ticket, intent) else launchSignature(ticket, intent)
+                launchSignature(ticket, intent)
+            }
+            Action.AVATAR -> if (details != null) withHost {
+                val hostActivity = this as? FragmentActivity ?: return@withHost
+                val ticket = fence.beginEdit(lease, action) ?: return@withHost
+                AvatarChangeFlow.start(hostActivity) {
+                    (host() as? FragmentActivity)?.runOnUiThread {
+                        if (host() != null && fence.acceptsAvatarCompletion(ticket)) {
+                            fence.revoke()
+                            session.refreshAfterEdit()
+                        }
+                    }
+                }
             }
         }
     }

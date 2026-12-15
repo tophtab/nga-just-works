@@ -24,12 +24,12 @@ class EditorFormatMenuContractTest(unittest.TestCase):
     def test_miuix_uses_its_own_content_before_binding_classic_controls(self):
         source = PANEL.read_text()
         self.assertIn("MiuixFormatMenu", source, "Miuix still exposes the classic format table")
-        self.assertIn("isMiuixStyle()", source)
-        miuix = source.index("if (ThemeManager.getInstance().isMiuixStyle())")
+        self.assertNotIn("ThemeManager.getInstance()", source)
+        miuix = source.index("if (getChildCount() == 0)")
         classic = source.index("findViewById(R.id.btn_at)")
         self.assertLess(miuix, classic)
         self.assertIn("return;", source[miuix:classic])
-        self.assertIn("removeAllViews()", source[miuix:classic])
+        self.assertNotIn("removeAllViews()", source[miuix:classic])
         self.assertIn("addView(mMiuixMenu", source[miuix:classic])
         self.assertTrue(MENU.is_file(), "The menu must be a real production component")
         menu = MENU.read_text()
@@ -38,6 +38,16 @@ class EditorFormatMenuContractTest(unittest.TestCase):
         self.assertIn("top.yukonga.miuix.kmp.basic.Button", menu)
         for operation in ("At", "Quote", "Url", "Bold", "Italic", "UnderLine", "DeleteLine", "Collapse"):
             self.assertIn("insert" + operation + "Format()", menu)
+
+    def test_miuix_does_not_inflate_the_classic_table_on_first_tap(self):
+        style = (MAIN / 'java/gov/anzong/androidnga/ui/miuix/MiuixEditorStyle.kt').read_text()
+        self.assertIn('R.layout.layout_toolbar_panel_miuix_text', style)
+        layout = ET.parse(MAIN / 'res/layout/layout_toolbar_panel_miuix_text.xml').getroot()
+        self.assertEqual('sp.phone.view.toolbar.FormattedControlPanel', layout.tag)
+        self.assertEqual('@+id/panel_super_text', layout.get(ANDROID + 'id'))
+        self.assertEqual('gone', layout.get(ANDROID + 'visibility'))
+        self.assertEqual(0, len(layout))
+        self.assertNotIn('removeAllViews()', PANEL.read_text())
 
     def test_classic_layout_keeps_all_existing_controls_and_root_owner(self):
         # Trusted local project resources only; no network/external XML input.

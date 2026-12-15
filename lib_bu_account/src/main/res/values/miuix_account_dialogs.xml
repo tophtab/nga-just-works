@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_account_delete_title">删除账号</string>
+    <string name="miuix_account_delete_action">删除</string>
+    <string name="miuix_account_delete_message">确定删除 %1$s（UID %2$s）？</string>
+    <string name="miuix_account_name_fallback">账号</string>
+    <string name="miuix_login_confirmation_title">网页确认</string>
+</resources>

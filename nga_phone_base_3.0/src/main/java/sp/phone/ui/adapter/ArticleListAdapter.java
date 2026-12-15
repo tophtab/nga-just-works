@@ -36,6 +36,7 @@ import sp.phone.http.bean.ThreadData;
 import sp.phone.http.bean.ThreadRowInfo;
 import sp.phone.mvp.model.thread.ArticleQuote;
 import sp.phone.mvp.model.thread.ArticleRowPresentation;
+import sp.phone.replycontext.ReplyContextBody;
 import sp.phone.profile.AuthorLocationRepository;
 import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.rxjava.RxUtils;
@@ -69,6 +70,14 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
 
     /** notifyItemChanged payload: only the score and the vote state of the floor changed. */
     public static final Object PAYLOAD_VOTE = new Object();
+    public static final Object PAYLOAD_REPLY_CONTEXT = new Object();
+
+    public interface ReplyContextProvider {
+        ReplyContextBody get(ThreadData snapshot, ThreadRowInfo row);
+    }
+    private ReplyContextProvider mReplyContextProvider;
+
+    public void setReplyContextProvider(ReplyContextProvider provider) { mReplyContextProvider = provider; }
 
     private Context mContext;
 
@@ -451,6 +460,11 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
     @Override
     public void onBindViewHolder(@NonNull ArticleViewHolder holder, int position,
                                  @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.stream().allMatch(item -> item == PAYLOAD_REPLY_CONTEXT)) {
+            ThreadRowInfo row = mData == null ? null : mData.getRowList().get(position);
+            if (row != null) onBindContentView(holder, row, position);
+            return;
+        }
         if (!payloads.isEmpty() && payloads.stream().allMatch(item -> item == PAYLOAD_VOTE)) {
             ThreadRowInfo row = mData.getRowList().get(position);
             if (row != null) onBindVote(holder, row, true);
@@ -556,6 +570,9 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
 
     private void onBindContentView(ArticleViewHolder holder, ThreadRowInfo row, int position) {
         String html = row.getFormattedHtmlData();
+        ReplyContextBody context = mReplyContextProvider == null || TextUtils.isEmpty(html)
+                ? null : mReplyContextProvider.get(mData, row);
+        if (context != null) html = context.attachTo(html);
         boolean hasHtml = !TextUtils.isEmpty(html);
         holder.contentTextView.setVisibility(hasHtml ? View.GONE : View.VISIBLE);
         holder.contentContainer.setVisibility(hasHtml ? View.VISIBLE : View.GONE);
@@ -571,7 +588,8 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
                 holder.contentContainer.addView(localWebView);
             }
             holder.contentTV = localWebView;
-            holder.contentTV.getWebViewClientEx().setImgUrls(row.getImageUrls());
+            holder.contentTV.getWebViewClientEx().setImgUrls(context == null
+                    ? row.getImageUrls() : context.imageUrls(row.getImageUrls()));
             holder.contentTV.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
         } else {
             holder.contentContainer.removeView(holder.contentTV);

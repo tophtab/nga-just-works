@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.DialogInterface;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 
 import androidx.appcompat.app.AlertDialog;
@@ -13,13 +14,39 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
+import org.junit.Before;
+import org.junit.After;
 import org.junit.runner.RunWith;
 
 import gov.anzong.androidnga.activity.SettingsActivity;
+import gov.anzong.androidnga.base.util.PreferenceUtils;
+import gov.anzong.androidnga.common.PreferenceKey;
+import sp.phone.common.Constants;
 
 /** Exercises the real DialogFragment lifecycle, including BaseDialogFragment.onResume. */
 @RunWith(AndroidJUnit4.class)
 public class AvatarDialogFragmentInstrumentedTest {
+    private String previousUiStyle;
+
+    @Before
+    public void selectClassicForTheseNativeDialogRegressions() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            SharedPreferences preferences = PreferenceUtils.getDefaultPreferences();
+            previousUiStyle = preferences.getString(PreferenceKey.KEY_UI_STYLE, null);
+            preferences.edit().putString(PreferenceKey.KEY_UI_STYLE, Constants.UI_STYLE_CLASSIC).commit();
+        });
+    }
+
+    @After
+    public void restoreAppearance() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            SharedPreferences.Editor editor = PreferenceUtils.getDefaultPreferences().edit();
+            if (previousUiStyle == null) editor.remove(PreferenceKey.KEY_UI_STYLE);
+            else editor.putString(PreferenceKey.KEY_UI_STYLE, previousUiStyle);
+            editor.commit();
+        });
+    }
+
     @Test
     public void restoredAvatarStillClosesAfterItsListenerIsRebound() {
         try (ActivityScenario<SettingsActivity> scenario = ActivityScenario.launch(SettingsActivity.class)) {

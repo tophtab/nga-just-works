@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -91,7 +96,8 @@ internal fun MiuixGithubUpdateSheet(
 
     WindowDialog(
         show = show,
-        modifier = Modifier.testTag("github_update_floating_surface"),
+        modifier = Modifier.testTag("github_update_floating_surface")
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         outsideMargin = DialogDefaults.outsideMargin,
         insideMargin = DpSize(24.dp, 24.dp),
         defaultWindowInsetsPadding = true,

@@ -46,7 +46,8 @@ public class ForumBasicDecoder implements IForumDecoder {
 
         final String styleLeft = "<div style='float:left' >";
         final String styleRight = "<div style='float:right' >";
-        content = StringUtils.replaceAll(content, ignoreCaseTag + "&amp;", "&");
+        // The HTML parser owns entity decoding. Unescaping &amp; here would
+        // decode encoded body text twice (for example &amp;lt; becomes &lt;).
         content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[l\\]", styleLeft);
         content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[/l\\]", endDiv);
         // content = StringUtils.replaceAll(content, "\\[L\\]", styleLeft);
@@ -62,14 +63,16 @@ public class ForumBasicDecoder implements IForumDecoder {
         content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[align=center\\]", styleAlignCenter);
         content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[/align\\]", endDiv);
 
+        // Keep the legacy incomplete triplet-header layout, but never let
+        // coordinate wildcards reach across a PID-only tag or a nested quote.
         content = StringUtils.replaceAll(content,
                 ignoreCaseTag
-                        + "\\[b\\]Reply to \\[pid=(.+?),(.+?),(.+?)\\]Reply\\[/pid\\] (.+?)\\[/b\\]",
+                        + "\\[b\\]Reply to \\[pid=(\\d{1,50}),(\\d{1,50}),(\\d{1,50})\\]Reply\\[/pid\\] "
+                        + "((?:(?!\\[/?(?:b|quote)\\]).)+?)\\[/b\\]",
                 "[quote][b]<a href='" + htmlData.getNGAHost() + "read.php?searchpost=1&pid=$1&tid=$2' style='font-weight: bold;color:#3181f4'>[Reply]</a> $4[/b][/quote]");
 
-        content = StringUtils.replaceAll(content,
-                ignoreCaseTag + "\\[pid=(.+?),(.+?),(.+?)\\]Reply\\[/pid\\]",
-                "<a href='" + htmlData.getNGAHost() + "read.php?searchpost=1&pid=$1&tid=$2' style='font-weight: bold;color:#3181f4'>[Reply]</a>");
+        content = MiuixPostMetadata.preparePostLinks(content, metadata,
+                htmlData == null ? null : htmlData.getNGAHost());
 
         // 某些帖子会导致这个方法卡住, 暂时不清楚原因, 和这个方法的作用.... by elrond
         /*content = StringUtils.replaceAll(content, 
@@ -88,11 +91,8 @@ public class ForumBasicDecoder implements IForumDecoder {
         // content = StringUtils.replaceAll(content, 
         // ignoreCaseTag +"\\[pid=\\d+,\\d+,\\d\\]Reply\\[/pid\\]", "Reply");
 
-        // topic
-        content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[tid=\\d+\\]Topic\\[/pid\\]",
-                "Topic");
-        content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[tid=?(\\d{0,50})\\]Topic\\[/tid\\]",
-                "<a href='" + htmlData.getNGAHost() + "read.php?tid=$1' style='font-weight: bold;color:#3181f4'>[Topic]</a>");
+        // Bare numeric Topic links are handled with PID links above. Do not
+        // repair a mismatched [/pid] or accept an empty TID as a real target.
         // reply
         // s =
         // s.replaceAll("\\[b\\]Reply to \\[pid=\\d+\\]Reply\\[/pid\\] (Post by .+ \\(\\d{4,4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\))\\[/b\\]"
@@ -138,16 +138,7 @@ public class ForumBasicDecoder implements IForumDecoder {
         content = StringUtils.replaceAll(content, ignoreCaseTag
                         + "\\[hip\\](.+?)\\[\\/hip\\]",
                 "$1");
-        content = StringUtils.replaceAll(content, ignoreCaseTag + "\\[tid=?(\\d{0,50})\\](.+?)\\[/tid\\]",
-                "<a href='" + htmlData.getNGAHost() + "read.php?tid=$1' style='font-weight: bold;color:#3181f4'>[$2]</a>");
-        content = StringUtils.replaceAll(content,
-                ignoreCaseTag
-                        + "\\[pid=(.+?)\\]\\[/pid\\]",
-                "<a href='" + htmlData.getNGAHost() + "read.php?pid=$1' style='font-weight: bold;color:#3181f4'>[Reply]</a>");
-        content = StringUtils.replaceAll(content,
-                ignoreCaseTag
-                        + "\\[pid=(.+?)\\](.+?)\\[/pid\\]",
-                "<a href='" + htmlData.getNGAHost() + "read.php?pid=$1' style='font-weight: bold;color:#3181f4'>[$2]</a>");
+        // PID/TID links were validated and protected before legacy BBCode passes.
         // flash
         content = StringUtils.replaceAll(content,
                 ignoreCaseTag + "\\[flash\\](http[^\\[|\\]]+)\\[/flash\\]",
@@ -298,7 +289,7 @@ public class ForumBasicDecoder implements IForumDecoder {
     }
 
     private static String escapeMediaAttribute(String value) {
-        return value.replace("&", "&amp;").replace("'", "&#39;")
-                .replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;");
+        // Relative media, like body text, still carries one encoded HTML layer.
+        return MiuixPostMetadata.escapeText(value);
     }
 }

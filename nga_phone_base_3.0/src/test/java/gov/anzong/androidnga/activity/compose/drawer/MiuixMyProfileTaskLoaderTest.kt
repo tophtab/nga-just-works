@@ -60,14 +60,16 @@ class MiuixMyProfileTaskLoaderTest {
     @Test fun productionAdapterFeedsControllerAndLateAccountAIsRejected() {
         val callbacks = mutableListOf<OnHttpCallBack<ProfileData>>()
         var cancellations = 0
-        val loader = MiuixMyProfileTaskLoader { _, callback ->
+        var selectedOwner = MiuixMyProfileOwner.create("101", "A", null, "session-a")
+        val loader = MiuixMyProfileTaskLoader(cache = MiuixMyProfileCache(), readOwner = { selectedOwner }) { _, callback ->
             callbacks += callback
             MiuixMyProfileCancel { cancellations++ }
         }
         val controller = MiuixMyProfileController(loader) {}
-        controller.select(MiuixMyProfileOwner.create("101", "A", null, "session-a"))
+        controller.select(selectedOwner)
         controller.load()
-        controller.select(MiuixMyProfileOwner.create("202", "B", null, "session-b"))
+        selectedOwner = MiuixMyProfileOwner.create("202", "B", null, "session-b")
+        controller.select(selectedOwner)
         controller.load()
         assertEquals(1, cancellations)
         callbacks[0].onSuccess(ProfileData().apply { uid = "101"; userName = "A late" })

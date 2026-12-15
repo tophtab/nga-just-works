@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_dialog_report_reason">举报理由</string>
+    <string name="input_dialog_send">发送</string>
+    <string name="input_dialog_sending">发送中…</string>
+    <string name="input_dialog_comment_hint">贴条内容</string>
+    <string name="input_dialog_comment_length">贴条内容长度必须在6~650字节范围内</string>
+    <string name="input_dialog_page">页数</string>
+    <string name="input_dialog_floor">楼层</string>
+    <string name="input_dialog_jump_hint">输入页数或楼层</string>
+    <string name="input_dialog_jump_range">可输入 %1$d–%2$d</string>
+    <string name="input_dialog_jump_invalid">请输入范围内的整数</string>
+</resources>

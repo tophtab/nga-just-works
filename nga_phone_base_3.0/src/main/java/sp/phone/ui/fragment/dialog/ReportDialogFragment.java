@@ -5,6 +5,10 @@ import android.app.Dialog;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import androidx.fragment.app.DialogFragment;
 
@@ -22,6 +26,38 @@ import sp.phone.task.ReportTask;
  * @author Justwen
  */
 public class ReportDialogFragment extends DialogFragment {
+    private boolean mMiuix;
+    private final MiuixInputDialogState mMiuixDialogState = new MiuixInputDialogState();
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        mMiuix = MiuixInputDialogHost.isMiuixHost(this);
+        if (mMiuix) setShowsDialog(false);
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        if (!mMiuix) return super.onCreateView(inflater, container, savedInstanceState);
+        return MiuixInputDialogHost.createTextView(this, mMiuixDialogState, value -> {
+            report(value);
+            return true;
+        });
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (mMiuix) MiuixInputDialogHost.attach(this, mMiuixDialogState);
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (mMiuix) MiuixInputDialogHost.detach(getView());
+        super.onDestroyView();
+    }
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {

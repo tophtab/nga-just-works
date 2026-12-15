@@ -297,41 +297,10 @@ STUBS["gov/anzong/androidnga/R.java"] = (
 
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    java_home = Path(os.environ.get("JAVA_HOME", "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"))
-    javac, java = java_home / "bin/javac", java_home / "bin/java"
-    if not javac.is_file() or not java.is_file():
-        raise SystemExit("Set JAVA_HOME to an installed JDK; this probe never installs one.")
-    sources = []
-    for name, content in STUBS.items():
-        path = OUT / "stubs" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(textwrap.dedent(content).strip() + "\n", encoding="utf-8")
-        sources.append(path)
-    production = [MODULE / "src/main/java/sp/phone/view/toolbar/ToolbarContainer.java",
-                  MODULE / "src/main/java/sp/phone/view/KeyboardLayout.java"]
-    probe = Path(__file__).with_name("ToolbarBoundaryProbe.java")
-    classes = OUT / "classes"
-    classes.mkdir(exist_ok=True)
-    commands = [[str(javac), "-encoding", "UTF-8", "-d", str(classes)] + list(map(str, sources + production + [probe])),
-                [str(java), "-Djava.io.tmpdir=" + str(OUT), "-cp", str(classes), "ToolbarBoundaryProbe"] + sys.argv[1:]]
-    records = []
-    for command in commands:
-        result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=60)
-        print(result.stdout, end="")
-        print(result.stderr, end="", file=sys.stderr)
-        records.append({"command": command, "exit_code": result.returncode,
-                        "stdout": result.stdout, "stderr": result.stderr})
-        if result.returncode:
-            break
-    (OUT / "latest.json").write_text(json.dumps({
-        "scope": "actual production Java, deterministic Android seams; NOT device/UI verification",
-        "sources": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-                    for path in production + [probe, Path(__file__)]},
-        "runs": records,
-    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    raise SystemExit(records[-1]["exit_code"])
-
+    # The shared Android seams above remain importable; execution now checks the
+    # event-driven owner rather than obsolete timeout-based handoff behavior.
+    from run_reply_boundary import main as reply_main
+    raise SystemExit(reply_main())
 
 if __name__ == "__main__":
     main()

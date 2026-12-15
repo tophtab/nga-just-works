@@ -1,6 +1,7 @@
 package com.justwen.androidnga.module.message.post
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -27,6 +28,9 @@ class MessagePostActivity : BaseComposeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isMiuixStyle) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         if (viewModel.isNewPostMode) {
             setTitle(R.string.new_message)
         } else {

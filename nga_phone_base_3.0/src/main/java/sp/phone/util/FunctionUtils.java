@@ -32,6 +32,8 @@ import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 
+import java.util.ArrayList;
+import java.util.List;
 
 
 import gov.anzong.androidnga.R;
@@ -45,6 +47,9 @@ import sp.phone.http.bean.ThreadRowInfo;
 import sp.phone.proxy.ProxyBridge;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.fragment.dialog.ReportDialogFragment;
+import sp.phone.ui.fragment.dialog.LegacyMiuixDialog;
+import sp.phone.ui.fragment.dialog.MiuixLegacyDialogSurface;
+import sp.phone.ui.fragment.dialog.MiuixVoteHtml;
 import sp.phone.view.webview.WebViewClientEx;
 
 @SuppressLint("DefaultLocale")
@@ -146,10 +151,8 @@ public class FunctionUtils {
     public static void createVoteDialog(ThreadRowInfo row, final Context context, final View scrollview, Toast toast) {
         LayoutInflater layoutInflater = ((Activity) context).getLayoutInflater();
         final View view = layoutInflater.inflate(R.layout.dialog_vote, null);
-        String name = row.getAuthor();
-        AlertDialog.Builder alert = new AlertDialog.Builder(context);
-        alert.setView(view);
-        alert.setTitle("投票/投注");
+        final boolean miuix = LegacyMiuixDialog.isMiuix(context);
+        final List<MiuixLegacyDialogSurface> jsDialogs = new ArrayList<>();
         // COLOR
 
         ThemeManager theme = ThemeManager.getInstance();
@@ -171,7 +174,9 @@ public class FunctionUtils {
                 return true;
             }
         });
-        ((Activity) context).getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+        if (!miuix) {
+            ((Activity) context).getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+        }
         boolean showImage = PhoneConfiguration.getInstance().isImageLoadEnabled();
         WebSettings setting = contentTV.getSettings();
         setting.setDefaultFontSize(PhoneConfiguration.getInstance()
@@ -210,6 +215,12 @@ public class FunctionUtils {
             @Override
             public boolean onJsAlert(WebView view, String url, String message,
                                      final android.webkit.JsResult result) {
+                MiuixLegacyDialogSurface sheet = LegacyMiuixDialog.showJsResult(context, message,
+                        false, result::confirm, result::cancel);
+                if (sheet != null) {
+                    jsDialogs.add(sheet);
+                    return true;
+                }
                 final AlertDialog.Builder b2 = new AlertDialog.Builder(context)
                         .setMessage(message)
                         .setPositiveButton("确定",
@@ -230,6 +241,12 @@ public class FunctionUtils {
             @Override
             public boolean onJsConfirm(WebView view, String url,
                                        String message, final android.webkit.JsResult result) {
+                MiuixLegacyDialogSurface sheet = LegacyMiuixDialog.showJsResult(context, message,
+                        true, result::confirm, result::cancel);
+                if (sheet != null) {
+                    jsDialogs.add(sheet);
+                    return true;
+                }
                 final AlertDialog.Builder b1 = new AlertDialog.Builder(
                         context)
                         .setMessage(message)
@@ -262,11 +279,27 @@ public class FunctionUtils {
             }
         });
         contentTV.setWebViewClient(client);
+        String voteHtml = FunctionUtils.VoteToHtmlText(row, showImage, 0, fgColorStr, bgcolorStr);
+        if (miuix) voteHtml = MiuixVoteHtml.apply(voteHtml, fgColorStr, bgcolorStr, theme.isNightMode());
         contentTV.loadDataWithBaseURL(
                 null,
-                FunctionUtils.VoteToHtmlText(row, showImage, 0,
-                        fgColorStr, bgcolorStr), "text/html", "utf-8", null);
+                voteHtml, "text/html", "utf-8", null);
         contentTV.requestLayout();
+        if (miuix) {
+            LegacyMiuixDialog.showWebContent(context, context.getString(R.string.miuix_remaining_vote_title),
+                    view, () -> {
+                        // Settle every pending JS result before destroying its WebView.
+                        for (MiuixLegacyDialogSurface sheet : jsDialogs) sheet.dismissNow();
+                        jsDialogs.clear();
+                        contentTV.stopLoading();
+                        contentTV.setWebChromeClient(null);
+                        contentTV.destroy();
+                    });
+            return;
+        }
+        AlertDialog.Builder alert = new AlertDialog.Builder(context);
+        alert.setView(view);
+        alert.setTitle("投票/投注");
         alert.setPositiveButton("关闭", new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {

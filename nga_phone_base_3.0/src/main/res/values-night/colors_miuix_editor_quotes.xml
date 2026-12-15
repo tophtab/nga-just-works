@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Editor-only mirror of style_miuix_dark.css; white chips always use black labels. -->
+    <color name="miuix_quote">#FF2D2D2D</color>
+    <color name="miuix_quote_nested">#FF383838</color>
+    <color name="miuix_quote_meta">#FFB6B6B6</color>
+    <color name="miuix_quote_author">#FFE6E6E6</color>
+    <color name="miuix_quote_link">#FF86B8FF</color>
+    <color name="miuix_quote_chip_link">#FF0962D9</color>
+</resources>

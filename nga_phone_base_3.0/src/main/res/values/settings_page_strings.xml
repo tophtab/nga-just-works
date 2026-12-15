@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="settings_board_add_by_id">添加版面 ID</string>
+    <string name="settings_board_read_url">由 URL 读取</string>
+    <string name="settings_board_clear_favorites">清理收藏板块</string>
+    <string name="settings_auto_cache_cleanup_title">自动清除缓存</string>
+
+    <string-array name="auto_cache_cleanup_entries">
+        <item>不清除</item>
+        <item>50 MB</item>
+        <item>100 MB</item>
+        <item>200 MB</item>
+    </string-array>
+    <string-array name="auto_cache_cleanup_values">
+        <item>0</item>
+        <item>50</item>
+        <item>100</item>
+        <item>200</item>
+    </string-array>
+    <string name="miuix_clear_cache_title">清除缓存？</string>
+    <string name="miuix_clear_cache_scope">将清除本机缓存的图片和个人资料。登录状态、草稿和离线帖子会保留。</string>
+    <string name="miuix_clear_cache_confirm">清除</string>
+</resources>

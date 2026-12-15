@@ -7,12 +7,72 @@ import sp.phone.task.JsonProfileLoadTask
 
 /** Read-only adapter: retain the established endpoint, parser, cookies and ProfileData DTO. */
 internal class MiuixMyProfileTaskLoader(
+    private val cache: MiuixMyProfileCache? = null,
+    private val readOwner: () -> MiuixMyProfileOwner? = MiuixMyProfileAccountCache::currentOwner,
     private val startTask: (String, OnHttpCallBack<ProfileData>) -> MiuixMyProfileCancel = { query, callback ->
         val task = JsonProfileLoadTask(callback, true)
         task.execute(query)
         MiuixMyProfileCancel(task::cancel)
     },
 ) : MiuixMyProfileLoader {
+    // Preserve the existing Java and Kotlin injected-task constructor.
+    constructor(startTask: (String, OnHttpCallBack<ProfileData>) -> MiuixMyProfileCancel) :
+        this(null, MiuixMyProfileAccountCache::currentOwner, startTask)
+
+    // The controller opts in only for target == null; public/other-profile query loads never cache.
+    override fun selfProfileCache(): MiuixMyProfileCache = cache ?: MiuixMyProfileAccountCache.shared()
+
+    override fun memoryOwned(owner: MiuixMyProfileOwner): MiuixMyProfileDetails? =
+        if (cache == null) MiuixMyProfileAccountCache.memoryOwned(owner)?.let(::map) else null
+
+    override fun loadOwned(
+        owner: MiuixMyProfileOwner,
+        onNetworkStart: () -> Boolean,
+        callback: (MiuixMyProfileDetails?) -> Unit,
+    ): MiuixMyProfileCancel {
+        if (!owner.authenticated || !owner.sameSession(readOwner())) {
+            callback(null)
+            return MiuixMyProfileCancel {}
+        }
+        if (cache != null) {
+            if (!onNetworkStart()) return MiuixMyProfileCancel {}
+            return load(owner.uid) { details ->
+                callback(details?.takeIf { it.uid == owner.uid && owner.sameSession(readOwner()) })
+            }
+        }
+        var cancelled = false
+        var pending: MiuixMyProfileCancel? = null
+        val request = MiuixMyProfileAccountCache.persistRequest()
+        val restore = MiuixMyProfileAccountCache.restorePersistent(owner) { cached ->
+            if (!cancelled && owner.sameSession(readOwner())) {
+                if (cached != null) {
+                    callback(map(cached))
+                } else if (request != null && sp.phone.profile.ProfileDataCache.getInstance().isCurrent(request)) {
+                    if (!onNetworkStart() || cancelled) return@restorePersistent
+                    if (!owner.sameSession(readOwner()) || !sp.phone.profile.ProfileDataCache.getInstance().isCurrent(request)) {
+                        callback(null)
+                        return@restorePersistent
+                    }
+                    pending = startTask("uid=${owner.uid}", object : OnHttpCallBack<ProfileData> {
+                        override fun onSuccess(data: ProfileData) {
+                            if (!cancelled && data.uid == owner.uid && owner.sameSession(readOwner())) {
+                                val accepted = MiuixMyProfileAccountCache.persist(request, data)
+                                callback(if (accepted) map(data) else null)
+                            }
+                        }
+                        override fun onError(text: String?) { if (!cancelled) callback(null) }
+                        override fun onError(msg: String?, t: Throwable?) { if (!cancelled) callback(null) }
+                    })
+                } else {
+                    callback(null)
+                }
+            } else if (!cancelled) {
+                callback(null)
+            }
+        }
+        return MiuixMyProfileCancel { cancelled = true; restore.cancel(); pending?.cancel() }
+    }
+
     override fun load(uid: String, callback: (MiuixMyProfileDetails?) -> Unit): MiuixMyProfileCancel =
         loadQuery("uid=$uid", callback)
 

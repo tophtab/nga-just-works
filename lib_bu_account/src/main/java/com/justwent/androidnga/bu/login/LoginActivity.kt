@@ -10,28 +10,52 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alibaba.android.arouter.facade.annotation.Route
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.module.account.R
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.window.WindowDialog
 import gov.anzong.androidnga.base.util.ToastUtils
 
 @Route(path = ARouterConstants.ACTIVITY_LOGIN)
@@ -57,6 +81,26 @@ class LoginActivity : BaseComposeActivity() {
     @Composable
     override fun MiuixContentView(page: MiuixPageContent) {
         var progress by remember { mutableIntStateOf(0) }
+        var pendingConfirmation by remember { mutableStateOf<LoginConfirmationSession?>(null) }
+        var showConfirmation by remember { mutableStateOf(false) }
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(pendingConfirmation) {
+            val request = pendingConfirmation
+            onDispose { request?.cancel() }
+        }
+        DisposableEffect(lifecycleOwner) {
+            val observer = object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) {
+                    pendingConfirmation?.cancel()
+                    showConfirmation = false
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                pendingConfirmation?.cancel()
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
         MiuixPageBox(page.padding) {
             Column(Modifier.fillMaxSize()) {
                 Card(
@@ -85,6 +129,13 @@ class LoginActivity : BaseComposeActivity() {
                 ) {
                     LoginWebView(
                         url = LoginViewModel.URL_LOGIN,
+                        onJsConfirmation = {
+                            pendingConfirmation?.cancel()
+                            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                pendingConfirmation = it
+                                showConfirmation = true
+                            } else it.cancel()
+                        },
                         onLoginCallback = {
                             if (viewModel.checkLoginResult(it)) {
                                 setResult(RESULT_OK)
@@ -95,6 +146,21 @@ class LoginActivity : BaseComposeActivity() {
                 }
             }
         }
+        LoginConfirmationDialog(
+            request = pendingConfirmation,
+            show = showConfirmation,
+            onDismissRequest = {
+                pendingConfirmation?.cancel()
+                showConfirmation = false
+            },
+            onDismissFinished = {
+                if (!showConfirmation) pendingConfirmation = null
+            },
+            onConfirm = {
+                pendingConfirmation?.confirm()
+                showConfirmation = false
+            },
+        )
     }
 
     @Composable
@@ -106,6 +172,62 @@ class LoginActivity : BaseComposeActivity() {
         })
     }
 
+    @Composable
+    private fun LoginConfirmationDialog(
+        request: LoginConfirmationSession?,
+        show: Boolean,
+        onDismissRequest: () -> Unit,
+        onDismissFinished: () -> Unit,
+        onConfirm: () -> Unit,
+    ) {
+        WindowDialog(
+            show = show,
+            modifier = Modifier.testTag("miuix_login_confirmation"),
+            outsideMargin = DialogDefaults.outsideMargin,
+            insideMargin = DpSize(24.dp, 24.dp),
+            maxWidth = 640.dp,
+            largeScreen = false,
+            cornerRadius = 32.dp,
+            backgroundColor = MiuixTheme.colorScheme.surface,
+            defaultWindowInsetsPadding = true,
+            onDismissRequest = onDismissRequest,
+            onDismissFinished = onDismissFinished,
+        ) {
+            request?.let { pending ->
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+                        Column(
+                            Modifier.weight(1f, fill = false)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.miuix_login_confirmation_title),
+                                modifier = Modifier.semantics { heading() },
+                                style = MiuixTheme.textStyles.title4,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = pending.message,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Spacer(Modifier.height(24.dp))
+                        MiuixDialogButtons(
+                            confirmText = stringResource(android.R.string.ok),
+                            dismissText = stringResource(android.R.string.cancel),
+                            confirmEnabled = show,
+                            onDismiss = onDismissRequest,
+                            onConfirm = onConfirm,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     override fun finish() {
         super.finish()
         if (viewModel.checkLoginResult()) {
@@ -115,11 +237,15 @@ class LoginActivity : BaseComposeActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
-    fun LoginWebView(
+    private fun LoginWebView(
         url: String,
         onLoginCallback: ValueCallback<Pair<String, String>>,
         onProgress: (Int) -> Unit = {},
+        onJsConfirmation: ((LoginConfirmationSession) -> Unit)? = null,
     ) {
+        val loginCallback by rememberUpdatedState(onLoginCallback)
+        val progressCallback by rememberUpdatedState(onProgress)
+        val confirmationCallback by rememberUpdatedState(onJsConfirmation)
         AndroidView(
             factory = { context ->
                 WebView(context).apply {
@@ -131,12 +257,17 @@ class LoginActivity : BaseComposeActivity() {
                             message: String?,
                             result: JsResult?
                         ): Boolean {
-                            onLoginCallback.onReceiveValue(Pair(url!!, message!!))
+                            loginCallback.onReceiveValue(Pair(url.orEmpty(), message.orEmpty()))
+                            val onConfirmation = confirmationCallback
+                            if (isMiuixStyle && result != null && onConfirmation != null) {
+                                onConfirmation(LoginConfirmationSession(message.orEmpty(), result::confirm, result::cancel))
+                                return true
+                            }
                             return super.onJsConfirm(view, url, message, result)
                         }
 
                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            onProgress(newProgress)
+                            progressCallback(newProgress)
                         }
                     }
                     webViewClient = object : WebViewClient() {
@@ -175,10 +306,12 @@ class LoginActivity : BaseComposeActivity() {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    loadUrl(url)
                 }
-            }, update = {
-                it.loadUrl(url)
-            })
+            },
+            onReset = null,
+            onRelease = { it.destroy() },
+        )
     }
 
 }

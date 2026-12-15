@@ -29,11 +29,11 @@ class MiuixAiSummarySurface private constructor(
     private val lifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
             // No animation needs to survive a stopped host; cancel and release the plaintext now.
-            onDismiss.run()
+            state.notifyDismissOnce(onDismiss)
             state.finishDismiss(Runnable { detach() })
         }
         override fun onDestroy(owner: LifecycleOwner) {
-            onDismiss.run()
+            state.notifyDismissOnce(onDismiss)
             state.finishDismiss(Runnable { detach() })
         }
     }
@@ -57,7 +57,7 @@ class MiuixAiSummarySurface private constructor(
                         state = state,
                         onRetry = { state.retry(onRetry) },
                         onCopy = { state.copy(onCopy) },
-                        onDismiss = onDismiss::run,
+                        onDismiss = { state.notifyDismissOnce(onDismiss) },
                         onDismissFinished = { state.finishDismiss(Runnable { detach() }) },
                     )
                 }

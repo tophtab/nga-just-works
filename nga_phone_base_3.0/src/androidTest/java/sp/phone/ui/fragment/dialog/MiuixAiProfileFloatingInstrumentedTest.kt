@@ -1,6 +1,9 @@
 package sp.phone.ui.fragment.dialog
 
 import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -28,7 +31,7 @@ import sp.phone.ai.summary.SummaryStateFixture
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Real official-window component checks, not live AiSummaryDialog/network or touchscreen tests.
+/** Component window checks using touch dispatch and semantics with a local result fixture.
  * Execute only in an authorized disposable test installation; compile alone is not a window pass. */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 29)
@@ -52,11 +55,10 @@ class MiuixAiProfileFloatingInstrumentedTest {
                     val actions = tree.nodes.single { it.tag() == "ai_summary_actions" }
                     val copy = tree.nodes.single { it.tag() == "ai_summary_copy" }
                     val retry = tree.nodes.single { it.tag() == "ai_summary_retry" }
-                    val close = tree.nodes.single { it.tag() == "ai_summary_close" }
+                    assertFalse(tree.nodes.any { it.tag() == "ai_summary_close" })
                     val density = tree.view.resources.displayMetrics.density
                     assertTrue(copy.size.height >= 48f * density - 1f)
                     assertTrue(retry.size.height >= 48f * density - 1f)
-                    assertTrue(close.size.height >= 48f * density - 1f)
                     assertTrue(scroll.size.height > 0)
                     val range = scroll.config[SemanticsProperties.VerticalScrollAxisRange]
                     assertTrue("Actual long content must exceed the bounded body", range.maxValue() > 0f)
@@ -81,7 +83,14 @@ class MiuixAiProfileFloatingInstrumentedTest {
                     click("ai_summary_copy")
                     assertEquals(1, fixture.copies)
                     assertEquals(answer, fixture.copiedText)
-                    click("ai_summary_close")
+                    val window = tree().root
+                    window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+                    window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+                    assertTrue(fixture.state.show)
+                    assertEquals(0, fixture.dismissals)
+                    tapOutsideCard()
+                    assertFalse(fixture.state.show)
+                    assertEquals(1, fixture.dismissals)
                     assertEquals(0, fixture.finished)
                 }
                 await { fixture.finished == 1 && fixture.host?.parent == null && nodes().none { it.tag() == "ai_profile_floating_surface" } }
@@ -122,6 +131,8 @@ class MiuixAiProfileFloatingInstrumentedTest {
                     assertFalse(fixture.state.reasoningExpanded)
                     val outside = tree().nodes.first { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Dismiss" }
                     assertTrue(outside.config[SemanticsActions.OnClick].action!!.invoke())
+                    assertFalse(fixture.state.show)
+                    assertEquals(1, fixture.dismissals)
                     fixture.state.update(SummaryStateFixture.state(SummaryController.Status.SUCCESS, "LATE", "LATE", ""))
                     assertEquals("partial answer only", fixture.state.result?.answer)
                 }
@@ -141,6 +152,7 @@ class MiuixAiProfileFloatingInstrumentedTest {
         var retries = 0
         var copiedText = ""
         var finished = 0
+        var dismissals = 0
         var host: ComposeView? = null
         var originalRoots: Set<View> = emptySet()
 
@@ -156,7 +168,7 @@ class MiuixAiProfileFloatingInstrumentedTest {
                         MiuixAiSummarySheet("AI查成分 fixture", state,
                             onRetry = { state.retry(Runnable { retries++ }) },
                             onCopy = { state.copy(Runnable { copies++; copiedText = state.result?.copyText.orEmpty() }) },
-                            onDismiss = state::requestDismiss,
+                            onDismiss = { state.notifyDismissOnce { dismissals++; state.requestDismiss() } },
                             onDismissFinished = { state.finishDismiss(Runnable { finished++; cleanup() }) })
                     }
                 }
@@ -184,6 +196,25 @@ class MiuixAiProfileFloatingInstrumentedTest {
     private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
     private fun SemanticsNode.label() = config.getOrNull(SemanticsProperties.Text)?.joinToString("\n") { it.text }.orEmpty()
     private fun click(tag: String) = assertTrue(nodes().single { it.tag() == tag }.config[SemanticsActions.OnClick].action!!.invoke())
+    private fun tapOutsideCard() {
+        val tree = tree()
+        val card = tree.nodes.single { it.tag() == "ai_profile_floating_surface" }.boundsInRoot
+        val viewOrigin = IntArray(2).also(tree.view::getLocationOnScreen)
+        val rootOrigin = IntArray(2).also(tree.root::getLocationOnScreen)
+        val top = requireNotNull(ViewCompat.getRootWindowInsets(tree.root))
+            .getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top
+        val cardY = viewOrigin[1] - rootOrigin[1] + card.top
+        assertTrue("There must be a tappable strip above a long result", cardY > top + 1f)
+        val x = viewOrigin[0] - rootOrigin[0] + card.center.x
+        val y = (cardY + top) / 2f
+        val down = SystemClock.uptimeMillis()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { assertTrue(tree.root.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+    }
+
     private fun settledActions() {
         var previous = Float.NaN
         var frames = 0

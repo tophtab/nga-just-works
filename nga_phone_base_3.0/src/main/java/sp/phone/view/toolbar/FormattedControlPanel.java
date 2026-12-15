@@ -17,9 +17,31 @@ import androidx.annotation.Nullable;
 
 import gov.anzong.androidnga.R;
 import sp.phone.mvp.contract.TopicPostContract.Presenter;
-import sp.phone.theme.ThemeManager;
 
 public class FormattedControlPanel extends ScrollView {
+
+    private int mMaxHeight = Integer.MAX_VALUE;
+
+    /** Keep the existing ScrollView as the only format-content scroll owner. */
+    public void setMaxHeight(int heightPx) {
+        int height = Math.max(0, heightPx);
+        if (mMaxHeight != height) {
+            mMaxHeight = height;
+            requestLayout();
+        }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int mode = MeasureSpec.getMode(heightMeasureSpec);
+        int height = mode == MeasureSpec.UNSPECIFIED ? mMaxHeight
+                : Math.min(mMaxHeight, MeasureSpec.getSize(heightMeasureSpec));
+        if (height != Integer.MAX_VALUE) {
+            heightMeasureSpec = MeasureSpec.makeMeasureSpec(height,
+                    mode == MeasureSpec.EXACTLY ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST);
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
 
     private String[] mFontSize = {
             "默认", "[size=110%]", "[size=120%]",
@@ -80,7 +102,6 @@ public class FormattedControlPanel extends ScrollView {
 
     public FormattedControlPanel(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
-        mFontColorTitle = context.getResources().getStringArray(R.array.colorchoose);
     }
 
     public void setPresenter(Presenter presenter) {
@@ -90,10 +111,8 @@ public class FormattedControlPanel extends ScrollView {
 
     @Override
     protected void onFinishInflate() {
-        if (ThemeManager.getInstance().isMiuixStyle()) {
-            // Keep the ScrollView/id/height owned by ToolbarContainer, not a second panel.
-            removeAllViews();
-            setPadding(0, 0, 0, 0);
+        // The empty layout is the Miuix host. The classic layout supplies a TableLayout.
+        if (getChildCount() == 0) {
             mMiuixMenu = new MiuixFormatMenu(getContext());
             mMiuixMenu.setPresenter(mPresenter);
             addView(mMiuixMenu, new ViewGroup.LayoutParams(
@@ -101,6 +120,7 @@ public class FormattedControlPanel extends ScrollView {
             super.onFinishInflate();
             return;
         }
+        mFontColorTitle = getResources().getStringArray(R.array.colorchoose);
         findViewById(R.id.btn_at).setOnClickListener(v -> mPresenter.insertAtFormat());
         findViewById(R.id.btn_quote).setOnClickListener(v -> mPresenter.insertQuoteFormat());
         findViewById(R.id.btn_url).setOnClickListener(v -> mPresenter.insertUrlFormat());

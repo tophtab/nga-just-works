@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_filter_input_hint">User ID/name or keyword</string>
+    <string name="miuix_filter_add_title">Add blocked item</string>
+    <string name="miuix_filter_add_help">For a user, enter “user ID/name”. For a keyword, enter the keyword.</string>
+    <string name="miuix_filter_delete_title">Remove blocked item</string>
+    <string name="miuix_filter_delete_confirmation">Remove “%1$s” from blocked items?</string>
+    <string name="miuix_filter_delete_action">Remove</string>
+</resources>

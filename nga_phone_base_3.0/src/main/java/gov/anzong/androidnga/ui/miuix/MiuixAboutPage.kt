@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -52,14 +52,15 @@ private fun AboutPage(activity: Activity, title: String, list: MaterialAboutList
             modifier = Modifier
                 .fillMaxSize()
                 .then(page.scrollModifier),
-            contentPadding = miuixListPadding(page.padding),
+            contentPadding = miuixListPadding(page.padding, extraBottom = 24.dp),
         ) {
-            item(key = "gap") { Box(Modifier.padding(top = 12.dp)) }
-            items(list.cards, key = { it.id }) { card ->
+            itemsIndexed(list.cards, key = { _, card -> card.id }) { index, card ->
                 val cardTitle = card.title?.toString()
                     ?: card.titleRes.takeIf { it != 0 }?.let(activity::getString)
                 if (!cardTitle.isNullOrEmpty()) {
                     SmallTitle(text = cardTitle)
+                } else if (index == 0) {
+                    Box(Modifier.padding(top = 12.dp))
                 }
                 MiuixGroupCard {
                     card.items.forEach { item ->

@@ -185,12 +185,15 @@ public class ReplySuccessCallbackTest {
             }
             static class Comment {
                 static final String RESULT_KEY_ARGUMENT="post_comment_result_key";
+                boolean mSending; MiuixInputDialogState mMiuixDialogState=new MiuixInputDialogState();
+                void setClassicSendEnabled(boolean enabled) {}
                 Bundle args=new Bundle();Dialog dialog=new Dialog();Manager manager=new Manager();int dismissals;
                 Object getActivity() { return this; } Bundle getArguments() { return args; }
                 Dialog getDialog() { return dialog; } Manager getParentFragmentManager() { return manager; }
                 void dismiss() { dismissals++; }
                 /* COMMENT */
             }
+            static class MiuixInputDialogState { void finishRequest() {} }
             public static void sender() {
                 Sender s=new Sender();s.mPostParam=new PostParam("reply","12345");s.onArticlePostFinished(true,"ok");
                 check(s.mBaseView.results==1&&s.mBaseView.finishes==1&&s.mBaseView.code==-1);

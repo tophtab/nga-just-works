@@ -2,32 +2,47 @@ package gov.anzong.androidnga.activity.compose.drawer
 
 import android.app.Activity
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
-import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat.startActivityForResult
 import androidx.core.content.ContextCompat.startActivity
 import androidx.fragment.app.Fragment
+
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import com.alibaba.android.arouter.launcher.ARouter
 import com.justwent.androidnga.bu.UserManager
-import gov.anzong.androidnga.R
+import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
+
 import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.TopicCacheActivity
-import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel.addBookmarkBoard
-import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel.removeAllBookmarkBoard
+
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import sp.phone.common.User
 import sp.phone.param.ParamKey
-import sp.phone.ui.fragment.dialog.AddBoardDialogFragment
-import sp.phone.ui.fragment.dialog.UrlInputDialogFragment
+
+import sp.phone.ui.fragment.dialog.BoardSettingsActions
 import sp.phone.util.ARouterUtils
 import sp.phone.util.ActivityUtils
 
 class NavigationDrawerViewModel : ViewModel() {
+
+    /** Preserve classic drawer behavior while routing through the shared, appearance-aware owner. */
+    fun showAddBoardDialog(fragment: Fragment) =
+        showClassicBoardTool(fragment, BoardSettingsActions.ADD_BY_ID)
+
+    fun forwardWithUrl(fragment: Fragment) =
+        showClassicBoardTool(fragment, BoardSettingsActions.READ_URL)
+
+    fun showClearFavoriteBoards(fragment: Fragment) =
+        showClassicBoardTool(fragment, BoardSettingsActions.CLEAR_FAVORITES)
+
+    private fun showClassicBoardTool(fragment: Fragment, key: String) {
+        if (!isMiuixHost(fragment.activity)) {
+            BoardSettingsActions.show(fragment, key)
+        }
+    }
 
     val replyCount: MutableLiveData<Int> = MutableLiveData()
 
@@ -56,30 +71,6 @@ class NavigationDrawerViewModel : ViewModel() {
             .navigation()
     }
 
-    fun showClearFavoriteBoards(context: Context) {
-        val builder = AlertDialog.Builder(context)
-        builder.setMessage("是否要清理收藏板块？")
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(
-                R.string.ok
-            ) { dialog: DialogInterface?, which: Int ->
-                removeAllBookmarkBoard()
-            }
-            .create()
-            .show()
-    }
-
-    fun showAddBoardDialog(fragment: Fragment) {
-        AddBoardDialogFragment().setOnAddBookmarkListener { name, fid, stid ->
-            addBookmarkBoard(
-                name, fid, stid
-            )
-        }.show(fragment.getChildFragmentManager())
-    }
-
-    fun forwardWithUrl(fragment: Fragment) {
-        UrlInputDialogFragment().show(fragment.childFragmentManager)
-    }
 
     fun startNotificationActivity(activity: Activity) {
         ARouterUtils

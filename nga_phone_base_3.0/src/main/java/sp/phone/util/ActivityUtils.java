@@ -26,6 +26,7 @@ import sp.phone.common.PhoneConfiguration;
 import sp.phone.common.UserManagerImpl;
 import sp.phone.ui.fragment.TopicHistoryFragment;
 import sp.phone.ui.fragment.dialog.SearchDialogFragment;
+import sp.phone.ui.fragment.dialog.MiuixLegacyProgressFragment;
 
 public class ActivityUtils {
 
@@ -173,10 +174,9 @@ public class ActivityUtils {
 
     public void noticebarsetprogress(int i) {
         NLog.d(TAG, "trying setprocess" + String.valueOf(i));
-        if (df != null && df.getActivity() != null) {
-            if (df instanceof SayingDialogFragmentWithProgressBar) {
-                ((SayingDialogFragmentWithProgressBar) df).setProgress(i);
-            }
+        if (df instanceof SayingDialogFragmentWithProgressBar) {
+            // Keep updates delivered before the fragment's first view is attached.
+            ((SayingDialogFragmentWithProgressBar) df).setProgress(i);
         }
     }
 
@@ -221,9 +221,14 @@ public class ActivityUtils {
         }
     }
 
-    public static class SayingDialogFragmentWithProgressBar extends DialogFragment {
+    public static class SayingDialogFragmentWithProgressBar extends MiuixLegacyProgressFragment {
 
         ProgressDialog dialog;
+
+        @Override
+        protected boolean isHorizontalProgress() {
+            return true;
+        }
 
         @Override
         public Dialog onCreateDialog(Bundle savedInstanceState) {
@@ -246,6 +251,7 @@ public class ActivityUtils {
             dialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
             dialog.setIndeterminate(false);
             dialog.setMax(100);
+            dialog.setProgress(getMiuixProgress());
             dialog.setCancelable(true);
 
 
@@ -255,6 +261,7 @@ public class ActivityUtils {
         }
 
         public void setProgress(int i) {
+            setMiuixProgress(i);
             if (dialog != null) {
                 dialog.setProgress(i);
             }
@@ -262,7 +269,7 @@ public class ActivityUtils {
 
     }
 
-    public static class SayingDialogFragment extends DialogFragment {
+    public static class SayingDialogFragment extends MiuixLegacyProgressFragment {
 
         @Override
         public Dialog onCreateDialog(Bundle savedInstanceState) {

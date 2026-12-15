@@ -45,13 +45,14 @@ public final class AiSummaryDialog {
     private final Button reasoningToggle;
     private final ProgressBar progress;
     private boolean reasoningExpanded;
+    private boolean dismissed;
 
     private AiSummaryDialog(Context context, String title, String target,
-                            SummaryController.InputSource input, Supplier<String> currentTarget, boolean miuixProfile) {
+                            SummaryController.InputSource input, Supplier<String> currentTarget) {
         this.target = target;
         this.input = input;
-        miuixSurface = miuixProfile ? MiuixAiSummarySurface.create(context, title,
-                this::retry, () -> copy(context), this::dismiss) : null;
+        miuixSurface = MiuixAiSummarySurface.create(context, title,
+                this::retry, () -> copy(context), this::dismiss);
         if (miuixSurface != null) {
             dialog = null;
             content = status = error = reasoning = null;
@@ -115,7 +116,10 @@ public final class AiSummaryDialog {
         if (dialog != null) {
             reasoningToggle.setOnClickListener(button -> setReasoningExpanded(!reasoningExpanded));
             dialog.setOnDismissListener(ignored -> {
-                controller.cancel();
+                if (!dismissed) {
+                    dismissed = true;
+                    controller.cancel();
+                }
                 setReasoningExpanded(false);
                 render(controller.getState());
             });
@@ -133,7 +137,7 @@ public final class AiSummaryDialog {
                 ? context.getString(R.string.ai_summary_floor_title, input.getFloor())
                 : context.getString(R.string.ai_summary_action);
         AiSummaryDialog result = new AiSummaryDialog(context, title,
-                input.getTarget(), AiSummarySources.floor(input), currentTarget, false);
+                input.getTarget(), AiSummarySources.floor(input), currentTarget);
         result.show();
         return result;
     }
@@ -142,7 +146,7 @@ public final class AiSummaryDialog {
                                               Supplier<String> currentTarget) {
         AiSummaryDialog result = new AiSummaryDialog(context,
                 context.getString(R.string.ai_summary_profile_title), "profile:" + uid,
-                AiSummarySources.profile(uid, userName), currentTarget, true);
+                AiSummarySources.profile(uid, userName), currentTarget);
         result.show();
         return result;
     }
@@ -205,6 +209,8 @@ public final class AiSummaryDialog {
     }
 
     public void dismiss() {
+        if (dismissed) return;
+        dismissed = true;
         // Close presentation first so cancel's IDLE publication cannot erase the exit content.
         if (miuixSurface != null) miuixSurface.dismiss();
         controller.cancel();

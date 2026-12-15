@@ -266,6 +266,18 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
 
     public long getVoteViewGeneration() { return mVoteViewGeneration; }
 
+    public void onReplyContextChanged(ThreadData snapshot, ThreadRowInfo row) {
+        if (mListView == null) return;
+        final ArticleListAdapter adapter = mArticleAdapter;
+        // Cache/network delivery can occur during binding. Post before notifying RecyclerView.
+        mListView.post(() -> {
+            if (getView() == null || !isResumed() || adapter == null || mArticleAdapter != adapter
+                    || mDisplayedData != snapshot || !isCurrentData(snapshot) || snapshot.getRowList() == null) return;
+            int position = snapshot.getRowList().indexOf(row);
+            if (position >= 0) adapter.notifyItemChanged(position, ArticleListAdapter.PAYLOAD_REPLY_CONTEXT);
+        });
+    }
+
     public ThreadData getVoteDataSnapshot() { return mDisplayedData; }
 
     public boolean isVoteModelRetained(ThreadData snapshot, ThreadRowInfo row) {
@@ -451,6 +463,8 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
         ((BaseActivity) getActivity()).setupToolbar();
         mArticleAdapter = new ArticleListAdapter(getContext(),getActivity().getSupportFragmentManager());
         mArticleAdapter.setReplySource(this, getReaderViewModel().getReplyNavigation());
+        mArticleAdapter.setReplyContextProvider((snapshot, row) -> mPresenter == null
+                ? null : mPresenter.getReplyContext(snapshot, row));
         mArticleAdapter.setSupportListener(mSupportListener);
         mArticleAdapter.setOpposeListener(mOpposeListener);
         mArticleAdapter.setMenuTogglerListener(mMenuTogglerListener);

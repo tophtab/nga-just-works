@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -48,7 +45,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixAction
@@ -59,6 +55,7 @@ import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
 import gov.anzong.androidnga.activity.compose.board.ForumBoardContent
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
+import gov.anzong.androidnga.activity.compose.board.MiuixForumBoardCategories
 import gov.anzong.androidnga.activity.compose.board.MiuixAdaptiveHomePage
 import gov.anzong.androidnga.ui.TabletSplit
 
@@ -66,7 +63,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Text
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -74,6 +70,9 @@ internal class MiuixDrawerEntry(val title: String, val icon: ImageVector, val on
 
 /** Scrollable bodies reserve this inside contentPadding, never by shrinking the viewport. */
 internal val LocalMiuixHomeContentTopPadding = staticCompositionLocalOf { 0.dp }
+
+/** Minimum title clearance inside the window's horizontal safe area. */
+private val MIUIX_HOME_TITLE_START_PADDING = 24.dp
 
 /** Fixed three destinations share one host across phone/rail/style changes. */
 @Composable
@@ -152,23 +151,19 @@ internal fun MiuixHomeScreen(
                 containerColor = MiuixTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    // Use the native leading slot so the title stays start-aligned without an avatar.
+                    // The title slot measures the space left by actions; never use the navigation
+                    // slot for text, since that slot is measured independently of those actions.
                     MiuixChromeTopBar(navigationSurface.chrome) {
                     SmallTopAppBar(
-                        title = "",
-                        navigationIconPadding = MiuixCardHorizontalMargin,
+                        title = title,
+                        // Own horizontal insets once; Miuix still handles the top status-bar inset.
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        defaultWindowInsetsPadding = false,
+                        titlePadding = MIUIX_HOME_TITLE_START_PADDING,
+                        // No navigation icon on the home bar: do not reserve an empty leading box.
+                        navigationIconPadding = 0.dp,
                         color = navigationSurface.chrome.topBarColor,
                         actionIconPadding = MiuixCardHorizontalMargin,
-                        navigationIcon = {
-                            Text(
-                                text = title,
-                                style = MiuixTheme.textStyles.title3,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = maxWidth / 2).semantics { heading() },
-                            )
-                        },
                         actions = {
                             // These two legacy home routes are already present in the profile's
                             // direct actions. Other global tools remain available unchanged.
@@ -255,34 +250,7 @@ internal fun MiuixHomeScreen(
 
 @Composable
 private fun MiuixAllBoardsPage(viewModel: ForumBoardViewModel, includeSystemBottomInset: Boolean, contentBottomPadding: Dp) {
-    val boards by viewModel.boardLiveData.observeAsState(emptyList())
-    val indices = MiuixHomeNavigationPolicy.allBoardIndices(boards.map { it.id })
-    val categories = indices.map { boards[it] }
-    val currentCategories = rememberUpdatedState(categories)
-    if (categories.isEmpty()) {
-        Box(Modifier.fillMaxSize())
-        return
-    }
-    // Fixed tabs stay below the root bar; only grid contentPadding avoids the
-    // headers, allowing its actual viewport to continue behind the blur surface.
-    val topPadding = LocalMiuixHomeContentTopPadding.current
-    TabLayoutWithPager(
-        tabs = categories.map { it.name },
-        tabKeys = categories.map { it.id },
-        initialPage = 0,
-        userScrollEnabled = false,
-        pagerModifier = Modifier.fillMaxSize(),
-        overlayTabs = true,
-        tabsTopPadding = topPadding,
-        overlayPageContent = { page, headerHeight ->
-            CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides headerHeight) {
-                val id = currentCategories.value.getOrNull(page)?.id
-                val index = boards.indexOfFirst { it.id == id }
-                if (index >= 0) MiuixAdaptiveHomePage {
-                    ForumBoardContent(index, viewModel, includeSystemBottomInset = includeSystemBottomInset,
-                        contentBottomPadding = contentBottomPadding)
-                }
-            }
-        },
-    )
+    // Keep category ownership in the board page so its pager can sample exactly the
+    // grid body beneath the header. The root/home title and destination pager are untouched.
+    MiuixForumBoardCategories(viewModel, includeSystemBottomInset, contentBottomPadding)
 }

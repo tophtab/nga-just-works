@@ -7,6 +7,8 @@ import android.os.Bundle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs;
+
 /**
  * @author yangyihang
  */
@@ -33,6 +35,14 @@ public class AlertDialogFragment extends DialogFragment {
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         String title = getArguments().getString("title");
         String text = getArguments().getString("message");
+        Dialog miuixDialog = MiuixConfirmationDialogs.createDialog(this, title,
+                text == null ? "" : text, getText(android.R.string.ok), getText(android.R.string.cancel),
+                (dialog, which) -> {
+                    if (mPositiveClickListener != null) mPositiveClickListener.onClick(dialog, which);
+                }, (dialog, which) -> {
+                    if (mNegativeClickListener != null) mNegativeClickListener.onClick(dialog, which);
+                });
+        if (miuixDialog != null) return miuixDialog;
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
         builder.setTitle(title)
                 .setMessage(text)

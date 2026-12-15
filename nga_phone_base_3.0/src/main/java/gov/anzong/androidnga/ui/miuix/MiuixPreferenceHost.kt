@@ -2,15 +2,24 @@ package gov.anzong.androidnga.ui.miuix
 
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
@@ -29,6 +38,17 @@ import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompat) {
 
     private var revision by mutableIntStateOf(0)
+    private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
+    private var secureWindow: Window? = null
+    private var secureWasAlreadySet = false
+    private var attached = false
+    private val lifecycleObserver = object : DefaultLifecycleObserver {
+        override fun onStop(owner: LifecycleOwner) { clearSettingsDialog() }
+    }
+
+    init {
+        hosts[fragment] = WeakReference(this)
+    }
 
     private val observer = object : RecyclerView.AdapterDataObserver() {
         override fun onChanged() = bump()
@@ -50,6 +70,8 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
         val context = fragment.requireContext()
         classicView.visibility = View.GONE
         val compose = ComposeView(context).apply {
+            isSaveEnabled = false
+            isSaveFromParentEnabled = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 NgaMiuixTheme {
@@ -66,8 +88,11 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
                             screen = fragment.preferenceScreen,
                             revision = revision,
                             page = page,
-                            onClick = Preference::performClickCompat,
+                            onClick = ::clickPreference,
                         )
+                    }
+                    dialogRequest?.let { request ->
+                        MiuixSettingsDialog(request) { finishSettingsDialog(request) }
                     }
                 }
             }
@@ -86,7 +111,10 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
 
     /** Call from onViewCreated, after PreferenceFragmentCompat has bound its adapter. */
     fun attach() {
+        attached = true
+        fragment.viewLifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         fragment.listView?.post {
+            if (!attached) return@post
             val adapter = fragment.listView?.adapter ?: return@post
             if (adapter !== observedAdapter) {
                 observedAdapter?.unregisterAdapterDataObserver(observer)
@@ -101,8 +129,73 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
     fun refresh() = bump()
 
     fun detach() {
+        attached = false
+        clearSettingsDialog()
+        fragment.viewLifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+        hosts.remove(fragment)
         observedAdapter?.unregisterAdapterDataObserver(observer)
         observedAdapter = null
+    }
+
+    fun showSettingsDialog(request: MiuixSettingsDialogSpec): Boolean {
+        if (!attached || !request.show) return false
+        if (dialogRequest === request) return true
+        clearSettingsDialog()
+        if (request.secret) {
+            // Set before composition: Compose's default SecureFlagPolicy.Inherit covers its first frame.
+            secureWindow = fragment.activity?.window
+            secureWasAlreadySet = ((secureWindow?.attributes?.flags ?: 0)
+                and WindowManager.LayoutParams.FLAG_SECURE) != 0
+            secureWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        dialogRequest = request
+        return true
+    }
+
+    fun dismissSettingsDialog(request: MiuixSettingsDialogSpec) {
+        if (dialogRequest === request) request.dismiss()
+    }
+
+    private fun finishSettingsDialog(request: MiuixSettingsDialogSpec) {
+        if (dialogRequest !== request) return
+        dialogRequest = null
+        releaseSecureWindow()
+    }
+
+    private fun clearSettingsDialog() {
+        val request = dialogRequest
+        dialogRequest = null
+        request?.dismiss()
+        releaseSecureWindow()
+    }
+
+    private fun releaseSecureWindow() {
+        if (!secureWasAlreadySet) secureWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        secureWindow = null
+        secureWasAlreadySet = false
+    }
+
+    private fun clickPreference(preference: Preference) {
+        if (!preference.isEnabled || !preference.isSelectable) return
+        if (preference is EditTextPreference && !preference.hasCustomSettingsDialog()) {
+            showSettingsDialog(MiuixSettingsDialogSpec(
+                preference.dialogTitle?.toString() ?: preference.title?.toString().orEmpty(),
+                preference.text.orEmpty(), "", false, false, emptyList(), -1, -1, false,
+                { text, _ ->
+                    if (preference.callChangeListener(text)) preference.text = text
+                    true
+                }, Runnable {},
+            ).apply { status = preference.dialogMessage?.toString().orEmpty() })
+        } else preference.performClickCompat()
+    }
+
+    companion object {
+        private val hosts = WeakHashMap<PreferenceFragmentCompat, WeakReference<MiuixPreferenceHost>>()
+
+        internal fun forFragment(fragment: Fragment): MiuixPreferenceHost? =
+            generateSequence(fragment) { it.parentFragment }
+                .mapNotNull { owner -> (owner as? PreferenceFragmentCompat)?.let { hosts[it]?.get() } }
+                .firstOrNull()
     }
 }
 

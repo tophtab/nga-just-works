@@ -72,14 +72,27 @@ internal class MiuixMyProfileActionFence(
         current(lease)?.takeIf { action in selection(it) && action in listOf(Action.SIGNATURE, Action.AVATAR) }
             ?.let { EditTicket(lease, action, ++editGeneration) }
 
-    /** An editor legitimately stops its host. Accept only its exact owner, never its old UI lease. */
+    /** Avatar flow has no Activity result; its one-shot callback is scoped to the original editor owner. */
+    fun acceptsAvatarCompletion(ticket: EditTicket): Boolean {
+        val state = readState()
+        val lease = ticket.lease
+        val accepted = !disposed && active && lease.fence === this &&
+            ticket.action == Action.AVATAR && ticket.editGeneration == editGeneration &&
+            state.target == null && (state.details == null || state.details.uid == lease.owner.uid) &&
+            state.ownerKey === lease.ownerKey && lease.owner.sameSession(state.owner) &&
+            lease.owner.sameSession(readOwner())
+        if (accepted) editGeneration++ // Consume before invoking client code, including duplicate deliveries.
+        return accepted
+    }
+
+    /** A signature editor legitimately stops its host. Accept only its exact owner and result. */
     fun acceptsResult(ticket: EditTicket, resultCode: Int, hasPayload: Boolean): Boolean {
         val state = readState()
         val lease = ticket.lease
-        val code = if (ticket.action == Action.AVATAR) 123 else -1 // Actual legacy editor result codes.
-        val accepted = !disposed && active && lease.fence === this && ticket.editGeneration == editGeneration &&
+        val accepted = !disposed && active && lease.fence === this &&
+            ticket.action == Action.SIGNATURE && ticket.editGeneration == editGeneration &&
             state.ownerKey === lease.ownerKey && lease.owner.sameSession(state.owner) &&
-            lease.owner.sameSession(readOwner()) && resultCode == code && hasPayload
+            lease.owner.sameSession(readOwner()) && resultCode == -1 && hasPayload
         if (accepted) editGeneration++ // Consume once, including duplicate ActivityResult deliveries.
         return accepted
     }

@@ -22,6 +22,9 @@ public final class PostBody {
     public static final class Mark {
         public final String open, close, kind;
         public int start, end;
+        // Source order keeps zero-width metadata lossless at shared display boundaries.
+        private int sourceOpen = -1, sourceClose = -1;
+        private boolean emptySource;
 
         Mark(String open, String close, int start, int end) {
             this.open = open;
@@ -33,6 +36,11 @@ public final class PostBody {
     }
 
     public static PostBody parse(String source) {
+        return parse(source, false);
+    }
+
+    /** Hide matched empty metadata only for the Miuix projection; retain its source atoms. */
+    public static PostBody parse(String source, boolean hideEmptyMetadata) {
         PostBody body = new PostBody();
         Matcher matcher = TOKEN.matcher(source);
         List<Mark> stack = new ArrayList<>();
@@ -52,7 +60,7 @@ public final class PostBody {
                         if (!matcher.group().equalsIgnoreCase(end)) continue;
                         if (kind.equals("img") || kind.equals("code") || arg == null
                                 || !arg.matches("=-?[0-9]{1,50}(?:,[0-9]{1,50},[0-9]{1,50})?")
-                                || matcher.start() == inside) break;
+                                || (matcher.start() == inside && !hideEmptyMetadata)) break;
                         // Only hide a repeated introduction immediately inside a reply header.
                         if (kind.equals("pid") && !stack.isEmpty()) {
                             Mark bold = stack.get(stack.size() - 1);
@@ -83,7 +91,7 @@ public final class PostBody {
                     continue;
                 }
                 stack.remove(stack.size() - 1);
-                if (top.end == matcher.start()) continue;
+                if (top.end == matcher.start() && !hideEmptyMetadata) continue;
                 Mark pair = new Mark(top.open, matcher.group(), top.start, matcher.start());
                 pairs.put(pair.start, pair);
                 pairs.put(pair.end, pair);
@@ -95,8 +103,11 @@ public final class PostBody {
             body.text.append(source, cursor, position);
             if (position == pair.end) {
                 pair.end = body.text.length();
+                pair.emptySource = pair.start == pair.end;
                 cursor = position + pair.close.length();
             } else {
+                pair.sourceOpen = pair.start;
+                pair.sourceClose = pair.end;
                 pair.start = body.text.length();
                 body.marks.add(pair);
                 cursor = position + pair.open.length();
@@ -139,6 +150,15 @@ public final class PostBody {
                 && typing.stream().allMatch(m -> m.start <= start && m.end >= end);
         List<Mark> right = new ArrayList<>();
         for (Mark m : marks) {
+            if (m.emptySource) {
+                if (removed > 0 && m.start > start && m.start < end) {
+                    m.emptySource = false;
+                } else if (m.start > start && m.start >= end) {
+                    m.start += delta;
+                    m.end += delta;
+                }
+                continue;
+            }
             boolean apply = removed == 0 ? (useTyping ? typing.contains(m) : inherits(m, start))
                     : m.start <= start && m.end >= end;
             if (apply) {
@@ -151,7 +171,7 @@ public final class PostBody {
                 m.end = start;
             }
         }
-        marks.removeIf(m -> m.end <= m.start);
+        marks.removeIf(m -> m.end < m.start || (m.end == m.start && !m.emptySource));
         marks.addAll(right);
         if (useTyping && added > 0) {
             for (Mark style : typing) {
@@ -188,6 +208,7 @@ public final class PostBody {
         List<Mark> outside = new ArrayList<>();
         for (int i = ranges.size() - 1; i >= 0; i--) {
             Mark old = ranges.get(i);
+            if (old.emptySource) continue;
             if (!old.kind.equals(style.kind)) continue;
             if (!cursor && (old.start >= style.end || old.end <= style.start)) continue;
             if (old.open.equalsIgnoreCase(style.open)
@@ -207,7 +228,7 @@ public final class PostBody {
         Encoded result = new Encoded();
         TreeMap<Integer, List<Mark>> events = new TreeMap<>();
         for (Mark m : marks) {
-            if (m.end <= m.start) continue;
+            if (m.end < m.start) continue;
             events.computeIfAbsent(m.start, ignored -> new ArrayList<>()).add(m);
             events.computeIfAbsent(m.end, ignored -> new ArrayList<>());
         }
@@ -216,17 +237,47 @@ public final class PostBody {
         for (int pos : events.keySet()) {
             result.source.append(text, cursor, pos);
             int before = result.source.length();
+            List<Tag> tags = new ArrayList<>();
+            List<Tag> emptyTags = new ArrayList<>();
             int stop = 0;
             while (stop < active.size() && active.get(stop).end > pos) stop++;
-            for (int i = active.size() - 1; i >= stop; --i) result.source.append(active.get(i).close);
+            for (int i = active.size() - 1; i >= stop; --i) {
+                Mark mark = active.get(i);
+                tags.add(new Tag(mark.close, mark.sourceClose));
+            }
             active.removeIf(m -> m.end <= pos);
-            for (int i = stop; i < active.size(); i++) result.source.append(active.get(i).open);
+            for (int i = stop; i < active.size(); i++) {
+                Mark mark = active.get(i);
+                tags.add(new Tag(mark.open, mark.sourceOpen));
+            }
             List<Mark> newMarks = events.get(pos);
             newMarks.sort(Comparator.comparingInt((Mark m) -> m.end).reversed());
             for (Mark m : newMarks) {
-                result.source.append(m.open);
+                if (m.start == m.end) {
+                    emptyTags.add(new Tag(m.open, m.sourceOpen));
+                    emptyTags.add(new Tag(m.close, m.sourceClose));
+                    continue;
+                }
+                tags.add(new Tag(m.open, m.sourceOpen));
                 active.add(m);
             }
+            // Empty headers may precede a child's open or sit just before a parent's close.
+            // They share one display offset, so merge their original source order explicitly.
+            emptyTags.sort(Comparator.comparingInt(tag -> tag.order));
+            int empty = 0;
+            for (Tag tag : tags) {
+                // A new format opens at the source-selection's right edge: existing empty
+                // metadata precedes it. New closes stay before trailing empty source atoms.
+                if (tag.order < 0 && !tag.text.startsWith("[/")) {
+                    while (empty < emptyTags.size()) result.source.append(emptyTags.get(empty++).text);
+                }
+                while (empty < emptyTags.size() && tag.order >= 0
+                        && emptyTags.get(empty).order < tag.order) {
+                    result.source.append(emptyTags.get(empty++).text);
+                }
+                result.source.append(tag.text);
+            }
+            while (empty < emptyTags.size()) result.source.append(emptyTags.get(empty++).text);
             result.tags.add(new int[]{pos, result.source.length() - before});
             cursor = pos;
         }
@@ -237,6 +288,12 @@ public final class PostBody {
     private static final class Encoded {
         final StringBuilder source = new StringBuilder();
         final List<int[]> tags = new ArrayList<>();
+    }
+
+    private static final class Tag {
+        final String text;
+        final int order;
+        Tag(String text, int order) { this.text = text; this.order = order; }
     }
 
     public String source() { return encode().source.toString(); }

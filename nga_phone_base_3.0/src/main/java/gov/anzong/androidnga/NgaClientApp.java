@@ -66,6 +66,7 @@ public class NgaClientApp extends Application {
         gov.anzong.androidnga.appearance.AppearanceExitController.install(this);
         initLogger();
         StartupTiming.stage("preferences", () -> PreferenceUtils.transfer(this));
+        gov.anzong.androidnga.util.AutoClearCache.install(this);
         StartupTiming.stage("version", this::checkNewVersion);
         StartupTiming.stage("upgrade", VersionUpgradeHelper::upgrade);
         StartupTiming.stage("launcher", () -> LauncherIconManager.sync(this, ThemeManager.getInstance().isMiuixStyle()));
@@ -74,6 +75,7 @@ public class NgaClientApp extends Application {
         StartupTiming.stage("core", this::initCoreModule);
         StartupTiming.stage("router", this::initRouter);
         registerMiuixIcons();
+        com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs.install();
         MiuixTransitions.register(R.anim.miuix_open_enter, R.anim.miuix_open_exit,
                 R.anim.miuix_close_enter, R.anim.miuix_close_exit);
         // Tablet two-pane layout (Activity Embedding); registered before the first activity starts.

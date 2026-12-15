@@ -78,6 +78,41 @@ public class AiProfileMiuixSurfaceStateTest {
         assertNull(surface.getResult());
     }
 
+    @Test public void stopDestroyAndWindowDismissShareOneDismissCallback() {
+        MiuixAiSummarySurfaceState surface = new MiuixAiSummarySurfaceState();
+        int[] dismissals = {0};
+        Runnable dismiss = () -> dismissals[0]++;
+        surface.notifyDismissOnce(dismiss);
+        surface.notifyDismissOnce(dismiss);
+        surface.notifyDismissOnce(dismiss);
+        assertEquals(1, dismissals[0]);
+    }
+
+    @Test public void outsideThenStopAndDestroyCloseTheSurfaceAndCancelOnceEvenDuringStreaming() {
+        for (SummaryController.Status status : new SummaryController.Status[]{
+                SummaryController.Status.LOADING, SummaryController.Status.SUCCESS, SummaryController.Status.ERROR}) {
+            MiuixAiSummarySurfaceState surface = new MiuixAiSummarySurfaceState();
+            SummaryController.State last = state(status, "visible", "reasoning", "");
+            surface.update(last);
+            int[] calls = {0, 0};
+            Runnable owner = () -> {
+                assertFalse("Hide before notifying the controller", surface.getShow());
+                calls[0]++;
+                surface.requestDismiss(); // The controller can synchronously call back into the surface.
+                surface.update(state(SummaryController.Status.IDLE, "", "", ""));
+            };
+            surface.notifyDismissOnce(owner);
+            assertFalse(surface.getShow());
+            assertSame(last, surface.getResult());
+            surface.notifyDismissOnce(owner);
+            surface.finishDismiss(() -> calls[1]++);
+            surface.notifyDismissOnce(owner);
+            surface.finishDismiss(() -> calls[1]++);
+            assertArrayEquals(new int[]{1, 1}, calls);
+            assertNull(surface.getResult());
+        }
+    }
+
     @Test public void initialShowRunsOnceAndFinishedCannotRunBeforeARealClose() {
         MiuixAiSummarySurfaceState surface = new MiuixAiSummarySurfaceState();
         assertTrue(surface.markShown());

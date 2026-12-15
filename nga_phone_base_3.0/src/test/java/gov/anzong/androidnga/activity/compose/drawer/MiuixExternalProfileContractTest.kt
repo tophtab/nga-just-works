@@ -41,7 +41,7 @@ class MiuixExternalProfileContractTest {
         assertTrue(actions.contains("Action.BROWSER"))
         assertTrue(actions.contains("Action.COPY"))
         assertTrue("Target viewer has no edit affordance", actions.contains("loaded&&state.target==null)add(Action.SIGNATURE"))
-        assertTrue("Avatar launcher is inert on the readonly target", target.contains("launchAvatar={_,_->}"))
+        assertFalse("Readonly target has no avatar editor route", target.contains("launchAvatar"))
         assertTrue("Signature launcher is inert on the readonly target", target.contains("launchSignature={_,_->}"))
     }
 
@@ -57,7 +57,9 @@ class MiuixExternalProfileContractTest {
 
     @Test fun externalMiuixEarlyReturnDoesNotCancelANullLegacyTaskOnDestroy() {
         val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.java"))
-        assertTrue(activity.contains("if(mProfileLoadTask!=null)mProfileLoadTask.cancel()"))
+        val retirement = activity.substringAfter("privatevoidretireProfileRequest(){").substringBefore("privatevoiddismissProfileProgress()")
+        assertTrue(retirement.contains("if(mProfileLoadTask!=null){JsonProfileLoadTasktask=mProfileLoadTask;mProfileLoadTask=null;task.cancel()"))
+        assertTrue(activity.substringAfter("protectedvoidonDestroy(){").substringBefore("super.onDestroy()").contains("retireProfileRequest()"))
     }
 
     @Test fun refreshDispatchRunsBeforeAnyResolvedTargetUidRequirement() {
@@ -75,8 +77,11 @@ class MiuixExternalProfileContractTest {
             .substringBefore("@OverrideprotectedbooleanisMiuixPage()")
         assertTrue(helper.contains("intent.hasExtra(\"uid\")"))
         assertTrue(helper.contains("target.startsWith(\"UID\")"))
-        assertTrue(helper.contains("target.substring(3).equals(activeUid)"))
-        assertTrue(helper.contains("target.equals(activeUsername)"))
+        assertTrue(helper.contains("\"uid=\"+target.substring(3)"))
+        assertTrue(helper.contains("isSelfTargetForRouting(query)"))
+        val policy = compact(main("sp/phone/profile/ProfileDataCache.java"))
+        assertTrue(policy.contains("query.substring(4).equals(activeUid)"))
+        assertTrue(policy.contains("query.substring(9).equals(encodedUsername)"))
         assertFalse(helper.contains("endsWith"))
     }
 }

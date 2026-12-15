@@ -5,6 +5,8 @@ import android.content.DialogInterface;
 import android.os.Bundle;
 import android.view.View;
 
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs;
+
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
@@ -67,6 +69,10 @@ public class TopicFavoriteFragment extends TopicSearchFragment implements View.O
         if (!(tag instanceof ThreadPageInfo)) return false;
         final ThreadPageInfo info = (ThreadPageInfo) tag;
         if (!hasRemovalTarget(info)) return false;
+        if (MiuixConfirmationDialogs.show(this, getViewLifecycleOwner(),
+                getText(R.string.remove_favorite_title), miuixDeleteConfirmText(info),
+                getText(R.string.remove_favorite_action), getText(android.R.string.cancel),
+                (dialog, which) -> onMiuixDelete(info), null)) return true;
         final AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
         builder.setTitle(R.string.remove_favorite_title)
                 .setMessage(miuixDeleteConfirmText(info))

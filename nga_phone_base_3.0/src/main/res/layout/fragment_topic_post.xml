@@ -6,6 +6,7 @@
     android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/post_editor_title_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="8dp"
@@ -44,6 +45,17 @@
 
         <requestFocus/>
     </sp.phone.view.editor.InlineMediaEditText>
+
+    <!-- Created only for Miuix; the classic title/anonymous row stays untouched. -->
+    <ViewStub
+        android:id="@+id/miuix_post_editor_options_stub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:inflatedId="@+id/miuix_post_editor_options"
+        android:layout="@layout/layout_miuix_post_editor_options"
+        android:visibility="gone"/>
 
     <sp.phone.view.toolbar.ToolbarContainer
         android:id="@+id/control_panel"

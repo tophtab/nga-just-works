@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="avatar_change_title">更改头像</string>
+    <string name="avatar_change_preview_description">即将使用的头像预览</string>
+    <string name="avatar_change_preview_summary">已按头像尺寸处理并移除附带信息，动图使用首帧。确认后才会上传并设置头像。</string>
+    <string name="avatar_change_cancel_notice">取消会停止后续处理；已经提交的更改可能仍会生效。</string>
+    <string name="avatar_change_confirm">确认更换</string>
+    <string name="avatar_change_cancel">取消</string>
+    <string name="avatar_change_uploading">正在上传头像…</string>
+    <string name="avatar_change_applying">正在设置头像…</string>
+    <string name="avatar_change_success">头像已更换</string>
+    <string name="avatar_change_login_required">请先登录后再更改头像</string>
+    <string name="avatar_change_account_changed">账号已变更，本次头像更换已取消</string>
+    <string name="avatar_change_picker_unavailable">无法打开系统图片选择器</string>
+    <string name="avatar_change_image_failed">无法读取图片，或图片过大。请选择不超过 12 MB、8192 像素且 24 百万像素以内的图片。</string>
+    <string name="avatar_change_upload_failed">头像上传失败，请重新选择后再试</string>
+    <string name="avatar_change_apply_failed">头像设置未确认成功，请刷新资料后再试</string>
+</resources>

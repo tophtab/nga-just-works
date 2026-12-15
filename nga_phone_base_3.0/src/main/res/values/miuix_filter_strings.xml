@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miuix_filter_add_title">新增屏蔽项</string>
+    <string name="miuix_filter_add_help">如果是用户名，请输入“用户ID/用户名”；如果是关键词，请直接输入关键词。</string>
+    <string name="miuix_filter_delete_title">删除屏蔽项</string>
+    <string name="miuix_filter_delete_confirmation">确定要删除屏蔽项“%1$s”吗？</string>
+    <string name="miuix_filter_delete_action">删除</string>
+</resources>

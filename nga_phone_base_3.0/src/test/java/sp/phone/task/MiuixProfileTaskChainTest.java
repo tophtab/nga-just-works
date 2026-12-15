@@ -3,6 +3,7 @@ package sp.phone.task;
 import static org.junit.Assert.*;
 
 import com.justwen.androidnga.base.network.retrofit.RetrofitService;
+import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileCache;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileController;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileOwner;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTaskLoader;
@@ -43,16 +44,19 @@ public class MiuixProfileTaskChainTest {
                     responses.put(url.endsWith("uid=101") ? "101" : "202", subject);
                     return subject;
                 });
-        MiuixMyProfileTaskLoader loader = new MiuixMyProfileTaskLoader((query, callback) -> {
+        java.util.concurrent.atomic.AtomicReference<MiuixMyProfileOwner> active = new java.util.concurrent.atomic.AtomicReference<>();
+        MiuixMyProfileTaskLoader loader = new MiuixMyProfileTaskLoader(new MiuixMyProfileCache(), active::get, (query, callback) -> {
             JsonProfileLoadTask task = new JsonProfileLoadTask(callback, true, service);
             task.execute(query, "https://example.test/");
             return task::cancel;
         });
         MiuixMyProfileController controller = new MiuixMyProfileController(loader, state -> Unit.INSTANCE);
-        controller.select(MiuixMyProfileOwner.Companion.create("101", "Local A", null, "session-a"));
+        active.set(MiuixMyProfileOwner.Companion.create("101", "Local A", null, "session-a"));
+        controller.select(active.get());
         controller.load(false);
         assertTrue(responses.get("101").hasObservers());
-        controller.select(MiuixMyProfileOwner.Companion.create("202", "Local B", null, "session-b"));
+        active.set(MiuixMyProfileOwner.Companion.create("202", "Local B", null, "session-b"));
+        controller.select(active.get());
         assertNull(controller.getState().getDetails());
         assertFalse(responses.get("101").hasObservers());
         controller.load(false);
@@ -67,6 +71,7 @@ public class MiuixProfileTaskChainTest {
         assertEquals("1.5", controller.getState().getDetails().getFame());
         assertEquals("B signature", controller.getState().getDetails().getSignature());
         assertFalse(controller.getState().getLoading());
+        active.set(null);
         controller.select(null);
         assertNull(controller.getState().getDetails());
         controller.load(false);

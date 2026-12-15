@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board_tools_add_title">添加版面 ID</string>
+    <string name="board_tools_url_title">由 URL 读取</string>
+    <string name="board_tools_clear_title">清理收藏板块</string>
+    <string name="board_tools_add">添加</string>
+    <string name="board_tools_add_help">名称必填。版面 ID（fid）和合集 ID（stid）至少填写一项，个人版面可使用负数 ID。</string>
+    <string name="board_tools_name_label">版面名称</string>
+    <string name="board_tools_fid_label">版面 ID（fid）</string>
+    <string name="board_tools_stid_label">合集 ID（stid，可选）</string>
+    <string name="board_tools_url_label">板块或帖子 URL</string>
+    <string name="board_tools_url_help">粘贴 NGA 板块或帖子链接，支持 fid、stid、tid 和 pid。</string>
+    <string name="board_tools_invalid_add">请输入版面名称，并填写有效的版面 ID 或合集 ID</string>
+    <string name="board_tools_invalid_url">请输入包含有效 fid、stid、tid 或 pid 的 NGA 板块或帖子地址</string>
+    <string name="board_tools_empty_url">请输入 URL 地址</string>
+    <string name="board_tools_clear_confirmation">是否要清理全部收藏板块？这不会删除收藏帖子或其他版面数据，清理后不可撤销。</string>
+    <string name="board_tools_write_failed">收藏板块未能保存，请重试</string>
+    <string name="board_tools_navigation_failed">无法打开该板块或帖子，请重试</string>
+</resources>

@@ -90,12 +90,38 @@ class MiuixMyProfileActionFenceTest {
         assertTrue(f.fence.acceptsResult(ticket, -1, true))
         assertFalse(f.fence.acceptsResult(ticket, -1, true))
     }
-    @Test fun avatarUsesActualLegacy123AndRequiresPayload() {
+    @Test fun avatarSuccessSurvivesPickerStopButNoLegacyResultAndCompletionIsOneShot() {
         val f = Fixture(a, details())
         val ticket = requireNotNull(f.fence.beginEdit(f.lease(), Action.AVATAR))
+        f.fence.setHost(true, false)
+        assertFalse(f.fence.acceptsResult(ticket, 123, true))
         assertFalse(f.fence.acceptsResult(ticket, -1, true))
-        assertFalse(f.fence.acceptsResult(ticket, 123, false))
-        assertTrue(f.fence.acceptsResult(ticket, 123, true))
+        assertTrue(f.fence.acceptsAvatarCompletion(ticket))
+        assertFalse(f.fence.acceptsAvatarCompletion(ticket))
+    }
+    @Test fun avatarCompletionRejectsChangedUidSessionTargetAndDisposedOwner() {
+        for (change in 0..6) {
+            val f = Fixture(a, details())
+            val ticket = requireNotNull(f.fence.beginEdit(f.lease(), Action.AVATAR))
+            when (change) {
+                0 -> f.owner = MiuixMyProfileOwner.create("202", "B", null, "session-b")
+                1 -> f.owner = MiuixMyProfileOwner.create("101", "A", null, "session-new")
+                2 -> f.fence.setHost(false, true)
+                3 -> f.fence.dispose()
+                4 -> f.state = f.state.copy(ownerKey = Any())
+                5 -> f.state = f.state.copy(details = details().copy(uid = "202"))
+                6 -> f.state = f.state.copy(target = MiuixMyProfileTarget("uid=101", "101", null))
+            }
+            assertFalse("Avatar callback change=$change must not refresh", f.fence.acceptsAvatarCompletion(ticket))
+        }
+    }
+    @Test fun avatarCompletionRejectsSignatureTicketAndReplacedEditor() {
+        val f = Fixture(a, details())
+        val avatar = requireNotNull(f.fence.beginEdit(f.lease(), Action.AVATAR))
+        val signature = requireNotNull(f.fence.beginEdit(f.lease(), Action.SIGNATURE))
+        assertFalse(f.fence.acceptsAvatarCompletion(avatar))
+        assertFalse(f.fence.acceptsAvatarCompletion(signature))
+        assertTrue(f.fence.acceptsResult(signature, -1, true))
     }
     @Test fun editorResultRejectsChangedCredentialsTabExitAndDisposedOwner() {
         for (change in 0..3) {
