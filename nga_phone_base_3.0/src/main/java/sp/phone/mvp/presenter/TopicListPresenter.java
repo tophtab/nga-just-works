@@ -32,11 +32,9 @@ import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.PermissionUtils;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import gov.anzong.androidnga.http.OnHttpCallBack;
+import gov.anzong.androidnga.ui.topic.TopicCacheImporter;
 import sp.phone.mvp.model.TopicListModel;
 import sp.phone.mvp.model.thread.LegacyArticleCacheArchive;
-import io.reactivex.Observable;
-import io.reactivex.schedulers.Schedulers;
-import io.reactivex.android.schedulers.AndroidSchedulers;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
 import sp.phone.mvp.model.entity.TopicListInfo;
 import sp.phone.param.ParamKey;
@@ -413,16 +411,14 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
             ToastUtils.error("请选择旧格式缓存 zip 文件");
             return;
         }
-        Observable.fromCallable(() -> {
-            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new java.io.IOException("Missing archive");
-                return LegacyArticleCacheArchive.importArchive(input, context.getFilesDir());
-            }
-        }).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                .subscribe(count -> {
+        TopicCacheImporter.importArchive(
+                context,
+                uri,
+                () -> {
                     loadCachePage();
                     ToastUtils.success("旧格式缓存导入成功！");
-                }, error -> ToastUtils.error("导入失败：仅支持旧格式缓存 zip 文件"));
+                },
+                () -> ToastUtils.error("导入失败：仅支持旧格式缓存 zip 文件"));
     }
 
     private boolean checkCacheZipFile(Context context, Uri uri) {
