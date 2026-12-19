@@ -31,7 +31,7 @@ class AboutNavigationContractTest {
     }
 
     @Test fun settingOpensTheExistingAboutActivityAndKeepsManualUpdateIndependent() {
-        val keys = File(root, "lib_base_common/src/main/java/gov/anzong/androidnga/common/PreferenceKey.java").readText()
+        val keys = File(root, "lib_base_common/src/main/java/gov/anzong/androidnga/common/PreferenceKey.kt").readText()
         assertTrue(keys.contains("KEY_ABOUT = \"about\""))
         val settings = source("sp/phone/ui/fragment/SettingsFragment.java")
         val start = settings.indexOf("PreferenceKey.KEY_ABOUT.equals(preference.getKey())")

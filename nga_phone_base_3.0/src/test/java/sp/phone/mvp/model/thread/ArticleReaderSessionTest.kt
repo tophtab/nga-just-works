@@ -14,10 +14,10 @@ class ArticleReaderSessionTest {
         presentation = ArticleRowPresentation(ArticleRowKind.POST, true, true, false, true, true)
     }
     private fun page(source: ArticleSource, size: Int?, actual: Int, floor: Int, total: Int? = 40) = ThreadData().apply {
-        rowList = listOf(row(floor)); rowNum = 1; rawData = "source"
+        rowList = mutableListOf(row(floor)); rowNum = 1; rawData = "source"
         threadInfo = ThreadPageInfo().apply { tid = full.tid; subject = "topic" }
         pagingInfo = ArticlePagingInfo(full, source, full.tid, actual, actual, size, total, 400,
-            ArticlePageBasis.REQUESTED, ArticlePagingInfo.floorWindow(full, actual, size, rowList))
+            ArticlePageBasis.REQUESTED, ArticlePagingInfo.floorWindow(full, actual, size, rowList!!))
     }
     private fun session() = ArticleReaderSession(full, 7).apply { ensureEnvironment("first", true, "42", "https://bbs.nga.cn", 7) }
 
@@ -121,7 +121,7 @@ class ArticleReaderSessionTest {
         assertEquals(-1, anchor.copy(pid = 999).find(rows))
         assertEquals(1, anchor.copy(pid = null, floor = 85).find(rows))
         assertEquals(-1, anchor.copy(pid = null, floor = 86).find(rows))
-        rows[1].presentation = rows[1].presentation.copy(kind = ArticleRowKind.COMMENT)
+        rows[1].presentation = rows[1].presentation!!.copy(kind = ArticleRowKind.COMMENT)
         assertEquals(-1, anchor.copy(pid = null, floor = 85).find(rows))
         assertNull(ArticleNavigation.alignmentPage(anchor, page(ArticleSource.APP_API, null, 7, 60)))
     }
@@ -164,7 +164,7 @@ class ArticleReaderSessionTest {
         assertNull(ArticleNavigation.showAll(lookup, null))
         assertEquals("50173,100001,9", ArticleNavigation.quoteAddress(row(173)))
         val unknown = row(-1)
-        unknown.presentation = unknown.presentation.copy(floorKnown = false, userKnown = false, threadAuthor = null)
+        unknown.presentation = unknown.presentation!!.copy(floorKnown = false, userKnown = false, threadAuthor = null)
         unknown.authorid = 0; unknown.author = "未知用户"
         assertEquals(unknown.pid.toString(), ArticleNavigation.quoteAddress(unknown))
         assertEquals("未知用户", ArticleQuote.authorMarkup(unknown)); assertNull(ArticleQuote.mention(unknown))
@@ -173,7 +173,7 @@ class ArticleReaderSessionTest {
         assertEquals("[uid=-1]匿名名称[/uid]", ArticleQuote.authorMarkup(unknown))
         assertEquals("匿名名称", ArticleQuote.mention(unknown))
         assertTrue(ArticleRowPresentation.isThreadAuthor(row(173), "different name"))
-        val nameFallback = row(173).apply { presentation = presentation.copy(threadAuthor = null) }
+        val nameFallback = row(173).apply { presentation = presentation!!.copy(threadAuthor = null) }
         assertTrue(ArticleRowPresentation.isThreadAuthor(nameFallback, "author"))
         nameFallback.author = "未知用户"
         assertFalse(ArticleRowPresentation.isThreadAuthor(nameFallback, "未知用户"))
@@ -182,7 +182,7 @@ class ArticleReaderSessionTest {
     @Test fun showAllOpensFirstPageWithUnknownFloorAndRejectsUnresolvedOrMismatchedThread() {
         val lookup = ArticleListParam().apply { tid = full.tid; pid = 50001; page = 81 }
         val unknown = page(ArticleSource.APP_API, null, 81, -1).apply {
-            rowList = listOf(row(-1, lookup.pid).apply { presentation = presentation.copy(floorKnown = false) })
+            rowList = mutableListOf(row(-1, lookup.pid).apply { presentation = presentation!!.copy(floorKnown = false) })
         }
         val launch = ArticleNavigation.showAll(lookup, unknown)!!
         assertEquals(1, launch.page)

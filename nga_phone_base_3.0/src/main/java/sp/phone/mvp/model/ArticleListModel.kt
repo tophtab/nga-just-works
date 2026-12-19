@@ -49,7 +49,7 @@ open class ArticleListModel @JvmOverloads constructor(
         super.detach()
     }
 
-    open fun getOrigin(): String = availableDomain
+    open fun getOrigin(): String = getAvailableDomain()
 
     /** Ordinary prefetch keeps the loadPage entry; only the enabled scoped chain uses byte I/O. */
     open fun loadPage(
@@ -76,9 +76,7 @@ open class ArticleListModel @JvmOverloads constructor(
                     } else {
                         NormalArticleParser().parse(raw, operation.key.query, operation.page)
                     }
-                    parsed.setPagingInfo(
-                        parsed.pagingInfo.withRequest(operation.key.owner, operation.key.generation),
-                    )
+                    parsed.pagingInfo = parsed.pagingInfo?.withRequest(operation.key.owner, operation.key.generation)
                     parsed
                 }
                 callback.onSuccess(data)
@@ -92,7 +90,7 @@ open class ArticleListModel @JvmOverloads constructor(
     }
 
     open fun getUrl(param: ArticleListParam): String {
-        val url = StringBuilder(availableDomain)
+        val url = StringBuilder(getAvailableDomain())
             .append("/read.php?&page=").append(param.page)
             .append("&__output=8&noprefix&v2")
         if (param.tid != 0) url.append("&tid=").append(param.tid)
@@ -150,8 +148,8 @@ open class ArticleListModel @JvmOverloads constructor(
             ArticleCacheWrite(
                 ArticleCacheEntry.from(param),
                 param.page,
-                param.topicInfo,
-                data.rawData,
+                param.topicInfo.orEmpty(),
+                data.rawData.orEmpty(),
                 data.pagingInfo,
             )
         } catch (_: RuntimeException) {

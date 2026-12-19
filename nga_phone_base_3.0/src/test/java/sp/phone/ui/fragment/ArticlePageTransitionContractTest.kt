@@ -32,12 +32,12 @@ class ArticlePageTransitionContractTest {
 
     @Test fun sharedClassicTabClickIsSmooth() {
         val source = File(root,
-            "lib_base_common/src/main/java/gov/anzong/androidnga/base/widget/TabLayoutEx.java").readText()
-        val click = source.substringAfter("setOnClickListener(").substringBefore("onBindViewHolder(")
+            "lib_base_common/src/main/java/gov/anzong/androidnga/base/widget/TabLayoutEx.kt").readText()
+        val click = source.substringAfter("setOnClickListener {").substringBefore("onBindViewHolder(")
         assertTrue("Online and offline classic tabs share the smooth click path",
             click.contains("setCurrentItem(pos, true)"))
         assertTrue("Reselect still has its separate scroll-to-top action",
-            click.contains("mOnTabReselectedListener.onTabReselected(pos)"))
+            click.contains("mOnTabReselectedListener?.onTabReselected(pos)"))
     }
 
     @Test fun readerObserverAndCacheRestoreRemainImmediate() {

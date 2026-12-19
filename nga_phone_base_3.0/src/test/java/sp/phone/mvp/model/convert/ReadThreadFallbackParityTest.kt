@@ -65,7 +65,7 @@ class ReadThreadFallbackParityTest {
                 val result = if (strict) ArticleConvertFactory.getScopedArticleInfo(raw, renderer, blacklist)
                     else ArticleConvertFactory.getArticleInfo(raw, renderer, blacklist)
                 assertNotNull("$name strict=$strict", result)
-                assertEquals("$name strict=$strict", oldBean.isInBlackList, result.rowList.single().isInBlackList)
+                assertEquals("$name strict=$strict", oldBean.isInBlackList, result!!.rowList!!.single().isInBlackList)
             }
         }
     }

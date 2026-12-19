@@ -63,7 +63,7 @@ class ProxyBridge @JvmOverloads constructor(
         }
         val requestUrl = Utils.getNGAHost() + "nuke.php?" + param
         val client = HttpPostClient(requestUrl)
-        client.setCookie(PhoneConfiguration.getInstance().cookie)
+        client.cookie = PhoneConfiguration.getInstance().cookie
         try {
             val conn = client.post_body(param) ?: return "网络错误"
             try {

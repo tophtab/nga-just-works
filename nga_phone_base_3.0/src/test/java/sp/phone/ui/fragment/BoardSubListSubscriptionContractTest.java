@@ -21,23 +21,23 @@ public class BoardSubListSubscriptionContractTest {
         assertTrue(fragment.contains("mSubscriptionState.begin(board)"));
         assertTrue(fragment.contains("mSubscribeTask.setSubscribed(board, change.isTargetChecked(), callBack)"));
         assertTrue(fragment.contains("mSubscriptionState.callbackFor(board, change)"));
-        String owner = source("sp/phone/task/SubBoardSubscriptionOperations.java");
-        assertTrue(owner.contains("INSTANCE.finish(key, change, true, null)"));
-        assertTrue(owner.contains("INSTANCE.finish(key, change, false, text)"));
-        assertTrue(owner.contains("entry.token != change"));
+        String owner = source("sp/phone/task/SubBoardSubscriptionOperations.kt");
+        assertTrue(owner.contains("finish(key, change, true, null)"));
+        assertTrue(owner.contains("finish(key, change, false, text)"));
+        assertTrue(owner.contains("entry.token !== change"));
     }
 
     @Test
     public void capturedTargetSelectsExistingSubscribeAndUnsubscribeEndpoints() throws Exception {
-        String task = source("sp/phone/task/SubscribeSubBoardTask.java");
-        assertTrue(task.contains("if (subscribed) {\n            subscribe(subBoard, callBack);\n        } else {\n            unsubscribe(subBoard, callBack);"));
+        String task = source("sp/phone/task/SubscribeSubBoardTask.kt");
+        assertTrue(task.contains("if (subscribed) {\n            subscribe(subBoard, callBack)\n        } else {\n            unsubscribe(subBoard, callBack)"));
         assertTrue(task.contains("mService.post(getUrl(subBoard, true))"));
         assertTrue(task.contains("mService.post(getUrl(subBoard, false))"));
         assertTrue(task.contains("SubBoardSubscriptionAction.forTarget(type, isSubscribe)"));
-        String action = source("sp/phone/task/SubBoardSubscriptionAction.java");
+        String action = source("sp/phone/task/SubBoardSubscriptionAction.kt");
         assertTrue(action.contains("boardType == 1"));
-        assertTrue(action.contains("subscribed ? \"del\" : \"add\""));
-        assertTrue(action.contains("subscribed ? \"add\" : \"del\""));
+        assertTrue(action.contains("if (subscribed) \"del\" else \"add\""));
+        assertTrue(action.contains("if (subscribed) \"add\" else \"del\""));
     }
 
     @Test
@@ -52,9 +52,9 @@ public class BoardSubListSubscriptionContractTest {
         assertTrue(fragment.contains("mListAdapter = null"));
         assertFalse("detach retires UI observers, not operations", fragment.contains("mSubscriptionState.clear()"));
         assertTrue(fragment.contains("SubBoardSubscriptionOperations.unobserve(this)"));
-        String owner = source("sp/phone/task/SubBoardSubscriptionOperations.java");
-        assertTrue(owner.contains("WeakReference<Observer>"));
-        String task = source("sp/phone/task/SubscribeSubBoardTask.java");
+        String owner = source("sp/phone/task/SubBoardSubscriptionOperations.kt");
+        assertTrue(owner.contains("WeakReference<Observer?>"));
+        String task = source("sp/phone/task/SubscribeSubBoardTask.kt");
         assertFalse(task.contains("bindUntilEvent(FragmentEvent.DETACH)"));
         assertFalse(task.contains("mLifecycleProvider"));
         assertTrue(adapter.contains("mSubscriptionState.checkedFor(board)"));
@@ -99,9 +99,9 @@ public class BoardSubListSubscriptionContractTest {
         assertTrue("out-of-board drop is rejected", fragment.contains("to >= mBoardList.size()"));
         assertTrue("footer positions are passed through only to the model-order guard",
                 fragment.contains("mOrderDrag.move(mBoardList, from, to)"));
-        String order = source("sp/phone/task/SubBoardOrderResolver.java");
+        String order = source("sp/phone/task/SubBoardOrderResolver.kt");
         assertTrue("the order model rejects a footer position outside the board list",
-                order.contains("to >= projection.size()"));
+                order.contains("to >= projection.size"));
         assertTrue("both rows reuse the Miuix summary palette",
                 adapter.contains("MiuixListStyle.styleOrderHint(hint)"));
         assertTrue("board notifications must exclude the footer", adapter.contains("i < getBoardCount()"));

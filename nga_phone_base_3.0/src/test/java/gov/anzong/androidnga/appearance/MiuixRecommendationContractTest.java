@@ -56,10 +56,10 @@ public class MiuixRecommendationContractTest {
 
     @Test
     public void recommendationNeverRestoresAndOnlyWritesExistingAppearancePreference() throws Exception {
-        String dialog = source("appearance/MiuixRecommendationDialog.java");
-        assertTrue(dialog.contains("extends DialogFragment"));
+        String dialog = source("appearance/MiuixRecommendationDialog.kt");
+        assertTrue(dialog.contains(": DialogFragment()"));
         assertTrue(dialog.contains("savedInstanceState != null"));
-        assertTrue(dialog.contains("setShowsDialog(false)"));
+        assertTrue(dialog.contains("showsDialog = false"));
         assertTrue(dialog.contains("dismissAllowingStateLoss()"));
         assertTrue(dialog.contains("MiuixRecommendationPolicy.isEligible("));
         assertTrue(dialog.contains("ThemeManager.getInstance().isMiuixStyle()"));
@@ -101,16 +101,16 @@ public class MiuixRecommendationContractTest {
 
     @Test
     public void singlePopupWindowHasLifecycleOwnedHostAndNoLegacyLayout() throws Exception {
-        String dialog = source("appearance/MiuixRecommendationDialog.java");
+        String dialog = source("appearance/MiuixRecommendationDialog.kt");
         assertFalse(dialog.contains("com.google.android.material"));
         assertFalse(dialog.contains("onCreateDialog("));
         assertFalse(dialog.contains("R.layout.dialog_miuix_recommendation"));
-        assertTrue(dialog.contains("setShowsDialog(false)"));
+        assertTrue(dialog.contains("showsDialog = false"));
         assertTrue(dialog.contains("onStart()"));
         assertTrue(dialog.contains("initializeViewTreeOwners()"));
         assertTrue(dialog.contains("onDestroyView()"));
         assertTrue(dialog.contains("removeView("));
-        assertTrue(dialog.contains("mSheetState.getShow()"));
+        assertTrue(dialog.contains("mSheetState.show"));
         assertFalse("Retire the replaced recommendation-only Material layout",
                 Files.exists(root().resolve("src/main/res/layout/dialog_miuix_recommendation.xml")));
     }

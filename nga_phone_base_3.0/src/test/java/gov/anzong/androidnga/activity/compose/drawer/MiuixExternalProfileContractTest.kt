@@ -79,9 +79,9 @@ class MiuixExternalProfileContractTest {
         assertTrue(helper.contains("target.startsWith(\"UID\")"))
         assertTrue(helper.contains("\"uid=\"+target.substring(3)"))
         assertTrue(helper.contains("isSelfTargetForRouting(query)"))
-        val policy = compact(main("sp/phone/profile/ProfileDataCache.java"))
-        assertTrue(policy.contains("query.substring(4).equals(activeUid)"))
-        assertTrue(policy.contains("query.substring(9).equals(encodedUsername)"))
+        val policy = compact(main("sp/phone/profile/ProfileDataCache.kt"))
+        assertTrue(policy.contains("query.substring(4)==activeUid"))
+        assertTrue(policy.contains("query.substring(9)==encodedUsername"))
         assertFalse(helper.contains("endsWith"))
     }
 }

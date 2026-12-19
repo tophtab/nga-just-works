@@ -130,8 +130,11 @@ open class TopicPostModel @JvmOverloads constructor(
                         uploadFile(uri, postParam, callBack, compress = true)
                         return@launch
                     }
-                    postParam.appendAttachment(response.attachments, response.attachmentsCheck)
-                    callBack.onSuccess(response.url)
+                    postParam.appendAttachment(
+                        response.attachments.orEmpty(),
+                        response.attachmentsCheck.orEmpty(),
+                    )
+                    callBack.onSuccess(response.url.orEmpty())
                 } catch (_: Exception) {
                     Logger.d("exception occur while uploading file $clean")
                     callBack.onError("上传图片失败，请尝试更换域名后重试")
@@ -164,7 +167,7 @@ open class TopicPostModel @JvmOverloads constructor(
                 IOUtils.toByteArray(input)
             }
         }
-        return buildMultipartBody(fileName, img, postParam)
+        return buildMultipartBody(fileName, img ?: ByteArray(0), postParam)
     }
 
     private fun buildMultipartBody(fileName: String, bytes: ByteArray, postParam: PostParam): MultipartBody {
@@ -208,7 +211,7 @@ open class TopicPostModel @JvmOverloads constructor(
                 TopicPostBean::class.java,
                 JSONReader.Feature.SupportSmartMatch,
             )
-            return bean.data.auth
+            return bean.data!!.auth
         }
 
         @JvmStatic

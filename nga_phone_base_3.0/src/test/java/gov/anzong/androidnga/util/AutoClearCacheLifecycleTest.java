@@ -30,6 +30,10 @@ public class AutoClearCacheLifecycleTest {
     private static Path diskLruCache;
     private static Path root;
 
+    private static Path prodClasses;
+    private static Path commonClasses;
+    private static Path kotlinStdlib;
+
     @BeforeClass public static void compileLifecycleAdapter() throws Exception {
         root = Paths.get("").toAbsolutePath();
         if (!Files.isDirectory(root.resolve("nga_phone_base_3.0/src/main/java"))) root = root.getParent();
@@ -37,6 +41,9 @@ public class AutoClearCacheLifecycleTest {
         Files.createDirectories(scratch);
         temporary = Files.createTempDirectory(scratch, "compiled-");
         classes = Files.createDirectory(temporary.resolve("classes"));
+        prodClasses = Paths.get(AutoClearCache.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        commonClasses = Paths.get(gov.anzong.androidnga.common.base.JavaBean.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        kotlinStdlib = Paths.get(kotlin.Unit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path dependencies = Paths.get(System.getProperty("gradle.user.home",
                 Paths.get(System.getProperty("user.home"), ".gradle").toString()),
                 "caches/modules-2/files-2.1/com.github.bumptech.glide/disklrucache/4.11.0");
@@ -46,18 +53,17 @@ public class AutoClearCacheLifecycleTest {
         }
         Map<String, String> sources = frameworkBoundary();
         sources.put("fixture/CacheFixture.java", FIXTURE);
+        String cp = String.join(java.io.File.pathSeparator,
+                diskLruCache.toString(), prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
         List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin/javac").toString(),
-                "--release", "17", "-cp", diskLruCache.toString(), "-d", classes.toString()));
+                "--release", "17", "-cp", cp, "-d", classes.toString()));
         for (Map.Entry<String, String> source : sources.entrySet()) {
             Path path = temporary.resolve(source.getKey());
             Files.createDirectories(path.getParent());
             Files.writeString(path, source.getValue());
             command.add(path.toString());
         }
-        command.add(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/AutoClearCachePolicy.java").toString());
-        command.add(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/AppCacheCoordinator.java").toString());
-        command.add(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/AutoClearCache.java").toString());
         Process compilation = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(compilation.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertEquals(output, 0, compilation.waitFor());
@@ -89,17 +95,19 @@ public class AutoClearCacheLifecycleTest {
     @Test public void manualExecutorFailureReleasesGateAndReportsFailure() throws Exception { run("manual-executor"); }
 
     @Test public void appInstallsAfterPreferenceMigrationWithoutChangingSettingsOwner() throws Exception {
-        String app = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/NgaClientApp.java"));
+        String app = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/NgaClientApp.kt"));
         int installation = app.indexOf("AutoClearCache.install(this)");
         assertTrue("Lifecycle trigger must be connected in the real application", installation >= 0);
         assertTrue("Install only after preference migration", installation > app.indexOf("PreferenceUtils.transfer(this)"));
-        String glide = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/CustomGlideModule.java"));
-        assertTrue("The allowlist must match the existing Glide owner", glide.contains("new InternalCacheDiskCacheFactory(context)"));
+        String glide = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/CustomGlideModule.kt"));
+        assertTrue("The allowlist must match the existing Glide owner", glide.contains("InternalCacheDiskCacheFactory(context)"));
     }
 
     private void run(String scenario) throws Exception {
         Path fixtureRoot = Files.createTempDirectory(temporary, scenario + "-");
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL(), diskLruCache.toUri().toURL()},
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{
+                classes.toUri().toURL(), prodClasses.toUri().toURL(), commonClasses.toUri().toURL(),
+                kotlinStdlib.toUri().toURL(), diskLruCache.toUri().toURL()},
                 ClassLoader.getSystemClassLoader().getParent())) {
             Class<?> fixture = loader.loadClass("fixture.CacheFixture");
             try {
@@ -119,9 +127,11 @@ public class AutoClearCacheLifecycleTest {
         Map<String, String> sources = frameworkBoundary();
         sources.remove("sp/phone/profile/ProfileCacheStore.java");
         sources.put("fixture/RealProfileOwner.java", REAL_PROFILE_FIXTURE);
+        String cp = String.join(java.io.File.pathSeparator,
+                diskLruCache.toString(), prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
         List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin/javac").toString(),
-                "--release", "17", "-encoding", "UTF-8", "-proc:none", "-cp", diskLruCache.toString(),
+                "--release", "17", "-encoding", "UTF-8", "-proc:none", "-cp", cp,
                 "-d", realClasses.toString()));
         for (Map.Entry<String, String> source : sources.entrySet()) {
             Path path = realRoot.resolve(source.getKey());
@@ -129,23 +139,13 @@ public class AutoClearCacheLifecycleTest {
             Files.writeString(path, source.getValue());
             command.add(path.toString());
         }
-        for (String source : new String[] {
-                "nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/AutoClearCachePolicy.java",
-                "nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/AppCacheCoordinator.java",
-                "nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/AutoClearCache.java",
-                "nga_phone_base_3.0/src/main/java/sp/phone/profile/ProfileCacheStore.java",
-                "nga_phone_base_3.0/src/main/java/sp/phone/profile/ProfileDataCache.java",
-                "nga_phone_base_3.0/src/main/java/sp/phone/http/bean/ProfileData.java",
-                "nga_phone_base_3.0/src/main/java/sp/phone/http/bean/AdminForumsData.java",
-                "nga_phone_base_3.0/src/main/java/sp/phone/http/bean/ReputationData.java",
-                "lib_base_common/src/main/java/gov/anzong/androidnga/common/base/JavaBean.java" }) {
-            command.add(root.resolve(source).toString());
-        }
         Process compile = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(compile.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertEquals(output, 0, compile.waitFor());
         Path data = Files.createDirectory(realRoot.resolve("fixture-data"));
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{realClasses.toUri().toURL(), diskLruCache.toUri().toURL()},
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{
+                realClasses.toUri().toURL(), prodClasses.toUri().toURL(), commonClasses.toUri().toURL(),
+                kotlinStdlib.toUri().toURL(), diskLruCache.toUri().toURL()},
                 ClassLoader.getSystemClassLoader().getParent())) {
             try {
                 assertEquals("verified", loader.loadClass("fixture.RealProfileOwner").getMethod("run", Path.class).invoke(null, data));
@@ -353,6 +353,10 @@ public class AutoClearCacheLifecycleTest {
                 package sp.phone.profile;
                 import java.nio.file.*;
                 public final class ProfileCacheStore {
+                    public static final class Companion {
+                        public void clearAll(android.content.Context context) { ProfileCacheStore.clearAll(context); }
+                    }
+                    public static final Companion Companion = new Companion();
                     public static int clearCalls, memoryClearCalls; public static boolean noOp, fail;
                     public static Runnable beforeClear;
                     public static void clearAll(android.content.Context context) {
@@ -375,6 +379,10 @@ public class AutoClearCacheLifecycleTest {
                 package sp.phone.common;
                 public final class UserManagerImpl {
                     private static final UserManagerImpl INSTANCE = new UserManagerImpl();
+                    public static final class Companion {
+                        public UserManagerImpl getInstance() { return INSTANCE; }
+                    }
+                    public static final Companion Companion = new Companion();
                     public static int clears;
                     public static UserManagerImpl getInstance() { return INSTANCE; }
                     public boolean clearAvatarUrl() {

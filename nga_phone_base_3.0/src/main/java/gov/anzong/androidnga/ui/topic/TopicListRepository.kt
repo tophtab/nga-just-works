@@ -50,15 +50,16 @@ fun buildTopicListUrl(
         jsonUri.append("content=").append(requestInfo.content).append("&")
     }
 
-    if (!StringUtils.isEmpty(requestInfo.author)) {
+    val author = requestInfo.author
+    if (!StringUtils.isEmpty(author)) {
         try {
-            if (requestInfo.author.endsWith("&searchpost=1")) {
+            if (author!!.endsWith("&searchpost=1")) {
                 jsonUri.append("author=")
-                    .append(URLEncoder.encode(requestInfo.author.substring(0, requestInfo.author.length - 13), "GBK"))
+                    .append(URLEncoder.encode(author.substring(0, author.length - 13), "GBK"))
                     .append("&searchpost=1&")
             } else {
                 jsonUri.append("author=")
-                    .append(URLEncoder.encode(requestInfo.author, "GBK"))
+                    .append(URLEncoder.encode(author, "GBK"))
                     .append("&")
             }
         } catch (e: UnsupportedEncodingException) {
@@ -94,8 +95,8 @@ class TopicListRepository(
     },
     private val filesDirProvider: () -> File = { ContextUtils.getContext().filesDir },
     private val convertFactory: TopicConvertFactory = TopicConvertFactory(),
-    private val errorMapper: (Throwable) -> String = { ErrorConvertFactory.getErrorMessage(it) },
-    private val bodyErrorMapper: (String) -> String = { ErrorConvertFactory.getErrorMessage(it) },
+    private val errorMapper: (Throwable) -> String = { ErrorConvertFactory.getErrorMessage(it).orEmpty() },
+    private val bodyErrorMapper: (String) -> String = { ErrorConvertFactory.getErrorMessage(it).orEmpty() },
 ) {
 
     suspend fun loadTopicList(page: Int, param: TopicListParam): TopicRepoResult<TopicListInfo> = try {

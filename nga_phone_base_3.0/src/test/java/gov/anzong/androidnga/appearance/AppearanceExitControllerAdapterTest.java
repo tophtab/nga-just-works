@@ -34,24 +34,24 @@ public class AppearanceExitControllerAdapterTest {
         Files.createDirectories(scratch);
         temporary = Files.createTempDirectory(scratch, "nga-appearance-controller-");
         Path classes = Files.createDirectories(temporary.resolve("classes"));
+        Path prodClasses = Paths.get(AppearanceExitController.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path kotlinStdlib = Paths.get(kotlin.Unit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Map<String, String> sources = frameworkBoundary();
         sources.put("fixture/ExitFixture.java", FIXTURE);
         List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin", "javac").toString(),
-                "--release", "17", "-d", classes.toString()));
+                "--release", "17", "-cp", prodClasses + java.io.File.pathSeparator + kotlinStdlib,
+                "-d", classes.toString()));
         for (Map.Entry<String, String> entry : sources.entrySet()) {
             Path source = temporary.resolve(entry.getKey());
             Files.createDirectories(source.getParent());
             Files.writeString(source, entry.getValue());
             command.add(source.toString());
         }
-        for (String source : Arrays.asList("AppearanceExitController.java", "AppearanceExitSequence.java")) {
-            command.add(module.resolve("src/main/java/gov/anzong/androidnga/appearance/" + source).toString());
-        }
         Process compilation = new ProcessBuilder(command).redirectErrorStream(true).start();
         String diagnostics = new String(compilation.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("Framework boundary did not compile (not behavior RED): " + diagnostics, 0, compilation.waitFor());
-        loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null);
+        loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL(), prodClasses.toUri().toURL(), kotlinStdlib.toUri().toURL()}, null);
         fixture = loader.loadClass("fixture.ExitFixture");
     }
 
@@ -212,21 +212,24 @@ public class AppearanceExitControllerAdapterTest {
                 }
                 """);
         sources.put("android/view/WindowManager.java", "package android.view; public class WindowManager { public static class LayoutParams { public static final int FLAG_NOT_TOUCHABLE=16; } }");
-        sources.put("android/view/animation/AccelerateInterpolator.java", "package android.view.animation; public class AccelerateInterpolator {}");
-        sources.put("android/animation/Animator.java", "package android.animation; public class Animator {}");
-        sources.put("android/animation/AnimatorListenerAdapter.java", "package android.animation; public class AnimatorListenerAdapter { public void onAnimationEnd(Animator a) {} public void onAnimationCancel(Animator a) {} }");
+        sources.put("android/content/Context.java", "package android.content; public class Context {}");
+        sources.put("android/animation/TimeInterpolator.java", "package android.animation; public interface TimeInterpolator {}");
+        sources.put("android/view/animation/AccelerateInterpolator.java", "package android.view.animation; public class AccelerateInterpolator implements android.animation.TimeInterpolator {}");
+        sources.put("android/animation/Animator.java", "package android.animation; public class Animator { public interface AnimatorListener { void onAnimationEnd(Animator a); void onAnimationCancel(Animator a); } }");
+        sources.put("android/animation/AnimatorListenerAdapter.java", "package android.animation; public class AnimatorListenerAdapter implements Animator.AnimatorListener { public void onAnimationEnd(Animator a) {} public void onAnimationCancel(Animator a) {} }");
         sources.put("android/animation/ValueAnimator.java", """
                 package android.animation;
                 import java.util.*;
                 public class ValueAnimator extends Animator {
-                    public interface UpdateListener { void updated(ValueAnimator a); }
+                    public interface AnimatorUpdateListener { void onAnimationUpdate(ValueAnimator a); }
                     public static ValueAnimator latest;
-                    private final List<AnimatorListenerAdapter> listeners = new ArrayList<>();
+                    private final List<Animator.AnimatorListener> listeners = new ArrayList<>();
                     private boolean running;
-                    public static ValueAnimator ofFloat(float a, float b) { latest = new ValueAnimator(); return latest; }
-                    public void setDuration(long ms) {} public void setInterpolator(Object i) {}
-                    public void addUpdateListener(UpdateListener l) {} public Object getAnimatedValue() { return 1f; }
-                    public void addListener(AnimatorListenerAdapter l) { listeners.add(l); }
+                    public static ValueAnimator ofFloat(float... values) { latest = new ValueAnimator(); return latest; }
+                    public ValueAnimator setDuration(long ms) { return this; }
+                    public void setInterpolator(TimeInterpolator i) {}
+                    public void addUpdateListener(AnimatorUpdateListener l) {} public Object getAnimatedValue() { return 1f; }
+                    public void addListener(Animator.AnimatorListener l) { listeners.add(l); }
                     public void start() { running = true; } public boolean isRunning() { return running; }
                     public void end() { running = false; for (var l : List.copyOf(listeners)) l.onAnimationEnd(this); }
                     public void cancel() { running = false; for (var l : List.copyOf(listeners)) l.onAnimationCancel(this); }
@@ -259,7 +262,7 @@ public class AppearanceExitControllerAdapterTest {
         sources.put("android/app/Application.java", """
                 package android.app;
                 import android.os.Bundle;
-                public class Application {
+                public class Application extends android.content.Context {
                     public interface ActivityLifecycleCallbacks {
                         void onActivityCreated(Activity a, Bundle b); void onActivityStarted(Activity a);
                         void onActivityResumed(Activity a); void onActivityPaused(Activity a); void onActivityStopped(Activity a);
@@ -286,6 +289,8 @@ public class AppearanceExitControllerAdapterTest {
                 package sp.phone.theme;
                 public class ThemeManager {
                     private static final ThemeManager INSTANCE = new ThemeManager();
+                    public static final class Companion { public ThemeManager getInstance() { return INSTANCE; } }
+                    public static final Companion Companion = new Companion();
                     public boolean saved, effective;
                     public static ThemeManager getInstance() { return INSTANCE; }
                     public void applySavedAppearance() { effective = saved; }
@@ -296,7 +301,7 @@ public class AppearanceExitControllerAdapterTest {
                 package gov.anzong.androidnga.launcher;
                 public class LauncherIconManager {
                     public static int writes; public static boolean miuix;
-                    public static boolean syncVerified(android.app.Application app, boolean v) { writes++; miuix = v; return true; }
+                    public static boolean syncVerified(android.content.Context app, boolean v) { writes++; miuix = v; return true; }
                 }
                 """);
         return sources;

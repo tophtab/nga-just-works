@@ -47,21 +47,21 @@ class ArticleAuthorLocationContractTest {
 
     @Test
     fun accountSignalsInvalidateBeforeDeferredCaptureAndUseSettledListIndex() {
-        val service = source("java/sp/phone/profile/AuthorLocationService.java")
+        val service = source("java/sp/phone/profile/AuthorLocationService.kt")
         assertTrue(service.contains("getActiveIndexLiveData().observe(owner"))
         assertTrue(service.contains("getUserListLiveData().observe(owner"))
         assertFalse(service.contains("observeForever"))
-        val signal = service.substringAfter("private void invalidateAccountSignal()")
-            .substringBefore("private ProfileSession captureSession()")
-        assertTrue(signal.indexOf("repository.invalidateSession()") < signal.indexOf("main.post("))
-        val capture = service.substringAfter("private ProfileSession captureSession()")
-            .substringBefore("private void whenSessionSettled")
-        assertTrue(capture.contains("UserManager.INSTANCE.getUserList()"))
-        assertTrue(capture.contains("UserManager.INSTANCE.getActiveIndex()"))
-        assertTrue(capture.contains("User user = users.get(index)"))
-        assertTrue(capture.contains("user.getCid()"))
-        assertFalse(capture.contains("UserManager.INSTANCE.getActiveUser("))
+        val signal = service.substringAfter("private fun invalidateAccountSignal()")
+            .substringBefore("private fun captureSession()")
+        assertTrue(signal.indexOf("repository.invalidateSession()") < signal.indexOf("main.post"))
+        val capture = service.substringAfter("private fun captureSession()")
+            .substringBefore("private fun whenSessionSettled")
+        assertTrue(capture.contains("AccountUserManager.getUserList()"))
+        assertTrue(capture.contains("AccountUserManager.getActiveIndex()"))
+        assertTrue(capture.contains("val user = users[index]"))
+        assertTrue(capture.contains("user.cid"))
+        assertFalse(capture.contains("getActiveUser("))
         assertTrue(service.contains("page.controller.isCurrent(delivery)"))
-        assertTrue(service.contains("service::whenSessionSettled"))
+        assertTrue(service.contains("service.whenSessionSettled("))
     }
 }

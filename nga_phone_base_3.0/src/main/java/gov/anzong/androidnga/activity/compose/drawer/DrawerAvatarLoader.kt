@@ -34,7 +34,7 @@ object DrawerAvatarLoader {
                         }
                     }
 
-                    override fun onError(text: String) {
+                    override fun onError(text: String?) {
                         // Allow a later retry (e.g. after network recovers) in this process.
                         requested.remove(user.userId)
                     }

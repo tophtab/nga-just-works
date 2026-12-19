@@ -25,6 +25,33 @@ object TaskCoroutineBridge {
         fun onError(error: Throwable)
     }
 
+    fun interface BackgroundWork<T> {
+        @Throws(Exception::class)
+        fun run(): T
+    }
+
+    fun interface ResultCallback<T> {
+        fun onResult(result: T)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun <T> runAsync(
+        work: BackgroundWork<T>,
+        onResult: ResultCallback<T>,
+        onError: ErrorCallback? = null,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): Job = sharedScope.launch {
+        try {
+            val value = withContext(ioDispatcher) { work.run() }
+            onResult.onResult(value)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            onError?.onError(t)
+        }
+    }
+
     @JvmStatic
     @JvmOverloads
     fun getStringWithHeaders(

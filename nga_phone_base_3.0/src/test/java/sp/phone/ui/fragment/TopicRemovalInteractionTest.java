@@ -59,9 +59,23 @@ public class TopicRemovalInteractionTest {
                 + method(cache, "public String miuixDeleteConfirmText(");
         String historyMethods = method(history, "public void onMiuixDelete(") + method(history, "public String miuixDeleteConfirmText(")
                 + method(history, "public void onSwiped(");
-        String manager = source("java/sp/phone/common/TopicHistoryManager.java");
-        String managerMethods = method(manager, "public void removeTopicHistory(ThreadPageInfo")
-                + method(manager, "public void removeTopicHistory(int");
+        String manager = source("java/sp/phone/common/TopicHistoryManager.kt");
+        assertTrue(manager.contains("fun removeTopicHistory(topic: ThreadPageInfo)"));
+        assertTrue(manager.contains("mTopicList.remove(topic)"));
+        assertTrue(manager.contains("fun removeTopicHistory(index: Int)"));
+        assertTrue(manager.contains("mTopicList.removeAt(index)"));
+        String managerMethods = """
+                public void removeTopicHistory(ThreadPageInfo topic) {
+                    if (mTopicList.contains(topic)) {
+                        mTopicList.remove(topic);
+                        commit();
+                    }
+                }
+                public void removeTopicHistory(int index) {
+                    mTopicList.remove(index);
+                    commit();
+                }
+                """;
         StringBuilder ids = new StringBuilder(), labels = new StringBuilder();
         var nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(root().resolve("nga_phone_base_3.0/src/main/res/values/strings.xml").toFile()).getElementsByTagName("string");
@@ -76,25 +90,25 @@ public class TopicRemovalInteractionTest {
                 .replace("/* IDS */", ids.toString()).replace("/* LABELS */", labels.toString());
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/RemovalUi.java", code);
-        sources.put("sp/phone/mvp/model/entity/ThreadPageInfo.java", source("java/sp/phone/mvp/model/entity/ThreadPageInfo.java"));
         sources.put("android/R.java", "package android; public final class R { public static final class string { public static final int ok=1,cancel=2; } }");
-        sources.put("androidx/annotation/NonNull.java", "package androidx.annotation; public @interface NonNull {}");
-        sources.put("com/alibaba/fastjson2/annotation/JSONField.java", "package com.alibaba.fastjson2.annotation; public @interface JSONField { boolean serialize() default true; boolean deserialize() default true; String[] alternateNames() default {}; }");
-        sources.put("gov/anzong/androidnga/common/base/JavaBean.java", "package gov.anzong.androidnga.common.base; public interface JavaBean {}");
         sources.put("sp/phone/mvp/model/thread/ArticleCacheEntry.java", "package sp.phone.mvp.model.thread; public final class ArticleCacheEntry { public String getOwner() { return \"guest\"; } }");
+        Path prodClasses = Paths.get(sp.phone.mvp.model.entity.ThreadPageInfo.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path commonClasses = Paths.get(gov.anzong.androidnga.common.base.JavaBean.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path kotlinStdlib = Paths.get(kotlin.Unit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path work = Files.createTempDirectory(Files.createDirectories(root().resolve("build/removal-interaction")), "run-");
         List<String> files = new ArrayList<>();
         for (var entry : sources.entrySet()) {
             Path file = work.resolve(entry.getKey()); Files.createDirectories(file.getParent()); Files.writeString(file, entry.getValue()); files.add(file.toString());
         }
         Path classes = Files.createDirectories(work.resolve("classes"));
+        String cp = String.join(java.io.File.pathSeparator, prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
         List<String> command = new ArrayList<>(List.of(Paths.get(System.getProperty("java.home"), "bin", "javac").toString(),
-                "--release", "17", "-proc:none", "-d", classes.toString()));
+                "--release", "17", "-proc:none", "-cp", cp, "-d", classes.toString()));
         command.addAll(files);
         Process compile = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(compile.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals("Harness compilation is not behavior RED: " + output, 0, compile.waitFor());
-        fixture = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null).loadClass("fixture.RemovalUi");
+        fixture = new URLClassLoader(new URL[]{classes.toUri().toURL(), prodClasses.toUri().toURL(), commonClasses.toUri().toURL(), kotlinStdlib.toUri().toURL()}, null).loadClass("fixture.RemovalUi");
     }
     @Before public void newFlow() throws Exception { flow = fixture.getConstructor().newInstance(); }
     private Object call(String method) throws Exception { return fixture.getMethod(method).invoke(flow); }

@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import sp.phone.util.ActivityUtils.showToast
 import sp.phone.util.StringUtils
 import java.util.Calendar
 import java.util.Date
@@ -61,7 +60,7 @@ object CheckInTask {
                 }
                 val msg = StringUtils.getStringBetween(result, 0, "{\"0\":\"", "\"},\"time\"").result
                 if (msg != null && msg.contains("签到成功")) {
-                    showToast("签到成功")
+                    ToastUtils.showShortToast("签到成功")
                 }
                 if (msg != null && (msg.contains("签到成功") || msg.contains("今天已经签到"))) {
                     PreferenceUtils.putData(PreferenceKey.CHECK_IN_LAST_TIME, System.currentTimeMillis())

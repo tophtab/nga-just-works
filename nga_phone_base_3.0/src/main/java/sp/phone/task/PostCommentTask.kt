@@ -87,7 +87,7 @@ open class PostCommentTask @JvmOverloads constructor(
     private fun postComment(rawComment: String): String? {
         val comment = if (!StringUtils.isEmpty(prefix)) prefix + rawComment else rawComment
         val client = HttpPostClient(Utils.getNGAHost() + "post.php")
-        client.setCookie(PhoneConfiguration.getInstance().cookie)
+        client.cookie = PhoneConfiguration.getInstance().cookie
         val body = buildBody(comment)
         var ret: String? = null
         try {

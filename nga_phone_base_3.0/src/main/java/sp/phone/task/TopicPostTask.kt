@@ -91,7 +91,7 @@ open class TopicPostTask @JvmOverloads constructor(
         var ret = "网络错误"
         var hasError = false
         val client = HttpPostClient(Utils.getNGAHost() + "post.php?")
-        client.setCookie(PhoneConfiguration.getInstance().cookie)
+        client.cookie = PhoneConfiguration.getInstance().cookie
         try {
             val conn = client.post_body(body)
             if (conn != null) {

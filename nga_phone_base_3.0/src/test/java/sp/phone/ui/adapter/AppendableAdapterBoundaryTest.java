@@ -40,6 +40,7 @@ public class AppendableAdapterBoundaryTest {
         Path classes = Files.createDirectories(work.resolve("classes"));
         Set<Path> dependencies = new LinkedHashSet<>();
         dependencies.add(location(ArticleCacheEntry.class));
+        dependencies.add(location(gov.anzong.androidnga.common.base.JavaBean.class));
         dependencies.add(location(kotlin.Unit.class));
         dependencies.add(location(JSONField.class));
         List<String> command = new ArrayList<>(Arrays.asList(
@@ -57,12 +58,7 @@ public class AppendableAdapterBoundaryTest {
         for (String name : Arrays.asList("BaseAdapter", "BaseAppendableAdapter", "TopicListAdapter", "ReplyListAdapter")) {
             command.add(production.resolve("sp/phone/ui/adapter/" + name + ".java").toString());
         }
-        command.add(production.resolve("sp/phone/mvp/model/entity/ThreadPageInfo.java").toString());
-        Path key = production.resolve("sp/phone/mvp/model/entity/ThreadPageKey.java");
-        if (Files.exists(key)) command.add(key.toString());
         command.add(production.resolve("sp/phone/view/RecyclerViewEx.java").toString());
-        command.add(module.getParent().resolve(
-                "lib_base_common/src/main/java/gov/anzong/androidnga/common/base/JavaBean.java").toString());
         try (var fixtures = Files.list(module.resolve("src/test/adapter_boundary/fixture"))) {
             fixtures.filter(path -> path.toString().endsWith(".java")).sorted()
                     .forEach(path -> command.add(path.toString()));

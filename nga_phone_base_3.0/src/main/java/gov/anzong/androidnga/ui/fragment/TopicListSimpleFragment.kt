@@ -71,7 +71,7 @@ class TopicListSimpleFragment() : TopicListBaseFragment() {
         } else if (mRequestParam!!.twentyfour == 1) {
             setTitle(mRequestParam!!.title + " - 24小时热帖")
         } else if (!TextUtils.isEmpty(mRequestParam!!.title)) {
-            setTitle(mRequestParam!!.title)
+            setTitle(mRequestParam!!.title!!)
         }
     }
 

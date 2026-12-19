@@ -40,7 +40,7 @@ class NormalArticleParserTest {
         assertEquals(3, data.__PAGE)
         assertEquals(10, data.__R__ROWS_PAGE)
         assertEquals(raw, data.rawData)
-        val paging = data.pagingInfo
+        val paging = data.pagingInfo!!
         assertEquals(3, paging.requestedPage)
         assertEquals(3, paging.effectivePage)
         assertEquals(10, paging.pageSize)
@@ -61,7 +61,7 @@ class NormalArticleParserTest {
 
     @Test fun outOfRangeRequestAdoptsTheReportedPageInsteadOfCollapsingThePager() {
         val parser = NormalArticleParser(ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
-        val paging = parser.parse(readRaw(25, 3, 10, 24), query, 9).pagingInfo
+        val paging = parser.parse(readRaw(25, 3, 10, 24), query, 9).pagingInfo!!
         assertEquals(9, paging.requestedPage)
         assertEquals(3, paging.effectivePage)
         assertEquals(3, paging.totalPages)
@@ -73,7 +73,7 @@ class NormalArticleParserTest {
 
     @Test fun reportedPageWithoutSizeKeepsTheTwentyRowFallback() {
         val parser = NormalArticleParser(ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
-        val paging = parser.parse(readRaw(25, 3, null, 24), query, 9).pagingInfo
+        val paging = parser.parse(readRaw(25, 3, null, 24), query, 9).pagingInfo!!
         assertEquals(20, paging.pageSize)
         assertEquals(3, paging.effectivePage)
         // The reported page is authoritative, so the local estimate of two pages cannot null it.
@@ -90,7 +90,7 @@ class NormalArticleParserTest {
         val data = parser.parse(raw, query, 7)
         assertEquals(0, data.__PAGE)
         assertEquals(0, data.__R__ROWS_PAGE)
-        val paging = data.pagingInfo
+        val paging = data.pagingInfo!!
         assertEquals(7, paging.effectivePage)
         assertEquals(20, paging.pageSize)
         assertEquals(8, paging.totalPages)
@@ -106,7 +106,7 @@ class NormalArticleParserTest {
         val data = parser.parse(readRaw(160, null, 30, 120), query, 7)
         assertEquals(0, data.__PAGE)
         assertEquals(30, data.__R__ROWS_PAGE)
-        val paging = data.pagingInfo
+        val paging = data.pagingInfo!!
         assertEquals(7, paging.effectivePage)
         assertEquals(20, paging.pageSize)
         assertEquals(8, paging.totalPages)
@@ -117,7 +117,7 @@ class NormalArticleParserTest {
 
     @Test fun absentReportedPageKeepsTheUnknownWindowForOutOfRangeRequests() {
         val parser = NormalArticleParser(ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
-        val paging = parser.parse(readRaw(160, null, null, 120), query, 9).pagingInfo
+        val paging = parser.parse(readRaw(160, null, null, 120), query, 9).pagingInfo!!
         assertEquals(9, paging.effectivePage)
         assertNull(paging.totalPages)
         assertEquals(ArticlePageBasis.UNKNOWN_WINDOW, paging.pageBasis)
@@ -137,11 +137,11 @@ class NormalArticleParserTest {
             val titles = mutableListOf<Pair<Int, String?>>()
             val renderer = ArticleRowRenderer { post, _ -> titles.add(post.pid to post.subject) }
             val raw = root.toJSONString()
-            val data = if (scoped) NormalArticleParser(renderer, ArticleBlacklist { false }).parse(raw, query, 1)
-                else ArticleConvertFactory.getArticleInfo(raw, renderer, ArticleBlacklist { false })
+            val data = (if (scoped) NormalArticleParser(renderer, ArticleBlacklist { false }).parse(raw, query, 1)
+                else ArticleConvertFactory.getArticleInfo(raw, renderer, ArticleBlacklist { false }))!!
             assertEquals(listOf(50121 to null, 0 to "topic"), titles)
-            assertEquals("Main post body", data.rowList.single().content)
-            assertEquals("topic", data.threadInfo.subject)
+            assertEquals("Main post body", data.rowList!!.single().content)
+            assertEquals("topic", data.threadInfo!!.subject)
             assertEquals(raw, data.rawData)
         }
     }
@@ -157,11 +157,11 @@ class NormalArticleParserTest {
             val renderer = ArticleRowRenderer { post, _ -> titles.add(post.pid to post.subject) }
             val raw = root.toJSONString()
             val lookup = ArticleQuery(100001, 50120, 42, 1)
-            val data = if (scoped) NormalArticleParser(renderer, ArticleBlacklist { false }).parse(raw, lookup, 1)
-                else ArticleConvertFactory.getArticleInfo(raw, renderer, ArticleBlacklist { false })
+            val data = (if (scoped) NormalArticleParser(renderer, ArticleBlacklist { false }).parse(raw, lookup, 1)
+                else ArticleConvertFactory.getArticleInfo(raw, renderer, ArticleBlacklist { false }))!!
             assertEquals(listOf(50121 to null, 50120 to null), titles)
-            assertEquals("Reply body", data.rowList.single().content)
-            assertEquals("topic", data.threadInfo.subject)
+            assertEquals("Reply body", data.rowList!!.single().content)
+            assertEquals("topic", data.threadInfo!!.subject)
             assertEquals(raw, data.rawData)
             assertTrue(data.isContentComplete)
         }
@@ -180,10 +180,10 @@ class NormalArticleParserTest {
                     val titles = mutableListOf<String?>()
                     val renderer = ArticleRowRenderer { post, _ -> titles.add(post.subject) }
                     val raw = JSON.toJSONString(root, JSONWriter.Feature.WriteNulls)
-                    val data = if (scoped) NormalArticleParser(renderer, ArticleBlacklist { false }).parse(raw, query, 1)
-                        else ArticleConvertFactory.getArticleInfo(raw, renderer, ArticleBlacklist { false })
+                    val data = (if (scoped) NormalArticleParser(renderer, ArticleBlacklist { false }).parse(raw, query, 1)
+                        else ArticleConvertFactory.getArticleInfo(raw, renderer, ArticleBlacklist { false }))!!
                     assertEquals("scoped=$scoped field=$field null=$explicitNull", listOf<String?>(null), titles)
-                    assertEquals("topic", data.threadInfo.subject)
+                    assertEquals("topic", data.threadInfo!!.subject)
                 }
             }
         }
@@ -193,18 +193,18 @@ class NormalArticleParserTest {
         val root = fixture()
         val row = root.getJSONObject("data").getJSONObject("__R").getJSONObject("0")
         val parser = NormalArticleParser(ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
-        assertNull(parser.parse(root.toJSONString(), query, 7).rowList.single().subject)
+        assertNull(parser.parse(root.toJSONString(), query, 7).rowList!!.single().subject)
         row["pid"] = 0
         row["lou"] = 0
         row["subject"] = "Original main title"
-        assertEquals("Original main title", parser.parse(root.toJSONString(), query, 1).rowList.single().subject)
+        assertEquals("Original main title", parser.parse(root.toJSONString(), query, 1).rowList!!.single().subject)
         row.remove("content")
-        val subjectOnly = parser.parse(root.toJSONString(), query, 1).rowList.single()
+        val subjectOnly = parser.parse(root.toJSONString(), query, 1).rowList!!.single()
         assertEquals("Original main title", subjectOnly.content)
         assertNull(subjectOnly.subject)
         row.remove("subject")
         row.remove("lou")
-        assertNull(parser.parse(root.toJSONString(), query, 1).rowList.single().subject)
+        assertNull(parser.parse(root.toJSONString(), query, 1).rowList!!.single().subject)
     }
 
     @Test fun mediaRenderingUsesPageContextAndPreservesEditableSource() {
@@ -222,10 +222,11 @@ class NormalArticleParserTest {
             wireRow.remove("comment")
             val raw = root.toJSONString()
             val data = mediaParser.parse(raw, query, 7)
+            val post = data.rowList!!.single()
             assertEquals(raw, data.rawData)
-            assertEquals(source, data.rowList.single().content)
+            assertEquals(source, post.content)
             assertEquals("前<video src='$prefix/视频.mp4?x=1&amp;y=2' controls='controls'></video>后",
-                data.rowList.single().formattedHtmlData)
+                post.formattedHtmlData)
         }
     }
 
@@ -235,12 +236,13 @@ class NormalArticleParserTest {
             snapshots.add(row to prefix)
             if (row.pid == 50120) {
                 assertEquals("中文", row.content)
-                assertEquals("mon_test/a.jpg", row.attachs["0"]!!.attachurl)
-                assertEquals("commenter", row.comments.single().author)
-                assertEquals("https://avatar.example/a.jpg", row.comments.single().js_escap_avatar)
+                assertEquals("mon_test/a.jpg", row.attachs!!["0"]!!.attachurl)
+                val comment = row.comments!!.single()
+                assertEquals("commenter", comment.author)
+                assertEquals("https://avatar.example/a.jpg", comment.js_escap_avatar)
                 assertTrue(row.isInBlackList)
                 assertEquals(5, row.score)
-                assertEquals(true, row.presentation.threadAuthor)
+                assertEquals(true, row.presentation!!.threadAuthor)
                 assertFalse(FunctionUtils.isComment(row))
                 assertEquals("wp", row.fromClientModel)
                 assertEquals("103 original device", row.fromClient)
@@ -251,15 +253,16 @@ class NormalArticleParserTest {
         }
         val raw = "\uFEFF/*${'$'}js${'$'}*/" + fixture().toJSONString() + "/*error fill content synthetic*/"
         val normal = NormalArticleParser(renderer) { it == "42" }.parse(raw, query, 7)
+        val normalPaging = normal.pagingInfo!!
         assertEquals(listOf(50121, 50120), snapshots.map { it.first.pid })
         assertTrue(snapshots.all { it.second == "https://first.example/attachments" })
         assertEquals(raw, normal.rawData)
-        assertEquals(8, normal.pagingInfo.totalPages)
-        assertEquals(20, normal.pagingInfo.pageSize)
+        assertEquals(8, normalPaging.totalPages)
+        assertEquals(20, normalPaging.pageSize)
         assertEquals(160, normal.__ROWS)
         val legacy = ArticleConvertFactory.getArticleInfo(raw, renderer) { it == "42" }
         assertNotNull(legacy)
-        assertEquals(normal.rowList[0].content, legacy.rowList[0].content)
+        assertEquals(normal.rowList!![0].content, legacy!!.rowList!![0].content)
         assertEquals(normal.rawData, legacy.rawData)
     }
 
@@ -267,12 +270,14 @@ class NormalArticleParserTest {
         val prefixes = mutableListOf<String>()
         val parser = NormalArticleParser(ArticleRowRenderer { _, prefix -> prefixes.add(prefix) }, ArticleBlacklist { false })
         val first = parser.parse(fixture().toJSONString(), ArticleQuery(100001, 50120, 42, 1), 7)
-        assertEquals(true, first.rowList.single().presentation.threadAuthor)
-        assertNull(first.pagingInfo.totalPages)
-        assertFalse(first.pagingInfo.canEstimateFloorPage)
+        val firstPaging = first.pagingInfo!!
+        assertEquals(true, first.rowList!!.single().presentation!!.threadAuthor)
+        assertNull(firstPaging.totalPages)
+        assertFalse(firstPaging.canEstimateFloorPage)
         val second = parser.parse(fixture("https://second.example/attachments").toJSONString(), ArticleQuery(100001, 0, 42, 0), 7)
-        assertEquals(8, second.pagingInfo.totalPages)
-        assertFalse(second.pagingInfo.canEstimateFloorPage)
+        val secondPaging = second.pagingInfo!!
+        assertEquals(8, secondPaging.totalPages)
+        assertFalse(secondPaging.canEstimateFloorPage)
         assertEquals(listOf("https://first.example/attachments", "https://first.example/attachments",
             "https://second.example/attachments", "https://second.example/attachments"), prefixes)
     }
@@ -300,15 +305,16 @@ class NormalArticleParserTest {
             row["content"] = body
             row["subject"] = "readable subject"
             val data = parser.parse(root.toJSONString(), query, 7)
+            val parsedRow = data.rowList!!.single()
             assertFalse(data.isContentComplete)
-            assertFalse(ArticleRowPresentation.hasSource(data.rowList.single()))
-            assertEquals("readable subject", data.rowList.single().content)
-            assertEquals(50120, data.rowList.single().pid)
+            assertFalse(ArticleRowPresentation.hasSource(parsedRow))
+            assertEquals("readable subject", parsedRow.content)
+            assertEquals(50120, parsedRow.pid)
             assertEquals(root.toJSONString(), data.rawData)
 
-            val legacy = ArticleConvertFactory.getArticleInfo(root.toJSONString(), ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
+            val legacy = ArticleConvertFactory.getArticleInfo(root.toJSONString(), ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })!!
             assertTrue(legacy.isContentComplete)
-            assertEquals(body.toString(), legacy.rowList.single().content)
+            assertEquals(body.toString(), legacy.rowList!!.single().content)
         }
     }
 
@@ -322,10 +328,11 @@ class NormalArticleParserTest {
             val row = root.getJSONObject("data").getJSONObject("__R").getJSONObject("0")
             row["content"] = content; row["subject"] = subject; row["alterinfo"] = alter
             val data = parser.parse(root.toJSONString(), query, 7)
+            val parsedRow = data.rowList!!.single()
             assertTrue(data.isContentComplete)
-            assertTrue(data.rowList.single().presentation.sourceAvailable)
-            if (content == "%u4E2D%u6587") assertEquals("中文", data.rowList.single().content)
-            if (content is Int) assertEquals("123", data.rowList.single().content)
+            assertTrue(parsedRow.presentation!!.sourceAvailable)
+            if (content == "%u4E2D%u6587") assertEquals("中文", parsedRow.content)
+            if (content is Int) assertEquals("123", parsedRow.content)
         }
         val missing = fixture()
         missing.getJSONObject("data").getJSONObject("__R").getJSONObject("0").remove("content")
@@ -338,15 +345,15 @@ class NormalArticleParserTest {
         comments.getJSONObject("0")["content"] = JSON.parseObject("{}")
         val parser = NormalArticleParser(ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
         val data = parser.parse(root.toJSONString(), query, 7)
-        val parent = data.rowList.single()
-        val comment = parent.comments.single()
+        val parent = data.rowList!!.single()
+        val comment = parent.comments!!.single()
         assertEquals("中文", parent.content)
         assertEquals(50121, comment.pid)
         assertEquals(100001, comment.tid)
         assertEquals(43, comment.authorid)
         assertNull(comment.content)
-        assertTrue(parent.presentation.sourceAvailable)
-        assertFalse(comment.presentation.sourceAvailable)
+        assertTrue(parent.presentation!!.sourceAvailable)
+        assertFalse(comment.presentation!!.sourceAvailable)
         assertFalse(ArticleRowPresentation.hasSource(comment))
         assertTrue(ArticleSourceText.renderBody(comment)!!.contains("此条内容暂无法完整显示"))
         assertFalse(data.isContentComplete)

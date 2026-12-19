@@ -43,9 +43,9 @@ class NotificationViewModelTest {
         unread: Boolean = false,
         timestamp: String = "1700000000",
     ): RecentReplyInfo = RecentReplyInfo(type, user, title, pid, tid).apply {
-        setUserId("u$pid")
-        setTimeStamp(timestamp)
-        setUnread(unread)
+        userId = "u$pid"
+        timeStamp = timestamp
+        isUnread = unread
     }
 
     @Test

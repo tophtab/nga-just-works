@@ -31,8 +31,8 @@ class SignPostTaskTest {
                 successes.add(data)
             }
 
-            override fun onError(text: String) {
-                errors.add(text)
+            override fun onError(text: String?) {
+                errors.add(text.orEmpty())
             }
         }
 
@@ -73,7 +73,7 @@ class SignPostTaskTest {
                     invoked = true
                 }
 
-                override fun onError(text: String) {
+                override fun onError(text: String?) {
                     invoked = true
                 }
             },

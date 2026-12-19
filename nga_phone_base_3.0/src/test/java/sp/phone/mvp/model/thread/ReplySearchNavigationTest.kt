@@ -14,14 +14,14 @@ class ReplySearchNavigationTest {
             "tid":100001,"author":"topic author","authorid":"$topicAuthor","subject":"topic &amp; title",
             "__P":{"pid":50120,"authorid":"42","content":"reply","postdate":123}
         }}}}""", TopicListBean::class.java)
-        val topic = bean.data.__T["0"]!!
+        val topic = bean.data!!.__T!!["0"]!!
         return ThreadPageInfo().apply {
             tid = topic.tid
-            authorId = topic.authorid.toInt()
+            authorId = topic.authorid!!.toInt()
             subject = topic.subject
             page = 3
-            pid = topic.__P.pid
-            replyInfo = ThreadPageInfo.ReplyInfo().apply { authorId = topic.__P.authorid }
+            pid = topic.__P!!.pid
+            replyInfo = ThreadPageInfo.ReplyInfo().apply { authorId = topic.__P!!.authorid }
         }
     }
 
@@ -35,7 +35,7 @@ class ReplySearchNavigationTest {
     @Test fun replyToAnotherAuthorsTopicUsesReplyIdentityAndRemainsNativeReadable() {
         val info = searchResult()
         assertEquals(17, info.authorId)
-        assertEquals("42", info.replyInfo.authorId)
+        assertEquals("42", info.replyInfo!!.authorId)
         val param = ArticleNavigation.fromSearchResult(info, replyRequest())
         assertEquals(ArticleQuery(100001, 50120, 42, 1), ArticleQuery.from(param))
         assertEquals(1, param.page)
@@ -43,9 +43,10 @@ class ReplySearchNavigationTest {
         assertEquals(JSON.toJSONString(info), param.topicInfo)
         val parser = NormalArticleParser(ArticleRowRenderer { _, _ -> }, ArticleBlacklist { false })
         val data = parser.parse(response(), ArticleQuery.from(param), param.page)
-        assertEquals(50120, data.rowList.single().pid)
-        assertEquals(120, data.rowList.single().lou)
-        assertEquals(100001, data.pagingInfo.resolvedTid)
+        val post = data.rowList!!.single()
+        assertEquals(50120, post.pid)
+        assertEquals(120, post.lou)
+        assertEquals(100001, data.pagingInfo!!.resolvedTid)
         assertEquals(1, ArticleNavigation.showAll(param, data)!!.page)
 
         // Correcting the input must not make wrong authors, replies or threads acceptable.
@@ -76,7 +77,7 @@ class ReplySearchNavigationTest {
     @Test fun absentOrUnparseableReplyAuthorNeverBecomesTheTopicAuthor() {
         val info = searchResult()
         for (author in listOf(null, "", "#anony_synthetic", "2147483648")) {
-            info.replyInfo.authorId = author
+            info.replyInfo!!.authorId = author
             assertEquals(ArticleQuery(100001, 50120, 0, 1),
                 ArticleQuery.from(ArticleNavigation.fromSearchResult(info, replyRequest())))
         }

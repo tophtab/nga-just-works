@@ -66,8 +66,8 @@ class AppArticleRenderingTest {
                 add(attachment("mon_test/v.mp4", "0"))
             }
             val data = parse(root)
-            val post = data.rowList.single()
-            val html = post.formattedHtmlData
+            val post = data.rowList!!.single()
+            val html = post.formattedHtmlData!!
             assertEquals(source, post.content)
             assertEquals(root.toJSONString(), data.rawData)
             assertTrue(html.contains("附件"))
@@ -77,7 +77,7 @@ class AppArticleRenderingTest {
             assertFalse(html.contains("a.jpg.thumb.jpg"))
             assertFalse(html.contains("b.jpg.thumb.jpg"))
             assertEquals(listOf("$prefix/mon_test/a.jpg", "$prefix/mon_test/b.jpg", "$prefix/mon_test/c.jpg"), post.imageUrls)
-            assertTrue(post.attachs.values.all { it.aid == null })
+            assertTrue(post.attachs!!.values.all { it?.aid == null })
             assertTrue(data.isContentComplete)
         }
     }
@@ -91,13 +91,14 @@ class AppArticleRenderingTest {
             add(attachment("mon_test/unknown-thumb.jpg", 120))
         }
         val data = parse(root)
-        val post = data.rowList.single()
+        val post = data.rowList!!.single()
+        val html = post.formattedHtmlData!!
         assertEquals("parent body", post.content)
-        assertTrue(post.formattedHtmlData.contains("parent body"))
-        assertTrue(post.formattedHtmlData.contains("暂无法完整显示"))
+        assertTrue(html.contains("parent body"))
+        assertTrue(html.contains("暂无法完整显示"))
         assertEquals(2, post.imageUrls.size)
         assertTrue(post.imageUrls[0].endsWith("/mon_test/valid.jpg"))
-        assertFalse(post.formattedHtmlData.contains("/null"))
+        assertFalse(html.contains("/null"))
         assertFalse(data.isContentComplete)
     }
 
@@ -114,9 +115,9 @@ class AppArticleRenderingTest {
             })
         }) }
         val data = parse(root)
-        val post = data.rowList.single()
-        val html = post.formattedHtmlData
-        assertEquals(childSource, post.comments.single().content)
+        val post = data.rowList!!.single()
+        val html = post.formattedHtmlData!!
+        assertEquals(childSource, post.comments!!.single().content)
         assertTrue(html.contains("parent body"))
         assertTrue(html.contains("Comment author (2026-01-01 12:00)"))
         assertTrue(html.contains("src='https://avatar.example/synthetic.jpg'"))
@@ -125,11 +126,12 @@ class AppArticleRenderingTest {
         assertTrue(data.isContentComplete)
 
         row(root).getJSONArray("comments").getJSONObject(0)["content"] = "短贴条正文"
-        assertTrue(parse(root).rowList.single().formattedHtmlData.contains("短贴条正文"))
+        assertTrue(parse(root).rowList!!.single().formattedHtmlData!!.contains("短贴条正文"))
         row(root).getJSONArray("comments").getJSONObject(0)["content"] = JSONObject()
         val incomplete = parse(root)
-        assertTrue(incomplete.rowList.single().formattedHtmlData.contains("暂无法完整显示"))
-        assertTrue(incomplete.rowList.single().formattedHtmlData.contains("parent body"))
+        val incompleteHtml = incomplete.rowList!!.single().formattedHtmlData!!
+        assertTrue(incompleteHtml.contains("暂无法完整显示"))
+        assertTrue(incompleteHtml.contains("parent body"))
         assertFalse(incomplete.isContentComplete)
     }
 
@@ -142,10 +144,11 @@ class AppArticleRenderingTest {
                 put("attches", "damaged attachment list")
             }) }
             val data = parse(root)
-            val post = data.rowList.single()
-            assertTrue(post.formattedHtmlData.contains("parent body"))
-            assertTrue(post.formattedHtmlData.contains("暂无法完整显示"))
-            assertTrue(post.formattedHtmlData.contains("readable comment notice"))
+            val post = data.rowList!!.single()
+            val html = post.formattedHtmlData!!
+            assertTrue(html.contains("parent body"))
+            assertTrue(html.contains("暂无法完整显示"))
+            assertTrue(html.contains("readable comment notice"))
             assertFalse(data.isContentComplete)
         }
     }
