@@ -5,11 +5,6 @@ import com.alibaba.fastjson2.JSON;
 import java.util.Map;
 
 import gov.anzong.androidnga.http.OnHttpCallBack;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.schedulers.Schedulers;
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
-import com.justwen.androidnga.base.network.retrofit.RetrofitService;
-import sp.phone.rxjava.BaseSubscriber;
 
 public class ReportTask {
 
@@ -50,28 +45,13 @@ public class ReportTask {
         }
     }
 
-    private RetrofitService mService;
-
     public void pos(Map<String, String> queryMap, Map<String, String> fieldMap, OnHttpCallBack<String> callBack) {
-        if (mService == null) {
-            mService = RetrofitHelper.getInstance().getService();
-        }
-        mService.post(queryMap, fieldMap)
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(new BaseSubscriber<String>() {
-                    @Override
-                    public void onNext(String s) {
-                        deliverResult(s, callBack);
-                    }
-
-                    @Override
-                    public void onError(Throwable throwable) {
-                        callBack.onError(throwable.getMessage());
-                    }
-                });
+        TaskCoroutineBridge.postForm(
+                queryMap,
+                fieldMap,
+                body -> deliverResult(body, callBack),
+                error -> callBack.onError(error.getMessage()));
     }
-
 
     static void deliverResult(String payload, OnHttpCallBack<String> callBack) {
         ResultBean resultBean = JSON.parseObject(payload, ResultBean.class);
@@ -81,5 +61,4 @@ public class ReportTask {
             callBack.onSuccess(resultBean.data.get("0"));
         }
     }
-
 }

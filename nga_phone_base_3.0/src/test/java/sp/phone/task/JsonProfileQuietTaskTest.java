@@ -2,52 +2,36 @@ package sp.phone.task;
 
 import static org.junit.Assert.*;
 
-import com.justwen.androidnga.base.network.retrofit.RetrofitService;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 import gov.anzong.androidnga.http.OnHttpCallBack;
-
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
-import io.reactivex.subjects.PublishSubject;
 import sp.phone.http.bean.ProfileData;
 
-/** Real task/parser/DTO/Rx chain; only the read-only Retrofit transport is replaced. */
+/** Real task/parser/DTO/cancellation chain; only the read-only transport is replaced. */
 public class JsonProfileQuietTaskTest {
     private final List<ProfileData> results = new ArrayList<>();
     private final List<String> errors = new ArrayList<>();
     private final List<String> urls = new ArrayList<>();
     private final List<Map<String, String>> headers = new ArrayList<>();
-    private final PublishSubject<String> responses = PublishSubject.create();
-
-    @Before public void setUp() {
-        RxJavaPlugins.setIoSchedulerHandler(ignored -> Schedulers.trampoline());
-        io.reactivex.android.plugins.RxAndroidPlugins.setInitMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
-        io.reactivex.android.plugins.RxAndroidPlugins.setMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
-    }
-    @After public void tearDown() {
-        RxJavaPlugins.reset();
-        io.reactivex.android.plugins.RxAndroidPlugins.reset();
-    }
+    private TaskCoroutineBridge.StringCallback lastSuccess;
+    private TaskCoroutineBridge.ErrorCallback lastError;
+    private boolean active;
 
     private JsonProfileLoadTask task() {
-        RetrofitService service = (RetrofitService) Proxy.newProxyInstance(
-                RetrofitService.class.getClassLoader(), new Class<?>[]{RetrofitService.class}, (proxy, method, args) -> {
-                    assertEquals("get", method.getName());
-                    assertEquals(2, args.length);
-                    urls.add((String) args[0]);
-                    headers.add((Map<String, String>) args[1]);
-                    return responses;
-                });
+        JsonProfileLoadTask.Transport transport = (url, requestHeaders, onSuccess, onError) -> {
+            urls.add(url);
+            headers.add(requestHeaders);
+            lastSuccess = onSuccess;
+            lastError = onError;
+            active = true;
+            return () -> active = false;
+        };
         return new JsonProfileLoadTask(new OnHttpCallBack<ProfileData>() {
             @Override public void onSuccess(ProfileData data) { results.add(data); }
             @Override public void onError(String error) { errors.add(error); }
-        }, true, service);
+        }, true, transport);
     }
 
     private static String response() {
@@ -58,7 +42,7 @@ public class JsonProfileQuietTaskTest {
 
     @Test public void quietTaskReadsExistingEnvelopeWithoutGlobalDialogAccess() {
         task().execute("uid=101", "https://example.test/");
-        responses.onNext(response());
+        lastSuccess.onSuccess(response());
         assertEquals(1, results.size());
         ProfileData profile = results.get(0);
         assertEquals("101", profile.getUid());
@@ -73,20 +57,20 @@ public class JsonProfileQuietTaskTest {
         assertTrue(headers.get(0).get("Referer").endsWith("nuke.php?func=ucp&lite=jsx&uid=101"));
     }
 
-    @Test public void quietCancellationDisposesRealObservableSubscription() {
+    @Test public void quietCancellationDisposesRealRequestHandle() {
         JsonProfileLoadTask task = task();
         task.execute("uid=101", "https://example.test/");
-        assertTrue(responses.hasObservers());
+        assertTrue(active);
         task.cancel();
-        assertFalse(responses.hasObservers());
-        responses.onNext(response());
+        assertFalse(active);
+        lastSuccess.onSuccess(response());
         assertTrue(results.isEmpty());
         assertTrue(errors.isEmpty());
     }
 
     @Test public void quietFailureDoesNotTouchGlobalProgressDialog() {
         task().execute("uid=101", "https://example.test/");
-        responses.onError(new IllegalStateException("offline"));
+        lastError.onError(new IllegalStateException("offline"));
         assertTrue(results.isEmpty());
         assertEquals(1, errors.size());
         assertEquals("offline", errors.get(0));

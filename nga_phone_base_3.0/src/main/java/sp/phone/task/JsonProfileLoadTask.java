@@ -2,8 +2,6 @@ package sp.phone.task;
 
 import com.alibaba.fastjson2.JSONObject;
 
-import org.reactivestreams.Subscription;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,45 +12,52 @@ import gov.anzong.androidnga.Utils;
 import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.common.PreferenceKey;
 import gov.anzong.androidnga.http.OnHttpCallBack;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.annotations.NonNull;
-import io.reactivex.disposables.Disposable;
-import io.reactivex.schedulers.Schedulers;
+import kotlinx.coroutines.Job;
 import sp.phone.http.bean.AdminForumsData;
 import sp.phone.http.bean.ProfileData;
 import sp.phone.http.bean.ReputationData;
 import sp.phone.profile.ProfileEnvelopeParser;
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
-import com.justwen.androidnga.base.network.retrofit.RetrofitService;
-import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.util.ActivityUtils;
 import sp.phone.util.StringUtils;
 
 public class JsonProfileLoadTask {
 
-    private OnHttpCallBack<ProfileData> mCallback;
+    interface CancelHandle {
+        void cancel();
+    }
+
+    interface Transport {
+        CancelHandle get(String url, Map<String, String> headers,
+                         TaskCoroutineBridge.StringCallback onSuccess,
+                         TaskCoroutineBridge.ErrorCallback onError);
+    }
+
+    private final OnHttpCallBack<ProfileData> mCallback;
 
     private String mErrorMsg;
 
-    private final RetrofitService mService;
+    private final Transport mTransport;
 
     private final boolean mQuiet;
 
-    private Disposable mQuietDisposable;
+    private CancelHandle mActiveRequest;
 
-    private Subscription mSubscription;
+    private boolean mCancelled;
 
     public JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback) {
         this(callback, false);
     }
 
     public JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback, boolean quiet) {
-        this(callback, quiet, RetrofitHelper.getInstance().getService());
+        this(callback, quiet, (url, headers, onSuccess, onError) -> {
+            Job job = TaskCoroutineBridge.getStringWithHeaders(url, headers, onSuccess, onError);
+            return () -> job.cancel(null);
+        });
     }
 
-    JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback, boolean quiet, RetrofitService service) {
+    JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback, boolean quiet, Transport transport) {
         mCallback = callback;
-        mService = service;
+        mTransport = transport;
         mQuiet = quiet;
     }
 
@@ -61,53 +66,42 @@ public class JsonProfileLoadTask {
     }
 
     void execute(String url, String host) {
+        mCancelled = false;
         Map<String, String> headers = new HashMap<>();
         headers.put("Referer", host + "nuke.php?func=ucp&lite=jsx&" + url);
-        url = host + "nuke.php?__lib=ucp&__act=get&lite=js&noprefix&" + url;
-        mService.get(url, headers)
-                .subscribeOn(Schedulers.io())
-                .observeOn(Schedulers.io())
-                .map(this::parseJsonPage)
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(new BaseSubscriber<ProfileData>() {
-
-                    @Override
-                    public void onNext(@NonNull ProfileData profileData) {
+        String requestUrl = host + "nuke.php?__lib=ucp&__act=get&lite=js&noprefix&" + url;
+        mActiveRequest = mTransport.get(
+                requestUrl,
+                headers,
+                raw -> {
+                    if (mCancelled) return;
+                    try {
+                        ProfileData data = parseJsonPage(raw);
+                        if (mCancelled) return;
                         if (!mQuiet) ActivityUtils.getInstance().dismiss();
-                        mCallback.onSuccess(profileData);
-                        mSubscription = null;
-                    }
-
-                    @Override
-                    public void onError(@NonNull Throwable throwable) {
+                        mActiveRequest = null;
+                        mCallback.onSuccess(data);
+                    } catch (Throwable throwable) {
+                        if (mCancelled) return;
                         if (!mQuiet) ActivityUtils.getInstance().dismiss();
+                        mActiveRequest = null;
                         mCallback.onError(StringUtils.isEmpty(mErrorMsg) ? throwable.getMessage() : mErrorMsg);
-                        mSubscription = null;
                     }
-
-                    @Override
-                    public void onSubscribe(@NonNull Subscription subscription) {
-                        mSubscription = subscription;
-                        super.onSubscribe(subscription);
-                    }
-
-                    @Override
-                    public void onSubscribe(@NonNull Disposable disposable) {
-                        super.onSubscribe(disposable);
-                        // Observable uses Disposable, not Subscription. Preserve classic
-                        // behaviour; quiet embedded owners must really cancel their request.
-                        if (mQuiet) mQuietDisposable = disposable;
-                    }
+                },
+                throwable -> {
+                    if (mCancelled) return;
+                    if (!mQuiet) ActivityUtils.getInstance().dismiss();
+                    mActiveRequest = null;
+                    mCallback.onError(StringUtils.isEmpty(mErrorMsg) ? throwable.getMessage() : mErrorMsg);
                 });
     }
 
     public void cancel() {
-        if (mQuietDisposable != null) {
-            mQuietDisposable.dispose();
-            mQuietDisposable = null;
-        }
-        if (mSubscription != null) {
-            mSubscription.cancel();
+        mCancelled = true;
+        if (mActiveRequest != null) {
+            CancelHandle handle = mActiveRequest;
+            mActiveRequest = null;
+            handle.cancel();
         }
     }
 

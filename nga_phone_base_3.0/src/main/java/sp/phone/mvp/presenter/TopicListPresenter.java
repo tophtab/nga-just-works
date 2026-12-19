@@ -40,7 +40,6 @@ import sp.phone.mvp.model.entity.TopicListInfo;
 import sp.phone.param.ParamKey;
 import sp.phone.param.TopicListParam;
 import sp.phone.task.SubBoardSubscriptionOperations;
-import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.ui.fragment.TopicCacheFragment;
 import sp.phone.util.ARouterUtils;
 
@@ -350,56 +349,50 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
     }
 
     public void exportCacheTopic(Fragment fragment) {
-        PermissionUtils.requestAsync(fragment, new BaseSubscriber<Boolean>() {
-            @Override
-            public void onNext(Boolean aBoolean) {
-                if (aBoolean) {
-                    DateFormat dateFormat = new SimpleDateFormat("yyyyMMddHHmmss", Locale.getDefault());
-                    String dateStr = dateFormat.format(new Date(System.currentTimeMillis()));
-                    String destDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + File.separator
-                            + BuildConfig.APPLICATION_ID + File.separator + "cache/cache_" + dateStr + ".zip";
+        PermissionUtils.requestAsync(fragment, granted -> {
+            if (granted) {
+                DateFormat dateFormat = new SimpleDateFormat("yyyyMMddHHmmss", Locale.getDefault());
+                String dateStr = dateFormat.format(new Date(System.currentTimeMillis()));
+                String destDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + File.separator
+                        + BuildConfig.APPLICATION_ID + File.separator + "cache/cache_" + dateStr + ".zip";
 
-                    try {
-                        File archive = new File(destDir);
-                        if (!archive.getParentFile().isDirectory() && !archive.getParentFile().mkdirs()) {
-                            throw new java.io.IOException("Cannot create export directory");
-                        }
-                        int count;
-                        try (java.io.FileOutputStream output = new java.io.FileOutputStream(archive)) {
-                            count = LegacyArticleCacheArchive.exportArchive(ContextUtils.getContext().getFilesDir(), output);
-                        }
-                        if (count == 0) {
-                            archive.delete();
-                            ToastUtils.show("没有旧格式缓存可导出；新格式缓存暂不支持导出");
-                        } else {
-                            ToastUtils.success("旧格式缓存已导出至" + destDir + "；新格式缓存未包含在内");
-                        }
-                    } catch (java.io.IOException error) {
-                        ToastUtils.error("导出失败");
+                try {
+                    File archive = new File(destDir);
+                    if (!archive.getParentFile().isDirectory() && !archive.getParentFile().mkdirs()) {
+                        throw new java.io.IOException("Cannot create export directory");
                     }
-                } else {
-                    ToastUtils.warn("无存储权限，无法导出！");
+                    int count;
+                    try (java.io.FileOutputStream output = new java.io.FileOutputStream(archive)) {
+                        count = LegacyArticleCacheArchive.exportArchive(ContextUtils.getContext().getFilesDir(), output);
+                    }
+                    if (count == 0) {
+                        archive.delete();
+                        ToastUtils.show("没有旧格式缓存可导出；新格式缓存暂不支持导出");
+                    } else {
+                        ToastUtils.success("旧格式缓存已导出至" + destDir + "；新格式缓存未包含在内");
+                    }
+                } catch (java.io.IOException error) {
+                    ToastUtils.error("导出失败");
                 }
+            } else {
+                ToastUtils.warn("无存储权限，无法导出！");
             }
         }, Manifest.permission.WRITE_EXTERNAL_STORAGE);
     }
 
     public void showFileChooser(Fragment fragment) {
-        PermissionUtils.request(fragment, new BaseSubscriber<Boolean>() {
-            @Override
-            public void onNext(Boolean aBoolean) {
-                if (aBoolean) {
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                        intent.addCategory(Intent.CATEGORY_OPENABLE);
-                        intent.setType("*/*");
-                        fragment.startActivityForResult(intent, TopicCacheFragment.REQUEST_IMPORT_CACHE);
-                    } catch (ActivityNotFoundException e) {
-                        ToastUtils.warn("系统不支持导入");
-                    }
-                } else {
-                    ToastUtils.warn("无存储权限，无法导入！");
+        PermissionUtils.request(fragment, granted -> {
+            if (granted) {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    fragment.startActivityForResult(intent, TopicCacheFragment.REQUEST_IMPORT_CACHE);
+                } catch (ActivityNotFoundException e) {
+                    ToastUtils.warn("系统不支持导入");
                 }
+            } else {
+                ToastUtils.warn("无存储权限，无法导入！");
             }
         }, Manifest.permission.WRITE_EXTERNAL_STORAGE);
 

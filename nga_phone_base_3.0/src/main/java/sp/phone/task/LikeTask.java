@@ -4,7 +4,6 @@ import androidx.annotation.Nullable;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,9 +12,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.base.util.ContextUtils;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.schedulers.Schedulers;
-import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.vote.PostVoteRepository;
 
 /** topic_recommend transport. The caller owns the account epoch and once-only state reduction. */
@@ -44,16 +40,11 @@ public class LikeTask {
     private final String failureMessage;
 
     public LikeTask() {
-        this((parameters, cookie, response) -> RetrofitHelper.getInstance().getService()
-                        .post(parameters, cookie)
-                        .subscribeOn(Schedulers.io())
-                        .observeOn(AndroidSchedulers.mainThread())
-                        .subscribe(new BaseSubscriber<String>() {
-                            @Override public void onNext(String payload) { response.onSuccess(payload); }
-                            // BaseSubscriber only logs errors: explicitly finish so optimism can roll back.
-                            @Override public void onError(Throwable error) { response.onFailure(); }
-                            @Override public void onComplete() { response.onFailure(); }
-                        }),
+        this((parameters, cookie, response) -> TaskCoroutineBridge.postWithCookie(
+                        parameters,
+                        cookie,
+                        response::onSuccess,
+                        error -> response.onFailure()),
                 ContextUtils.getString(R.string.network_error));
     }
 
