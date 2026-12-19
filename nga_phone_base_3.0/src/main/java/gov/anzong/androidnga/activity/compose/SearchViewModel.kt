@@ -6,7 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.alibaba.android.arouter.launcher.ARouter
 import gov.anzong.androidnga.arouter.ARouterConstants
-import io.reactivex.disposables.Disposable
+import kotlinx.coroutines.Job
 import sp.phone.param.ParamKey
 import sp.phone.task.SearchBoardTask
 
@@ -71,7 +71,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
     }
     private val status = MutableLiveData(BoardStatus.IDLE)
     val boardStatus: LiveData<BoardStatus> = status
-    private var boardRequest: Disposable? = null
+    private var boardRequest: Job? = null
     private var generation = 0L
 
     fun edit(text: String) {
@@ -142,7 +142,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
                 SearchBoardTask.Status.FAILURE -> status.value = BoardStatus.FAILURE
                 SearchBoardTask.Status.FOUND -> {
                     status.value = BoardStatus.IDLE
-                    val board = result.board
+                    val board = result.board ?: return@executeSearch
                     ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                         .withInt(ParamKey.KEY_FID, board.fid)
                         .withString(ParamKey.BOARD_HEAD, board.head)
@@ -161,7 +161,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
 
     fun cancelBoardSearch() {
         generation++
-        boardRequest?.dispose()
+        boardRequest?.cancel()
         boardRequest = null
         if (status.value != BoardStatus.IDLE) status.value = BoardStatus.IDLE
     }
