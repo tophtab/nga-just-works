@@ -11,20 +11,15 @@ class ReleaseWorkflowContractTest {
         .first { File(it, ".github/workflows/build.yml").isFile }
 
     @Test
-    fun previewBuildKeepsProductionIdentityAndIsDebuggableWithoutMinification() {
+    fun releaseBuildKeepsProductionIdentityAndNoPreviewVariantExists() {
         val gradle = File(repositoryRoot, "nga_phone_base_3.0/build.gradle").readText()
         val release = buildTypeBlock(gradle, "release")
         val debug = buildTypeBlock(gradle, "debug")
-        val preview = buildTypeBlock(gradle, "preview")
 
         assertTrue(gradle.contains("applicationId \"com.github.tophtab.ngajustworks\""))
         assertTrue(debug.contains("applicationIdSuffix '.debug'"))
-        assertTrue(preview.contains("initWith release"))
-        assertTrue(preview.contains("matchingFallbacks = ['release']"))
-        assertTrue(preview.contains("debuggable true"))
-        assertTrue(preview.contains("minifyEnabled false"))
-        assertTrue(preview.contains("signingConfig signingConfigs.release"))
-        assertFalse(preview.contains("applicationIdSuffix"))
+        assertFalse(gradle.contains("        preview {"))
+        assertFalse(gradle.contains("assemblePreview"))
 
         assertTrue(release.contains("debuggable false"))
         assertTrue(release.contains("jniDebuggable false"))
@@ -72,17 +67,12 @@ class ReleaseWorkflowContractTest {
     }
 
     @Test
-    fun checkoutKeepsBranchHistoryAndUsesShallowTagsWithBloblessPartialClone() {
+    fun checkoutUsesShallowTagWithBloblessPartialClone() {
         val workflow = File(repositoryRoot, ".github/workflows/build.yml").readText()
         val checkout = stepBody(workflow, "Checkout project sources", "Derive release identity")
-        val depthExpression = Regex(
-            "fetch-depth:\\s*\\$\\{\\{\\s*startsWith\\(github\\.ref, 'refs/tags/'\\)\\s*&&\\s*(\\d+)\\s*\\|\\|\\s*(\\d+)\\s*\\}\\}",
-        ).find(checkout)
 
         assertEquals(1, Regex("(?m)^\\s*uses: actions/checkout@v4\\s*$").findAll(checkout).count())
-        requireNotNull(depthExpression) { "Checkout depth must branch on stable tag refs" }
-        assertEquals("Stable tag checkout must fetch only the tagged commit", 1, depthExpression.groupValues[1].toInt())
-        assertEquals("Every branch preview checkout must retain complete history", 0, depthExpression.groupValues[2].toInt())
+        assertEquals(1, Regex("(?m)^\\s*fetch-depth: 1\\s*$").findAll(checkout).count())
         assertEquals(1, Regex("(?m)^\\s*filter: blob:none\\s*$").findAll(checkout).count())
     }
 

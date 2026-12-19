@@ -10,7 +10,7 @@ VERSION_PATTERN = re.compile(
 )
 
 
-def derive_android_version_code(version: str, build_slot: int) -> int:
+def derive_android_version_code(version: str) -> int:
     match = VERSION_PATTERN.fullmatch(version)
     if match is None:
         raise ValueError("version must match X.Y.Z using decimal numeric fields")
@@ -22,15 +22,8 @@ def derive_android_version_code(version: str, build_slot: int) -> int:
         raise ValueError("minor version must be in the range 0..99")
     if not 0 <= patch <= 99:
         raise ValueError("patch version must be in the range 0..99")
-    if not 0 <= build_slot <= 999:
-        raise ValueError("build slot must be in the range 0..999")
 
-    version_code = (
-        major * 10_000_000
-        + minor * 100_000
-        + patch * 1_000
-        + build_slot
-    )
+    version_code = major * 10_000_000 + minor * 100_000 + patch * 1_000
     if not 1 <= version_code <= ANDROID_VERSION_CODE_MAX:
         raise ValueError(
             "derived versionCode must be in Android's supported range "
@@ -39,24 +32,17 @@ def derive_android_version_code(version: str, build_slot: int) -> int:
     return version_code
 
 
-def parse_build_slot(value: str) -> int:
-    if re.fullmatch(r"[0-9]+", value) is None:
-        raise ValueError("build slot must be a decimal integer")
-    return int(value)
-
-
 def main(arguments: list[str]) -> int:
-    if len(arguments) != 2:
+    if len(arguments) != 1:
         print(
-            "usage: derive_android_version_code.py <X.Y.Z> <build-slot>",
+            "usage: derive_android_version_code.py <X.Y.Z>",
             file=sys.stderr,
         )
         return 2
 
-    version, build_slot_value = arguments
+    version = arguments[0]
     try:
-        build_slot = parse_build_slot(build_slot_value)
-        version_code = derive_android_version_code(version, build_slot)
+        version_code = derive_android_version_code(version)
     except ValueError as error:
         print(f"Cannot derive Android versionCode: {error}", file=sys.stderr)
         return 1

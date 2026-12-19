@@ -31,14 +31,6 @@ class GithubShownTags {
     @Synchronized fun dismiss(tag: String) { if (GithubStableVersion.parse(tag) != null) { active.remove(tag); shown.add(tag) } }
 }
 
-/** Only the known local preview label may supply a stable comparison base. Remote tags stay strict. */
-internal fun installedStableVersion(versionName: String): GithubStableVersion? {
-    GithubStableVersion.parse(versionName)?.let { return it }
-    if (versionName.length > 128) return null
-    val preview = Regex("(.+)-debug\\.[1-9][0-9]*").matchEntire(versionName) ?: return null
-    return GithubStableVersion.parse(preview.groupValues[1])
-}
-
 /** Activity-retained owner of automatic and user-initiated checks. */
 class GithubUpdateController(
     installedVersion: String,
@@ -48,7 +40,7 @@ class GithubUpdateController(
     private val dispatch: ((() -> Unit) -> Unit) = { task -> task() },
     private val onChanged: () -> Unit = {},
 ) {
-    private val installed = installedStableVersion(installedVersion)
+    private val installed = GithubStableVersion.parse(installedVersion)
     @Volatile private var _pending: GithubRelease? = null
     val pending: GithubRelease? get() = _pending
     @Volatile private var _loading = false
