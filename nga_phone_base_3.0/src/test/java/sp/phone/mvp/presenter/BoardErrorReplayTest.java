@@ -163,13 +163,12 @@ public class BoardErrorReplayTest {
     @Test public void actualKotlinHostBindsViewLifecycleAndRetriesTheFailedPage() throws Exception {
         String host = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/ui/fragment/TopicListBaseFragment.kt"), StandardCharsets.UTF_8)
                 .replaceAll("\\s+", "");
-        assertTrue("The retained presenter must bind the restored route", host.contains("topicListPresenter.setRequestParam(mRequestParam)"));
-        assertTrue("The new view must observe only while its view lifecycle is active", host.contains("mPresenter.errorMsg.observe(viewLifecycleOwner)"));
-        assertTrue("Source invalidation must discard the prior account's rows before the next receipt",
-                host.contains("mPresenter.firstTopicList.observe(viewLifecycleOwner){page->if(page==null){mAdapter.clear()}else{"));
-        assertTrue("Only an actual page failure should update current load UI", host.contains("if(error!=null&&mPresenter.failedPage>0)renderLoadingState()"));
-        assertTrue("Retry must use the presenter’s recorded failed page", host.contains("mPresenter.retryFailedPage()"));
-        assertTrue("A pending request must remain single-flight at the real scroll callback", host.contains("if(!mPresenter.isPageLoading&&TopicListLoadUi.canAppend(mAdapter,mPresenter.failedPage)){mPresenter.loadNextPage(mAdapter.nextPage,mRequestParam)}"));
+        assertTrue("The host must use the unified TopicListViewModel", host.contains("ViewModelProvider(this)[TopicListViewModel::class.java]"));
+        assertTrue("The host must bind compose rendering to viewLifecycleOwner", host.contains("lifecycleOwner=viewLifecycleOwner"));
+        assertTrue("The host must expose TopicListViewModel uiState directly", host.contains("uiStateFlow=viewModel.uiState"));
+        assertTrue("Retry must delegate to TopicListViewModel.retryFailedPage", host.contains("onRetry={viewModel.retryFailedPage()}"));
+        assertTrue("Next-page loading must delegate to TopicListViewModel.loadNextPage", host.contains("onLoadNextPage={viewModel.loadNextPage()}"));
+        assertTrue("Refresh must guard against concurrent page loading", host.contains("!viewModel.uiState.value.isPageLoading"));
     }
 
     private static TopicListParam board(int fid) {

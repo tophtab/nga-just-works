@@ -15,7 +15,7 @@ public class BoardSubListSubscriptionContractTest {
 
     @Test
     public void requestUsesCapturedTargetNotViewClickability() throws Exception {
-        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.java");
+        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.kt");
         assertFalse("clickability is unrelated to subscription state",
                 fragment.contains("board.setChecked(v.isClickable())"));
         assertTrue(fragment.contains("mSubscriptionState.begin(board)"));
@@ -42,14 +42,13 @@ public class BoardSubListSubscriptionContractTest {
 
     @Test
     public void pendingAndCallbacksRebindByModelInsteadOfCapturedRecycledView() throws Exception {
-        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.java");
-        String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
+        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.kt");
         assertTrue(fragment.contains("mSubscriptionState.isPending(board)"));
         assertFalse("a delayed callback must not change a recycled switch",
                 fragment.contains("((Checkable) v).setChecked"));
-        assertTrue(fragment.contains("mListAdapter.notifyBoardChanged(board)"));
-        assertTrue(fragment.contains("public void onDestroyView()"));
-        assertTrue(fragment.contains("mListAdapter = null"));
+        assertTrue(fragment.contains("notifyBoardChanged(board)"));
+        assertTrue(fragment.contains("override fun onDestroyView()"));
+        assertTrue(fragment.contains("DisposeOnViewTreeLifecycleDestroyed"));
         assertFalse("detach retires UI observers, not operations", fragment.contains("mSubscriptionState.clear()"));
         assertTrue(fragment.contains("SubBoardSubscriptionOperations.unobserve(this)"));
         String owner = source("sp/phone/task/SubBoardSubscriptionOperations.kt");
@@ -57,66 +56,66 @@ public class BoardSubListSubscriptionContractTest {
         String task = source("sp/phone/task/SubscribeSubBoardTask.kt");
         assertFalse(task.contains("bindUntilEvent(FragmentEvent.DETACH)"));
         assertFalse(task.contains("mLifecycleProvider"));
-        assertTrue(adapter.contains("mSubscriptionState.checkedFor(board)"));
-        assertTrue(adapter.contains("!mSubscriptionState.isPending(board)"));
-        assertTrue(adapter.contains("viewHolderEx.itemView.setEnabled(enabled)"));
-        assertTrue(adapter.contains("mBoardList.get(i) == board"));
+        assertTrue(fragment.contains("mSubscriptionState.checkedFor(it)"));
+        assertTrue(fragment.contains("!mSubscriptionState.isPending(it)"));
+        assertTrue(fragment.contains(".clickable(enabled = enabled, onClick = onClick)"));
+        assertTrue(fragment.contains("mBoardList.any { it === board }"));
     }
 
     @Test
     public void miuixUsesSameThemeAndActualSwitchAsMainPreferences() throws Exception {
         String main = source("gov/anzong/androidnga/ui/miuix/MiuixPreferenceScreen.kt");
         assertTrue(main.contains("top.yukonga.miuix.kmp.preference.SwitchPreference"));
-        String switchSource = source("sp/phone/ui/adapter/BoardSubListMiuixSwitch.kt");
+        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.kt");
         // rc01 SwitchPreference delegates to this exact Switch with default SwitchDefaults colors.
-        assertTrue(switchSource.contains("import top.yukonga.miuix.kmp.basic.Switch"));
-        assertTrue(switchSource.contains("import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme"));
-        assertTrue(switchSource.contains("NgaMiuixTheme {"));
-        assertTrue(switchSource.contains("enabled = state.enabled"));
-        assertTrue(switchSource.contains("contentDescription = state.title"));
-        assertTrue(switchSource.contains("DisposeOnDetachedFromWindowOrReleasedFromPool"));
-        assertTrue(switchSource.contains(".sizeIn(minWidth = 49.dp, minHeight = 28.dp)"));
-        assertTrue(switchSource.contains("Switch("));
-        assertFalse(switchSource.contains("android.widget.Switch"));
+        assertTrue(fragment.contains("import top.yukonga.miuix.kmp.basic.Switch"));
+        assertTrue(fragment.contains("import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme"));
+        assertTrue(fragment.contains("NgaMiuixTheme {"));
+        assertTrue(fragment.contains("enabled = enabled"));
+        assertTrue(fragment.contains("contentDescription = board.name.orEmpty()"));
+        assertTrue(fragment.contains("DisposeOnViewTreeLifecycleDestroyed"));
+        assertTrue(fragment.contains(".sizeIn(minWidth = 49.dp, minHeight = 28.dp)"));
+        assertTrue(fragment.contains("Switch("));
+        assertFalse(fragment.contains("android.widget.Switch"));
     }
 
     @Test
     public void miuixOrderHintIsAnUninteractiveFooterOutsideBoardRows() throws Exception {
-        String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
-        assertTrue("the hint needs a distinct footer view type", adapter.contains("VIEW_TYPE_ORDER_HINT"));
-        assertTrue(adapter.contains("上下拖动以排序子板块"));
+        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.kt");
+        assertTrue("the hint needs a distinct footer contentType", fragment.contains("contentType = \"order_hint\""));
+        assertTrue(fragment.contains("上下拖动以排序子板块"));
         assertTrue("the 6.4.7 opt-in gates this footer for either appearance",
-                adapter.contains("return mOrderHintEnabled;"));
-        assertTrue(adapter.contains("getBoardCount() + (showOrderHint() ? 1 : 0)"));
-        assertTrue("only the appended Miuix position is the footer",
-                adapter.contains("showOrderHint() && position == getBoardCount()"));
-        assertTrue("footer binding must return before reading subscription/model data",
-                adapter.contains("if (viewHolderEx.getItemViewType() == VIEW_TYPE_ORDER_HINT)"));
-        assertTrue("the footer must not be an ItemTouchHelper drag target",
-                adapter.contains("itemView.setEnabled(false)"));
-        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.java");
-        assertTrue("disabled footer cannot start drag", fragment.contains("!holder.itemView.isEnabled()"));
-        assertTrue("out-of-board drop is rejected", fragment.contains("to >= mBoardList.size()"));
+                fragment.contains("if (orderEnabled) {\n            item(key = \"sub_board_order_hint_footer\""));
+        assertTrue("drag start excludes the footer outside board indices",
+                fragment.contains("item.index in 0 until latestBoards.size"));
+        assertTrue("pending rows cannot start drag",
+                fragment.contains("if (mSubscriptionState.isPending(board)) {\n            return false"));
+        assertTrue("out-of-board drop is rejected", fragment.contains("to >= mBoardList.size"));
         assertTrue("footer positions are passed through only to the model-order guard",
-                fragment.contains("mOrderDrag.move(mBoardList, from, to)"));
+                fragment.contains("drag.move(mBoardList, from, to)"));
         String order = source("sp/phone/task/SubBoardOrderResolver.kt");
         assertTrue("the order model rejects a footer position outside the board list",
                 order.contains("to >= projection.size"));
-        assertTrue("both rows reuse the Miuix summary palette",
-                adapter.contains("MiuixListStyle.styleOrderHint(hint)"));
-        assertTrue("board notifications must exclude the footer", adapter.contains("i < getBoardCount()"));
+        assertTrue("miuix hint reuses the Miuix summary palette",
+                fragment.contains("MiuixTheme.colorScheme.onSurfaceVariantSummary"));
+        assertTrue("board notifications must exclude the footer",
+                fragment.contains("mBoardList.any { it === board }"));
     }
 
     @Test
     public void classicLayoutRemainsFrameworkSwitchAndMiuixInstallationIsGated() throws Exception {
-        String adapter = source("sp/phone/ui/adapter/BoardSubListAdapter.java");
-        int branch = adapter.indexOf("if (mMiuixStyle) {");
-        int install = adapter.indexOf("BoardSubListMiuixSwitch.install(view)", branch);
-        int branchEnd = adapter.indexOf("\n        }", branch);
-        assertTrue("only Miuix replaces the switch", branch >= 0 && install > branch && install < branchEnd);
-        String classic = text(moduleRoot().resolve("src/main/res/layout/fragment_sub_board_item.xml"));
-        assertTrue(classic.contains("<Switch"));
-        assertFalse(classic.contains("BoardSubListMiuixSwitch"));
+        String fragment = source("sp/phone/ui/fragment/BoardSubListFragment.kt");
+        int miuixBranch = fragment.indexOf("if (miuixHost) {");
+        int miuixTheme = fragment.indexOf("NgaMiuixTheme {", miuixBranch);
+        int classicBranch = fragment.indexOf("} else {", miuixBranch);
+        int m3Theme = fragment.indexOf("AppM3Theme {", classicBranch);
+        assertTrue("only Miuix renders NgaMiuixTheme",
+                miuixBranch >= 0 && miuixTheme > miuixBranch && miuixTheme < classicBranch);
+        assertTrue("Classic renders AppM3Theme", classicBranch > miuixBranch && m3Theme > classicBranch);
+        assertTrue(fragment.contains("import androidx.compose.material3.Switch as M3Switch"));
+        assertTrue(fragment.contains("M3Switch("));
+        assertTrue(fragment.contains("MiuixPage("));
+        assertFalse(fragment.contains("BoardSubListMiuixSwitch"));
     }
 
     private static String source(String relative) throws Exception {

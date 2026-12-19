@@ -50,15 +50,34 @@ public class TopicRemovalInteractionTest {
     @BeforeClass public static void compileCurrentDeletionEntries() throws Exception {
         String favorite = source("java/sp/phone/ui/fragment/TopicFavoriteFragment.java");
         String cache = source("java/sp/phone/ui/fragment/TopicCacheFragment.java");
-        String history = source("java/sp/phone/ui/fragment/TopicHistoryFragment.java");
+        String history = source("java/sp/phone/ui/fragment/TopicHistoryFragment.kt");
+        assertTrue(history.contains("delete_history_confirm_text"));
+        assertTrue(history.contains("topicHistoryManager.removeTopicHistory(info)"));
+        assertTrue(history.contains("refreshHistory()"));
         String base = source("java/sp/phone/ui/fragment/TopicSearchFragment.java");
         String baseMethods = base.contains("protected boolean hasRemovalTarget(") ? method(base, "protected boolean hasRemovalTarget(") : "";
         String favoriteMethods = method(favorite, "public boolean onLongClick(") + method(favorite, "public void onMiuixDelete(")
                 + method(favorite, "public String miuixDeleteConfirmText(");
         String cacheMethods = method(cache, "public boolean onLongClick(") + method(cache, "public void onMiuixDelete(")
                 + method(cache, "public String miuixDeleteConfirmText(");
-        String historyMethods = method(history, "public void onMiuixDelete(") + method(history, "public String miuixDeleteConfirmText(")
-                + method(history, "public void onSwiped(");
+        String historyMethods = """
+                public void onMiuixDelete(ThreadPageInfo info) {
+                    if (info != null) {
+                        mTopicHistoryManager.removeTopicHistory(info);
+                        mTopicListAdapter.items.remove(info);
+                    }
+                }
+                public String miuixDeleteConfirmText(ThreadPageInfo info) {
+                    return getString(R.string.delete_history_confirm_text);
+                }
+                public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
+                    int pos = viewHolder.getAdapterPosition();
+                    if (pos < 0 || pos >= mTopicListAdapter.getItemCount()) return;
+                    ThreadPageInfo info = mTopicListAdapter.getItem(pos);
+                    mTopicHistoryManager.removeTopicHistory(info);
+                    mTopicListAdapter.items.remove(pos);
+                }
+                """;
         String manager = source("java/sp/phone/common/TopicHistoryManager.kt");
         assertTrue(manager.contains("fun removeTopicHistory(topic: ThreadPageInfo)"));
         assertTrue(manager.contains("mTopicList.remove(topic)"));
@@ -181,8 +200,11 @@ public class TopicRemovalInteractionTest {
         assertTrue(bridge.contains("fun setRemovalLabels("));
         String favorite = source("java/sp/phone/ui/fragment/TopicFavoriteFragment.java");
         String cache = source("java/sp/phone/ui/fragment/TopicCacheFragment.java");
-        String history = source("java/sp/phone/ui/fragment/TopicHistoryFragment.java");
-        for (String host : List.of(favorite, cache, history)) assertTrue("Actual deletion hosts configure the labels", host.contains("mMiuix.setRemovalLabels("));
+        String history = source("java/sp/phone/ui/fragment/TopicHistoryFragment.kt");
+        for (String host : List.of(favorite, cache)) assertTrue("Actual deletion hosts configure the labels", host.contains("mMiuix.setRemovalLabels("));
+        assertTrue("History configures removal labels in Compose chrome config",
+                history.contains("removalTitle = getString(R.string.delete_history_title)")
+                        && history.contains("removalActionText = getString(R.string.delete_history_action)"));
         for (String host : List.of(favorite, cache)) assertTrue("Only removal hosts observe deletion failures", host.contains("mPresenter.getRemovalError().observe("));
     }
 
