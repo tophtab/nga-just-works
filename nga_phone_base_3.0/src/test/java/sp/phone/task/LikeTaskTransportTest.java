@@ -40,13 +40,14 @@ public class LikeTaskTransportTest {
     }
 
     @Test public void fixedCookieOverloadRetainsTheExistingMutationWireContract() throws Exception {
-        java.lang.reflect.Method method = com.justwen.androidnga.base.network.retrofit.RetrofitService.class
-                .getMethod("post", Map.class, String.class);
+        java.lang.reflect.Method method = com.justwen.androidnga.base.network.retrofit.RetrofitServiceKt.class
+                .getMethod("postString", Map.class, Map.class, Map.class, kotlin.coroutines.Continuation.class);
         assertEquals("nuke.php", method.getAnnotation(retrofit2.http.POST.class).value());
         assertNotNull(method.getAnnotation(retrofit2.http.FormUrlEncoded.class));
         java.lang.annotation.Annotation[][] annotations = method.getParameterAnnotations();
-        assertEquals(retrofit2.http.FieldMap.class, annotations[0][0].annotationType());
-        assertEquals("Cookie", ((retrofit2.http.Header) annotations[1][0]).value());
+        assertEquals(retrofit2.http.QueryMap.class, annotations[0][0].annotationType());
+        assertEquals(retrofit2.http.HeaderMap.class, annotations[1][0].annotationType());
+        assertEquals(retrofit2.http.FieldMap.class, annotations[2][0].annotationType());
     }
 
     @Test public void realTaskFreezesCookieAndCopiesParametersForEachRequest() {

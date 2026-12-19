@@ -4,7 +4,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.arouter.ARouterConstants
 import kotlinx.coroutines.Job
 import sp.phone.param.ParamKey
@@ -112,13 +112,13 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         val options = current
         searchModel.putHistory(options.mode, text)?.let { history.value = it }
         when (options.mode) {
-            SEARCH_MODE_USER -> ARouter.getInstance()
+            SEARCH_MODE_USER -> AppRouter
                 .build(ARouterConstants.ACTIVITY_PROFILE)
                 .withString("mode", options.userMode)
                 .withString(options.userMode, text)
                 .navigation()
             SEARCH_MODE_TOPIC -> {
-                val route = ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
+                val route = AppRouter.build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                     .withInt("content", if (options.withContent) 1 else 0)
                     .withString("key", text)
                 if (options.topicMode == SEARCH_MODE_TOPIC_CURRENT && fid != 0) {
@@ -143,7 +143,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
                 SearchBoardTask.Status.FOUND -> {
                     status.value = BoardStatus.IDLE
                     val board = result.board ?: return@executeSearch
-                    ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
+                    AppRouter.build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                         .withInt(ParamKey.KEY_FID, board.fid)
                         .withString(ParamKey.BOARD_HEAD, board.head)
                         .withString(ParamKey.KEY_TITLE, board.name)

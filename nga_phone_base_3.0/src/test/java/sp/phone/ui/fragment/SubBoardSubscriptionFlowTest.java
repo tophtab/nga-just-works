@@ -103,15 +103,12 @@ public class SubBoardSubscriptionFlowTest {
                 "sp/phone/ui/fragment/TopicListFragment.java",
                 "sp/phone/ui/fragment/BoardSubTabs.java",
                 "sp/phone/param/TopicListParam.java",
-                "gov/anzong/androidnga/activity/LauncherSubActivity.java",
-                "sp/phone/rxjava/BaseSubscriber.java",
-                "sp/phone/rxjava/RxLifecycleProvider.java")) {
+                "gov/anzong/androidnga/activity/LauncherSubActivity.java")) {
             command.add(root.resolve("nga_phone_base_3.0/src/main/java/" + source).toString());
         }
         Path operations = root.resolve("nga_phone_base_3.0/src/main/java/sp/phone/task/SubBoardSubscriptionOperations.java");
         if (Files.exists(operations)) command.add(operations.toString());
         for (String source : List.of(
-                "lib_base_network/src/main/java/com/justwen/androidnga/base/network/retrofit/RetrofitService.java",
                 "lib_base_network/src/main/java/com/justwen/androidnga/base/network/retrofit/converter/JsonStringConvertFactory.java",
                 "lib_base_common/src/main/java/gov/anzong/androidnga/common/util/ForumUtils.java")) {
             command.add(root.resolve(source).toString());
@@ -1202,13 +1199,11 @@ public class SubBoardSubscriptionFlowTest {
             }
         }
         for (String name : List.of(
-                "com.alibaba.fastjson2.JSON", "io.reactivex.Observable",
-                "io.reactivex.android.schedulers.AndroidSchedulers", "org.reactivestreams.Subscription",
-                "com.trello.rxlifecycle2.LifecycleProvider", "com.trello.rxlifecycle2.android.RxLifecycleAndroid",
+                "com.alibaba.fastjson2.JSON",
                 "retrofit2.Retrofit", "okhttp3.ResponseBody", "okio.Buffer", "kotlin.Unit",
                 "org.apache.commons.io.IOUtils", "sp.phone.http.bean.TopicListBean",
                 "sp.phone.mvp.model.entity.ThreadPageInfo", "gov.anzong.androidnga.common.base.JavaBean",
-                "gov.anzong.androidnga.http.OnHttpCallBack")) {
+                "gov.anzong.androidnga.http.OnHttpCallBack", "sp.phone.rxjava.RxBus")) {
             Class<?> type = Class.forName(name, false, SubBoardSubscriptionFlowTest.class.getClassLoader());
             var source = type.getProtectionDomain().getCodeSource();
             if (source != null) locations.add(Paths.get(source.getLocation().toURI()));
@@ -1600,8 +1595,8 @@ public class SubBoardSubscriptionFlowTest {
         s.put("com/justwen/androidnga/base/network/retrofit/RetrofitHelper.java", """
                 package com.justwen.androidnga.base.network.retrofit;
                 public class RetrofitHelper {
-                    public static RetrofitService service; private static final RetrofitHelper INSTANCE=new RetrofitHelper();
-                    public static RetrofitHelper getInstance() { return INSTANCE; } public Object getService(Class<?> type) { return service; }
+                    private static final RetrofitHelper INSTANCE=new RetrofitHelper();
+                    public static RetrofitHelper getInstance() { return INSTANCE; }
                     public String getUserAgent() { return "SubscriptionFlowFixture"; }
                 }
                 """);
@@ -1683,9 +1678,9 @@ public class SubBoardSubscriptionFlowTest {
         s.put("sp/phone/util/ActivityUtils.java", "package sp.phone.util; public class ActivityUtils { public static final int REQUEST_CODE_SUB_BOARD=4; public static void startHistoryTopicActivity(android.content.Context context) {} }");
         s.put("gov/anzong/androidnga/base/util/ToastUtils.java", "package gov.anzong.androidnga.base.util; public class ToastUtils { public static String last; public static int count; public static void info(String value) { last=value; count++; } public static void showToast(String value) { info(value); } public static void showToast(int value) { info(\"resource \"+value); } }");
         s.put("gov/anzong/androidnga/base/widget/LongPressRepeater.java", "package gov.anzong.androidnga.base.widget; public class LongPressRepeater { public LongPressRepeater(long ms,java.util.function.Consumer<android.view.View> action) {} public void attach(android.view.View view) {} public void detach(android.view.View view) {} }");
-        s.put("com/alibaba/android/arouter/launcher/ARouter.java", """
-                package com.alibaba.android.arouter.launcher;
-                public class ARouter { public static ARouter getInstance() { return new ARouter(); } public ARouter build(String route) { return this; } public ARouter withInt(String key,int value) { return this; } public ARouter withString(String key,String value) { return this; } public void navigation() {} public void navigation(android.content.Context context) {} }
+        s.put("com/justwen/androidnga/base/router/AppRouter.java", """
+                package com.justwen.androidnga.base.router;
+                public class AppRouter { public static AppRouter build(String route) { return new AppRouter(); } public AppRouter withInt(String key,int value) { return this; } public AppRouter withString(String key,String value) { return this; } public void navigation() {} public void navigation(android.content.Context context) {} }
                 """);
         s.put("gov/anzong/androidnga/arouter/ARouterConstants.java", "package gov.anzong.androidnga.arouter; public class ARouterConstants { public static final String ACTIVITY_TOPIC_LIST=\"topic\",ACTIVITY_POST=\"post\"; }");
         s.put("android/os/Looper.java", "package android.os; public class Looper { private static final Looper MAIN=new Looper(); public static Looper getMainLooper() { return MAIN; } }");
@@ -1732,9 +1727,6 @@ public class SubBoardSubscriptionFlowTest {
             import android.widget.Checkable;
             import gov.anzong.androidnga.R;
             import gov.anzong.androidnga.activity.BaseActivity;
-            import io.reactivex.plugins.RxJavaPlugins;
-            import io.reactivex.android.plugins.RxAndroidPlugins;
-            import io.reactivex.schedulers.Schedulers;
             import okhttp3.Call;
             import okhttp3.Callback;
             import okhttp3.Protocol;
@@ -1784,9 +1776,7 @@ public class SubBoardSubscriptionFlowTest {
                             new sp.phone.common.User(String.valueOf(++nextFixtureUid),"subscription-flow-synthetic-b")));
                     sp.phone.common.UserManagerImpl.getInstance().setActiveUser(0);
                     android.os.Handler.runPending();
-                    RxJavaPlugins.setIoSchedulerHandler(ignored -> Schedulers.trampoline());
-                    RxAndroidPlugins.setInitMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
-                    RxAndroidPlugins.setMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
+                    sp.phone.task.SubscribeSubBoardTask.setExecutorsForTest(Runnable::run, Runnable::run);
                     gov.anzong.androidnga.base.util.ToastUtils.last=null;
                     gov.anzong.androidnga.base.util.ToastUtils.count=0;
                     // A freshly-created parent task uses the same controlled asynchronous Call boundary.

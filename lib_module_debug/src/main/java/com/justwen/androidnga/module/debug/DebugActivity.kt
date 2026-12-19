@@ -14,13 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.alibaba.android.arouter.facade.annotation.Route
-import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import gov.anzong.androidnga.base.util.ToastUtils
 
-@Route(path = ARouterConstants.ACTIVITY_DEBUG)
 class DebugActivity : BaseComposeActivity() {
 
     @Preview

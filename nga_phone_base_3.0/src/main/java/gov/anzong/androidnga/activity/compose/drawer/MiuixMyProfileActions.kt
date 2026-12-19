@@ -174,7 +174,7 @@ internal class MiuixMyProfileActions(
         when (action) {
             Action.REFRESH -> Unit // Handled before requiring a resolved target UID.
             Action.MESSAGE -> if (details != null) withHost {
-                com.alibaba.android.arouter.launcher.ARouter.getInstance()
+                com.justwen.androidnga.base.router.AppRouter
                     .build(gov.anzong.androidnga.arouter.ARouterConstants.ACTIVITY_MESSAGE_POST)
                     .withString("to", details.name).withString(ParamKey.KEY_ACTION, "new")
                     .withString("messagemode", "yes").navigation(this)

@@ -24,7 +24,6 @@ import androidx.viewpager.widget.ViewPager;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.justwen.androidnga.base.activity.ARouterConstants;
-import com.trello.rxlifecycle2.android.FragmentEvent;
 
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment;
@@ -248,7 +247,6 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
 
     @Override
     public void onResume() {
-        registerRxBus(FragmentEvent.PAUSE);
         getActivityViewModel().getReplyNavigation().onReaderResumed();
         resetReplyFabScroll();
         super.onResume();

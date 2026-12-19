@@ -47,14 +47,15 @@ class ReleaseWorkflowContractTest {
     }
 
     @Test
-    fun routerProvidersKeepTheirReflectiveConstructors() {
-        val rules = File(repositoryRoot, "nga_phone_base_3.0/proguard.cfg").readLines()
-            .map { it.substringBefore('#') }.joinToString("\n")
-        assertTrue(
-            "ARouter instantiates providers with getConstructor().newInstance()",
-            Regex("-keepclassmembers\\s+class\\s+\\*\\s+implements\\s+com\\.alibaba\\.android\\.arouter\\.facade\\.template\\.IProvider\\s*\\{\\s*public\\s+<init>\\(\\);\\s*}")
-                .containsMatchIn(rules),
-        )
+    fun routerRegistersServicesExplicitlyWithoutReflectionOrArouter() {
+        val registry = File(
+            repositoryRoot,
+            "nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/arouter/AppRouterRegistry.kt",
+        ).readText()
+        assertTrue(registry.contains("ServiceRegistry.register<IThemeManagerService>(ThemeManagerService())"))
+        assertTrue(registry.contains("ServiceRegistry.register<IUserManagerService>(UserManagerService())"))
+        val rules = File(repositoryRoot, "nga_phone_base_3.0/proguard.cfg").readText()
+        assertFalse("ARouter ProGuard rules should be removed once AppRouter replaces ARouter", rules.contains("com.alibaba.android.arouter"))
     }
 
     @Test

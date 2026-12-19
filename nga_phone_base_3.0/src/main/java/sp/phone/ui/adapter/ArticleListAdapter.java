@@ -16,7 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.fragment.app.FragmentManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.alibaba.android.arouter.launcher.ARouter;
+import com.justwen.androidnga.base.router.AppRouter;
 
 import java.text.MessageFormat;
 import java.util.List;
@@ -262,7 +262,7 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
             } else if (ArticleRowPresentation.hasUser(row)) {
                 // Start from the page, not the application context: the tablet split pairs the
                 // profile with the thread only when the thread's activity launches it.
-                ARouter.getInstance()
+                AppRouter
                         .build(ARouterConstants.ACTIVITY_PROFILE)
                         .withString("mode", "uid")
                         .withString("uid", String.valueOf(row.getAuthorid()))

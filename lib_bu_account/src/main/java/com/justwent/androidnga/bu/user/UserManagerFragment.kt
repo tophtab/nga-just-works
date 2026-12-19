@@ -36,8 +36,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
-import com.alibaba.android.arouter.launcher.ARouter
 import com.justwen.androidnga.base.activity.ARouterConstants
+import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.module.account.R
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
@@ -72,7 +72,7 @@ class UserManagerFragment : BaseComposeFragment() {
         MiuixUserManagerPage(
             page = page,
             onAddAccount = {
-                ARouter.getInstance().build(ARouterConstants.ACTIVITY_LOGIN).navigation()
+                AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context)
             },
         )
     }
@@ -80,7 +80,7 @@ class UserManagerFragment : BaseComposeFragment() {
     @Composable
     private fun AddAccountItem() {
         Box(modifier = Modifier.clickable {
-            ARouter.getInstance().build(ARouterConstants.ACTIVITY_LOGIN).navigation()
+            AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context)
         }) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -134,7 +134,7 @@ class UserManagerFragment : BaseComposeFragment() {
                     contentDescription = null
                 )
                 Text(
-                    text = user.mNickName,
+                    text = user.mNickName.orEmpty(),
                     maxLines = 1,
                     modifier = Modifier.padding(end = 32.dp)
                 )

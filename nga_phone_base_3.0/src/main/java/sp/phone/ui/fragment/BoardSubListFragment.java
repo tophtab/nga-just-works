@@ -13,7 +13,7 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.alibaba.android.arouter.launcher.ARouter;
+import com.justwen.androidnga.base.router.AppRouter;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 
 import java.util.List;
@@ -241,7 +241,7 @@ public class BoardSubListFragment extends BaseRxFragment implements View.OnClick
             OnHttpCallBack<String> callBack = mSubscriptionState.callbackFor(board, change);
             mSubscribeTask.setSubscribed(board, change.isTargetChecked(), callBack);
         } else {
-            ARouter.getInstance()
+            AppRouter
                     .build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                     .withString(ParamKey.KEY_TITLE, board.getName())
                     .withInt(ParamKey.KEY_FID, board.getFid())

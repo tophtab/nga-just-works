@@ -10,14 +10,11 @@ import androidx.compose.ui.platform.ComposeView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
 
-import com.alibaba.android.arouter.facade.annotation.Route;
-
 import java.util.ArrayList;
 import java.util.List;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.post.MiuixPostAccountSheet;
-import gov.anzong.androidnga.arouter.ARouterConstants;
 import sp.phone.common.User;
 import sp.phone.common.UserManager;
 import sp.phone.common.UserManagerImpl;
@@ -25,7 +22,6 @@ import sp.phone.param.ParamKey;
 import sp.phone.param.PostParam;
 import sp.phone.ui.fragment.TopicPostFragment;
 
-@Route(path = ARouterConstants.ACTIVITY_POST)
 public class PostActivity extends BaseActivity {
 
     private static final String POST_FRAGMENT_TAG = "post_editor";

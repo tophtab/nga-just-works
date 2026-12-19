@@ -1,12 +1,13 @@
 [versions]
 gradle = "9.5.2"
 kotlin = "2.4.21"
+ksp = "2.3.16"
 fastjson2 = "2.0.59.android8"
 coroutines = "1.10.2"
 
 [plugins]
 # kotlin
-android-legacy-kapt = { id = "com.android.legacy-kapt", version.ref = "gradle" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 
 

@@ -14,7 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
 import androidx.compose.ui.platform.ComposeView;
 
-import com.alibaba.android.arouter.launcher.ARouter;
+import com.justwen.androidnga.base.router.AppRouter;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
@@ -373,7 +373,7 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
     }
 
     public void startPostActivity() {
-        ARouter.getInstance()
+        AppRouter
                 .build(ARouterConstants.ACTIVITY_POST)
                 .withInt(ParamKey.KEY_FID, mRequestParam.fid)
                 .withString(ParamKey.KEY_STID, mRequestParam.stid != 0 ? String.valueOf(mRequestParam.stid) : null)
