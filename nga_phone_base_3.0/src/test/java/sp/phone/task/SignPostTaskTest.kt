@@ -84,4 +84,47 @@ class SignPostTaskTest {
         gate.complete("操作成功")
         assertFalse(invoked)
     }
+
+    @Test
+    fun execute_encodesChineseSignWithGbkAndAllowsRerunAfterCancel() {
+        val firstGate = CompletableDeferred<String>()
+        val secondGate = CompletableDeferred<String>()
+        val capturedFields = mutableListOf<Map<String, String>>()
+        val successes = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        val task = SignPostTask(
+            postForm = { fields ->
+                capturedFields.add(fields)
+                if (capturedFields.size == 1) firstGate.await() else secondGate.await()
+            },
+            ioDispatcher = Dispatchers.Unconfined,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        val callback = object : OnHttpCallBack<String> {
+            override fun onSuccess(data: String) { successes.add(data) }
+            override fun onError(text: String) { errors.add(text) }
+        }
+
+        task.execute(SignPostParam().apply { uid = "12345"; sign = "旧签名" }, callback)
+        assertTrue(task.isRunning())
+        task.cancel()
+        assertFalse(task.isRunning())
+
+        task.execute(SignPostParam().apply { uid = "12345"; sign = "你好世界" }, callback)
+        assertTrue(task.isRunning())
+        firstGate.complete("操作成功")
+        assertTrue("Cancelled first request must stay suppressed", successes.isEmpty())
+        assertTrue("Second request must remain active after first completes", task.isRunning())
+
+        secondGate.complete("操作成功")
+        assertFalse(task.isRunning())
+        assertEquals(listOf("修改成功！"), successes)
+        assertTrue(errors.isEmpty())
+        assertEquals("gbk", capturedFields.last()["charset"])
+        assertEquals(
+            java.net.URLEncoder.encode("你好世界", java.nio.charset.Charset.forName("GBK")),
+            capturedFields.last()["sign"],
+        )
+    }
 }

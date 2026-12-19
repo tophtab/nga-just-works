@@ -11,8 +11,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.param.SignPostParam
-import java.io.UnsupportedEncodingException
 import java.net.URLEncoder
+import java.nio.charset.Charset
 
 /**
  * 签名修改任务（协程版，移除 RxJava2）。
@@ -28,14 +28,7 @@ class SignPostTask @JvmOverloads constructor(
     private var activeJob: Job? = null
 
     fun execute(postParam: SignPostParam, callBack: OnHttpCallBack<String>) {
-        if (isRunning()) {
-            return
-        }
-        var sign = postParam.sign.orEmpty()
-        try {
-            sign = URLEncoder.encode(sign, "gbk")
-        } catch (_: UnsupportedEncodingException) {
-        }
+        if (isRunning()) return
         val params = linkedMapOf(
             "__lib" to "set_sign",
             "__act" to "set",
@@ -43,30 +36,42 @@ class SignPostTask @JvmOverloads constructor(
             "lite" to "js",
             "charset" to "gbk",
             "uid" to postParam.uid.orEmpty(),
-            "sign" to sign,
+            "sign" to URLEncoder.encode(postParam.sign.orEmpty(), Charset.forName("GBK")),
         )
-        activeJob = scope.launch {
-            try {
-                val response = withContext(ioDispatcher) { postForm(params) }
-                activeJob = null
-                if (response.contains("操作成功")) {
-                    callBack.onSuccess("修改成功！")
-                } else {
-                    callBack.onError(response)
-                }
+        var launchedJob: Job? = null
+        launchedJob = scope.launch {
+            val response = try {
+                withContext(ioDispatcher) { postForm(params) }
             } catch (e: CancellationException) {
-                activeJob = null
                 throw e
-            } catch (t: Throwable) {
-                activeJob = null
-                callBack.onError(t.message ?: "修改失败")
+            } catch (e: Exception) {
+                clearIfCurrent(launchedJob)
+                callBack.onError(e.message ?: "修改失败")
+                return@launch
             }
+            clearIfCurrent(launchedJob)
+            if (response.contains("操作成功")) {
+                callBack.onSuccess("修改成功！")
+            } else {
+                callBack.onError(response)
+            }
+        }
+        if (launchedJob.isActive) {
+            activeJob = launchedJob
+            launchedJob.invokeOnCompletion { clearIfCurrent(launchedJob) }
+        }
+    }
+
+    private fun clearIfCurrent(job: Job?) {
+        if (job != null && activeJob === job) {
+            activeJob = null
         }
     }
 
     fun cancel() {
-        activeJob?.cancel()
+        val current = activeJob
         activeJob = null
+        current?.cancel()
     }
 
     fun isRunning(): Boolean = activeJob?.isActive == true

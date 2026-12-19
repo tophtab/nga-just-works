@@ -26,7 +26,7 @@ public class LikeTask {
         void onResult(String message, @Nullable Integer delta, int state);
     }
 
-    /** Small test seam; the default implementation still uses the existing Retrofit/Rx stack. */
+    /** Small test seam; the default implementation uses RetrofitServiceKt via TaskCoroutineBridge. */
     public interface Transport {
         void post(Map<String, String> parameters, String cookie, Response response);
     }

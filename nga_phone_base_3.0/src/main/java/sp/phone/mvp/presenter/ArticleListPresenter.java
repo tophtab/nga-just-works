@@ -23,7 +23,7 @@ import java.util.Set;
 
 import gov.anzong.androidnga.base.util.ContextUtils;
 import kotlinx.coroutines.Job;
-import sp.phone.mvp.model.ArticleAsyncRunner;
+import sp.phone.task.TaskCoroutineBridge;
 import sp.phone.mvp.model.convert.ReplyContextRenderer;
 import sp.phone.replycontext.ReplyContextBody;
 import sp.phone.replycontext.ReplyContextCoordinator;
@@ -143,6 +143,10 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     }
 
     private void clearReplyContexts() {
+        if (mReplyContextCacheJob != null) {
+            mReplyContextCacheJob.cancel(null);
+            mReplyContextCacheJob = null;
+        }
         if (mReplyContexts != null) mReplyContexts.close();
         mReplyContexts = null; mReplySnapshot = null; mReplyFingerprint = null;
     }
@@ -178,7 +182,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
                     ReplyContextCoordinator.Result<Map<Target, ReplyContextBody>> callback) {
                 if (!externalAllowed) { callback.complete(Collections.emptyMap()); return; }
                 if (mReplyContextCacheJob != null) mReplyContextCacheJob.cancel(null);
-                mReplyContextCacheJob = ArticleAsyncRunner.run(
+                mReplyContextCacheJob = TaskCoroutineBridge.runAsync(
                         () -> ReplyContextCachedPages.load(ContextUtils.getContext().getFilesDir(),
                                 snapshot, request, owner, references, () -> fingerprint.equals(ArticleAccounts.fingerprint())),
                         value -> {

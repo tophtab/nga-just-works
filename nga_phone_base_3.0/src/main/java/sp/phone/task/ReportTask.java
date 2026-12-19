@@ -55,7 +55,9 @@ public class ReportTask {
 
     static void deliverResult(String payload, OnHttpCallBack<String> callBack) {
         ResultBean resultBean = JSON.parseObject(payload, ResultBean.class);
-        if (resultBean.error != null) {
+        if (resultBean == null) {
+            callBack.onError("举报失败");
+        } else if (resultBean.error != null) {
             callBack.onError(resultBean.error.get("0"));
         } else if (resultBean.data != null) {
             callBack.onSuccess(resultBean.data.get("0"));

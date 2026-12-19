@@ -8,7 +8,7 @@ import gov.anzong.androidnga.common.util.ForumUtils;
 
 public abstract class BaseModel {
 
-    private String mDomain;
+    private volatile String mDomain;
 
     public BaseModel() {
     }

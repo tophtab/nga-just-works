@@ -1,6 +1,7 @@
 package sp.phone.task
 
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
+import gov.anzong.androidnga.common.util.NLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -9,20 +10,70 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Callable
 
 /**
- * Shared Coroutines transport helpers for Java tasks migrating off RxJava2 + RetrofitService.
+ * Shared Coroutines transport helpers for Java and fire-and-forget tasks (replaces RxJava2).
  */
 object TaskCoroutineBridge {
 
-    private val sharedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val sharedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun interface StringCallback {
         fun onSuccess(body: String)
     }
 
+    fun interface ValueCallback<T> {
+        fun onSuccess(value: T)
+    }
+
+    fun interface Mapper<T> {
+        fun map(body: String): T
+    }
+
     fun interface ErrorCallback {
         fun onError(error: Throwable)
+    }
+
+    private fun <T> launchIo(
+        ioDispatcher: CoroutineDispatcher,
+        onError: ErrorCallback?,
+        onSuccess: (T) -> Unit,
+        block: suspend () -> T,
+    ): Job = sharedScope.launch {
+        val result = try {
+            withContext(ioDispatcher) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError?.onError(e)
+            return@launch
+        }
+        onSuccess(result)
+    }
+
+    internal fun launchFireAndForget(
+        tag: String,
+        block: suspend () -> Unit,
+    ): Job = sharedScope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            NLog.e(tag, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun <T> runAsync(
+        callable: Callable<T>,
+        onSuccess: ValueCallback<T>,
+        onError: ErrorCallback? = null,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): Job = launchIo(ioDispatcher, onError, onSuccess::onSuccess) {
+        callable.call()
     }
 
     @JvmStatic
@@ -33,17 +84,8 @@ object TaskCoroutineBridge {
         onSuccess: StringCallback,
         onError: ErrorCallback? = null,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = sharedScope.launch {
-        try {
-            val body = withContext(ioDispatcher) {
-                RetrofitHelper.getInstance().serviceKt.getString(url, headers)
-            }
-            onSuccess.onSuccess(body)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            onError?.onError(t)
-        }
+    ): Job = launchIo(ioDispatcher, onError, onSuccess::onSuccess) {
+        RetrofitHelper.getInstance().serviceKt.getString(url, headers)
     }
 
     @JvmStatic
@@ -54,17 +96,8 @@ object TaskCoroutineBridge {
         onSuccess: StringCallback,
         onError: ErrorCallback? = null,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = sharedScope.launch {
-        try {
-            val body = withContext(ioDispatcher) {
-                RetrofitHelper.getInstance().serviceKt.post(queryMap = queryMap, fieldMap = fieldMap)
-            }
-            onSuccess.onSuccess(body)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            onError?.onError(t)
-        }
+    ): Job = launchIo(ioDispatcher, onError, onSuccess::onSuccess) {
+        RetrofitHelper.getInstance().serviceKt.post(queryMap = queryMap, fieldMap = fieldMap)
     }
 
     @JvmStatic
@@ -75,20 +108,11 @@ object TaskCoroutineBridge {
         onSuccess: StringCallback,
         onError: ErrorCallback? = null,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = sharedScope.launch {
-        try {
-            val body = withContext(ioDispatcher) {
-                RetrofitHelper.getInstance().serviceKt.postString(
-                    headerMap = mapOf("Cookie" to cookie),
-                    fieldMap = fieldMap,
-                )
-            }
-            onSuccess.onSuccess(body)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            onError?.onError(t)
-        }
+    ): Job = launchIo(ioDispatcher, onError, onSuccess::onSuccess) {
+        RetrofitHelper.getInstance().serviceKt.postString(
+            headerMap = mapOf("Cookie" to cookie),
+            fieldMap = fieldMap,
+        )
     }
 
     @JvmStatic
@@ -96,21 +120,12 @@ object TaskCoroutineBridge {
     fun <T> getAndTransform(
         url: String,
         headers: Map<String, String>,
-        transform: (String) -> T,
-        onSuccess: (T) -> Unit,
+        mapper: Mapper<T>,
+        onSuccess: ValueCallback<T>,
         onError: ErrorCallback? = null,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = sharedScope.launch {
-        try {
-            val value = withContext(ioDispatcher) {
-                val raw = RetrofitHelper.getInstance().serviceKt.getString(url, headers)
-                transform(raw)
-            }
-            onSuccess(value)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            onError?.onError(t)
-        }
+    ): Job = launchIo(ioDispatcher, onError, onSuccess::onSuccess) {
+        val raw = RetrofitHelper.getInstance().serviceKt.getString(url, headers)
+        mapper.map(raw)
     }
 }

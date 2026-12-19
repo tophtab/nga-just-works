@@ -1,8 +1,11 @@
 package sp.phone.mvp.model
 
+import android.content.Context
+import android.net.Uri
 import gov.anzong.androidnga.http.OnHttpCallBack
 import gov.anzong.androidnga.ui.topic.TopicListRepository
 import gov.anzong.androidnga.ui.topic.TopicRepoResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +17,9 @@ import sp.phone.mvp.contract.TopicListContract
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.TopicListInfo
 import sp.phone.mvp.model.thread.ArticleAccounts
+import sp.phone.mvp.model.thread.LegacyArticleCacheArchive
 import sp.phone.param.TopicListParam
+import java.io.IOException
 import java.util.Objects
 
 /**
@@ -36,14 +41,14 @@ open class TopicListModel @JvmOverloads constructor(
         super.detach()
     }
 
-    override fun loadCache(callBack: OnHttpCallBack<TopicListInfo>) {
-        val sequence = ++cacheSequence
-        val owner = ArticleAccounts.currentOwner()
+    private fun <T> launchRepo(
+        callBack: OnHttpCallBack<T>,
+        shouldDeliver: () -> Boolean = { true },
+        block: suspend () -> TopicRepoResult<T>,
+    ) {
         scope.launch {
-            val result = withContext(ioDispatcher) { repository.loadCache(owner) }
-            if (sequence != cacheSequence || !Objects.equals(owner, ArticleAccounts.currentOwner())) {
-                return@launch
-            }
+            val result = withContext(ioDispatcher) { block() }
+            if (!shouldDeliver()) return@launch
             when (result) {
                 is TopicRepoResult.Success -> callBack.onSuccess(result.data)
                 is TopicRepoResult.Failure -> callBack.onError(result.message)
@@ -51,14 +56,17 @@ open class TopicListModel @JvmOverloads constructor(
         }
     }
 
+    override fun loadCache(callBack: OnHttpCallBack<TopicListInfo>) {
+        val sequence = ++cacheSequence
+        val owner = ArticleAccounts.currentOwner()
+        launchRepo(
+            callBack = callBack,
+            shouldDeliver = { sequence == cacheSequence && Objects.equals(owner, ArticleAccounts.currentOwner()) },
+        ) { repository.loadCache(owner) }
+    }
+
     override fun removeTopic(info: ThreadPageInfo, callBack: OnHttpCallBack<String>) {
-        scope.launch {
-            val result = withContext(ioDispatcher) { repository.removeFavoriteTopic(info) }
-            when (result) {
-                is TopicRepoResult.Success -> callBack.onSuccess(result.data)
-                is TopicRepoResult.Failure -> callBack.onError(result.message)
-            }
-        }
+        launchRepo(callBack) { repository.removeFavoriteTopic(info) }
     }
 
     override fun loadTopicList(
@@ -66,13 +74,7 @@ open class TopicListModel @JvmOverloads constructor(
         param: TopicListParam,
         callBack: OnHttpCallBack<TopicListInfo>,
     ) {
-        scope.launch {
-            val result = withContext(ioDispatcher) { repository.loadTopicList(page, param) }
-            when (result) {
-                is TopicRepoResult.Success -> callBack.onSuccess(result.data)
-                is TopicRepoResult.Failure -> callBack.onError(result.message)
-            }
-        }
+        launchRepo(callBack) { repository.loadTopicList(page, param) }
     }
 
     override fun loadTwentyFourList(
@@ -80,26 +82,40 @@ open class TopicListModel @JvmOverloads constructor(
         callBack: OnHttpCallBack<TopicListInfo>,
         totalPage: Int,
     ) {
-        scope.launch {
-            val result = withContext(ioDispatcher) { repository.loadTwentyFourList(param, totalPage) }
-            when (result) {
-                is TopicRepoResult.Success -> callBack.onSuccess(result.data)
-                is TopicRepoResult.Failure -> callBack.onError(result.message)
-            }
-        }
+        launchRepo(callBack) { repository.loadTwentyFourList(param, totalPage) }
     }
 
     override fun removeCacheTopic(info: ThreadPageInfo, callBack: OnHttpCallBack<String>) {
         val owner = ArticleAccounts.currentOwner()
+        launchRepo(
+            callBack = callBack,
+            shouldDeliver = { Objects.equals(owner, ArticleAccounts.currentOwner()) },
+        ) {
+            // Re-read currentOwner() on IO so an account switch aborts deletion on disk.
+            repository.removeCacheTopic(info, ArticleAccounts.currentOwner())
+        }
+    }
+
+    fun importCacheArchive(
+        context: Context,
+        uri: Uri,
+        onSuccess: Runnable,
+        onError: Runnable,
+    ) {
         scope.launch {
-            val result = withContext(ioDispatcher) { repository.removeCacheTopic(info, owner) }
-            if (!Objects.equals(owner, ArticleAccounts.currentOwner())) {
-                return@launch
+            val succeeded = try {
+                withContext(ioDispatcher) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        LegacyArticleCacheArchive.importArchive(input, context.filesDir)
+                    } ?: throw IOException("Missing archive")
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
             }
-            when (result) {
-                is TopicRepoResult.Success -> callBack.onSuccess(result.data)
-                is TopicRepoResult.Failure -> callBack.onError(result.message)
-            }
+            if (succeeded) onSuccess.run() else onError.run()
         }
     }
 }

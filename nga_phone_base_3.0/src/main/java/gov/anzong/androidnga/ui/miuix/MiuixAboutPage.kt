@@ -1,7 +1,5 @@
 package gov.anzong.androidnga.ui.miuix
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,8 +11,8 @@ import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
-import gov.anzong.androidnga.ui.about.AboutItem
 import gov.anzong.androidnga.ui.about.AboutSection
+import gov.anzong.androidnga.ui.about.aboutItemInteraction
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
 
@@ -34,36 +32,20 @@ fun MiuixAboutPage(
         contentPadding = miuixListPadding(page.padding, extraBottom = 24.dp),
     ) {
         itemsIndexed(sections, key = { _, section -> section.id }) { index, section ->
-            val cardTitle = section.title
-            if (!cardTitle.isNullOrEmpty()) {
-                SmallTitle(text = cardTitle)
+            if (!section.title.isNullOrEmpty()) {
+                SmallTitle(text = section.title)
             } else if (index == 0) {
                 Box(Modifier.padding(top = 12.dp))
             }
             MiuixGroupCard {
                 section.items.forEach { item ->
-                    AboutActionRow(item)
+                    BasicComponent(
+                        title = item.title,
+                        summary = item.subtitle,
+                        modifier = Modifier.aboutItemInteraction(item),
+                    )
                 }
             }
         }
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AboutActionRow(item: AboutItem) {
-    val click = item.onClick
-    val longClick = item.onLongClick
-    BasicComponent(
-        title = item.title,
-        summary = item.subtitle,
-        modifier = if (click != null || longClick != null) {
-            Modifier.combinedClickable(
-                onClick = { click?.invoke() },
-                onLongClick = longClick,
-            )
-        } else {
-            Modifier
-        },
-    )
 }

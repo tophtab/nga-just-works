@@ -1,11 +1,11 @@
 package sp.phone.task;
 import java.util.*;
-import io.reactivex.disposables.Disposable;
-import io.reactivex.disposables.Disposables;
+import kotlinx.coroutines.Job;
+import kotlinx.coroutines.JobKt;
 import gov.anzong.androidnga.core.board.data.BoardEntity;
 import sp.phone.http.OnSimpleHttpCallBack;
 
-// Deliberately delivers late receipts even after disposal to test the VM fence.
+// Deliberately delivers late receipts even after cancellation to test the VM fence.
 public final class SearchBoardTask {
     public enum Status { FOUND, EMPTY, FAILURE }
     public static final class Result {
@@ -15,7 +15,7 @@ public final class SearchBoardTask {
     }
     public static final class Pending {
         public final String query;
-        public final Disposable disposable = Disposables.empty();
+        public final Job job = JobKt.Job(null);
         private final OnSimpleHttpCallBack<Result> callback;
         Pending(String query, OnSimpleHttpCallBack<Result> callback) {
             this.query = query; this.callback = callback;
@@ -27,9 +27,9 @@ public final class SearchBoardTask {
         }
     }
     public static final List<Pending> requests = new ArrayList<>();
-    public static Disposable executeSearch(String query, OnSimpleHttpCallBack<Result> callback) {
+    public static Job executeSearch(String query, OnSimpleHttpCallBack<Result> callback) {
         Pending pending = new Pending(query, callback);
         requests.add(pending);
-        return pending.disposable;
+        return pending.job;
     }
 }

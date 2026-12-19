@@ -209,6 +209,8 @@ final class TopicListPresenterBoundary {
             public static OnHttpCallBack<String> removal(int index) { return removals.get(index); }
             public void removeTopic(ThreadPageInfo info, OnHttpCallBack<String> callback) { removals.add(callback); }
             public void removeCacheTopic(ThreadPageInfo info, OnHttpCallBack<String> callback) { removals.add(callback); }
+            public void importCacheArchive(android.content.Context context, android.net.Uri uri, Runnable onSuccess, Runnable onError) {}
+            public void detach() {}
         }
         """;
 

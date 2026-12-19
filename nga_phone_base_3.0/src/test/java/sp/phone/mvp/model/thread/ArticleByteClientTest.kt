@@ -57,8 +57,8 @@ class ArticleByteClientTest {
                 "&page=7&__output=8&noprefix&v2&pid=500001&authorid=42"),
         )
         for (case in cases) for (source in ArticleSource.entries) {
-            val (observer, factory) = read(TestBody("synthetic".toByteArray()), operation(source, case.query))
-            observer.assertResult("synthetic")
+            val (result, factory) = read(TestBody("synthetic".toByteArray()), operation(source, case.query))
+            assertEquals("synthetic", result.getOrThrow())
             val request = factory.calls.single().request()
             assertEquals("ngaPassportUid=42; ngaPassportCid=synthetic-session", request.header("Cookie"))
             assertEquals("Synthetic browser UA", request.header("User-Agent"))
@@ -83,8 +83,8 @@ class ArticleByteClientTest {
         assertSame(original.account, aligned.account)
         assertSame(original.key, aligned.key)
         val requests = listOf(original, fallback, aligned).map { operation ->
-            val (observer, factory) = read(TestBody("ok".toByteArray()), operation)
-            observer.assertResult("ok")
+            val (result, factory) = read(TestBody("ok".toByteArray()), operation)
+            assertEquals("ok", result.getOrThrow())
             factory.calls.single().request()
         }
         assertEquals(1, requests.map { it.header("Cookie") }.distinct().size)
@@ -96,16 +96,16 @@ class ArticleByteClientTest {
 
     @Test fun guestHasAnExplicitEmptyCookieWithoutGlobalAccountLookup() {
         val guest = ArticleAccount.from(false, null, null)
-        val (observer, factory) = read(TestBody("guest".toByteArray()), operation(account = guest))
-        observer.assertResult("guest")
+        val (result, factory) = read(TestBody("guest".toByteArray()), operation(account = guest))
+        assertEquals("guest", result.getOrThrow())
         assertEquals("guest", guest.owner)
         assertEquals("", factory.calls.single().request().header("Cookie"))
     }
 
     @Test fun onlyExactProjectHttpsOriginsReachTheCallFactory() {
         for (host in listOf("bbs.nga.cn", "bbs.ngacn.cc", "nga.178.com", "nga.donews.com", "ngabbs.com")) {
-            val (observer, factory) = read(TestBody("ok".toByteArray()), operation(origin = "https://$host:443/"))
-            observer.assertResult("ok")
+            val (result, factory) = read(TestBody("ok".toByteArray()), operation(origin = "https://$host:443/"))
+            assertEquals("ok", result.getOrThrow())
             assertEquals(host, factory.calls.single().request().url.host)
         }
         for (origin in listOf(
@@ -114,8 +114,8 @@ class ArticleByteClientTest {
             "https://ngabbs.com.example.invalid", "https://ngabbs.com.", "https://ngabbs.com\"",
             "https://%6egabbs.com", "//ngabbs.com", "https://ngabbs.com\\@example.invalid",
         )) {
-            val (observer, factory) = read(TestBody("must not be sent".toByteArray()), operation(origin = origin))
-            failure(observer, ArticleFailureKind.PROTOCOL)
+            val (result, factory) = read(TestBody("must not be sent".toByteArray()), operation(origin = origin))
+            requireFailure(result, ArticleFailureKind.PROTOCOL)
             assertTrue("Rejected origin reached a Call factory: $origin", factory.calls.isEmpty())
         }
     }
@@ -144,7 +144,7 @@ class ArticleByteClientTest {
             null to "GBK",
         )) {
             val body = TestBody(text.toByteArray(Charset.forName(encoding)))
-            read(body, contentType = header).first.assertResult(text)
+            assertEquals(text, read(body, contentType = header).first.getOrThrow())
             assertTrue(body.closed)
         }
     }
@@ -154,8 +154,8 @@ class ArticleByteClientTest {
         val bytes = prefix + byteArrayOf(0x81.toByte(), 0x30, 0x84.toByte(), 0x32) + "头衔\"}".toByteArray(Charset.forName("GBK"))
         for (header in listOf("text/javascript;charset=GBK", "application/json", null)) {
             val body = TestBody(bytes)
-            val (observer, factory) = read(body, operation(ArticleSource.READ_PHP), contentType = header)
-            observer.assertResult("{\"honor\":\"合成\u00a0头衔\"}")
+            val (result, factory) = read(body, operation(ArticleSource.READ_PHP), contentType = header)
+            assertEquals("{\"honor\":\"合成\u00a0头衔\"}", result.getOrThrow())
             assertEquals(1, factory.calls.size)
             assertEquals(bytes.size.toLong(), body.bytesRead)
             assertTrue(body.closed)
@@ -167,9 +167,9 @@ class ArticleByteClientTest {
             byteArrayOf(0xd1.toByte())
         for (header in listOf("text/javascript; charset=GBK", "application/json", null)) {
             val body = TestBody(bytes)
-            val (observer, factory) = read(body, operation(ArticleSource.READ_PHP), contentType = header)
-            failure(observer, ArticleFailureKind.FORMAT)
-            assertTrue((observer.errors().single() as ArticleFailure).allowsAppFallback())
+            val (result, factory) = read(body, operation(ArticleSource.READ_PHP), contentType = header)
+            val failure = requireFailure(result, ArticleFailureKind.FORMAT)
+            assertTrue(failure.allowsAppFallback())
             assertEquals(1, factory.calls.size)
             assertTrue(body.closed)
         }
@@ -178,14 +178,16 @@ class ArticleByteClientTest {
     @Test fun validGbkRetainsItsMappingInsteadOfBeingDecodedAsGb18030() {
         // This valid GBK pair maps to U+FE10 under GB18030 on the JVM.
         val body = TestBody(byteArrayOf(0xa6.toByte(), 0xd9.toByte()))
-        read(body, operation(ArticleSource.READ_PHP), contentType = "text/plain; charset=GBK")
-            .first.assertResult("\ue78d")
+        assertEquals(
+            "\ue78d",
+            read(body, operation(ArticleSource.READ_PHP), contentType = "text/plain; charset=GBK").first.getOrThrow(),
+        )
         assertTrue(body.closed)
     }
 
     @Test fun gb18030CompatibilityDoesNotOverrideExplicitGb2312() {
         val body = TestBody(byteArrayOf(0x81.toByte(), 0x30, 0x84.toByte(), 0x32))
-        failure(read(body, contentType = "text/plain; charset=GB2312").first, ArticleFailureKind.PROTOCOL)
+        requireFailure(read(body, contentType = "text/plain; charset=GB2312").first, ArticleFailureKind.PROTOCOL)
         assertTrue(body.closed)
     }
 
@@ -196,8 +198,8 @@ class ArticleByteClientTest {
             "text/plain; charset=\"UTF-8", "text/plain; charset=UTF-8; charset=GBK",
         )) {
             val body = TestBody("synthetic".toByteArray())
-            val (observer, factory) = read(body, contentType = header)
-            failure(observer, ArticleFailureKind.PROTOCOL)
+            val (result, factory) = read(body, contentType = header)
+            requireFailure(result, ArticleFailureKind.PROTOCOL)
             assertEquals(1, factory.calls.size)
             assertTrue(body.closed)
         }
@@ -208,7 +210,7 @@ class ArticleByteClientTest {
             null to byteArrayOf(0x81.toByte(), 0x30, 0x84.toByte(), 0x20),
         )) {
             val body = TestBody(bytes)
-            failure(read(body, contentType = header).first, ArticleFailureKind.PROTOCOL)
+            requireFailure(read(body, contentType = header).first, ArticleFailureKind.PROTOCOL)
             assertTrue(body.closed)
         }
     }
@@ -216,12 +218,12 @@ class ArticleByteClientTest {
     @Test fun declaredAndStreamedLimitsTruncationAndEmptyBodiesAreDistinctFailures() {
         assertEquals(4 * 1024 * 1024, ArticleByteClient.MAX_BODY_BYTES)
         val exact = TestBody(ByteArray(ArticleByteClient.MAX_BODY_BYTES) { 'a'.code.toByte() })
-        read(exact).first.assertValue { it.length == ArticleByteClient.MAX_BODY_BYTES && it.all { char -> char == 'a' } }
-            .assertComplete().assertNoErrors()
+        val exactText = read(exact).first.getOrThrow()
+        assertTrue(exactText.length == ArticleByteClient.MAX_BODY_BYTES && exactText.all { it == 'a' })
         assertTrue(exact.closed)
 
         val oversizedDeclaration = TestBody(byteArrayOf(1), ArticleByteClient.MAX_BODY_BYTES.toLong() + 1)
-        failure(read(oversizedDeclaration).first, ArticleFailureKind.PROTOCOL)
+        requireFailure(read(oversizedDeclaration).first, ArticleFailureKind.PROTOCOL)
         assertEquals(0L, oversizedDeclaration.bytesRead)
         assertTrue(oversizedDeclaration.closed)
 
@@ -230,11 +232,11 @@ class ArticleByteClientTest {
             TestBody("short".toByteArray(), 10),
             TestBody("longer".toByteArray(), 2),
         )) {
-            failure(read(body).first, ArticleFailureKind.PROTOCOL)
+            requireFailure(read(body).first, ArticleFailureKind.PROTOCOL)
             assertTrue(body.closed)
         }
         val empty = TestBody(byteArrayOf())
-        failure(read(empty).first, ArticleFailureKind.EMPTY)
+        requireFailure(read(empty).first, ArticleFailureKind.EMPTY)
         assertTrue(empty.closed)
     }
 
@@ -243,10 +245,10 @@ class ArticleByteClientTest {
             302 to ArticleFailureKind.ACCESS,
         )) {
             val body = TestBody("unread synthetic body".toByteArray())
-            val (observer, factory) = read(body, status = status)
-            failure(observer, kind)
-            assertEquals(status, (observer.errors().single() as ArticleFailure).httpStatus)
-            assertFalse((observer.errors().single() as ArticleFailure).allowsAppFallback())
+            val (result, factory) = read(body, status = status)
+            val failure = requireFailure(result, kind)
+            assertEquals(status, failure.httpStatus)
+            assertFalse(failure.allowsAppFallback())
             assertEquals(1, factory.calls.size)
             assertEquals(0L, body.bytesRead)
             assertTrue(body.closed)
@@ -255,9 +257,7 @@ class ArticleByteClientTest {
 
     @Test fun ioFailureIsSingleAttemptAndDoesNotExposeItsOriginalMessage() {
         val factory = RecordingFactory { throw IOException("synthetic-session and private synthetic body") }
-        val observer = executeRead(factory, operation())
-        failure(observer, ArticleFailureKind.NETWORK)
-        val error = observer.errors().single()
+        val error = requireFailure(executeRead(factory, operation()), ArticleFailureKind.NETWORK)
         assertEquals(1, factory.calls.size)
         assertFalse(error.toString().contains("synthetic-session"))
         assertEquals(null, error.cause)
@@ -303,42 +303,13 @@ class ArticleByteClientTest {
         }
     }
 
-    private class ReadOutcome(
-        private val value: String?,
-        private val error: Throwable?,
-    ) {
-        fun assertResult(expected: String): ReadOutcome {
-            assertEquals("Unexpected error: $error", null, error)
-            assertEquals(expected, value)
-            return this
-        }
+    private fun executeRead(factory: Call.Factory, requestOperation: ArticleOperation): Result<String> =
+        runCatching { runBlocking { ArticleByteClient(factory).read(requestOperation) } }
 
-        fun assertValue(predicate: (String) -> Boolean): ReadOutcome {
-            assertEquals("Unexpected error: $error", null, error)
-            assertTrue(value != null && predicate(value))
-            return this
-        }
-
-        fun assertComplete(): ReadOutcome = this
-        fun assertNoErrors(): ReadOutcome {
-            assertEquals(null, error)
-            return this
-        }
-
-        fun errors(): List<Throwable> = listOfNotNull(error)
-    }
-
-    private fun executeRead(factory: Call.Factory, requestOperation: ArticleOperation): ReadOutcome {
-        return try {
-            ReadOutcome(runBlocking { ArticleByteClient(factory).read(requestOperation) }, null)
-        } catch (t: Throwable) {
-            ReadOutcome(null, t)
-        }
-    }
-
-    private fun failure(observer: ReadOutcome, kind: ArticleFailureKind) {
-        val err = observer.errors().singleOrNull()
+    private fun requireFailure(result: Result<String>, kind: ArticleFailureKind): ArticleFailure {
+        val err = result.exceptionOrNull()
         assertTrue("Expected ArticleFailure($kind), got $err", err is ArticleFailure && err.kind == kind)
+        return err as ArticleFailure
     }
 
     private fun read(
@@ -346,7 +317,7 @@ class ArticleByteClientTest {
         requestOperation: ArticleOperation = operation(),
         status: Int = 200,
         contentType: String? = "application/json; charset=UTF-8",
-    ): Pair<ReadOutcome, RecordingFactory> {
+    ): Pair<Result<String>, RecordingFactory> {
         val factory = RecordingFactory { request ->
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status)
                 .message("Synthetic response").body(body).apply {

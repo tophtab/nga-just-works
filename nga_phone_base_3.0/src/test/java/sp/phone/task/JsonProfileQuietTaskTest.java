@@ -15,14 +15,16 @@ public class JsonProfileQuietTaskTest {
     private final List<String> errors = new ArrayList<>();
     private final List<String> urls = new ArrayList<>();
     private final List<Map<String, String>> headers = new ArrayList<>();
-    private TaskCoroutineBridge.StringCallback lastSuccess;
+    private TaskCoroutineBridge.Mapper<ProfileData> lastMapper;
+    private TaskCoroutineBridge.ValueCallback<ProfileData> lastSuccess;
     private TaskCoroutineBridge.ErrorCallback lastError;
     private boolean active;
 
     private JsonProfileLoadTask task() {
-        JsonProfileLoadTask.Transport transport = (url, requestHeaders, onSuccess, onError) -> {
+        JsonProfileLoadTask.Transport transport = (url, requestHeaders, mapper, onSuccess, onError) -> {
             urls.add(url);
             headers.add(requestHeaders);
+            lastMapper = mapper;
             lastSuccess = onSuccess;
             lastError = onError;
             active = true;
@@ -42,7 +44,7 @@ public class JsonProfileQuietTaskTest {
 
     @Test public void quietTaskReadsExistingEnvelopeWithoutGlobalDialogAccess() {
         task().execute("uid=101", "https://example.test/");
-        lastSuccess.onSuccess(response());
+        lastSuccess.onSuccess(lastMapper.map(response()));
         assertEquals(1, results.size());
         ProfileData profile = results.get(0);
         assertEquals("101", profile.getUid());
@@ -63,7 +65,7 @@ public class JsonProfileQuietTaskTest {
         assertTrue(active);
         task.cancel();
         assertFalse(active);
-        lastSuccess.onSuccess(response());
+        lastSuccess.onSuccess(lastMapper.map(response()));
         assertTrue(results.isEmpty());
         assertTrue(errors.isEmpty());
     }

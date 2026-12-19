@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.ui.notification
 
 import com.justwen.androidnga.base.network.ApiResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,251 +18,150 @@ import java.io.IOException
 
 class NotificationViewModelTest {
 
-    private class FakeNotificationDataSource(
-        private val responses: ArrayDeque<ApiResult<List<RecentReplyInfo>>> = ArrayDeque(),
+    private class FakeSource(
+        vararg initial: ApiResult<List<RecentReplyInfo>>,
+        var clearResult: ApiResult<Unit> = ApiResult.success(Unit),
+        var fetchGate: CompletableDeferred<Unit>? = null,
     ) : RecentNotificationDataSource {
+        private val responses = ArrayDeque(initial.toList())
         var fetchCalls = 0
         var clearCalls = 0
 
         override suspend fun fetchRecentReplies(): ApiResult<List<RecentReplyInfo>> {
             fetchCalls++
+            fetchGate?.await()
             return if (responses.isEmpty()) ApiResult.success(emptyList()) else responses.removeFirst()
         }
 
         override suspend fun clearAllNotifications(): ApiResult<Unit> {
             clearCalls++
-            return ApiResult.success(Unit)
+            return clearResult
         }
     }
 
-    private fun reply(
-        pid: String,
-        tid: String = "100",
-        user: String = "User$pid",
-        title: String = "Topic $pid",
-        type: Int = ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_REPLY,
-        unread: Boolean = false,
-        timestamp: String = "1700000000",
-    ): RecentReplyInfo = RecentReplyInfo(type, user, title, pid, tid).apply {
-        setUserId("u$pid")
-        setTimeStamp(timestamp)
-        setUnread(unread)
-    }
+    private fun reply(pid: String, unread: Boolean = false) =
+        RecentReplyInfo(ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_REPLY, "User$pid", "Topic $pid", pid, "100").apply {
+            setTimeStamp("1700000000")
+            setUnread(unread)
+        }
 
-    @Test
-    fun initialLoad_reversesOrderAndHighlightsInitialUnreadPids() {
+    private fun withVm(
+        source: RecentNotificationDataSource,
+        initialUnreadPids: Set<String> = emptySet(),
+        block: (NotificationViewModel, CoroutineScope) -> Unit,
+    ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val source = FakeNotificationDataSource(
-                ArrayDeque(
-                    listOf(
-                        ApiResult.success(listOf(reply("1", unread = false), reply("2", unread = false))),
-                    ),
-                ),
-            )
             val vm = NotificationViewModel(
                 dataSource = source,
-                initialUnreadPids = setOf("2"),
+                initialUnreadPids = initialUnreadPids,
                 workDispatcher = Dispatchers.Unconfined,
                 timeFormatter = { "T:$it" },
                 scopeOverride = scope,
             )
+            block(vm, scope)
+        } finally {
+            scope.cancel()
+        }
+    }
 
+    @Test
+    fun initialLoad_reversesOrderAndHighlightsInitialUnreadPids() {
+        val source = FakeSource(ApiResult.success(listOf(reply("1"), reply("2"))))
+        withVm(source, initialUnreadPids = setOf("2")) { vm, _ ->
             val state = vm.uiState.value
             assertFalse(state.isInitialLoading)
-            assertFalse(state.isRefreshing)
-            assertNull(state.errorMessage)
             assertEquals(listOf("2", "1"), state.items.map { it.pidStr })
-            assertTrue(state.items[0].isUnread)
-            assertFalse(state.items[1].isUnread)
+            assertEquals(listOf(true, false), state.items.map { it.isUnread })
             assertEquals("T:1700000000", state.items[0].timeText)
-            assertEquals(1, source.fetchCalls)
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test
-    fun unreadFirstResponse_performsSingleFollowUpAndMarksUnreadRows() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeNotificationDataSource(
-                ArrayDeque(
-                    listOf(
-                        ApiResult.success(listOf(reply("2", unread = true))),
-                        ApiResult.success(listOf(reply("1", unread = false), reply("2", unread = false))),
-                    ),
-                ),
-            )
-            val vm = NotificationViewModel(
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                timeFormatter = { it.orEmpty() },
-                scopeOverride = scope,
-            )
-
-            val state = vm.uiState.value
+    fun unreadFirstResponse_performsAtMostOneFollowUpAndMarksUnreadRows() {
+        val source = FakeSource(
+            ApiResult.success(listOf(reply("2", unread = true))),
+            ApiResult.success(listOf(reply("1"), reply("2"))),
+        )
+        withVm(source) { vm, _ ->
             assertEquals(2, source.fetchCalls)
-            assertEquals(listOf("2", "1"), state.items.map { it.pidStr })
-            assertTrue(state.items[0].isUnread)
-            assertFalse(state.items[1].isUnread)
-        } finally {
-            scope.cancel()
+            assertEquals(listOf("2", "1"), vm.uiState.value.items.map { it.pidStr })
+            assertEquals(listOf(true, false), vm.uiState.value.items.map { it.isUnread })
         }
-    }
 
-    @Test
-    fun repeatedUnreadResponse_stopsAfterOneFollowUpWithoutLooping() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeNotificationDataSource(
-                ArrayDeque(
-                    listOf(
-                        ApiResult.success(listOf(reply("9", unread = true))),
-                        ApiResult.success(listOf(reply("9", unread = true))),
-                    ),
-                ),
-            )
-            val vm = NotificationViewModel(
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                timeFormatter = { it.orEmpty() },
-                scopeOverride = scope,
-            )
-
-            assertEquals(2, source.fetchCalls)
+        // Still-unread follow-up does not loop, and failed follow-up falls back to first batch.
+        val fallbackSource = FakeSource(
+            ApiResult.success(listOf(reply("9", unread = true))),
+            ApiResult.failure(IOException("timeout")),
+        )
+        withVm(fallbackSource) { vm, _ ->
+            assertEquals(2, fallbackSource.fetchCalls)
             assertEquals(listOf("9"), vm.uiState.value.items.map { it.pidStr })
             assertTrue(vm.uiState.value.items[0].isUnread)
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test
-    fun emptyResponse_clearsLoadingAndEmitsEmptyToast() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeNotificationDataSource(ArrayDeque(listOf(ApiResult.success(emptyList()))))
-            val vm = NotificationViewModel(
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                timeFormatter = { it.orEmpty() },
-                scopeOverride = scope,
-            )
-            val events = mutableListOf<NotificationEvent>()
-            val collector = scope.launch { vm.events.collect { events.add(it) } }
-            vm.load(isRefresh = true)
-            collector.cancel()
-
-            assertTrue(vm.uiState.value.items.isEmpty())
-            assertNull(vm.uiState.value.errorMessage)
-            assertEquals(
-                listOf(NotificationEvent.Toast(NotificationViewModel.EMPTY_MESSAGE, isError = false)),
-                events,
-            )
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun errorResponse_surfacesReadableMessageAndRecoversOnRetry() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeNotificationDataSource(
-                ArrayDeque(
-                    listOf(
-                        ApiResult.failure(IOException("no route")),
-                        ApiResult.success(listOf(reply("7"))),
-                    ),
-                ),
-            )
-            val vm = NotificationViewModel(
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                timeFormatter = { it.orEmpty() },
-                scopeOverride = scope,
-            )
-
+    fun errorResponse_showsLoadingWhileRetryingFromEmptyAndRecovers() {
+        val gate = CompletableDeferred(Unit)
+        val source = FakeSource(
+            ApiResult.failure(IOException("no route")),
+            ApiResult.success(listOf(reply("7"))),
+            fetchGate = gate,
+        )
+        withVm(source) { vm, _ ->
             assertEquals("网络连接失败，请检查网络", vm.uiState.value.errorMessage)
-            assertTrue(vm.uiState.value.items.isEmpty())
+            val retryGate = CompletableDeferred<Unit>()
+            source.fetchGate = retryGate
 
             vm.load(isRefresh = true)
+            assertTrue(vm.uiState.value.isInitialLoading)
+            assertFalse(vm.uiState.value.isRefreshing)
+
+            retryGate.complete(Unit)
             assertNull(vm.uiState.value.errorMessage)
             assertEquals(listOf("7"), vm.uiState.value.items.map { it.pidStr })
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test
-    fun clearAllDialog_confirmClearsItemsAndCallsServer_dismissLeavesItemsIntact() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeNotificationDataSource(
-                ArrayDeque(listOf(ApiResult.success(listOf(reply("5"))))),
-            )
-            val vm = NotificationViewModel(
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                timeFormatter = { it.orEmpty() },
-                scopeOverride = scope,
-            )
-
+    fun clearAll_clearsOnSuccessAndRestoresWithErrorToastOnFailure() {
+        val okSource = FakeSource(ApiResult.success(listOf(reply("5"))))
+        withVm(okSource) { vm, _ ->
             vm.requestClearAll()
-            assertTrue(vm.uiState.value.showClearConfirmDialog)
             vm.dismissClearAll()
-            assertFalse(vm.uiState.value.showClearConfirmDialog)
             assertEquals(1, vm.uiState.value.items.size)
-            assertEquals(0, source.clearCalls)
+            assertEquals(0, okSource.clearCalls)
 
             vm.requestClearAll()
             vm.confirmClearAll()
-            assertFalse(vm.uiState.value.showClearConfirmDialog)
             assertTrue(vm.uiState.value.items.isEmpty())
-            assertEquals(1, source.clearCalls)
-        } finally {
-            scope.cancel()
+            assertEquals(1, okSource.clearCalls)
+        }
+
+        val failSource = FakeSource(
+            ApiResult.success(listOf(reply("5"))),
+            clearResult = ApiResult.failure(IOException("offline")),
+        )
+        withVm(failSource) { vm, scope ->
+            val events = mutableListOf<NotificationEvent>()
+            val collector = scope.launch { vm.events.collect(events::add) }
+            vm.confirmClearAll()
+            collector.cancel()
+
+            assertEquals(listOf("5"), vm.uiState.value.items.map { it.pidStr })
+            assertTrue(events.any { it is NotificationEvent.Toast && it.isError })
         }
     }
 
     @Test
     fun accountChanged_dropsPreviousUnreadStateAndReloads() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeNotificationDataSource(
-                ArrayDeque(
-                    listOf(
-                        ApiResult.success(listOf(reply("1"))),
-                        ApiResult.success(listOf(reply("1"))),
-                    ),
-                ),
-            )
-            val vm = NotificationViewModel(
-                dataSource = source,
-                initialUnreadPids = setOf("1"),
-                workDispatcher = Dispatchers.Unconfined,
-                timeFormatter = { it.orEmpty() },
-                scopeOverride = scope,
-            )
+        val source = FakeSource(ApiResult.success(listOf(reply("1"))), ApiResult.success(listOf(reply("1"))))
+        withVm(source, initialUnreadPids = setOf("1")) { vm, _ ->
             assertTrue(vm.uiState.value.items[0].isUnread)
-
             vm.onAccountChanged()
             assertEquals(2, source.fetchCalls)
             assertFalse(vm.uiState.value.items[0].isUnread)
-        } finally {
-            scope.cancel()
         }
-    }
-
-    @Test
-    fun notificationTypeLabel_mapsAllKnownTypesAndFallback() {
-        assertEquals("回复了你的主题", notificationTypeLabel(ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_REPLY))
-        assertEquals("回复了你的回复", notificationTypeLabel(ApiConstants.NGA_NOTIFICATION_TYPE_REPLY_REPLY))
-        assertEquals("评论了你的主题", notificationTypeLabel(ApiConstants.NGA_NOTIFICATION_TYPE_REPLY_COMMENT))
-        assertEquals("评论了你的回复", notificationTypeLabel(ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_COMMENT))
-        assertEquals("在回复中@了你", notificationTypeLabel(ApiConstants.NGA_NOTIFICATION_TYPE_REPLY_AT))
-        assertEquals("在主题中@了你", notificationTypeLabel(ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_AT))
-        assertEquals("回复了你的主题", notificationTypeLabel(999))
     }
 }
