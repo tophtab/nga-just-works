@@ -134,7 +134,7 @@ def main():
         "gov/anzong/androidnga/common/PreferenceKey.java": "package gov.anzong.androidnga.common; public class PreferenceKey { public static final String KEY_UI_STYLE=\"compile-only\"; }",
     }
     resource_types = {}
-    scoped = [MAIN / "sp/phone/ui/fragment/dialog/MiuixLegacyDialogUi.kt", MAIN / "gov/anzong/androidnga/service/UserManagerService.kt", MAIN / "sp/phone/util/FunctionUtils.java", MAIN / "gov/anzong/androidnga/gallery/ImageZoomActivity.java", MAIN / "sp/phone/util/ActivityUtils.java", MAIN / "sp/phone/ui/fragment/dialog/AvatarDialogFragment.java", MAIN / "sp/phone/ui/fragment/dialog/VersionUpgradeDialogFragment.java"]
+    scoped = [MAIN / "sp/phone/ui/fragment/dialog/MiuixLegacyDialogUi.kt", MAIN / "gov/anzong/androidnga/service/UserManagerService.kt", MAIN / "sp/phone/util/FunctionUtils.java", MAIN / "sp/phone/util/ActivityUtils.java", MAIN / "sp/phone/ui/fragment/dialog/AvatarDialogFragment.java", MAIN / "sp/phone/ui/fragment/dialog/VersionUpgradeDialogFragment.java"]
     for path in scoped:
         for kind, name in re.findall(r"(?<!android\.)\bR\.(\w+)\.(\w+)", path.read_text(encoding="utf-8")):
             resource_types.setdefault(kind, set()).add(name)
@@ -156,8 +156,7 @@ def main():
 
     vote = extract_block(MAIN / "sp/phone/util/FunctionUtils.java", "public static void createVoteDialog(")
     generated_vote = generated("sp/phone/util/FunctionUtils.java", "package sp.phone.util; import android.annotation.*; import android.app.*; import android.content.*; import android.view.*; import android.webkit.*; import android.widget.*; import androidx.appcompat.app.AlertDialog; import androidx.fragment.app.*; import java.util.*; import gov.anzong.androidnga.R; import sp.phone.common.PhoneConfiguration; import sp.phone.http.bean.ThreadRowInfo; import sp.phone.proxy.ProxyBridge; import sp.phone.theme.ThemeManager; import sp.phone.ui.fragment.dialog.*; import sp.phone.view.webview.WebViewClientEx; public class FunctionUtils {" + vote + " public static String VoteToHtmlText(ThreadRowInfo row,boolean image,int i,String fg,String bg){return null;} }")
-    gallery = extract_block(MAIN / "gov/anzong/androidnga/gallery/ImageZoomActivity.java", "private void showDownloadAllDialog()")
-    generated_gallery = generated("gov/anzong/androidnga/gallery/ImageZoomActivity.java", "package gov.anzong.androidnga.gallery; import android.content.DialogInterface; import androidx.appcompat.app.AlertDialog; import androidx.fragment.app.FragmentActivity; import gov.anzong.androidnga.R; import sp.phone.ui.fragment.dialog.LegacyMiuixDialog; public class ImageZoomActivity extends FragmentActivity { public static final String KEY_GALLERY_CUR_URL=\"keyGalleryCurUrl\"; private String[] mGalleryUrls; private void saveBitmap(String... urls){} " + gallery + " }")
+    generated_gallery = generated("gov/anzong/androidnga/gallery/ImageZoomActivity.java", "package gov.anzong.androidnga.gallery; import androidx.fragment.app.FragmentActivity; public class ImageZoomActivity extends FragmentActivity { public static final String KEY_GALLERY_CUR_URL=\"keyGalleryCurUrl\"; }")
     activity = MAIN / "sp/phone/util/ActivityUtils.java"
     progress = extract_block(activity, "public static class SayingDialogFragmentWithProgressBar")
     spinner = extract_block(activity, "public static class SayingDialogFragment extends")

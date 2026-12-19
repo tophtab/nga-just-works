@@ -30,14 +30,11 @@ import com.google.android.material.appbar.CollapsingToolbarLayout;
 import java.util.List;
 import java.util.Objects;
 
-import butterknife.BindView;
 import com.justwen.androidnga.ui.compose.miuix.MiuixViewShellKt;
 import gov.anzong.androidnga.ui.miuix.MiuixProfileStyle;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixOtherProfileView;
 import gov.anzong.androidnga.ui.miuix.MiuixSignatureHtml;
 
-import butterknife.ButterKnife;
-import butterknife.OnClick;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.Utils;
 import gov.anzong.androidnga.arouter.ARouterConstants;
@@ -103,55 +100,38 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     private String mBlacklistTarget;
     private boolean mBlacklistWasBlocked;
 
-    @BindView(R.id.tv_user_money_copper)
     public TextView mMoneyCopperTv;
 
-    @BindView(R.id.tv_user_money_silver)
     public TextView mMoneySilverTv;
 
-    @BindView(R.id.tv_user_money_gold)
     public TextView mMoneyGoldTv;
 
-    @BindView(R.id.tv_user_state)
     public TextView mUserStateTv;
 
-    @BindView(R.id.tv_user_mute_time)
     public TextView mUserMuteTime;
 
-    @BindView(R.id.tv_user_group)
     public TextView mUserGroupTv;
 
-    @BindView(R.id.tv_user_register_time)
     public TextView mRegisterTimeTv;
 
-    @BindView(R.id.tv_user_tel)
     public TextView mUserTelTv;
 
-    @BindView(R.id.tv_user_email)
     public TextView mUserEmailTv;
 
-    @BindView(R.id.tv_post_count)
     public TextView mPostCountTv;
 
-    @BindView(R.id.btn_modify_sign)
     public TextView mModifySignBtn;
 
-    @BindView(R.id.iv_avatar)
     public ImageView mAvatarIv;
 
-    @BindView(R.id.toolbar_layout)
     public CollapsingToolbarLayout mToolbarLayout;
 
-    @BindView(R.id.tv_uid)
     public TextView mUidTv;
 
-    @BindView(R.id.wv_admin)
     public WebViewEx mAdminWebView;
 
-    @BindView(R.id.wv_fame)
     public WebViewEx mFameWebView;
 
-    @BindView(R.id.wv_sign)
     public WebViewEx mSignWebView;
 
     private JsonProfileLoadTask mProfileLoadTask;
@@ -197,7 +177,7 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
         } else {
             setContentView(classic);
         }
-        ButterKnife.bind(this);
+        bindViews();
         ViewGroup profileRoot = (ViewGroup) classic;
         for (int i = 0; i < profileRoot.getChildCount(); i++) {
             if (profileRoot.getChildAt(i) instanceof NestedScrollView) {
@@ -488,7 +468,29 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
         return builder.toString();
     }
 
-    @OnClick(R.id.btn_modify_sign)
+    private void bindViews() {
+        mMoneyCopperTv = findViewById(R.id.tv_user_money_copper);
+        mMoneySilverTv = findViewById(R.id.tv_user_money_silver);
+        mMoneyGoldTv = findViewById(R.id.tv_user_money_gold);
+        mUserStateTv = findViewById(R.id.tv_user_state);
+        mUserMuteTime = findViewById(R.id.tv_user_mute_time);
+        mUserGroupTv = findViewById(R.id.tv_user_group);
+        mRegisterTimeTv = findViewById(R.id.tv_user_register_time);
+        mUserTelTv = findViewById(R.id.tv_user_tel);
+        mUserEmailTv = findViewById(R.id.tv_user_email);
+        mPostCountTv = findViewById(R.id.tv_post_count);
+        mModifySignBtn = findViewById(R.id.btn_modify_sign);
+        mAvatarIv = findViewById(R.id.iv_avatar);
+        mToolbarLayout = findViewById(R.id.toolbar_layout);
+        mUidTv = findViewById(R.id.tv_uid);
+        mAdminWebView = findViewById(R.id.wv_admin);
+        mFameWebView = findViewById(R.id.wv_fame);
+        mSignWebView = findViewById(R.id.wv_sign);
+        if (mModifySignBtn != null) {
+            mModifySignBtn.setOnClickListener(v -> startChangeSignActivity());
+        }
+    }
+
     public void startChangeSignActivity() {
         if (!isCurrentProfile()) return;
         Intent intent = new Intent();

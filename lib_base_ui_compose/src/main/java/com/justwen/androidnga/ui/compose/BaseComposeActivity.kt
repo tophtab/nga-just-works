@@ -7,6 +7,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
+import androidx.compose.material3.MaterialTheme as M3MaterialTheme
+import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -19,7 +21,9 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
+import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import com.justwen.androidnga.ui.compose.theme.AppTheme
+import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -30,6 +34,14 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     final override var isMiuixStyle: Boolean = false
         private set
+
+    /** Opt-in flag for newly migrated Classic screens using Material 3 instead of legacy Material 2. */
+    open val useMaterial3Classic: Boolean
+        get() = false
+
+    /** Controls whether the Miuix top bar uses a collapsible large title or a compact bar. */
+    open val useMiuixLargeTitle: Boolean
+        get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
@@ -57,8 +69,27 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
                     MiuixScaffoldApp(
                         topAppBarData = getTopAppBarData(),
                         fabClick = getFabClickAction(),
+                        largeTitle = useMiuixLargeTitle,
                     ) { page ->
                         MiuixContentView(page)
+                    }
+                }
+            }
+            return
+        }
+        if (useMaterial3Classic) {
+            setContent {
+                AppM3Theme {
+                    M3ScaffoldApp(
+                        topAppBarData = getTopAppBarData(),
+                        fabClick = getFabClickAction(),
+                    ) {
+                        M3Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = M3MaterialTheme.colorScheme.background,
+                        ) {
+                            ContentView()
+                        }
                     }
                 }
             }

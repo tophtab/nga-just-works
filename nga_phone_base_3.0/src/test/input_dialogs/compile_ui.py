@@ -132,15 +132,13 @@ def main():
         if result.returncode:
             raise SystemExit(result.returncode)
         print("PASS: real input UI + theme/buttons type-check with cached Miuix 0.9.5-rc01 / Compose 1.13.0-rc01")
-        # Unrelated app/network/ButterKnife implementations are compile-only resolution boundaries.
+        # Unrelated app/network implementations are compile-only resolution boundaries.
         jump_source = (MODULE / "src/main/java/sp/phone/util/ActivityUtils.java").read_text(encoding="utf-8")
         jump_match = re.search(r"REQUEST_CODE_JUMP_PAGE\s*=\s*(\d+)", jump_source)
         assert jump_match is not None, "Original jump request code must remain present"
         jump_value = jump_match.group(1)
         boundaries = {
             "com/google/android/material/textfield/TextInputEditText.java": "package com.google.android.material.textfield; public class TextInputEditText extends android.widget.EditText { public TextInputEditText(android.content.Context c) { super(c); } }",
-            "butterknife/BindView.java": "package butterknife; public @interface BindView { int value(); }",
-            "butterknife/ButterKnife.java": "package butterknife; public final class ButterKnife { public static void bind(Object o, android.view.View v) {} }",
             "sp/phone/util/ActivityUtils.java": "package sp.phone.util; public class ActivityUtils { public static final int REQUEST_CODE_JUMP_PAGE=" + jump_value + "; }",
             "gov/anzong/androidnga/util/ToastUtils.java": "package gov.anzong.androidnga.util; public class ToastUtils { public static void showShortToast(String s) {} public static void showToast(String s) {} }",
             "gov/anzong/androidnga/base/util/ToastUtils.java": "package gov.anzong.androidnga.base.util; public class ToastUtils { public static void error(String s) {} public static void success(String s) {} }",

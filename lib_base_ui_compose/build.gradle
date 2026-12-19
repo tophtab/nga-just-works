@@ -45,6 +45,7 @@ dependencies {
     api "androidx.compose.ui:ui:$compose_ui_version"
     api "androidx.compose.ui:ui-tooling-preview:$compose_ui_version"
     api "androidx.compose.material:material:$compose_version"
+    api "androidx.compose.material3:material3-android:$compose_material3_version"
     api "androidx.compose.material:material-icons-core:$compose_material_icons_version"
     debugApi "androidx.compose.ui:ui-tooling:$compose_ui_version"
     implementation 'com.alibaba:arouter-api:1.5.2'

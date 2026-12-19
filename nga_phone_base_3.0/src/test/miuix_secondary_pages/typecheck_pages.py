@@ -90,7 +90,6 @@ def main():
         ("androidx.annotation", "annotation-jvm", "1.10.0"),
         ("androidx.paging", "paging-common-android", "3.3.0"),
         ("androidx.paging", "paging-compose-android", "3.3.0"),
-        ("com.github.daniel-stoneuk", "material-about-library", "2.3.0"),
     ]
     jars = output / "jars"
     jars.mkdir(exist_ok=True)
@@ -129,6 +128,10 @@ interface MiuixChromeOwner { val miuixChrome: MiuixChromeState }
 @Composable fun MiuixDialogButtons(confirmText: String, onDismiss: () -> Unit, onConfirm: () -> Unit, dismissText: String = "取消", confirmEnabled: Boolean = true) {}
 @Composable fun miuixListPadding(padding: PaddingValues, extraBottom: Dp = 12.dp): PaddingValues = padding
 @Composable fun <T: Any> MiuixPagingList(page: MiuixPageContent, items: LazyPagingItems<T>, errorText: String, emptyText: String, retryText: String, appendErrorText: String, bottomClearance: Dp, itemContent: @Composable (T) -> Unit) {}
+'''))
+    kt.append(write_fixture(fixtures, "AboutModels.kt", '''package gov.anzong.androidnga.ui.about
+data class AboutSection(val id: String, val title: String? = null, val items: List<AboutItem>)
+data class AboutItem(val id: String, val title: String, val subtitle: String? = null, val iconRes: Int = 0, val isAppIcon: Boolean = false, val onClick: (() -> Unit)? = null, val onLongClick: (() -> Unit)? = null)
 '''))
     state_file = (ROOT / (APP + "gov/anzong/androidnga/activity/compose/filter/FilterWordViewModel.kt")).read_text(encoding="utf-8")
     filter_state = state_file.split("class FilterState<T>(", 1)[1].split("class FilterWordViewModel", 1)[0]
@@ -256,7 +259,7 @@ public interface JavaBean extends java.io.Serializable {}
         print(result.stdout)
     print("Kotlin diagnostics: errors=%d warnings=%d (full text in kotlin.log)" % (errors, warnings))
     print("Kotlin 2.4.21 + Compose plugin; real cached rc01 APIs:", result.returncode)
-    outputs = ["gov/anzong/androidnga/ui/miuix/MiuixAboutPage.class",
+    outputs = ["gov/anzong/androidnga/ui/miuix/MiuixAboutPageKt.class",
                "gov/anzong/androidnga/ui/miuix/MiuixSizeSettingsPageKt.class",
                "gov/anzong/androidnga/activity/compose/filter/MiuixFilterWordPageKt.class",
                "gov/anzong/androidnga/activity/compose/MiuixSearchPageKt.class",

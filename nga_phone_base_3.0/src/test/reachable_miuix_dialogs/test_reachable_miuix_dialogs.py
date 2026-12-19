@@ -34,13 +34,17 @@ class ReachableMiuixDialogsTest(unittest.TestCase):
         self.assertIn("minHeight=48.dp", ui)
 
     def test_gallery_confirmation_retains_download_owner(self):
-        image = compact(source("gov/anzong/androidnga/gallery/ImageZoomActivity.java"))
-        method = image.split("privatevoidshowDownloadAllDialog()", 1)[1].split("publicvoidhideLoading", 1)[0]
-        self.assertIn("LegacyMiuixDialog.show(", method)
-        self.assertIn("!=null){return;}", method)
-        self.assertIn("newAlertDialog.Builder(this)", method)
-        self.assertEqual(method.count("saveBitmap(mGalleryUrls)"), 2)  # once per exclusive appearance branch
-        self.assertNotIn("PermissionUtils", image)
+        activity = compact(source("gov/anzong/androidnga/gallery/ImageZoomActivity.kt"))
+        classic = compact(source("gov/anzong/androidnga/gallery/ImageZoomScreen.kt"))
+        miuix = compact(source("gov/anzong/androidnga/gallery/MiuixImageZoomScreen.kt"))
+        vm = compact(source("gov/anzong/androidnga/gallery/ImageZoomViewModel.kt"))
+        self.assertIn("MiuixConfirmationDialog(", miuix)
+        self.assertIn("R.string.miuix_remaining_download_all_question", miuix)
+        self.assertIn("AlertDialog(", classic)
+        self.assertIn("R.string.miuix_remaining_download_all_question", classic)
+        self.assertIn("onConfirmDownloadAll=viewModel::confirmDownloadAll", activity)
+        self.assertIn("downloadUrls(_uiState.value.urls,shareAfterDownload=false)", vm)
+        self.assertNotIn("PermissionUtils", activity + vm)
 
     def test_reachable_vote_and_js_paths_are_migrated_without_changing_permissions(self):
         function = compact(source("sp/phone/util/FunctionUtils.java"))

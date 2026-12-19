@@ -17,6 +17,9 @@ interface RetrofitServiceKt {
     @GET
     suspend fun getString(@Url url: String): String
 
+    @POST
+    suspend fun postUrl(@Url url: String): String
+
     @FormUrlEncoded
     @POST("nuke.php")
     @Headers(

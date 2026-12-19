@@ -20,8 +20,6 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment;
 
-import butterknife.BindView;
-import butterknife.ButterKnife;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.BaseActivity;
 import gov.anzong.androidnga.arouter.ARouterConstants;
@@ -64,13 +62,10 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
 
     protected TopicListInfo mTopicListInfo;
 
-    @BindView(R.id.swipe_refresh)
     public SwipeRefreshLayout mSwipeRefreshLayout;
 
-    @BindView(R.id.list)
     public RecyclerViewEx mListView;
 
-    @BindView(R.id.loading_view)
     public LoadingLayout mLoadingView;
 
     protected TopicListPresenter mPresenter;
@@ -137,7 +132,7 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
 
     /**
      * Wraps the classic view in a Miuix page when the Miuix appearance is active. The classic
-     * views stay (hidden) so ButterKnife bindings, the adapter and every observer keep working;
+     * views stay (hidden) so view bindings, the adapter and every observer keep working;
      * the Miuix page renders what the adapter holds.
      */
     protected View wrapMiuix(View classicView) {
@@ -148,9 +143,15 @@ public class TopicSearchFragment extends BaseFragment implements View.OnClickLis
         return mMiuix.wrap(classicView);
     }
 
+    protected void bindViews(View view) {
+        mSwipeRefreshLayout = view.findViewById(R.id.swipe_refresh);
+        mListView = view.findViewById(R.id.list);
+        mLoadingView = view.findViewById(R.id.loading_view);
+    }
+
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
-        ButterKnife.bind(this, view);
+        bindViews(view);
         mLoadingView.bindToLifecycle(getViewLifecycleOwner());
         ((BaseActivity) getActivity()).setupToolbar();
 

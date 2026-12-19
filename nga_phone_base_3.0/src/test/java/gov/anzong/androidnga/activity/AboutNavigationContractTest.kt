@@ -54,16 +54,20 @@ class AboutNavigationContractTest {
     }
 
     @Test fun aboutKeepsVersionAndChangelogButNoLegacyUpdateAction() {
-        val about = source("gov/anzong/androidnga/activity/AboutActivity.java")
-        assertFalse(about.contains("检测更新"))
-        assertFalse(about.contains("检查更新"))
-        assertFalse(about.contains("R.drawable.ic_update_24dp"))
-        assertFalse(about.contains("GithubUpdateDialog"))
-        assertTrue(about.contains(".text(\"版本\")"))
-        assertTrue(about.contains(".text(R.string.start_title)"))
-        assertTrue(about.contains("new VersionUpgradeDialogFragment().show"))
-        assertTrue(about.contains("RELEASES_URL"))
+        val about = source("gov/anzong/androidnga/activity/AboutActivity.kt")
+        val models = source("gov/anzong/androidnga/ui/about/AboutModels.kt")
+        val combined = about + "\n" + models
+        assertFalse(combined.contains("检测更新"))
+        assertFalse(combined.contains("检查更新"))
+        assertFalse(combined.contains("R.drawable.ic_update_24dp"))
+        assertFalse(combined.contains("GithubUpdateDialog"))
+        assertTrue(models.contains("title = \"版本\""))
+        assertTrue(about.contains("R.string.start_title"))
+        assertTrue(about.contains("VersionUpgradeDialogFragment().show"))
+        assertTrue(models.contains("AboutLinks.RELEASES_URL"))
         assertTrue(about.contains("BuildConfig.VERSION_NAME"))
-        assertTrue(about.contains("MiuixAboutPage.show"))
+        assertTrue(about.contains("useMaterial3Classic"))
+        assertTrue(about.contains("AboutScreen("))
+        assertTrue(about.contains("MiuixAboutPage("))
     }
 }

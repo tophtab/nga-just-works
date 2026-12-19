@@ -94,7 +94,6 @@ class MiuixConfirmationContractTest(unittest.TestCase):
         pages = (
             "sp/phone/ui/fragment/TopicCacheFragment.java",
             "sp/phone/ui/fragment/TopicFavoriteFragment.java",
-            "sp/phone/ui/fragment/RecentNotificationFragment.java",
         )
         for page in pages:
             with self.subTest(page=page):
@@ -104,11 +103,18 @@ class MiuixConfirmationContractTest(unittest.TestCase):
                 self.assertIn("getViewLifecycleOwner()", text)
         cache = source(MAIN, pages[0])
         favorite = source(MAIN, pages[1])
-        recent = source(MAIN, pages[2])
         self.assertIn("onMiuixDelete(info)", cache)
         self.assertIn("onMiuixDelete(info)", favorite)
-        self.assertIn("clearAllNotification()", recent)
-        self.assertIn("setRecentReplyList(null)", recent)
+
+    def test_compose_notification_screens_use_shared_miuix_and_m3_confirmations(self):
+        miuix = source(MAIN, "gov/anzong/androidnga/ui/notification/MiuixRecentNotificationScreen.kt")
+        classic = source(MAIN, "gov/anzong/androidnga/ui/notification/RecentNotificationScreen.kt")
+        vm = source(MAIN, "gov/anzong/androidnga/ui/notification/NotificationViewModel.kt")
+        self.assertIn("MiuixConfirmationDialog(", miuix)
+        self.assertIn("R.string.delete_recentreply_confirm_text", miuix)
+        self.assertIn("AlertDialog(", classic)
+        self.assertIn("R.string.delete_recentreply_confirm_text", classic)
+        self.assertIn("clearAllNotifications()", vm)
 
 
 if __name__ == "__main__":

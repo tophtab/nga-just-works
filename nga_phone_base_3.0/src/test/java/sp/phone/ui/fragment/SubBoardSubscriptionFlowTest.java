@@ -1594,7 +1594,7 @@ public class SubBoardSubscriptionFlowTest {
                 """);
         s.put("com/google/android/material/appbar/AppBarLayout.java", """
                 package com.google.android.material.appbar;
-                public class AppBarLayout { public void setExpanded(boolean value,boolean animate) {} public static class LayoutParams { public static final int SCROLL_FLAG_SCROLL=1,SCROLL_FLAG_ENTER_ALWAYS=2; public void setScrollFlags(int value) {} } }
+                public class AppBarLayout extends android.view.View { public AppBarLayout() { super(null); } public void setExpanded(boolean value,boolean animate) {} public static class LayoutParams { public static final int SCROLL_FLAG_SCROLL=1,SCROLL_FLAG_ENTER_ALWAYS=2; public void setScrollFlags(int value) {} } }
                 """);
         s.put("com/google/android/material/floatingactionbutton/FloatingActionButton.java", "package com.google.android.material.floatingactionbutton; public class FloatingActionButton extends android.view.View { public FloatingActionButton(android.content.Context c) { super(c); } }");
         s.put("com/justwen/androidnga/base/network/retrofit/RetrofitHelper.java", """
@@ -1665,6 +1665,7 @@ public class SubBoardSubscriptionFlowTest {
                     public void clearData() {} public void setNextPageEnabled(boolean enabled) {}
                     public Runnable miuixFabAction() { return () -> {}; } public void hideLoadingView() {} public void scrollTo(int position) {}
                     public void resetFabScroll() {} public void scrollToTopAndRefresh() {} protected android.view.View wrapMiuix(android.view.View view) { return view; }
+                    protected void bindViews(android.view.View view) {}
                 }
                 """);
         s.put("sp/phone/mvp/presenter/TopicListPresenter.java", """
@@ -1687,8 +1688,6 @@ public class SubBoardSubscriptionFlowTest {
                 public class ARouter { public static ARouter getInstance() { return new ARouter(); } public ARouter build(String route) { return this; } public ARouter withInt(String key,int value) { return this; } public ARouter withString(String key,String value) { return this; } public void navigation() {} public void navigation(android.content.Context context) {} }
                 """);
         s.put("gov/anzong/androidnga/arouter/ARouterConstants.java", "package gov.anzong.androidnga.arouter; public class ARouterConstants { public static final String ACTIVITY_TOPIC_LIST=\"topic\",ACTIVITY_POST=\"post\"; }");
-        s.put("butterknife/BindView.java", "package butterknife; public @interface BindView { int value(); }");
-        s.put("butterknife/OnClick.java", "package butterknife; public @interface OnClick { int value(); }");
         s.put("android/os/Looper.java", "package android.os; public class Looper { private static final Looper MAIN=new Looper(); public static Looper getMainLooper() { return MAIN; } }");
         s.put("android/os/Handler.java", "package android.os; public class Handler { private static final java.util.ArrayDeque<Runnable> QUEUE=new java.util.ArrayDeque<>(); public Handler(Looper looper) {} public boolean post(Runnable task) { QUEUE.add(task); return true; } public static void runPending() { int budget=100; while (!QUEUE.isEmpty()) { if (--budget<0) throw new AssertionError(\"Unexpected polling\"); QUEUE.removeFirst().run(); } } }");
         s.put("androidx/lifecycle/Observer.java", "package androidx.lifecycle; public interface Observer<T> { void onChanged(T value); }");

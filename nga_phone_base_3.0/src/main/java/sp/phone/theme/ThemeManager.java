@@ -7,7 +7,6 @@ import android.util.TypedValue;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.StyleRes;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 
@@ -188,11 +187,6 @@ public class ThemeManager implements SharedPreferences.OnSharedPreferenceChangeL
 
     public int getThemeIndex() {
         return mThemeIndex;
-    }
-
-    public void applyAboutTheme(AppCompatActivity activity) {
-        activity.setTheme(ThemeConstants.THEME_ACTIVITY_ABOUT[isNightMode() ? 0 : mThemeIndex]);
-        activity.getDelegate().setLocalNightMode(isNightMode() ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
     }
 
     public void applyTheme(Activity activity) {

@@ -154,12 +154,8 @@ dependencies {
     // declared here because the app now calls it directly).
     implementation "androidx.window:window:1.5.0"
 
-    //butterKnife
-    implementation 'com.jakewharton:butterknife:10.2.1'
     implementation "androidx.compose.material3:material3-android:$compose_material3_version"
     implementation "androidx.compose.animation:animation-android:$compose_version"
-    annotationProcessor 'com.jakewharton:butterknife-compiler:10.2.1'
-    kapt 'com.jakewharton:butterknife-compiler:10.2.1'
 
     //compose
     implementation "androidx.activity:activity-compose:$compose_activity_version"
@@ -190,7 +186,6 @@ dependencies {
     annotationProcessor "com.alibaba:arouter-compiler:$arouter_version"
     kapt "com.alibaba:arouter-compiler:$arouter_version"
     implementation 'com.github.tbruyelle:rxpermissions:0.10.2'
-    implementation 'com.github.daniel-stoneuk:material-about-library:2.3.0'
     implementation project(':lib_base_common')
     implementation project(':lib_bu_statistics')
     implementation project(':lib_core')
@@ -213,6 +208,8 @@ dependencies {
 
     // kotlin
     implementation "androidx.core:core-ktx:$core_ktx_version"
+    implementation libs.kotlinx.coroutines.core
+    implementation libs.kotlinx.coroutines.android
 
     //noinspection KtxExtensionAvailable
     implementation "androidx.preference:preference:$preference_version"
