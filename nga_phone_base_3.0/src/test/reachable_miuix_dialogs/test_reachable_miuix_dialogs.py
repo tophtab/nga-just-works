@@ -71,7 +71,7 @@ class ReachableMiuixDialogsTest(unittest.TestCase):
             self.assertIn(expected, progress)
         # Upload progress is now owned by the confirmed avatar-preview surface, not the upload task.
         picker = compact(source("gov/anzong/androidnga/activity/AvatarChangePickerFragment.java"))
-        task = compact((ROOT / "src/main/java/sp/phone/task/AvatarFileUploadTask.java").read_text())
+        task = compact((ROOT / "src/main/java/sp/phone/task/AvatarFileUploadTask.kt").read_text())
         self.assertIn("surface.setBusy(R.string.avatar_change_uploading)", picker)
         self.assertIn("surface.setBusy(R.string.avatar_change_applying)", picker)
         self.assertIn("upload=newAvatarFileUploadTask(this,selectedUri,prepared", picker)

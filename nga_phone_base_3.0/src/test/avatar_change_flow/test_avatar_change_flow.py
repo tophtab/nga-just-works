@@ -71,7 +71,7 @@ class AvatarChangeFlowContractTest(unittest.TestCase):
         self.assertNotIn('type.equals("image/svg+xml")', policy)
 
     def test_upload_has_cancellation_timeouts_closed_streams_and_failure_callback(self):
-        task = source(ROOT / "src/main/java/sp/phone/task/AvatarFileUploadTask.java")
+        task = source(ROOT / "src/main/java/sp/phone/task/AvatarFileUploadTask.kt")
         self.assertIn("transport.send(snapshot)", task)
         self.assertNotIn("myauth.us", task)
         task += source(ROOT / "src/main/java/sp/phone/task/AvatarAttachmentUpload.java")

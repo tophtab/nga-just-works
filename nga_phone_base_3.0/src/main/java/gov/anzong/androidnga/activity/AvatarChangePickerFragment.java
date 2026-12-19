@@ -2,7 +2,6 @@ package gov.anzong.androidnga.activity;
 
 import android.content.ActivityNotFoundException;
 import android.net.Uri;
-import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,14 +18,15 @@ import androidx.lifecycle.Observer;
 import com.justwent.androidnga.bu.UserManager;
 
 import java.util.List;
-import java.util.concurrent.FutureTask;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.Utils;
+import kotlinx.coroutines.Job;
 import sp.phone.common.ProfileActionOwner;
 import sp.phone.common.User;
 import sp.phone.common.UserManagerImpl;
 import sp.phone.task.AvatarFileUploadTask;
+import sp.phone.task.TaskCoroutineBridge;
 
 /** Headless, transient picker owner. No Fragment/URI/request is persisted or automatically replayed. */
 public final class AvatarChangePickerFragment extends Fragment implements AvatarFileUploadTask.onFileUploaded {
@@ -50,10 +50,11 @@ public final class AvatarChangePickerFragment extends Fragment implements Avatar
     private Uri selectedUri;
     private AvatarImageInput.Prepared prepared;
     private AvatarChangePreviewSurface surface;
-    private FutureTask<Void> preparation;
+    private Job preparationJob;
     private AvatarImageInput.Reader imageReader;
     private AvatarFileUploadTask upload;
     private AvatarSetTask post;
+    private Job postJob;
     private final Runnable prepareTimeout = () -> fail(R.string.avatar_change_image_failed);
     private final Observer<Integer> accountIndex = value -> {
         if (session.isActive() && (value == null || value != ownerIndex)) fail(R.string.avatar_change_account_changed);
@@ -133,7 +134,8 @@ public final class AvatarChangePickerFragment extends Fragment implements Avatar
         android.content.Context context = requireContext().getApplicationContext();
         AvatarImageInput.Reader reader = new AvatarImageInput.Reader();
         imageReader = reader;
-        preparation = new FutureTask<>(() -> {
+        main.postDelayed(prepareTimeout, 20000);
+        preparationJob = TaskCoroutineBridge.<Void>runAsync(() -> {
             AvatarImageInput.Prepared image = null;
             try { image = AvatarImageInput.prepare(context, uri, this::mayContinue, reader); }
             catch (java.io.IOException | RuntimeException | OutOfMemoryError ignored) { }
@@ -151,9 +153,7 @@ public final class AvatarChangePickerFragment extends Fragment implements Avatar
                 showPreview();
             });
             return null;
-        });
-        main.postDelayed(prepareTimeout, 20000);
-        AsyncTask.THREAD_POOL_EXECUTOR.execute(preparation);
+        }, ignored -> { });
     }
 
     @Override public void onResume() { super.onResume(); showPreview(); }
@@ -170,7 +170,7 @@ public final class AvatarChangePickerFragment extends Fragment implements Avatar
         surface.setBusy(R.string.avatar_change_uploading);
         try {
             upload = new AvatarFileUploadTask(this, selectedUri, prepared, this::mayContinue, forum, cookie);
-            upload.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+            upload.execute();
         } catch (RuntimeException ignored) { fail(R.string.avatar_change_upload_failed); }
     }
 
@@ -200,10 +200,10 @@ public final class AvatarChangePickerFragment extends Fragment implements Avatar
         });
         final AvatarSetTask request = post;
         try {
-            AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> {
-                boolean applied = request.doInBackground();
-                main.post(() -> request.onPostExecute(applied));
-            });
+            postJob = TaskCoroutineBridge.runAsync(
+                    request::doInBackground,
+                    request::onPostExecute,
+                    error -> request.onPostExecute(false));
         }
         catch (RuntimeException ignored) { fail(R.string.avatar_change_apply_failed); }
         return 1;
@@ -234,8 +234,9 @@ public final class AvatarChangePickerFragment extends Fragment implements Avatar
         cleaned = true;
         main.removeCallbacks(prepareTimeout);
         if (imageReader != null) { imageReader.cancel(); imageReader = null; }
-        if (preparation != null) { preparation.cancel(true); preparation = null; }
+        if (preparationJob != null) { preparationJob.cancel(null); preparationJob = null; }
         if (upload != null) { upload.cancelUpload(); upload = null; }
+        if (postJob != null) { postJob.cancel(null); postJob = null; }
         if (post != null) { post.cancelPost(); post = null; }
         if (watching) {
             watching = false;
