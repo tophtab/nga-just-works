@@ -37,3 +37,27 @@ sealed interface TopicListEvent {
         val message: String,
     ) : TopicListEvent
 }
+
+data class TopicListScreenCallbacks(
+    val onRefresh: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onLoadNextPage: () -> Unit = {},
+    val onItemClick: (ThreadPageInfo) -> Unit = {},
+    val deleteConfirmText: (ThreadPageInfo) -> String? = { null },
+    val onDelete: (ThreadPageInfo) -> Unit = {},
+    val onTitleClick: () -> Unit = {},
+    val onFabClick: (() -> Unit)? = null,
+    val onScroll: (consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit = { _, _, _ -> },
+    val onBoardTabSelected: (ownerToken: String, key: String) -> Unit = { _, _ -> },
+    val onNavigateUp: (() -> Unit)? = null,
+)
+
+data class TopicListChromeConfig(
+    val isReplyList: Boolean = false,
+    val refreshEnabled: Boolean = true,
+    val showTopBar: Boolean = true,
+    val title: String = "",
+    val removalTitle: String = "",
+    val removalActionText: String = "",
+    val emptyText: String = "暂无内容",
+)
