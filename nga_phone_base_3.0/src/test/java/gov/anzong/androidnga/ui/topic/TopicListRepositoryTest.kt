@@ -100,4 +100,35 @@ class TopicListRepositoryTest {
             offlineRepo.removeFavoriteTopic(item),
         )
     }
+
+    @Test
+    fun loadTopicList_allowsNullErrorMessageFromErrorMappersWithoutThrowing() = runBlocking {
+        val factory = object : TopicConvertFactory() {
+            override fun getTopicListInfo(js: String?, page: Int): TopicListInfo? = null
+        }
+
+        val bodyErrorRepo = TopicListRepository(
+            domainProvider = { "https://bbs.nga.cn" },
+            getString = { "{}" },
+            convertFactory = factory,
+            errorMapper = { null },
+            bodyErrorMapper = { null },
+        )
+        assertEquals(
+            TopicRepoResult.Failure(null),
+            bodyErrorRepo.loadTopicList(1, TopicListParam().apply { fid = -7 }),
+        )
+
+        val exceptionRepo = TopicListRepository(
+            domainProvider = { "https://bbs.nga.cn" },
+            getString = { throw IOException("boom") },
+            convertFactory = factory,
+            errorMapper = { null },
+            bodyErrorMapper = { null },
+        )
+        assertEquals(
+            TopicRepoResult.Failure(null),
+            exceptionRepo.loadTopicList(1, TopicListParam().apply { fid = -7 }),
+        )
+    }
 }

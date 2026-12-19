@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -229,7 +230,11 @@ private fun SizePreview(sample: SizeSample, anchors: Map<MiuixSizeOption, BringI
 }
 
 @Composable
-private fun PreviewEmoticon(width: Int, anchor: Modifier) {
+internal fun PreviewEmoticon(
+    width: Int,
+    anchor: Modifier,
+    tint: Color = MiuixTheme.colorScheme.onSurfaceContainer,
+) {
     val assets = LocalContext.current.assets
     val face by produceState<ImageBitmap?>(null, assets) {
         value = withContext(Dispatchers.IO) {
@@ -242,11 +247,14 @@ private fun PreviewEmoticon(width: Int, anchor: Modifier) {
     }
     val modifier = anchor.testTag("size_preview_emoticon").size(width.dp)
     val description = stringResource(R.string.miuix_size_face_label)
-    val ink = ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceContainer)
+    val ink = ColorFilter.tint(tint)
     val bitmap = face
     if (bitmap == null) Image(painterResource(R.drawable.ic_miuix_emoticon), description, modifier, colorFilter = ink)
     else Image(bitmap, description, modifier, contentScale = ContentScale.Fit, colorFilter = ink)
 }
+
+internal fun formatSizeValue(option: MiuixSizeOption, value: Float): String =
+    if (option == MiuixSizeOption.BODY) "${value.roundToInt()}%" else value.roundToInt().toString()
 
 @Composable
 private fun SizeRow(item: MiuixSizeItem, draft: MiuixSizeDraft) {
@@ -255,7 +263,7 @@ private fun SizeRow(item: MiuixSizeItem, draft: MiuixSizeDraft) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(item.title, style = MiuixTheme.textStyles.body1,
                 color = MiuixTheme.colorScheme.onSurfaceContainer, modifier = Modifier.weight(1f))
-            Text(if (item.option == MiuixSizeOption.BODY) "${value.roundToInt()}%" else value.roundToInt().toString(),
+            Text(formatSizeValue(item.option, value),
                 style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
         }
         Slider(

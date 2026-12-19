@@ -43,11 +43,10 @@ class GithubLatestReleaseDeviceTest {
             val release = requireNotNull(response.get()) { "Live latest-release request or asset parsing failed" }
             assertTrue(release.apkUrl.startsWith("${GithubRelease.MAIN_REPOSITORY}/releases/download/"))
             assertTrue(release.apkUrl.endsWith(".apk"))
-            val suffix = installed.indexOf("-debug.")
-            assertTrue("Installed preview must contain a stable version prefix", suffix > 0)
-            val base = installed.substring(0, suffix)
             val latestStable = requireNotNull(GithubStableVersion.parse(release.version.tag))
-            val localStable = requireNotNull(GithubStableVersion.parse(base))
+            val localStable = requireNotNull(GithubStableVersion.parse(installed)) {
+                "Installed version must be a stable X.Y.Z version"
+            }
             if (latestStable > localStable) {
                 assertEquals(latestStable.tag, controller.pending?.version?.tag)
             } else {

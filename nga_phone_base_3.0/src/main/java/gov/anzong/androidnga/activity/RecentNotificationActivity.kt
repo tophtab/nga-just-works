@@ -2,7 +2,6 @@ package gov.anzong.androidnga.activity
 
 import android.content.Intent
 import android.os.Bundle
-import android.preference.PreferenceManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -12,11 +11,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.TabletSplit
@@ -47,17 +49,13 @@ class RecentNotificationActivity : BaseComposeActivity() {
         )?.mapNotNullTo(LinkedHashSet()) { it.pidStr }.orEmpty()
         ViewModelProvider(
             this,
-            NotificationViewModel.Factory(initialUnreadPids = unreadPids),
+            viewModelFactory { initializer { NotificationViewModel(initialUnreadPids = unreadPids) } },
         )[NotificationViewModel::class.java]
     }
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         activeUserId = UserManagerImpl.getInstance().userId
-        NotificationController.getInstance().clearBadgeForCurrentAccount()
-        PreferenceManager.getDefaultSharedPreferences(this).edit {
-            putInt(PreferenceKey.KEY_REPLY_COUNT, 0)
-        }
+        clearUnreadBadge()
         super.onCreate(savedInstanceState)
 
         lifecycleScope.launch {
@@ -65,11 +63,7 @@ class RecentNotificationActivity : BaseComposeActivity() {
                 viewModel.events.collect { event ->
                     when (event) {
                         is NotificationEvent.Toast -> {
-                            if (event.isError) {
-                                ToastUtils.error(event.message)
-                            } else {
-                                ToastUtils.show(event.message)
-                            }
+                            if (event.isError) ToastUtils.error(event.message) else ToastUtils.show(event.message)
                         }
                     }
                 }
@@ -82,28 +76,32 @@ class RecentNotificationActivity : BaseComposeActivity() {
         val currentUserId = UserManagerImpl.getInstance().userId
         if (!isFinishing && currentUserId != activeUserId) {
             activeUserId = currentUserId
-            NotificationController.getInstance().clearBadgeForCurrentAccount()
+            clearUnreadBadge()
             viewModel.onAccountChanged()
         }
     }
 
-    override fun getTopAppBarData(): TopAppBarData {
-        return TopAppBarData(title = TITLE).apply {
-            optionMenuData = getOptionMenuData()
-            navigationIconAction = { onBackPressedDispatcher.onBackPressed() }
+    private fun clearUnreadBadge() {
+        NotificationController.getInstance().clearBadgeForCurrentAccount()
+        ContextUtils.getDefaultSharedPreferences().edit {
+            putInt(PreferenceKey.KEY_REPLY_COUNT, 0)
         }
     }
 
-    override fun getOptionMenuData(): List<OptionMenuData> {
-        return listOf(
-            OptionMenuData(
-                title = getString(R.string.delete_all),
-                icon = R.drawable.btn_ic_delete,
-                type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
-                action = { viewModel.requestClearAll() },
-            ),
-        )
-    }
+    override fun getTopAppBarData(): TopAppBarData =
+        TopAppBarData(title = TITLE).apply {
+            optionMenuData = getOptionMenuData()
+            navigationIconAction = { onBackPressedDispatcher.onBackPressed() }
+        }
+
+    override fun getOptionMenuData(): List<OptionMenuData> = listOf(
+        OptionMenuData(
+            title = getString(R.string.delete_all),
+            icon = R.drawable.btn_ic_delete,
+            type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
+            action = { viewModel.requestClearAll() },
+        ),
+    )
 
     @Composable
     override fun ContentView() {

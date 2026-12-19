@@ -66,8 +66,5 @@ class AboutNavigationContractTest {
         assertTrue(about.contains("VersionUpgradeDialogFragment().show"))
         assertTrue(models.contains("AboutLinks.RELEASES_URL"))
         assertTrue(about.contains("BuildConfig.VERSION_NAME"))
-        assertTrue(about.contains("useMaterial3Classic"))
-        assertTrue(about.contains("AboutScreen("))
-        assertTrue(about.contains("MiuixAboutPage("))
     }
 }

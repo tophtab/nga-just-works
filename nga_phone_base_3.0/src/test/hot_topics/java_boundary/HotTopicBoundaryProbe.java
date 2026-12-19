@@ -1,14 +1,10 @@
+import com.justwen.androidnga.base.network.retrofit.FakeHotTopicService;
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
-import com.justwen.androidnga.base.network.retrofit.RetrofitService;
 import gov.anzong.androidnga.http.OnHttpCallBack;
-import io.reactivex.Observable;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
-import io.reactivex.subjects.PublishSubject;
+import gov.anzong.androidnga.ui.topic.TopicListRepository;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import kotlinx.coroutines.Dispatchers;
 import sp.phone.mvp.model.TopicListModel;
 import sp.phone.mvp.model.entity.TopicListInfo;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
@@ -16,34 +12,33 @@ import sp.phone.mvp.presenter.TopicListPresenter;
 import sp.phone.ui.adapter.BaseAppendableAdapter;
 import sp.phone.param.TopicListParam;
 
-/** Real Rx pipeline and converter, controlled zero-socket HTTP responses. */
+/** Real Coroutines pipeline and converter, controlled zero-socket HTTP responses. */
 public final class HotTopicBoundaryProbe {
     public static void main(String[] args) throws Exception {
-        RxJavaPlugins.setIoSchedulerHandler(ignored -> Schedulers.trampoline());
-        try {
-            switch (args[0]) {
-                case "model_atomic_success": modelAtomicSuccess(); break;
-                case "refresh_replaces": refreshReplaces(); break;
-                case "rank": rank(); break;
-                case "paging": paging(); break;
-                case "recreate": recreate(); break;
-                case "atomic_error": atomicError(); break;
-                case "remove_offline": removeOffline(); break;
-                default: throw new AssertionError("Unknown scenario " + args[0]);
-            }
-            System.out.println("PASS " + args[0]);
-        } finally {
-            RxJavaPlugins.reset();
+        switch (args[0]) {
+            case "model_atomic_success": modelAtomicSuccess(); break;
+            case "refresh_replaces": refreshReplaces(); break;
+            case "rank": rank(); break;
+            case "paging": paging(); break;
+            case "recreate": recreate(); break;
+            case "atomic_error": atomicError(); break;
+            case "remove_offline": removeOffline(); break;
+            default: throw new AssertionError("Unknown scenario " + args[0]);
         }
+        System.out.println("PASS " + args[0]);
+    }
+
+    private static TopicListModel unconfinedModel() {
+        return new TopicListModel(new TopicListRepository(), Dispatchers.getUnconfined(), Dispatchers.getUnconfined());
     }
 
     private static void modelAtomicSuccess() {
-        Service service = new Service();
+        FakeHotTopicService service = new FakeHotTopicService();
         RetrofitHelper.service = service;
         List<TopicListInfo> successes = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         TopicListParam param = hotParam(7);
-        new TopicListModel().loadTwentyFourList(param, sink(successes, errors), 5);
+        unconfinedModel().loadTwentyFourList(param, sink(successes, errors), 5);
         service.send(1, wire(1, 1000));
         check(successes.isEmpty(), "An unfinished five-page fetch must not publish partial success: " + successes.size());
         for (int page=2; page<=5; page++) {
@@ -73,10 +68,10 @@ public final class HotTopicBoundaryProbe {
     }
 
     private static void removeOffline() {
-        Service service = new Service();
+        FakeHotTopicService service = new FakeHotTopicService();
         RetrofitHelper.service = service;
         List<String> errors = new ArrayList<>();
-        new TopicListModel().removeTopic(topics(9, 1).getThreadPageList().get(0), new OnHttpCallBack<String>() {
+        unconfinedModel().removeTopic(topics(9, 1).getThreadPageList().get(0), new OnHttpCallBack<String>() {
             public void onSuccess(String value) { throw new AssertionError("offline deletion succeeded"); }
             public void onError(String message) { errors.add(message); }
         });
@@ -85,13 +80,13 @@ public final class HotTopicBoundaryProbe {
     }
 
     private static void atomicError() {
-        Service service = new Service();
+        FakeHotTopicService service = new FakeHotTopicService();
         RetrofitHelper.service = service;
         List<TopicListInfo> successes = new ArrayList<>();
         List<String> errors = new ArrayList<>();
-        new TopicListModel().loadTwentyFourList(hotParam(7), sink(successes, errors), 5);
+        unconfinedModel().loadTwentyFourList(hotParam(7), sink(successes, errors), 5);
         service.send(1, wire(1, 1000));
-        service.pages.get(2).onError(new java.io.IOException("offline"));
+        service.fail(2, new java.io.IOException("offline"));
         check(successes.isEmpty() && errors.size()==1, "failing a later page must not publish a partial ranking");
     }
 
@@ -200,6 +195,9 @@ public final class HotTopicBoundaryProbe {
     }
 
     private static final class RecordingModel extends TopicListModel {
+        RecordingModel() {
+            super(new TopicListRepository(), Dispatchers.getUnconfined(), Dispatchers.getUnconfined());
+        }
         final List<Integer> pages = new ArrayList<>();
         final List<OnHttpCallBack<TopicListInfo>> calls=new ArrayList<>();
         @Override public void loadTopicList(int page, TopicListParam param, OnHttpCallBack<TopicListInfo> callback) {
@@ -227,7 +225,7 @@ public final class HotTopicBoundaryProbe {
         final Rows rows=new Rows();
         final List<TopicListInfo> first=new ArrayList<>(),next=new ArrayList<>();
         Flow() {
-            RetrofitHelper.service=new Service(); model=new RecordingModel(); Presenter.model=model;
+            RetrofitHelper.service=new FakeHotTopicService(); model=new RecordingModel(); Presenter.model=model;
             presenter=new Presenter(); presenter.setRequestParam(param);
             presenter.getFirstTopicList().observeForever(info -> {
                 if(info!=null) { first.add(info); rows.clear(); rows.appendData(info.getThreadPageList()); }
@@ -236,15 +234,5 @@ public final class HotTopicBoundaryProbe {
                 if(info!=null) { next.add(info); rows.appendData(info.getThreadPageList()); }
             });
         }
-    }
-
-    private static final class Service implements RetrofitService {
-        final Map<Integer,PublishSubject<String>> pages = new LinkedHashMap<>();
-        @Override public Observable<String> get(String url) {
-            int page = Integer.parseInt(url.substring(url.indexOf("page=")+5).split("&")[0]);
-            PublishSubject<String> source = PublishSubject.create(); pages.put(page,source); return source;
-        }
-        @Override public Observable<String> post(Map<String,String> fields) { return Observable.error(new java.io.IOException("offline fixture")); }
-        void send(int page,String response) { PublishSubject<String> source=pages.get(page); source.onNext(response); source.onComplete(); }
     }
 }

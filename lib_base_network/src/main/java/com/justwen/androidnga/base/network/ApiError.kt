@@ -74,3 +74,12 @@ class BusinessException(
     val code: String? = null,
     override val message: String,
 ) : Exception(message)
+
+fun ApiError.toUserMessage(defaultMessage: String = "加载失败"): String = when (this) {
+    is ApiError.Business -> message.ifBlank { defaultMessage }
+    is ApiError.Timeout -> "请求超时，请稍后重试"
+    is ApiError.NetworkUnavailable -> "网络连接失败，请检查网络"
+    is ApiError.HttpStatus -> "请求失败 ($code)"
+    is ApiError.JsonParse -> "数据解析失败"
+    is ApiError.Unexpected -> cause.message?.takeIf { it.isNotBlank() } ?: defaultMessage
+}

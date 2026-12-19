@@ -68,11 +68,7 @@ fun MiuixRecentNotificationScreen(
             when {
                 uiState.isInitialLoading -> {
                     item(key = "miuix-notification-loading") {
-                        MiuixLoading(
-                            modifier = Modifier
-                                .fillParentMaxSize()
-                                .padding(top = page.padding.calculateTopPadding()),
-                        )
+                        MiuixLoading(modifier = Modifier.fillParentMaxSize())
                     }
                 }
 
@@ -82,9 +78,7 @@ fun MiuixRecentNotificationScreen(
                             text = uiState.errorMessage ?: NotificationViewModel.EMPTY_MESSAGE,
                             actionText = if (uiState.errorMessage != null) stringResource(R.string.btn_reload) else null,
                             onAction = if (uiState.errorMessage != null) onRefresh else null,
-                            modifier = Modifier
-                                .fillParentMaxSize()
-                                .padding(top = page.padding.calculateTopPadding()),
+                            modifier = Modifier.fillParentMaxSize(),
                         )
                     }
                 }
@@ -141,6 +135,7 @@ private fun MiuixNotificationRow(
         ) {
             Text(
                 text = item.userName,
+                modifier = Modifier.weight(1f, fill = false),
                 style = MiuixTheme.textStyles.footnote1,
                 fontWeight = headlineWeight,
                 color = MiuixTheme.colorScheme.primary,

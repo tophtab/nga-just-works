@@ -28,10 +28,7 @@ public class ForumNotificationTask {
                 url,
                 Collections.singletonMap("Cookie", cookie),
                 ForumNotificationFactory::buildOwnedNotificationList,
-                list -> {
-                    callBack.onSuccess(list);
-                    return kotlin.Unit.INSTANCE;
-                },
+                callBack::onSuccess,
                 error -> callBack.onError(error.getMessage()));
     }
 }

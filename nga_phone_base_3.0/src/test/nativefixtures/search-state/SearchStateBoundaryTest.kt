@@ -30,7 +30,7 @@ class SearchStateBoundaryTest {
         vm.selectMode(SearchViewModel.SEARCH_MODE_BOARD)
         vm.query("first")
         vm.query("later")
-        assertTrue(SearchBoardTask.requests.first().disposable.isDisposed)
+        assertTrue(SearchBoardTask.requests.first().job.isCancelled)
         SearchBoardTask.requests[1].deliver(SearchBoardTask.Status.FOUND, 42)
         SearchBoardTask.requests[0].deliver(SearchBoardTask.Status.FOUND, 41)
         assertEquals(listOf(42), ARouter.navigations.map { it.args["fid"] })
@@ -89,7 +89,7 @@ class SearchStateBoundaryTest {
                 1 -> vm.edit("other")
                 2 -> vm.selectMode(SearchViewModel.SEARCH_MODE_USER)
             }
-            assertTrue(SearchBoardTask.requests.last().disposable.isDisposed)
+            assertTrue(SearchBoardTask.requests.last().job.isCancelled)
             SearchBoardTask.requests.last().deliver(SearchBoardTask.Status.FOUND, 5)
             assertEquals("IDLE", vm.boardStatus.value!!.name)
         }

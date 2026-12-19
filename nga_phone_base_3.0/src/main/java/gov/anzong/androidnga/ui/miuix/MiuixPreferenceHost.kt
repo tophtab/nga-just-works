@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,37 +19,27 @@ import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
-import java.lang.ref.WeakReference
-import java.util.WeakHashMap
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
-import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 
 /**
- * Wraps the view of a [PreferenceFragmentCompat] in a Miuix page.
- *
- * The fragment keeps its RecyclerView and PreferenceGroupAdapter (hidden): the adapter is what
- * PreferenceFragmentCompat binds to the hierarchy, so its change notifications are forwarded
- * to [revision] and recompose the Miuix rows. Clicks go through [Preference.performClick],
- * which the fragment's own onPreferenceTreeClick / dialog handling still receives.
+ * Shared adapter-observing Compose wrapper for [PreferenceFragmentCompat].
+ * Keeps the hidden RecyclerView/PreferenceGroupAdapter as the change source and recomposes
+ * whenever preference state changes.
  */
-internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompat) {
+abstract class ComposePreferenceHost(protected val fragment: PreferenceFragmentCompat) {
 
-    private var revision by mutableIntStateOf(0)
-    private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
-    private var secureWindow: Window? = null
-    private var secureWasAlreadySet = false
-    private var attached = false
-    private val lifecycleObserver = object : DefaultLifecycleObserver {
-        override fun onStop(owner: LifecycleOwner) { clearSettingsDialog() }
-    }
-
-    init {
-        hosts[fragment] = WeakReference(this)
-    }
+    protected var revision by mutableIntStateOf(0)
+        private set
+    protected var attached = false
+        private set
+    private var observedAdapter: RecyclerView.Adapter<*>? = null
 
     private val observer = object : RecyclerView.AdapterDataObserver() {
         override fun onChanged() = bump()
@@ -59,13 +50,13 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
         override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = bump()
     }
 
-    private var observedAdapter: RecyclerView.Adapter<*>? = null
-
-    private fun bump() {
+    protected fun bump() {
         revision++
     }
 
-    /** Returns the root to use instead of the classic preference list. */
+    @Composable
+    protected abstract fun Content()
+
     fun wrap(classicView: View): View {
         val context = fragment.requireContext()
         classicView.visibility = View.GONE
@@ -73,29 +64,7 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
             isSaveEnabled = false
             isSaveFromParentEnabled = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                NgaMiuixTheme {
-                    val activity = fragment.activity
-                    val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
-                    val menu = rememberHostOptionsMenu(activity)
-                    MiuixPage(
-                        title = chrome?.title.orEmpty(),
-                        onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
-                        navIcon = MiuixNavIcon.Back,
-                        actions = { MiuixHostMenuActions(activity, menu) },
-                    ) { page ->
-                        MiuixPreferenceScreen(
-                            screen = fragment.preferenceScreen,
-                            revision = revision,
-                            page = page,
-                            onClick = ::clickPreference,
-                        )
-                    }
-                    dialogRequest?.let { request ->
-                        MiuixSettingsDialog(request) { finishSettingsDialog(request) }
-                    }
-                }
-            }
+            setContent { Content() }
         }
         return FrameLayout(context).apply {
             addView(classicView, ViewGroup.LayoutParams(0, 0))
@@ -109,10 +78,8 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
         }
     }
 
-    /** Call from onViewCreated, after PreferenceFragmentCompat has bound its adapter. */
-    fun attach() {
+    open fun attach() {
         attached = true
-        fragment.viewLifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         fragment.listView?.post {
             if (!attached) return@post
             val adapter = fragment.listView?.adapter ?: return@post
@@ -125,16 +92,71 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
         }
     }
 
-    /** Re-reads every row, e.g. when the fragment changed preference state directly. */
     fun refresh() = bump()
 
-    fun detach() {
+    open fun detach() {
         attached = false
+        observedAdapter?.unregisterAdapterDataObserver(observer)
+        observedAdapter = null
+    }
+
+    protected open fun clickPreference(preference: Preference) {
+        if (!preference.isEnabled || !preference.isSelectable) return
+        preference.performClickCompat()
+    }
+}
+
+/**
+ * Wraps the view of a [PreferenceFragmentCompat] in a Miuix page.
+ */
+internal class MiuixPreferenceHost(fragment: PreferenceFragmentCompat) : ComposePreferenceHost(fragment) {
+
+    private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
+    private var secureWindow: Window? = null
+    private var secureWasAlreadySet = false
+    private val lifecycleObserver = object : DefaultLifecycleObserver {
+        override fun onStop(owner: LifecycleOwner) { clearSettingsDialog() }
+    }
+
+    init {
+        hosts[fragment] = WeakReference(this)
+    }
+
+    @Composable
+    override fun Content() {
+        NgaMiuixTheme {
+            val activity = fragment.activity
+            val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
+            val menu = rememberHostOptionsMenu(activity)
+            MiuixPage(
+                title = chrome?.title.orEmpty(),
+                onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
+                navIcon = MiuixNavIcon.Back,
+                actions = { MiuixHostMenuActions(activity, menu) },
+            ) { page ->
+                MiuixPreferenceScreen(
+                    screen = fragment.preferenceScreen,
+                    revision = revision,
+                    page = page,
+                    onClick = ::clickPreference,
+                )
+            }
+            dialogRequest?.let { request ->
+                MiuixSettingsDialog(request) { finishSettingsDialog(request) }
+            }
+        }
+    }
+
+    override fun attach() {
+        super.attach()
+        fragment.viewLifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+    }
+
+    override fun detach() {
         clearSettingsDialog()
         fragment.viewLifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
         hosts.remove(fragment)
-        observedAdapter?.unregisterAdapterDataObserver(observer)
-        observedAdapter = null
+        super.detach()
     }
 
     fun showSettingsDialog(request: MiuixSettingsDialogSpec): Boolean {
@@ -175,7 +197,7 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
         secureWasAlreadySet = false
     }
 
-    private fun clickPreference(preference: Preference) {
+    override fun clickPreference(preference: Preference) {
         if (!preference.isEnabled || !preference.isSelectable) return
         if (preference is EditTextPreference && !preference.hasCustomSettingsDialog()) {
             showSettingsDialog(MiuixSettingsDialogSpec(

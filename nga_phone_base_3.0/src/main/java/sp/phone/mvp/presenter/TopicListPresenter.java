@@ -16,7 +16,6 @@ import androidx.lifecycle.OnLifecycleEvent;
 import androidx.lifecycle.ViewModel;
 
 import java.io.File;
-import java.io.InputStream;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -32,7 +31,6 @@ import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.PermissionUtils;
 import gov.anzong.androidnga.base.util.ToastUtils;
 import gov.anzong.androidnga.http.OnHttpCallBack;
-import gov.anzong.androidnga.ui.topic.TopicCacheImporter;
 import sp.phone.mvp.model.TopicListModel;
 import sp.phone.mvp.model.thread.LegacyArticleCacheArchive;
 import sp.phone.mvp.model.entity.ThreadPageInfo;
@@ -349,7 +347,7 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
     }
 
     public void exportCacheTopic(Fragment fragment) {
-        PermissionUtils.requestAsync(fragment, granted -> {
+        PermissionUtils.request(fragment, granted -> {
             if (granted) {
                 DateFormat dateFormat = new SimpleDateFormat("yyyyMMddHHmmss", Locale.getDefault());
                 String dateStr = dateFormat.format(new Date(System.currentTimeMillis()));
@@ -404,7 +402,7 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
             ToastUtils.error("请选择旧格式缓存 zip 文件");
             return;
         }
-        TopicCacheImporter.importArchive(
+        mBaseModel.importCacheArchive(
                 context,
                 uri,
                 () -> {
@@ -412,6 +410,14 @@ public class TopicListPresenter extends ViewModel implements LifecycleObserver {
                     ToastUtils.success("旧格式缓存导入成功！");
                 },
                 () -> ToastUtils.error("导入失败：仅支持旧格式缓存 zip 文件"));
+    }
+
+    @Override
+    protected void onCleared() {
+        if (mBaseModel != null) {
+            mBaseModel.detach();
+        }
+        super.onCleared();
     }
 
     private boolean checkCacheZipFile(Context context, Uri uri) {

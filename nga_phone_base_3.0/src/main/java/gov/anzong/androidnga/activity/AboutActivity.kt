@@ -27,36 +27,23 @@ class AboutActivity : BaseComposeActivity() {
             appName = getString(R.string.start_title),
             versionName = BuildConfig.VERSION_NAME,
             actions = AboutActions(
-                onShowChangelog = {
-                    VersionUpgradeDialogFragment().show(supportFragmentManager, null)
-                },
-                onOpenUrl = { url ->
-                    FunctionUtils.openUrlByDefaultBrowser(this, url)
-                },
+                onShowChangelog = { VersionUpgradeDialogFragment().show(supportFragmentManager, null) },
+                onOpenUrl = { url -> FunctionUtils.openUrlByDefaultBrowser(this, url) },
                 onOpenLicense = { assetUrl ->
                     ARouterUtils.build(ARouterConstants.ACTIVITY_FRAGMENT_TEMPLATE)
                         .withString("url", assetUrl)
                         .withString("fragment", WebViewFragment::class.java.name)
                         .navigation(this)
                 },
-                onOpenDebug = {
-                    ARouterUtils.navigation(ARouterConstants.ACTIVITY_DEBUG)
-                },
+                onOpenDebug = { ARouterUtils.navigation(ARouterConstants.ACTIVITY_DEBUG) },
             ),
-            appIconRes = R.mipmap.ic_launcher,
-            aboutIconRes = R.drawable.ic_about,
-            licenseIconRes = R.drawable.ic_license,
-            githubIconRes = R.drawable.ic_github,
-            codeIconRes = R.drawable.ic_code,
-            artIconRes = R.drawable.ic_color_lens,
         )
     }
 
-    override fun getTopAppBarData(): TopAppBarData {
-        return TopAppBarData(title = getString(R.string.title_about)).apply {
+    override fun getTopAppBarData(): TopAppBarData =
+        TopAppBarData(title = getString(R.string.title_about)).apply {
             navigationIconAction = { onBackPressedDispatcher.onBackPressed() }
         }
-    }
 
     @Composable
     override fun ContentView() {

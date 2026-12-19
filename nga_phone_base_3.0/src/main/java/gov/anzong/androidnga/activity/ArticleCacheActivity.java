@@ -17,7 +17,7 @@ import gov.anzong.androidnga.ui.miuix.MiuixReaderShellKt;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderTabsState;
 import kotlin.Unit;
 import kotlinx.coroutines.Job;
-import sp.phone.mvp.model.ArticleAsyncRunner;
+import sp.phone.task.TaskCoroutineBridge;
 import sp.phone.mvp.model.thread.ArticleAccounts;
 import sp.phone.mvp.model.thread.ArticleCacheEntry;
 import sp.phone.mvp.model.thread.ArticleCacheStore;
@@ -45,7 +45,7 @@ public class ArticleCacheActivity extends BaseActivity {
             if (!ownerMatches()) { finish(); return; }
         } catch (IllegalArgumentException invalid) { finish(); return; }
         setTitle(mRequestParam.title);
-        mCacheLoad = ArticleAsyncRunner.run(
+        mCacheLoad = TaskCoroutineBridge.runAsync(
                 () -> new ArticleCacheStore(getFilesDir()).pages(mEntry, ArticleAccounts.currentOwner()),
                 pages -> {
                     if (isFinishing() || isDestroyed() || !ownerMatches()) return;

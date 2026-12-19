@@ -12,11 +12,15 @@ public class RxUtils {
     }
 
     public static void clicks(View view, View.OnClickListener listener) {
-        if (view == null || listener == null) {
+        if (view == null) {
+            return;
+        }
+        if (listener == null) {
+            view.setOnClickListener(null);
             return;
         }
         view.setOnClickListener(new View.OnClickListener() {
-            private long lastClickElapsedMs = 0L;
+            private long lastClickElapsedMs = -CLICK_THROTTLE_MS;
 
             @Override
             public void onClick(View v) {

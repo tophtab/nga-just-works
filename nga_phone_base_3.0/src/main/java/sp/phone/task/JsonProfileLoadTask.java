@@ -28,20 +28,15 @@ public class JsonProfileLoadTask {
 
     interface Transport {
         CancelHandle get(String url, Map<String, String> headers,
-                         TaskCoroutineBridge.StringCallback onSuccess,
+                         TaskCoroutineBridge.Mapper<ProfileData> mapper,
+                         TaskCoroutineBridge.ValueCallback<ProfileData> onSuccess,
                          TaskCoroutineBridge.ErrorCallback onError);
     }
 
     private final OnHttpCallBack<ProfileData> mCallback;
-
-    private String mErrorMsg;
-
     private final Transport mTransport;
-
     private final boolean mQuiet;
-
     private CancelHandle mActiveRequest;
-
     private boolean mCancelled;
 
     public JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback) {
@@ -49,8 +44,8 @@ public class JsonProfileLoadTask {
     }
 
     public JsonProfileLoadTask(OnHttpCallBack<ProfileData> callback, boolean quiet) {
-        this(callback, quiet, (url, headers, onSuccess, onError) -> {
-            Job job = TaskCoroutineBridge.getStringWithHeaders(url, headers, onSuccess, onError);
+        this(callback, quiet, (url, headers, mapper, onSuccess, onError) -> {
+            Job job = TaskCoroutineBridge.getAndTransform(url, headers, mapper, onSuccess, onError);
             return () -> job.cancel(null);
         });
     }
@@ -66,6 +61,7 @@ public class JsonProfileLoadTask {
     }
 
     void execute(String url, String host) {
+        cancelActive();
         mCancelled = false;
         Map<String, String> headers = new HashMap<>();
         headers.put("Referer", host + "nuke.php?func=ucp&lite=jsx&" + url);
@@ -73,31 +69,28 @@ public class JsonProfileLoadTask {
         mActiveRequest = mTransport.get(
                 requestUrl,
                 headers,
-                raw -> {
-                    if (mCancelled) return;
-                    try {
-                        ProfileData data = parseJsonPage(raw);
-                        if (mCancelled) return;
-                        if (!mQuiet) ActivityUtils.getInstance().dismiss();
-                        mActiveRequest = null;
-                        mCallback.onSuccess(data);
-                    } catch (Throwable throwable) {
-                        if (mCancelled) return;
-                        if (!mQuiet) ActivityUtils.getInstance().dismiss();
-                        mActiveRequest = null;
-                        mCallback.onError(StringUtils.isEmpty(mErrorMsg) ? throwable.getMessage() : mErrorMsg);
-                    }
-                },
-                throwable -> {
-                    if (mCancelled) return;
-                    if (!mQuiet) ActivityUtils.getInstance().dismiss();
-                    mActiveRequest = null;
-                    mCallback.onError(StringUtils.isEmpty(mErrorMsg) ? throwable.getMessage() : mErrorMsg);
-                });
+                this::parseJsonPage,
+                data -> finish(data, null),
+                throwable -> finish(null, throwable));
+    }
+
+    private void finish(ProfileData data, Throwable error) {
+        if (mCancelled) return;
+        if (!mQuiet) ActivityUtils.getInstance().dismiss();
+        mActiveRequest = null;
+        if (error == null) {
+            mCallback.onSuccess(data);
+        } else {
+            mCallback.onError(error.getMessage());
+        }
     }
 
     public void cancel() {
         mCancelled = true;
+        cancelActive();
+    }
+
+    private void cancelActive() {
         if (mActiveRequest != null) {
             CancelHandle handle = mActiveRequest;
             mActiveRequest = null;
@@ -107,8 +100,7 @@ public class JsonProfileLoadTask {
 
     private ProfileData parseJsonPage(String js) {
         if (StringUtils.isEmpty(js)) {
-            mErrorMsg = ContextUtils.getString(R.string.network_error);
-            throw new IllegalStateException();
+            throw new IllegalStateException(ContextUtils.getString(R.string.network_error));
         }
         JSONObject obj = ProfileEnvelopeParser.parse(js);
         if (obj.containsKey("data")) {
@@ -125,8 +117,8 @@ public class JsonProfileLoadTask {
             }
         }
         obj = obj.getJSONObject("error");
-        mErrorMsg = obj == null ? "二哥玩坏了或者你需要重新登录" : obj.getString("0");
-        throw new IllegalStateException();
+        String errorMsg = obj == null ? "二哥玩坏了或者你需要重新登录" : obj.getString("0");
+        throw new IllegalStateException(errorMsg);
     }
 
     private void buildAdminForums(ProfileData ret, JSONObject obj) {

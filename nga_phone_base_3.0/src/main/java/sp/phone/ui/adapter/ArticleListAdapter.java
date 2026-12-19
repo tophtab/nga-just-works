@@ -29,7 +29,6 @@ import sp.phone.common.PhoneConfiguration;
 import sp.phone.ui.reply.ArticleReplyNavigation;
 import sp.phone.http.bean.ThreadData;
 import sp.phone.http.bean.ThreadRowInfo;
-import sp.phone.mvp.model.ArticleAsyncRunner;
 import sp.phone.mvp.model.thread.ArticleQuote;
 import sp.phone.mvp.model.thread.ArticleRowPresentation;
 import sp.phone.replycontext.ReplyContextBody;
@@ -236,11 +235,15 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
             ArticleReplyNavigation.Request request = navigation.begin(source);
             if (request == null) return;
             long generation = mDataGeneration;
-            ArticleAsyncRunner.run(
-                    () -> getReplyIntent(row),
-                    intent -> navigation.launch(source, request, intent, view.getTag() == row
-                            && generation == mDataGeneration && view.isAttachedToWindow(), true),
-                    error -> navigation.cancel(request));
+            Intent intent;
+            try {
+                intent = getReplyIntent(row);
+            } catch (RuntimeException error) {
+                navigation.cancel(request);
+                return;
+            }
+            navigation.launch(source, request, intent, view.getTag() == row
+                    && generation == mDataGeneration && view.isAttachedToWindow(), true);
         }
     };
 
