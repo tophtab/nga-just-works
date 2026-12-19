@@ -51,7 +51,8 @@ final class TopicListPresenterBoundary {
                 for (URL url : urls.getURLs()) if (url.getProtocol().equals("file")) paths.add(Paths.get(url.toURI()));
             }
         }
-        for (String name : List.of("sp.phone.mvp.presenter.TopicListPresenter", "sp.phone.param.TopicListParam",
+        for (String name : List.of("sp.phone.mvp.presenter.TopicListPresenter", "sp.phone.mvp.presenter.BoardRequestFence",
+                "sp.phone.param.TopicListParam",
                 "gov.anzong.androidnga.base.util.ContextUtils", "gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel",
                 "androidx.lifecycle.MutableLiveData", "androidx.lifecycle.ViewModel", "androidx.fragment.app.Fragment",
                 "gov.anzong.androidnga.http.OnHttpCallBack",
@@ -65,7 +66,6 @@ final class TopicListPresenterBoundary {
                 "--release", "17", "-proc:none", "-sourcepath", work.toString(), "-classpath",
                 String.join(File.pathSeparator, paths.stream().map(Path::toString).toList()), "-d", classes.toString(),
                 root.resolve("nga_phone_base_3.0/src/main/java/sp/phone/mvp/presenter/TopicListPresenter.java").toString(),
-                root.resolve("nga_phone_base_3.0/src/main/java/sp/phone/mvp/presenter/BoardRequestFence.java").toString(),
                 model.toString(), session.toString(), toast.toString()));
         Files.writeString(work.resolve("command.txt"), String.join("\n", command));
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
@@ -77,7 +77,6 @@ final class TopicListPresenterBoundary {
             @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                 synchronized (this) {
                     if (name.startsWith("sp.phone.mvp.presenter.TopicListPresenter")
-                            || name.startsWith("sp.phone.mvp.presenter.BoardRequestFence")
                             || name.startsWith("sp.phone.mvp.model.TopicListModel")
                             || name.startsWith("sp.phone.task.SubBoardSubscriptionOperations")
                             || name.equals("gov.anzong.androidnga.base.util.ToastUtils")) {
