@@ -94,9 +94,7 @@ def main():
                jar("org.jetbrains", "annotations", "23.0.0")]
         classpath = os.pathsep.join(map(str, cp))
         subprocess.run([str(binaries / "javac"), "--release", "17", "-encoding", "UTF-8",
-                        "-proc:none", "-cp", classpath, "-d", str(classes), str(r_source),
-                        str(MAIN / "user/AccountRemovalSession.java"),
-                        str(MAIN / "login/LoginConfirmationSession.java")], check=True)
+                        "-proc:none", "-cp", classpath, "-d", str(classes), str(r_source)], check=True)
         compiler = [jar("org.jetbrains.kotlin", name, version) for name, version in (
             ("kotlin-compiler-embeddable", "2.4.21"), ("kotlin-build-tools-api", "2.4.21"),
             ("kotlin-stdlib", "2.4.21"), ("kotlin-script-runtime", "2.4.21"),
@@ -104,7 +102,9 @@ def main():
         )] + [jar("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.10.2"),
               jar("org.jetbrains", "annotations", "23.0.0")]
         plugin = jar("org.jetbrains.kotlin", "kotlin-compose-compiler-plugin-embeddable", "2.4.21")
-        sources = [MAIN / relative for relative in ("user/MiuixUserManagerPage.kt", "user/UserManagerFragment.kt",
+        sources = [MAIN / relative for relative in ("user/AccountRemovalSession.kt",
+                                                   "login/LoginConfirmationSession.kt",
+                                                   "user/MiuixUserManagerPage.kt", "user/UserManagerFragment.kt",
                                                    "login/LoginActivity.kt", "login/LoginViewModel.kt")]
         subprocess.run([str(binaries / "java"), "-cp", os.pathsep.join(map(str, compiler)),
                         "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect",

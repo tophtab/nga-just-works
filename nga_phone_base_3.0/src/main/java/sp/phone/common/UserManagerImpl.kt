@@ -52,7 +52,7 @@ class UserManagerImpl private constructor() : UserManager {
     override fun addUser(uid: String?, cid: String?, name: String?) {
         val user = User()
         user.cid = cid
-        user.userId = uid
+        user.userId = uid ?: ""
         user.nickName = name
         addUser(user)
     }
