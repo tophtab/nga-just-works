@@ -1,7 +1,9 @@
 package sp.phone.mvp.model.thread
 
-import io.reactivex.observers.TestObserver
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
@@ -253,7 +255,7 @@ class ArticleByteClientTest {
 
     @Test fun ioFailureIsSingleAttemptAndDoesNotExposeItsOriginalMessage() {
         val factory = RecordingFactory { throw IOException("synthetic-session and private synthetic body") }
-        val observer = ArticleByteClient(factory).read(operation()).test()
+        val observer = executeRead(factory, operation())
         failure(observer, ArticleFailureKind.NETWORK)
         val error = observer.errors().single()
         assertEquals(1, factory.calls.size)
@@ -263,7 +265,7 @@ class ArticleByteClientTest {
         assertFalse(operation().toString().contains("synthetic-session"))
     }
 
-    @Test fun disposalCancelsAnInFlightCallAndSuppressesItsLateFailure() {
+    @Test fun disposalCancelsAnInFlightCallAndSuppressesItsLateFailure() = runBlocking {
         val started = CountDownLatch(1)
         val released = CountDownLatch(1)
         val exited = CountDownLatch(1)
@@ -276,21 +278,67 @@ class ArticleByteClientTest {
                 exited.countDown()
             }
         }
-        val observer = ArticleByteClient(factory).read(operation()).subscribeOn(Schedulers.io()).test()
+        var producedValue: String? = null
+        var nonCancelFailure: Throwable? = null
+        val job = launch(Dispatchers.IO) {
+            try {
+                producedValue = ArticleByteClient(factory).read(operation())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                nonCancelFailure = t
+            }
+        }
         try {
             assertTrue("Synthetic Call did not start", started.await(5, TimeUnit.SECONDS))
-            observer.dispose()
+            job.cancel()
             assertTrue(factory.calls.single().isCanceled())
             assertTrue("Synthetic Call did not exit", exited.await(5, TimeUnit.SECONDS))
-            observer.assertNoValues().assertNoErrors().assertNotComplete()
+            job.join()
+            assertEquals(null, producedValue)
+            assertEquals(null, nonCancelFailure)
         } finally {
-            observer.dispose()
+            job.cancel()
             released.countDown()
         }
     }
 
-    private fun failure(observer: TestObserver<String>, kind: ArticleFailureKind) {
-        observer.assertNoValues().assertNotComplete().assertError { it is ArticleFailure && it.kind == kind }
+    private class ReadOutcome(
+        private val value: String?,
+        private val error: Throwable?,
+    ) {
+        fun assertResult(expected: String): ReadOutcome {
+            assertEquals("Unexpected error: $error", null, error)
+            assertEquals(expected, value)
+            return this
+        }
+
+        fun assertValue(predicate: (String) -> Boolean): ReadOutcome {
+            assertEquals("Unexpected error: $error", null, error)
+            assertTrue(value != null && predicate(value))
+            return this
+        }
+
+        fun assertComplete(): ReadOutcome = this
+        fun assertNoErrors(): ReadOutcome {
+            assertEquals(null, error)
+            return this
+        }
+
+        fun errors(): List<Throwable> = listOfNotNull(error)
+    }
+
+    private fun executeRead(factory: Call.Factory, requestOperation: ArticleOperation): ReadOutcome {
+        return try {
+            ReadOutcome(runBlocking { ArticleByteClient(factory).read(requestOperation) }, null)
+        } catch (t: Throwable) {
+            ReadOutcome(null, t)
+        }
+    }
+
+    private fun failure(observer: ReadOutcome, kind: ArticleFailureKind) {
+        val err = observer.errors().singleOrNull()
+        assertTrue("Expected ArticleFailure($kind), got $err", err is ArticleFailure && err.kind == kind)
     }
 
     private fun read(
@@ -298,7 +346,7 @@ class ArticleByteClientTest {
         requestOperation: ArticleOperation = operation(),
         status: Int = 200,
         contentType: String? = "application/json; charset=UTF-8",
-    ): Pair<TestObserver<String>, RecordingFactory> {
+    ): Pair<ReadOutcome, RecordingFactory> {
         val factory = RecordingFactory { request ->
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status)
                 .message("Synthetic response").body(body).apply {
@@ -306,7 +354,7 @@ class ArticleByteClientTest {
                     if (status == 302) header("Location", "https://example.invalid/redirect")
                 }.build()
         }
-        return ArticleByteClient(factory).read(requestOperation).test() to factory
+        return executeRead(factory, requestOperation) to factory
     }
 
     private data class QueryCase(val query: ArticleQuery, val form: Map<String, String>, val normalQuery: String)

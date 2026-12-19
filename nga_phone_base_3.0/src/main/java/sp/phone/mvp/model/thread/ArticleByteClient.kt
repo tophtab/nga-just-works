@@ -1,6 +1,6 @@
 package sp.phone.mvp.model.thread
 
-import io.reactivex.Observable
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.CookieJar
@@ -17,24 +17,23 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.MalformedInputException
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** THREAD.PAGE / THREAD.PAGE.APP_COMPAT only. No shared interceptors, converters or Cookie lookup. */
 class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factory = newClient()) {
-    fun read(operation: ArticleOperation): Observable<String> = Observable.create { emitter ->
+    suspend fun read(operation: ArticleOperation): String = suspendCancellableCoroutine { cont ->
         try {
             val call = calls.newCall(request(operation))
-            emitter.setCancellable(call::cancel)
-            if (emitter.isDisposed) return@create
+            cont.invokeOnCancellation { call.cancel() }
+            if (!cont.isActive) return@suspendCancellableCoroutine
             call.execute().use { response ->
                 ArticleErrors.classifyHttp(response.code)
                 val raw = decode(response)
-                if (!emitter.isDisposed) {
-                    emitter.onNext(raw)
-                    emitter.onComplete()
-                }
+                if (cont.isActive) cont.resume(raw)
             }
         } catch (error: Exception) {
-            if (!emitter.isDisposed) emitter.onError(ArticleErrors.failure(error))
+            if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
         }
     }
 

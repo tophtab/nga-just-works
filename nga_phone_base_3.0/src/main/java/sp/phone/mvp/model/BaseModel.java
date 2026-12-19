@@ -16,7 +16,6 @@ public abstract class BaseModel  {
     private String mDomain;
 
     public BaseModel() {
-        mDomain = ForumUtils.getAvailableDomain();
     }
 
     public void detach() {
@@ -32,6 +31,9 @@ public abstract class BaseModel  {
     }
 
     protected String getAvailableDomain() {
+        if (mDomain == null) {
+            mDomain = ForumUtils.getAvailableDomain();
+        }
         return mDomain;
     }
 }

@@ -25,18 +25,15 @@ import gov.anzong.androidnga.ui.miuix.MiuixReaderStyle;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.arouter.ARouterConstants;
 import gov.anzong.androidnga.base.util.DeviceUtils;
-import io.reactivex.Observable;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.schedulers.Schedulers;
 import sp.phone.common.PhoneConfiguration;
 import sp.phone.ui.reply.ArticleReplyNavigation;
 import sp.phone.http.bean.ThreadData;
 import sp.phone.http.bean.ThreadRowInfo;
+import sp.phone.mvp.model.ArticleAsyncRunner;
 import sp.phone.mvp.model.thread.ArticleQuote;
 import sp.phone.mvp.model.thread.ArticleRowPresentation;
 import sp.phone.replycontext.ReplyContextBody;
 import sp.phone.profile.AuthorLocationRepository;
-import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.rxjava.RxUtils;
 import sp.phone.theme.ThemeManager;
 import sp.phone.ui.fragment.dialog.AvatarDialogFragment;
@@ -239,18 +236,11 @@ public class ArticleListAdapter extends RecyclerView.Adapter<ArticleListAdapter.
             ArticleReplyNavigation.Request request = navigation.begin(source);
             if (request == null) return;
             long generation = mDataGeneration;
-            Observable.fromCallable(() -> getReplyIntent(row))
-                    .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(new BaseSubscriber<Intent>() {
-                        @Override public void onNext(@io.reactivex.annotations.NonNull Intent intent) {
-                            navigation.launch(source, request, intent, view.getTag() == row
-                                    && generation == mDataGeneration && view.isAttachedToWindow(), true);
-                        }
-                        @Override public void onError(Throwable error) {
-                            navigation.cancel(request);
-                            super.onError(error);
-                        }
-                    });
+            ArticleAsyncRunner.run(
+                    () -> getReplyIntent(row),
+                    intent -> navigation.launch(source, request, intent, view.getTag() == row
+                            && generation == mDataGeneration && view.isAttachedToWindow(), true),
+                    error -> navigation.cancel(request));
         }
     };
 
