@@ -15,6 +15,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment;
 
 import gov.anzong.androidnga.ui.miuix.MiuixPreferenceHost;
+import gov.anzong.androidnga.ui.settings.ClassicPreferenceHost;
 
 public abstract class BasePreferenceFragment extends PreferenceFragmentCompat
         implements Preference.OnPreferenceChangeListener, MiuixFragment {
@@ -23,16 +24,21 @@ public abstract class BasePreferenceFragment extends PreferenceFragmentCompat
     @Nullable
     private MiuixPreferenceHost mMiuixHost;
 
+    /** Non null while the Classic Material 3 Compose appearance renders this screen. */
+    @Nullable
+    private ClassicPreferenceHost mClassicHost;
+
     @NonNull
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View classicView = super.onCreateView(inflater, container, savedInstanceState);
-        if (!MiuixChromeKt.isMiuixHost(getActivity())) {
-            return classicView;
+        if (MiuixChromeKt.isMiuixHost(getActivity())) {
+            mMiuixHost = new MiuixPreferenceHost(this);
+            return mMiuixHost.wrap(classicView);
         }
-        mMiuixHost = new MiuixPreferenceHost(this);
-        return mMiuixHost.wrap(classicView);
+        mClassicHost = new ClassicPreferenceHost(this);
+        return mClassicHost.wrap(classicView);
     }
 
     @Override
@@ -40,6 +46,9 @@ public abstract class BasePreferenceFragment extends PreferenceFragmentCompat
         super.onViewCreated(view, savedInstanceState);
         if (mMiuixHost != null) {
             mMiuixHost.attach();
+        }
+        if (mClassicHost != null) {
+            mClassicHost.attach();
         }
     }
 
@@ -49,13 +58,20 @@ public abstract class BasePreferenceFragment extends PreferenceFragmentCompat
             mMiuixHost.detach();
             mMiuixHost = null;
         }
+        if (mClassicHost != null) {
+            mClassicHost.detach();
+            mClassicHost = null;
+        }
         super.onDestroyView();
     }
 
-    /** Re-reads every row of the Miuix page after preference state changed in code. */
+    /** Re-reads every row of the active Compose settings surface after preference state changed in code. */
     protected void refreshMiuixRows() {
         if (mMiuixHost != null) {
             mMiuixHost.refresh();
+        }
+        if (mClassicHost != null) {
+            mClassicHost.refresh();
         }
     }
 

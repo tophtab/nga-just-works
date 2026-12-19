@@ -125,7 +125,7 @@ class SettingsPageContractTest(unittest.TestCase):
         self.assertIn("extends BasePreferenceFragment", self.fragment)
         self.assertIn("MiuixChromeKt.isMiuixHost(getActivity())", self.base_fragment)
         self.assertIn("mMiuixHost.wrap(classicView)", self.base_fragment)
-        self.assertIn("return classicView", self.base_fragment)
+        self.assertIn("mClassicHost.wrap(classicView)", self.base_fragment)
 
     def test_new_label_resources_are_dedicated_and_defined(self):
         names = {node.get("name") for node in self.strings.findall("string")}

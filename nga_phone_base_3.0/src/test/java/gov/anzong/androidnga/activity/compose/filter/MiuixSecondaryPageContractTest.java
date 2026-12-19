@@ -105,8 +105,8 @@ public class MiuixSecondaryPageContractTest {
         assertTrue(post.contains("repeatOnLifecycle(Lifecycle.State.STARTED)"));
         assertTrue(read(APP + "gov/anzong/androidnga/activity/compose/filter/FilterWordFragment.kt")
                 .contains("MiuixFilterWordPage(page, viewModel)"));
-        assertTrue(read(APP + "sp/phone/ui/fragment/SettingsSizeFragment.java")
-                .contains("MiuixSizeSettingsPageKt.miuixSizeSettingsView"));
+        assertTrue(read(APP + "sp/phone/ui/fragment/SettingsSizeFragment.kt")
+                .contains("miuixSizeSettingsView("));
     }
 
     private static int occurrences(String text, String needle) {

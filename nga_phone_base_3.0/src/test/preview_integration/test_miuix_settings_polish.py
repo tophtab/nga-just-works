@@ -65,23 +65,25 @@ class SettingsPolishTest(unittest.TestCase):
         self.assertIn('emphasizeMessage: Boolean = false', ui)
 
     def test_miuix_size_entry_does_not_initialize_a_hidden_classic_webview(self):
-        host = (FRAGMENT / "SettingsSizeFragment.java").read_text()
-        entry = host.split("public View onCreateView(", 1)[1].split("public void onResume()", 1)[0]
-        self.assertLess(entry.index("return createMiuixView()"), entry.index("inflater.inflate("))
-        self.assertLess(entry.index("return createMiuixView()"), entry.index("initView(rootView)"))
-        self.assertIn("MiuixChromeKt.isMiuixHost(getActivity())", entry)
-        self.assertIn("mWebView.loadUrl(", host)
+        host = (FRAGMENT / "SettingsSizeFragment.kt").read_text()
+        self.assertIn("isMiuixHost(activity)", host)
+        self.assertIn("miuixSizeSettingsView(requireActivity(), items)", host)
+        self.assertIn("classicSizeSettingsView(requireActivity(), items)", host)
+        self.assertNotIn("android.webkit.WebView", host)
+        self.assertNotIn("SignSeekBar", host)
 
     def test_both_size_examples_precede_controls_and_use_all_four_drafts(self):
         page = (UI / 'MiuixSizeSettingsPage.kt').read_text()
-        host = (FRAGMENT / 'SettingsSizeFragment.java').read_text()
+        classic = (NGA / 'ui/settings/ClassicSizeSettingsPage.kt').read_text()
+        host = (FRAGMENT / 'SettingsSizeFragment.kt').read_text()
         self.assertNotIn('AndroidView(', page)
+        self.assertNotIn('AndroidView(', classic)
         self.assertIn('SizePreview(draft.sample(LocalDensity.current.density), anchors)', page)
+        self.assertIn('ClassicSizePreview(draft.sample(LocalDensity.current.density), anchors)', classic)
         self.assertIn('rememberScrollState()', page)
         self.assertIn('SizeSettingsContent(items, page.scrollModifier', page)
         self.assertNotIn('android.webkit.WebView', page)
-        self.assertLess(host.index('return createMiuixView()'), host.index('inflater.inflate('))
-        self.assertIn('mWebView.loadUrl(', host)
+        self.assertNotIn('android.webkit.WebView', classic)
         self.assertLess(page.index('SizePreview('),page.index('SizeRow('))
         self.assertIn('draft.revision',page)
         self.assertIn('revision++',page)
@@ -89,8 +91,9 @@ class SettingsPolishTest(unittest.TestCase):
         for tag in ['size_preview_topic','size_preview_post','size_preview_avatar','size_preview_emoticon','size_preview_body']:
             self.assertIn(tag,page)
         for name in ['TopicTitleSize','AvatarSize','EmoticonSize','WebViewTextZoom']:
-            self.assertIn('mConfiguration.set'+name+'(value)',host)
+            self.assertIn('configuration.set'+name+'(value)',host)
         self.assertIn('onValueChangeFinished',page)
+        self.assertIn('onValueChangeFinished',classic)
         self.assertIn('item.onCommit(value.roundToInt())', page)
         self.assertNotIn('rememberAsyncImagePainter',page)
 
