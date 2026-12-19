@@ -2,51 +2,41 @@ package sp.phone.task;
 
 import static org.junit.Assert.*;
 
-import com.justwen.androidnga.base.network.retrofit.RetrofitService;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileCache;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileController;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileOwner;
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTaskLoader;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import kotlin.Unit;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
-import io.reactivex.subjects.PublishSubject;
 
 /** Production controller -> production adapter -> real task/parser/DTO -> production UI state. */
 public class MiuixProfileTaskChainTest {
-    @Before public void setUp() {
-        RxJavaPlugins.setIoSchedulerHandler(ignored -> Schedulers.trampoline());
-        io.reactivex.android.plugins.RxAndroidPlugins.setInitMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
-        io.reactivex.android.plugins.RxAndroidPlugins.setMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
-    }
-    @After public void tearDown() {
-        RxJavaPlugins.reset();
-        io.reactivex.android.plugins.RxAndroidPlugins.reset();
+
+    private static final class PendingCall {
+        final TaskCoroutineBridge.StringCallback onSuccess;
+        boolean cancelled;
+
+        PendingCall(TaskCoroutineBridge.StringCallback onSuccess) {
+            this.onSuccess = onSuccess;
+        }
     }
 
     @Test public void accountSwitchCancelsRealTaskAndOnlyCurrentServerDtoReachesEmbeddedState() {
-        Map<String, PublishSubject<String>> responses = new HashMap<>();
+        Map<String, PendingCall> calls = new HashMap<>();
         List<String> urls = new ArrayList<>();
-        RetrofitService service = (RetrofitService) Proxy.newProxyInstance(
-                RetrofitService.class.getClassLoader(), new Class<?>[]{RetrofitService.class}, (proxy, method, args) -> {
-                    assertEquals("get", method.getName());
-                    String url = (String) args[0];
-                    urls.add(url);
-                    PublishSubject<String> subject = PublishSubject.create();
-                    responses.put(url.endsWith("uid=101") ? "101" : "202", subject);
-                    return subject;
-                });
+        JsonProfileLoadTask.Transport transport = (url, headers, onSuccess, onError) -> {
+            urls.add(url);
+            PendingCall call = new PendingCall(onSuccess);
+            calls.put(url.endsWith("uid=101") ? "101" : "202", call);
+            return () -> call.cancelled = true;
+        };
         java.util.concurrent.atomic.AtomicReference<MiuixMyProfileOwner> active = new java.util.concurrent.atomic.AtomicReference<>();
         MiuixMyProfileTaskLoader loader = new MiuixMyProfileTaskLoader(new MiuixMyProfileCache(), active::get, (query, callback) -> {
-            JsonProfileLoadTask task = new JsonProfileLoadTask(callback, true, service);
+            JsonProfileLoadTask task = new JsonProfileLoadTask(callback, true, transport);
             task.execute(query, "https://example.test/");
             return task::cancel;
         });
@@ -54,16 +44,15 @@ public class MiuixProfileTaskChainTest {
         active.set(MiuixMyProfileOwner.Companion.create("101", "Local A", null, "session-a"));
         controller.select(active.get());
         controller.load(false);
-        assertTrue(responses.get("101").hasObservers());
+        assertFalse(calls.get("101").cancelled);
         active.set(MiuixMyProfileOwner.Companion.create("202", "Local B", null, "session-b"));
         controller.select(active.get());
         assertNull(controller.getState().getDetails());
-        assertFalse(responses.get("101").hasObservers());
+        assertTrue(calls.get("101").cancelled);
         controller.load(false);
-        responses.get("101").onNext(response("101", "Late A"));
+        calls.get("101").onSuccess.onSuccess(response("101", "Late A"));
         assertNull(controller.getState().getDetails());
-        responses.get("202").onNext(response("202", "Server B"));
-        responses.get("202").onComplete();
+        calls.get("202").onSuccess.onSuccess(response("202", "Server B"));
         assertEquals("202", controller.getState().getDetails().getUid());
         assertEquals("Server B", controller.getState().getDetails().getName());
         assertEquals("会员", controller.getState().getDetails().getGroup());

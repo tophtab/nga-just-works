@@ -1,86 +1,107 @@
 package gov.anzong.androidnga.base.util;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.pm.PackageManager;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
-
-import com.tbruyelle.rxpermissions2.Permission;
-import com.tbruyelle.rxpermissions2.RxPermissions;
-
-import gov.anzong.androidnga.rxjava.DefaultSubsriber;
-import io.reactivex.Observer;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.functions.Consumer;
-import io.reactivex.schedulers.Schedulers;
+import androidx.fragment.app.FragmentManager;
 
 /**
- * Created by Justwen on 2017/6/24.
+ * Runtime permission helper using a headless AndroidX Fragment (replaces legacy RxPermissions).
  */
-@SuppressLint("CheckResult")
 public class PermissionUtils {
 
-    private PermissionUtils() {
+    private static final String HOST_TAG = "nga_permission_request_host";
 
+    public interface Callback {
+        void onResult(boolean granted);
+    }
+
+    private PermissionUtils() {
     }
 
     public static boolean hasPermission(Context context, String permission) {
         return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED;
     }
 
-    public static void requestCombined(AppCompatActivity activity, @Nullable Consumer<? super Permission> consumer, String... permissions) {
-        consumer = createIfNull(consumer);
-        new RxPermissions(activity).requestEachCombined(permissions).subscribe(consumer);
-    }
-
-    public static void requestEach(AppCompatActivity activity, @Nullable Consumer<? super Permission> consumer, String... permissions) {
-        consumer = createIfNull(consumer);
-        new RxPermissions(activity).requestEach(permissions).subscribe(consumer);
-    }
-
-    public static void request(FragmentActivity activity, @Nullable Observer<Boolean> consumer, String permission) {
-        new RxPermissions(activity).request(permission).subscribe(consumer == null ? new DefaultSubsriber<>() : consumer);
-    }
-
-    public static void requestCombined(Fragment fragment, @Nullable Consumer<? super Permission> consumer, String... permissions) {
-        consumer = createIfNull(consumer);
-        new RxPermissions(fragment).requestEachCombined(permissions).subscribe(consumer);
-    }
-
-    public static void requestEach(Fragment fragment, @Nullable Consumer<? super Permission> consumer, String... permissions) {
-        consumer = createIfNull(consumer);
-        new RxPermissions(fragment).requestEach(permissions).subscribe(consumer);
-    }
-
-    public static void request(Fragment fragment, @Nullable Observer<Boolean> consumer, String permission) {
-        new RxPermissions(fragment).request(permission).subscribe(consumer == null ? new DefaultSubsriber<>() : consumer);
-    }
-
-    public static void requestAsync(Fragment fragment, @Nullable Observer<Boolean> consumer, String permission) {
-        new RxPermissions(fragment).request(permission)
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribeOn(Schedulers.io())
-                .subscribe(createIfNull(consumer));
-    }
-
-    private static <T> Consumer<T> createIfNull(Consumer<T> consumer) {
-        if (consumer == null) {
-            consumer = t -> {
-
-            };
+    public static void request(FragmentActivity activity, @Nullable Callback callback, String permission) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            deliver(callback, false);
+            return;
         }
-        return consumer;
+        if (hasPermission(activity, permission)) {
+            deliver(callback, true);
+            return;
+        }
+        dispatch(activity.getSupportFragmentManager(), permission, callback);
     }
 
-    private static <T> Observer<T> createIfNull(Observer<T> consumer) {
-        if (consumer == null) {
-            return new DefaultSubsriber<>();
+    public static void request(Fragment fragment, @Nullable Callback callback, String permission) {
+        if (fragment == null || !fragment.isAdded()) {
+            deliver(callback, false);
+            return;
         }
-        return consumer;
+        Context context = fragment.getContext();
+        if (context == null) {
+            deliver(callback, false);
+            return;
+        }
+        if (hasPermission(context, permission)) {
+            deliver(callback, true);
+            return;
+        }
+        dispatch(fragment.getChildFragmentManager(), permission, callback);
+    }
+
+    public static void requestAsync(Fragment fragment, @Nullable Callback callback, String permission) {
+        request(fragment, callback, permission);
+    }
+
+    private static void dispatch(FragmentManager fm, String permission, @Nullable Callback callback) {
+        if (fm.isStateSaved()) {
+            deliver(callback, false);
+            return;
+        }
+        PermissionHostFragment host = (PermissionHostFragment) fm.findFragmentByTag(HOST_TAG);
+        if (host == null) {
+            host = new PermissionHostFragment();
+            fm.beginTransaction().add(host, HOST_TAG).commitNow();
+        }
+        host.requestPermission(permission, callback);
+    }
+
+    private static void deliver(@Nullable Callback callback, boolean granted) {
+        if (callback != null) {
+            callback.onResult(granted);
+        }
+    }
+
+    public static class PermissionHostFragment extends Fragment {
+        private static final int REQUEST_CODE = 0x4E47;
+        @Nullable
+        private Callback mPendingCallback;
+
+        @SuppressWarnings("deprecation")
+        void requestPermission(String permission, @Nullable Callback callback) {
+            mPendingCallback = callback;
+            requestPermissions(new String[]{permission}, REQUEST_CODE);
+        }
+
+        @SuppressWarnings("deprecation")
+        @Override
+        public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+            if (requestCode != REQUEST_CODE) {
+                return;
+            }
+            Callback callback = mPendingCallback;
+            mPendingCallback = null;
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            deliver(callback, granted);
+        }
     }
 }

@@ -125,7 +125,7 @@ public class NotificationController {
         syncAccount(UserManagerImpl.getInstance().getActiveUser());
         final OwnedNotificationBadge.Request request = mOwnedBadge.begin();
         if (request == null) return;
-        if (mNotificationTask == null) mNotificationTask = new ForumNotificationTask(null);
+        if (mNotificationTask == null) mNotificationTask = new ForumNotificationTask();
         mNotificationTask.queryNotification(new OnHttpCallBack<List<NotificationInfo>>() {
             @Override public void onError(String text) {
                 syncAccount(UserManagerImpl.getInstance().getActiveUser());

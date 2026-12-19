@@ -1,5 +1,8 @@
 package com.justwen.androidnga.base.network.retrofit
 
+import okhttp3.MultipartBody
+import okhttp3.ResponseBody
+import retrofit2.http.Body
 import retrofit2.http.FieldMap
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
@@ -22,6 +25,9 @@ interface RetrofitServiceKt {
 
     @POST
     suspend fun postUrl(@Url url: String): String
+
+    @POST
+    suspend fun uploadFile(@Url url: String, @Body body: MultipartBody): ResponseBody
 
     @FormUrlEncoded
     @POST("nuke.php")
