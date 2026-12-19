@@ -3,7 +3,6 @@ package gov.anzong.androidnga.base.util
 import android.content.Context
 import android.content.SharedPreferences
 import android.text.TextUtils
-import androidx.preference.PreferenceManager
 import com.alibaba.fastjson2.JSON
 
 /**
@@ -27,7 +26,10 @@ object PreferenceUtils {
         val oldPref = context.getSharedPreferences(PREFERENCE_DEPRECATED, Context.MODE_PRIVATE)
         val oldMap = oldPref.all
         if (oldMap.isNotEmpty()) {
-            val editor = PreferenceManager.getDefaultSharedPreferences(context).edit()
+            val editor = context.getSharedPreferences(
+                "${context.packageName}_preferences",
+                Context.MODE_PRIVATE,
+            ).edit()
             for ((key, value) in oldMap) {
                 if (TextUtils.isEmpty(key)) {
                     continue

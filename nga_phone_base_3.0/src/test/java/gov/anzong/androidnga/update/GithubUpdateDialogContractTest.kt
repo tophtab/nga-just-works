@@ -35,9 +35,10 @@ class GithubUpdateDialogContractTest {
     }
 
     @Test fun homeActuallyAttachesTheUpdaterAfterTheLegacyPromptHook() {
-        val home = source("java/gov/anzong/androidnga/activity/MainActivity.java")
-        val legacy = home.indexOf("fixMultiMainActivityIssue();")
+        val home = source("java/gov/anzong/androidnga/activity/MainActivity.kt")
+        val legacy = home.indexOf("fixMultiMainActivityIssue()")
         val updater = home.indexOf("GithubUpdateDialog.attach(this)")
+        assertTrue("Legacy multi-MainActivity hook must be present", legacy >= 0)
         assertTrue("Updater must be called from the home Activity", updater >= 0)
         assertTrue("Existing install-version dialog must be considered first", updater > legacy)
     }

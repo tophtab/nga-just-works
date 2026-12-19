@@ -112,7 +112,7 @@ class FilterWordFragment : BaseComposeFragment() {
     fun FilterItemView(filterState: FilterState<*>, data: Any, index: Int) {
         val dataStr = when (data) {
             is User -> data.userId + "/" + data.nickName
-            is FilterKeyword -> data.keyword
+            is FilterKeyword -> data.keyword.orEmpty()
             else -> data.toString()
         }
         Box(

@@ -26,7 +26,10 @@ class ArticlePageTransitionContractTest {
     }
 
     @Test fun offlineMiuixUserPageSelectionIsSmooth() {
-        val callback = firstPageCallback(appSource("gov/anzong/androidnga/activity/ArticleCacheActivity.java"))
+        val offline = appSource("gov/anzong/androidnga/activity/ArticleCacheActivity.kt")
+        val callback = offline
+            .substringAfter("MiuixReaderCallbacks(")
+            .substringBefore("onTabReselected")
         assertTrue("Offline Miuix page clicks must animate", callback.contains("setCurrentItem(index, true)"))
     }
 
@@ -58,10 +61,10 @@ class ArticlePageTransitionContractTest {
             pagerCallback.contains("publishMiuixTabs()"))
         assertTrue("Reader state for the page already selected by the pager must not cancel its smooth scroll",
             online.contains("selected >= 0 && selected != mViewPager.getCurrentItem()"))
-        val offline = appSource("gov/anzong/androidnga/activity/ArticleCacheActivity.java")
+        val offline = appSource("gov/anzong/androidnga/activity/ArticleCacheActivity.kt")
         assertTrue("Cached launch-page restoration must remain immediate",
-            offline.contains("viewPager.setCurrentItem(Math.max(0, selected), false)"))
+            offline.contains("viewPager.setCurrentItem(maxOf(0, selected), false)"))
         assertTrue("Cached Miuix selection must track the animated ViewPager callback",
-            offline.contains("tabs.setSelected(position)"))
+            offline.contains("tabs.selected = position"))
     }
 }

@@ -46,25 +46,28 @@ public class MiuixMyProfileEmbeddingContractTest {
             assertTrue(file + " must not render a management card with no forums",
                     source.contains("if(details.adminForums.isNotEmpty()){item(key=\"admin-forums\")"));
         }
-        String classic = text(MAIN.resolve("java/gov/anzong/androidnga/activity/ProfileActivity.java"));
-        assertTrue("Classic profile hides the empty admin card for both null and empty data",
-                classic.contains("adminForums != null && !adminForums.isEmpty() ? View.VISIBLE : View.GONE"));
-        assertTrue("Preserve existing self/other menu qualification coverage", classic.contains("boolean self = isCurrentProfile()"));
+        String classicScreen = text(MAIN.resolve("java/gov/anzong/androidnga/ui/profile/ClassicProfileScreen.kt"))
+                .replaceAll("\\s+", "");
+        assertTrue("Classic Compose profile omits the empty admin card for both null and empty data",
+                classicScreen.contains("valadminForums=profile.adminForums.orEmpty()")
+                        && classicScreen.contains("if(adminForums.isNotEmpty()){item(key=\"admin-forums\")"));
+        String classic = text(MAIN.resolve("java/gov/anzong/androidnga/activity/ProfileActivity.kt"));
+        assertTrue("Preserve existing self/other menu qualification coverage", classic.contains("val self = isCurrentProfile()"));
     }
 
     @Test public void allActualLegacyMenuEntriesAndSelfOtherQualificationAreAccountedFor() throws Exception {
         assertEquals(Arrays.asList("menu_ai_summary", "menu_send_message", "menu_ban_this_one", "menu_search_post",
                 "menu_search_reply", "menu_modify_avatar"), menuIds("menu_user_profile.xml"));
         assertEquals(Arrays.asList("menu_share", "menu_open_by_browser", "menu_copy_url"), menuIds("menu_default.xml"));
-        String legacy = text(MAIN.resolve("java/gov/anzong/androidnga/activity/ProfileActivity.java"));
-        assertTrue(legacy.contains("boolean self = isCurrentProfile()"));
-        assertTrue(legacy.contains("hasCurrentProfile() && BlacklistPolicy.isSelf(mProfileData.getUid()"));
-        assertTrue(legacy.contains("menu_send_message).setVisible(loaded && !self)"));
-        assertTrue(legacy.contains("menu_modify_avatar).setVisible(self)"));
-        assertTrue(legacy.contains("checkBlackList(mProfileData.getUid())"));
-        assertTrue(legacy.contains("boolean visible = BlacklistPolicy.canToggle(mProfileData.getUid(), um.getUserId(), ban)"));
-        assertTrue(legacy.contains("item.setVisible(visible)"));
-        assertTrue(legacy.contains("mBlacklistTarget = mProfileData.getUid()"));
+        String legacy = text(MAIN.resolve("java/gov/anzong/androidnga/activity/ProfileActivity.kt"));
+        assertTrue(legacy.contains("val self = isCurrentProfile()"));
+        assertTrue(legacy.contains("hasCurrentProfile() && BlacklistPolicy.isSelf("));
+        assertTrue(legacy.contains("canSendMessage = loaded && !self"));
+        assertTrue(legacy.contains("canModifyAvatar = self"));
+        assertTrue(legacy.contains("um.checkBlackList(profile.uid)"));
+        assertTrue(legacy.contains("val visible = BlacklistPolicy.canToggle(profile.uid, um.userId, ban)"));
+        assertTrue(legacy.contains("canToggleBlacklist = banVisible"));
+        assertTrue(legacy.contains("mBlacklistTarget = profile.uid"));
         assertTrue(legacy.contains("mBlacklistWasBlocked = ban"));
         assertTrue(legacy.contains("um.checkBlackList(uid) != mBlacklistWasBlocked"));
         String defaults = text(MAIN.resolve("res/menu/menu_default.xml"));

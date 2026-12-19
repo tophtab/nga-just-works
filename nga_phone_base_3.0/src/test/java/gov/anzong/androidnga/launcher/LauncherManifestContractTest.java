@@ -97,8 +97,8 @@ public class LauncherManifestContractTest {
         assertEquals(0, miuix.getElementsByTagName("intent-filter").getLength());
         assertEquals(0, miuix.getElementsByTagName("meta-data").getLength());
         String source = Files.readString(modulePath(
-                "src/main/java/gov/anzong/androidnga/activity/MiuixMainActivity.java"));
-        assertTrue(source.contains("class MiuixMainActivity extends MainActivity"));
+                "src/main/java/gov/anzong/androidnga/activity/MiuixMainActivity.kt"));
+        assertTrue(source.contains("class MiuixMainActivity : MainActivity()"));
     }
 
     @Test

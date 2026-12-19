@@ -171,7 +171,7 @@ private fun FilterTab(
 
 private fun filterLabel(item: Any): String = when (item) {
     is User -> item.userId + "/" + item.nickName
-    is FilterKeyword -> item.keyword
+    is FilterKeyword -> item.keyword.orEmpty()
     else -> item.toString()
 }
 

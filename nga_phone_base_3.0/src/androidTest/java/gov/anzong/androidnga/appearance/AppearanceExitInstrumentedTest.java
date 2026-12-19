@@ -13,8 +13,8 @@ import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle;
 import gov.anzong.androidnga.activity.SettingsActivity;
 import gov.anzong.androidnga.base.util.PreferenceUtils;
 import gov.anzong.androidnga.common.PreferenceKey;
+import gov.anzong.androidnga.ui.settings.SettingsItem;
 import sp.phone.ui.fragment.SettingsFragment;
-import androidx.preference.ListPreference;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import sp.phone.theme.ThemeManager;
@@ -67,11 +67,10 @@ public class AppearanceExitInstrumentedTest {
                 });
                 SettingsFragment settings = (SettingsFragment) activity.getSupportFragmentManager()
                         .getFragments().stream().filter(item -> item instanceof SettingsFragment).findFirst().orElseThrow();
-                ListPreference preference = settings.findPreference(PreferenceKey.KEY_UI_STYLE);
-                assertNotNull(preference);
+                SettingsItem item = settings.findSettingItem(PreferenceKey.KEY_UI_STYLE);
+                assertTrue("Expected Choice setting for UI style", item instanceof SettingsItem.Choice);
                 String desired = miuix ? "miuix" : "classic";
-                assertTrue("Actual Settings acceptance must allow the changed appearance", preference.callChangeListener(desired));
-                preference.setValue(desired);
+                ((SettingsItem.Choice) item).getOnValueSelected().invoke(desired);
             });
             assertTrue("The old Settings Activity was not destroyed by normal exit", destroyed.await(8, TimeUnit.SECONDS));
             instrumentation.waitForIdleSync();

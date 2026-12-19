@@ -1,10 +1,9 @@
 package gov.anzong.androidnga.activity
 
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.*
 import org.junit.Test
-import org.w3c.dom.Element
+import sp.phone.ui.fragment.SettingsFragment
 
 /** Shared navigation/resource wiring only; not a device or pixel-rendering test. */
 class AboutNavigationContractTest {
@@ -13,33 +12,84 @@ class AboutNavigationContractTest {
     private val main = File(root, "nga_phone_base_3.0/src/main")
     private fun source(path: String) = File(main, "java/$path").readText()
 
+    private fun bottomSectionBlock(): String {
+        val buildSections = source("sp/phone/ui/fragment/SettingsFragment.kt")
+            .substringAfter("override fun buildSections(): List<SettingsSection>")
+            .substringBefore("override fun onImageDomainSaved()")
+        val lastIndex = buildSections.lastIndexOf("SettingsSection(")
+        assertTrue("SettingsFragment.buildSections() must define SettingsSection entries", lastIndex >= 0)
+        return buildSections.substring(lastIndex)
+    }
+
+    private fun extractSettingsItems(sectionBlock: String): List<Pair<String, String>> {
+        val pattern = Regex("""SettingsItem\.(\w+)\s*\(""")
+        val result = mutableListOf<Pair<String, String>>()
+        var searchStart = 0
+        while (true) {
+            val match = pattern.find(sectionBlock, searchStart) ?: break
+            val type = match.groupValues[1]
+            var depth = 1
+            var index = match.range.last + 1
+            while (index < sectionBlock.length && depth > 0) {
+                when (sectionBlock[index]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                index++
+            }
+            assertEquals("Unbalanced parentheses in SettingsItem.$type", 0, depth)
+            result += type to sectionBlock.substring(match.range.first, index)
+            searchStart = index
+        }
+        return result
+    }
+
     @Test fun aboutFollowsManualUpdateInTheSharedBottomSettingsGroup() {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File(main, "res/xml/settings.xml"))
-        val nodes = document.getElementsByTagName("PreferenceCategory")
-        val group = nodes.item(nodes.length - 1) as Element
-        val rows = (0 until group.childNodes.length).mapNotNull { group.childNodes.item(it) as? Element }
-        assertEquals(listOf("github_auto_check_updates", "github_check_updates", "about"),
-            rows.map { it.getAttribute("android:key") })
-        val about = rows.last()
-        assertEquals("Preference", about.tagName)
-        assertEquals("@string/about", about.getAttribute("android:title"))
-        assertEquals("false", about.getAttribute("android:persistent"))
-        assertFalse(about.hasAttribute("android:dependency"))
-        assertFalse(about.hasAttribute("android:fragment"))
-        assertFalse(about.hasAttribute("android:icon"))
+        assertEquals(
+            listOf("github_auto_check_updates", "github_check_updates", "about"),
+            SettingsFragment.BOTTOM_GROUP_KEYS,
+        )
+        val group = bottomSectionBlock()
+        assertTrue(
+            "Bottom section must be untitled",
+            Regex("""title\s*=\s*null\b""").containsMatchIn(group.substringBefore("items")),
+        )
+        val rows = extractSettingsItems(group)
+        val keyExprs = rows.map { (_, block) ->
+            Regex("""key\s*=\s*([^,\n]+)""").find(block)?.groupValues?.get(1)?.trim()
+        }
+        assertEquals(
+            listOf(
+                "PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES",
+                "PreferenceKey.KEY_GITHUB_CHECK_UPDATES",
+                "PreferenceKey.KEY_ABOUT",
+            ),
+            keyExprs,
+        )
+        val (aboutType, about) = rows.last()
+        assertEquals("Action", aboutType)
+        assertTrue(about.contains("title = getString(R.string.about)"))
+        assertFalse(about.contains("PreferenceUtils.putData"))
+        assertFalse(about.contains("enabled ="))
+        assertFalse(about.contains("openSubFragment"))
+        assertFalse(about.contains("openComposeFragment"))
+        assertFalse(about.contains("icon"))
     }
 
     @Test fun settingOpensTheExistingAboutActivityAndKeepsManualUpdateIndependent() {
         val keys = File(root, "lib_base_common/src/main/java/gov/anzong/androidnga/common/PreferenceKey.kt").readText()
         assertTrue(keys.contains("KEY_ABOUT = \"about\""))
-        val settings = source("sp/phone/ui/fragment/SettingsFragment.java")
-        val start = settings.indexOf("PreferenceKey.KEY_ABOUT.equals(preference.getKey())")
-        assertTrue("About needs its own preference click handler", start >= 0)
-        val block = settings.substring(start, settings.indexOf("return true;", start) + "return true;".length)
-        assertTrue(block.contains("new Intent(requireContext(), AboutActivity.class)"))
-        assertTrue(block.contains("startActivity("))
-        assertTrue(settings.contains("GithubUpdateDialog.checkManually(requireActivity())"))
+        val rows = extractSettingsItems(bottomSectionBlock())
+        val aboutBlock = rows.firstOrNull { (_, block) -> block.contains("PreferenceKey.KEY_ABOUT") }?.second
+        assertNotNull("About needs its own settings action item", aboutBlock)
+        assertTrue(aboutBlock!!.contains("onClick ="))
+        assertTrue(aboutBlock.contains("Intent(requireContext(), AboutActivity::class.java)"))
+        assertTrue(aboutBlock.contains("startActivity("))
+        assertFalse(aboutBlock.contains("GithubUpdateDialog"))
+        val manualBlock = rows.firstOrNull { (_, block) -> block.contains("PreferenceKey.KEY_GITHUB_CHECK_UPDATES") }?.second
+        assertNotNull("Manual update needs its own settings action item", manualBlock)
+        assertTrue(manualBlock!!.contains("GithubUpdateDialog.checkManually(requireActivity())"))
+        assertFalse(manualBlock.contains("AboutActivity"))
     }
 
     @Test fun homeNoLongerSuppliesOrRendersAnAboutFooter() {

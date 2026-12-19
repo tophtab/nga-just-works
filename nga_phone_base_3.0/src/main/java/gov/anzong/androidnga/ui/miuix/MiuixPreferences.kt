@@ -20,6 +20,3 @@ fun dismissSettingsDialog(fragment: androidx.fragment.app.Fragment, request: Miu
     MiuixPreferenceHost.forFragment(fragment)?.dismissSettingsDialog(request)
     request.dismiss()
 }
-
-internal fun androidx.preference.Preference.hasCustomSettingsDialog(): Boolean =
-    extras.getBoolean(EXTRA_CUSTOM_DIALOG, false)

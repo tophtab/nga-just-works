@@ -177,9 +177,6 @@ dependencies {
     implementation libs.kotlinx.coroutines.core
     implementation libs.kotlinx.coroutines.android
 
-    //noinspection KtxExtensionAvailable
-    implementation "androidx.preference:preference:$preference_version"
-
     // paging
     implementation "androidx.paging:paging-compose:$paging_version"
 
