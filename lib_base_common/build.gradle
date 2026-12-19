@@ -64,6 +64,8 @@ dependencies {
 
     // kotlin
     implementation "androidx.core:core-ktx:$core_ktx_version"
+    api libs.kotlinx.coroutines.core
+    api libs.kotlinx.coroutines.android
 
     //retrofit
     implementation 'com.squareup.retrofit2:retrofit:2.3.0'

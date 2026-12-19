@@ -163,7 +163,8 @@ public void inflate(int layout, Menu menu) {
             fields.append(f"public static final int {name}={value};")
         resource_body.append(f"public static class {kind} {{ {''.join(fields)} }}")
     add("gov.anzong.androidnga.R", "\n".join(resource_body))
-    binds = re.findall(r"@BindView\(R.id.(\w+)\)\s+public\s+(\w+)\s+\w+;", activity)
+    field_types = {field: kind for kind, field in re.findall(r"public\s+(\w+)\s+(\w+);", activity)}
+    binds = [(res_id, field_types[field]) for field, res_id in re.findall(r"(\w+)\s*=\s*findViewById\(R\.id\.(\w+)\);", activity) if field in field_types]
     layout_lines = ["android.view.ViewGroup root = new android.view.ViewGroup();",
                     "com.google.android.material.appbar.AppBarLayout bar = new com.google.android.material.appbar.AppBarLayout();",
                     "androidx.core.widget.NestedScrollView body = new androidx.core.widget.NestedScrollView();",
@@ -240,8 +241,6 @@ public void setValue(T value) { this.value = value; for (Observer<? super T> o :
 """)
     files["androidx.lifecycle.MutableLiveData"] = files["androidx.lifecycle.MutableLiveData"].replace("class MutableLiveData ", "class MutableLiveData<T> ")
     for name, target, body in [
-        ("butterknife.BindView", "ElementType.FIELD", "int value();"),
-        ("butterknife.OnClick", "ElementType.METHOD", "int value();"),
         ("com.alibaba.android.arouter.facade.annotation.Route", "ElementType.TYPE", "String path();"),
         ("androidx.annotation.NonNull", "{ElementType.FIELD,ElementType.METHOD,ElementType.PARAMETER}", ""),
         ("androidx.room.Entity", "ElementType.TYPE", "String tableName();"),
@@ -250,14 +249,6 @@ public void setValue(T value) { this.value = value; for (Observer<? super T> o :
         ("androidx.room.Ignore", "ElementType.CONSTRUCTOR", ""),
     ]:
         annotation(name, target, body)
-    add("butterknife.ButterKnife", """
-public static void bind(android.app.Activity activity) {
- try { for (java.lang.reflect.Field field : activity.getClass().getFields()) {
-  BindView bind = field.getAnnotation(BindView.class);
-  if (bind != null) field.set(activity, activity.findViewById(bind.value()));
- }} catch (ReflectiveOperationException error) { throw new AssertionError(error); }
-}
-""")
     add("com.alibaba.android.arouter.launcher.ARouter", """
 public static ARouter getInstance() { return new ARouter(); }
 public ARouter build(String path) { return this; }

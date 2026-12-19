@@ -163,6 +163,7 @@ public class AppendableAdapterBoundaryTest {
                     public void setOnClickListener(OnClickListener listener) {}
                     public void setOnLongClickListener(OnLongClickListener listener) {}
                     public void setBackgroundResource(int resource) {}
+                    @SuppressWarnings("unchecked") public <T extends View> T findViewById(int id) { return null; }
                 }
                 """);
         sources.put("android/view/ViewGroup.java", "package android.view; public class ViewGroup extends View {}");
@@ -232,8 +233,6 @@ public class AppendableAdapterBoundaryTest {
                     public int findLastCompletelyVisibleItemPosition() { return last; }
                 }
                 """);
-        sources.put("butterknife/BindView.java", "package butterknife; public @interface BindView { int value(); }");
-        sources.put("butterknife/ButterKnife.java", "package butterknife; public class ButterKnife { public static void bind(Object o, android.view.View v) {} }");
         sources.put("gov/anzong/androidnga/R.java", """
                 package gov.anzong.androidnga;
                 public final class R {

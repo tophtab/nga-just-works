@@ -29,13 +29,10 @@ import com.trello.rxlifecycle2.android.FragmentEvent;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment;
 
-import butterknife.BindView;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderCallbacks;
 import kotlin.Unit;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderShellKt;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderTabsState;
-import butterknife.ButterKnife;
-import butterknife.OnClick;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.Utils;
 import gov.anzong.androidnga.activity.fragment.ForumWebFragment;
@@ -72,24 +69,20 @@ import sp.phone.view.behavior.ScrollAwareFabBehavior;
 
 public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment {
 
-    @BindView(R.id.pager)
     public ViewPager mViewPager;
 
     private ArticlePagerAdapter mPagerAdapter;
 
     private ArticleListParam mRequestParam;
 
-    @BindView(R.id.tabs)
     public TabLayoutEx mTabLayout;
 
-    @BindView(R.id.appbar)
     public AppBarLayout mAppBarLayout;
 
     private static final String GOTO_TAG = "goto";
 
     private static final long CURRENT_PAGE_REFRESH_REPEAT_INTERVAL_MS = 5_000L;
 
-    @BindView(R.id.fab_post)
     public FloatingActionButton mFab;
 
     private LongPressRepeater mFabRefreshRepeater;
@@ -164,7 +157,13 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
 
     @Override
     public void onViewCreated(View view, @Nullable Bundle savedInstanceState) {
-        ButterKnife.bind(this, view);
+        mViewPager = view.findViewById(R.id.pager);
+        mTabLayout = view.findViewById(R.id.tabs);
+        mAppBarLayout = view.findViewById(R.id.appbar);
+        mFab = view.findViewById(R.id.fab_post);
+        if (mFab != null) {
+            mFab.setOnClickListener(v -> reply());
+        }
         bindReplyFabScroll();
         mPagerAdapter = new ArticlePagerAdapter(getChildFragmentManager(), mRequestParam);
         mPagerAdapter.updateReaderState(getActivityViewModel().getReaderSession().state());
@@ -299,7 +298,6 @@ public class ArticleTabFragment extends BaseRxFragment implements MiuixFragment 
         }
     }
 
-    @OnClick(R.id.fab_post)
     public void reply() {
         ArticleReplyNavigation navigation = getActivityViewModel().getReplyNavigation();
         ArticleReplyNavigation.Request request = navigation.begin(this);

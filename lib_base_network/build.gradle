@@ -33,7 +33,7 @@ kotlin {
 dependencies {
 
     testImplementation 'junit:junit:4.13.2'
-    testImplementation libs.kotlinx.coroutines.core
+    api libs.kotlinx.coroutines.core
 
     // retrofit
     implementation "com.squareup.retrofit2:retrofit:$retrofit_version"

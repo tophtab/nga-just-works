@@ -23,8 +23,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Objects;
 
-import butterknife.BindView;
-import butterknife.OnClick;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.LauncherSubActivity;
 import gov.anzong.androidnga.activity.TopicListActivity;
@@ -64,7 +62,6 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
     private static final String STATE_PROCESS = "board_tabs_process";
     private static final String PROCESS_TOKEN = java.util.UUID.randomUUID().toString();
 
-    @BindView(R.id.board_sub_tabs)
     public ComposeView mBoardSubTabsView;
 
     @Override public void onCreate(Bundle savedInstanceState) {
@@ -109,13 +106,10 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
 
     private LongPressRepeater mFabRefreshRepeater;
 
-    @BindView(R.id.fab_post)
     public FloatingActionButton mFab;
 
-    @BindView(R.id.appbar)
     public AppBarLayout mAppBarLayout;
 
-    @BindView(R.id.toolbar)
     public Toolbar mToolbar;
 
     @Override
@@ -317,6 +311,18 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
     }
 
     @Override
+    protected void bindViews(View view) {
+        super.bindViews(view);
+        mBoardSubTabsView = view.findViewById(R.id.board_sub_tabs);
+        mFab = view.findViewById(R.id.fab_post);
+        mAppBarLayout = view.findViewById(R.id.appbar);
+        mToolbar = view.findViewById(R.id.toolbar);
+        if (mFab != null) {
+            mFab.setOnClickListener(v -> startPostActivity());
+        }
+    }
+
+    @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         projectSubBoardConfirmation();
@@ -366,7 +372,6 @@ public class TopicListFragment extends TopicSearchFragment implements SubBoardSu
         onSubscriptionsChanged(false);
     }
 
-    @OnClick(R.id.fab_post)
     public void startPostActivity() {
         ARouter.getInstance()
                 .build(ARouterConstants.ACTIVITY_POST)

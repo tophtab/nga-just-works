@@ -23,11 +23,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.alibaba.android.arouter.launcher.ARouter;
 
-import butterknife.BindView;
-import butterknife.ButterKnife;
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderStyle;
-import butterknife.Unbinder;
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.activity.BaseActivity;
 import gov.anzong.androidnga.arouter.ARouterConstants;
@@ -68,21 +65,16 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
     private static final String TAG = ArticleListFragment.class.getSimpleName();
     private String mPostCommentResultKey;
 
-    @BindView(R.id.list)
     public RecyclerViewEx mListView;
     private FabRecyclerScrollBinding mFabScrollBinding;
 
-    @BindView(R.id.loading_view)
     public LoadingLayout mLoadingView;
 
-    @BindView(R.id.swipe_refresh)
     public SwipeRefreshLayout mSwipeRefreshLayout;
 
     private ArticleListAdapter mArticleAdapter;
 
     private AuthorLocationService.Page mAuthorLocations;
-
-    private Unbinder mViewBindings;
 
     private ThreadData mDeliveredData;
 
@@ -458,7 +450,9 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         mVoteViewGeneration++;
-        mViewBindings = ButterKnife.bind(this, view);
+        mListView = view.findViewById(R.id.list);
+        mLoadingView = view.findViewById(R.id.loading_view);
+        mSwipeRefreshLayout = view.findViewById(R.id.swipe_refresh);
         mLoadingView.bindToLifecycle(getViewLifecycleOwner());
         ((BaseActivity) getActivity()).setupToolbar();
         mArticleAdapter = new ArticleListAdapter(getContext(),getActivity().getSupportFragmentManager());
@@ -528,8 +522,9 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
         mDisplayedData = null;
         mDisplayedTopicOwner = null;
         mArticleAdapter = null;
-        if (mViewBindings != null) mViewBindings.unbind();
-        mViewBindings = null;
+        mListView = null;
+        mLoadingView = null;
+        mSwipeRefreshLayout = null;
         super.onDestroyView();
     }
 
