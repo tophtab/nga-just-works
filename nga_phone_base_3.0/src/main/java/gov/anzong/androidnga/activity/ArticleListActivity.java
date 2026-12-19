@@ -8,9 +8,6 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.alibaba.android.arouter.facade.annotation.Route;
-
-import gov.anzong.androidnga.arouter.ARouterConstants;
 import sp.phone.param.ArticleListParam;
 import sp.phone.param.ArticleLinkParser;
 import sp.phone.mvp.viewmodel.ArticleShareViewModel;
@@ -21,7 +18,6 @@ import sp.phone.ui.fragment.ArticleTabFragment;
 /**
  * 帖子详情页, 是否MD都用这个
  */
-@Route(path = ARouterConstants.ACTIVITY_TOPIC_CONTENT)
 public class ArticleListActivity extends BaseActivity {
 
     private ArticleListParam mRequestParam;

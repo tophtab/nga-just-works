@@ -2,7 +2,6 @@ package gov.anzong.androidnga.service
 
 import android.content.Context
 import androidx.appcompat.app.AlertDialog
-import com.alibaba.android.arouter.facade.annotation.Route
 import com.justwen.androidnga.base.service.api.IUserManagerService
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -10,7 +9,6 @@ import java.util.function.IntConsumer
 import sp.phone.common.UserManagerImpl
 import sp.phone.ui.fragment.dialog.LegacyMiuixDialog
 
-@Route(path = IUserManagerService.ROUTER_PATH)
 class UserManagerService : IUserManagerService {
 
     override fun showUserSwitchDialog(context: Context, callback: (() -> Unit)?) {
@@ -18,7 +16,7 @@ class UserManagerService : IUserManagerService {
         val users = manager.userList?.toList()
         if (users.isNullOrEmpty()) return
         val index = manager.activeUserIndex
-        val items = Array<CharSequence>(users.size) { i -> users[i].nickName }
+        val items = Array<CharSequence>(users.size) { i -> users[i].nickName.orEmpty() }
         val userIds = users.map { it.userId }
 
         fun activate(which: Int): Boolean {
@@ -44,8 +42,5 @@ class UserManagerService : IUserManagerService {
 
     override fun addUser(uid: String, cid: String, name: String) {
         UserManagerImpl.getInstance().addUser(uid, cid, name)
-    }
-
-    override fun init(context: Context?) {
     }
 }

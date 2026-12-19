@@ -9,7 +9,7 @@ import androidx.fragment.app.Fragment
 
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.AppRouter
 import com.justwent.androidnga.bu.UserManager
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 
@@ -79,7 +79,7 @@ class NavigationDrawerViewModel : ViewModel() {
     }
 
     fun startSearchActivity(activity: Activity) {
-        ARouter.getInstance()
+        AppRouter
             .build(ARouterConstants.ACTIVITY_SEARCH)
             .navigation(activity)
     }

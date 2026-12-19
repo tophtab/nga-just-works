@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
@@ -177,8 +177,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     private fun initTheme() {
-        val themeManager = ARouter.getInstance().build(IThemeManagerService.ROUTER_PATH)
-            .navigation() as IThemeManagerService
+        val themeManager = ServiceRegistry.get<IThemeManagerService>()
         setTheme(themeManager.getTheme())
     }
 

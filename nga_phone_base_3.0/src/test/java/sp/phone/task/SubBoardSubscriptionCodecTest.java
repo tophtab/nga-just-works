@@ -11,9 +11,9 @@ import org.junit.Test;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
-import io.reactivex.observers.TestObserver;
 import okhttp3.Authenticator;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -191,7 +191,7 @@ public class SubBoardSubscriptionCodecTest {
         fixture.deliver(200, "application/json", body);
         fixture.assertUnknown();
         assertTrue(body.closed);
-        Throwable error = fixture.observer.errors().get(0);
+        Throwable error = fixture.observer.errors.get(0);
         assertFalse(error.toString().contains("private-fixture"));
         assertNull(error.getCause());
     }
@@ -204,8 +204,8 @@ public class SubBoardSubscriptionCodecTest {
         for (int i = 0; i < codes.length; i++) {
             Fixture fixture = new Fixture();
             fixture.deliver(codes[i], "text/html", body("local rejection".getBytes(StandardCharsets.UTF_8)));
-            fixture.observer.assertNoValues().assertError(error -> error instanceof SubBoardSubscriptionClient.Failure
-                    && ((SubBoardSubscriptionClient.Failure) error).kind == kinds[indexOf(codes, fixture.status)]);
+            fixture.observer.assertNoValues();
+            fixture.observer.assertErrorKind(kinds[indexOf(codes, fixture.status)]);
             assertEquals(1, fixture.acquisitions);
         }
     }
@@ -229,21 +229,23 @@ public class SubBoardSubscriptionCodecTest {
     @Test
     public void callFactoryFailureIsSafePreSendFailureWithoutRawCause() {
         var client = new SubBoardSubscriptionClient(request -> { throw new IllegalStateException("private-fixture-url-cookie"); });
-        TestObserver<String> observer = client.post(request()).test();
-        observer.assertNoValues().assertError(error -> error instanceof SubBoardSubscriptionClient.Failure
-                && ((SubBoardSubscriptionClient.Failure) error).kind == SubBoardSubscriptionClient.Kind.PROTOCOL);
-        assertNull(observer.errors().get(0).getCause());
-        assertFalse(observer.errors().get(0).toString().contains("private-fixture"));
+        RecordingListener observer = new RecordingListener();
+        client.post(request()).enqueue(observer);
+        observer.assertNoValues();
+        observer.assertErrorKind(SubBoardSubscriptionClient.Kind.PROTOCOL);
+        assertNull(observer.errors.get(0).getCause());
+        assertFalse(observer.errors.get(0).toString().contains("private-fixture"));
     }
 
     @Test
     public void cancellationCancelsOwnedCallAndLateResponseCannotDeliverSuccess() throws Exception {
         Fixture fixture = new Fixture();
-        fixture.observer.dispose();
+        fixture.handle.cancel();
         assertTrue(fixture.call.cancelled);
         TrackingBody body = new TrackingBody(new Buffer().writeUtf8("late local response"), -1);
         fixture.deliver(200, "application/json; charset=UTF-8", body);
-        fixture.observer.assertNoValues().assertNoErrors();
+        fixture.observer.assertNoValues();
+        fixture.observer.assertNoErrors();
         assertTrue(body.closed);
         assertEquals(1, fixture.acquisitions);
     }
@@ -267,22 +269,36 @@ public class SubBoardSubscriptionCodecTest {
         return builder.build();
     }
 
+    private static final class RecordingListener implements SubBoardSubscriptionClient.Listener {
+        final List<String> values = new ArrayList<>();
+        final List<SubBoardSubscriptionClient.Failure> errors = new ArrayList<>();
+        @Override public void onSuccess(String text) { values.add(text); }
+        @Override public void onError(SubBoardSubscriptionClient.Failure failure) { errors.add(failure); }
+        void assertNoValues() { assertTrue("Expected no values but got " + values, values.isEmpty()); }
+        void assertNoErrors() { assertTrue("Expected no errors but got " + errors, errors.isEmpty()); }
+        void assertErrorKind(SubBoardSubscriptionClient.Kind expected) {
+            assertEquals("Expected single error", 1, errors.size());
+            assertEquals(expected, errors.get(0).kind);
+        }
+    }
+
     private static final class Fixture {
         int acquisitions;
         int status;
         final LocalCall call = new LocalCall(request());
-        final TestObserver<String> observer = new SubBoardSubscriptionClient(request -> {
+        final RecordingListener observer = new RecordingListener();
+        final SubBoardSubscriptionClient.Cancellable handle = new SubBoardSubscriptionClient(request -> {
             acquisitions++;
             return call;
-        }).post(request()).test();
+        }).post(request()).enqueue(observer);
         void deliver(int code, String contentType, ResponseBody body) throws IOException {
             status = code;
             call.callback.onResponse(call, response(code, contentType, body));
         }
         void assertUnknown() {
-            observer.assertNoValues().assertError(error -> error instanceof SubBoardSubscriptionClient.Failure
-                    && ((SubBoardSubscriptionClient.Failure) error).kind == SubBoardSubscriptionClient.Kind.UNKNOWN);
-            String message = observer.errors().get(0).getMessage();
+            observer.assertNoValues();
+            observer.assertErrorKind(SubBoardSubscriptionClient.Kind.UNKNOWN);
+            String message = observer.errors.get(0).getMessage();
             assertTrue(message.contains("结果未知"));
             assertTrue(message.contains("不要立即重试"));
             assertEquals(1, acquisitions);

@@ -39,10 +39,6 @@ public abstract class BasePresenter<T extends BaseMvpFragment, E extends BaseMod
         if (mBaseModel == null) {
             mBaseModel = onCreateModel();
         }
-        if (mBaseModel != null && mBaseView != null) {
-            mBaseModel.setLifecycleProvider(mBaseView.getLifecycleProvider());
-        }
-
     }
 
     @OnLifecycleEvent(Lifecycle.Event.ON_DESTROY)
@@ -66,9 +62,6 @@ public abstract class BasePresenter<T extends BaseMvpFragment, E extends BaseMod
 
     public void attachView(T view) {
         mBaseView = view;
-        if (mBaseModel != null) {
-            mBaseModel.setLifecycleProvider(view.getLifecycleProvider());
-        }
     }
 
     public void detachView() {

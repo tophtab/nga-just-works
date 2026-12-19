@@ -5,22 +5,31 @@ import android.content.Context;
 
 import androidx.annotation.NonNull;
 
+import com.bumptech.glide.Glide;
 import com.bumptech.glide.GlideBuilder;
-import com.bumptech.glide.annotation.GlideModule;
 import com.bumptech.glide.load.DecodeFormat;
 import com.bumptech.glide.load.engine.cache.InternalCacheDiskCacheFactory;
 import com.bumptech.glide.load.engine.cache.LruResourceCache;
-import com.bumptech.glide.module.AppGlideModule;
 import com.bumptech.glide.request.RequestOptions;
 
 /**
+ * Configures Glide without compile-time annotation processing (GlideApp / glide:compiler).
+ *
  * @author Justwen
  */
-@GlideModule
-public class CustomGlideModule extends AppGlideModule {
+public final class CustomGlideModule {
 
-    @Override
-    public void applyOptions(Context context, @NonNull GlideBuilder builder) {
+    private CustomGlideModule() {
+    }
+
+    public static void init(@NonNull Context context) {
+        Context appContext = context.getApplicationContext();
+        GlideBuilder builder = new GlideBuilder();
+        applyOptions(appContext, builder);
+        Glide.init(appContext, builder);
+    }
+
+    public static void applyOptions(@NonNull Context context, @NonNull GlideBuilder builder) {
         ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (am != null) {
             int memoryCacheSize = 1024 * 1024 * am.getMemoryClass() / 3;

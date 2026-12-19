@@ -19,6 +19,7 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.widget.ImageView;
 
+import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 
 import org.apache.commons.io.FilenameUtils;
@@ -31,7 +32,6 @@ import java.util.zip.ZipFile;
 
 import gov.anzong.androidnga.R;
 import gov.anzong.androidnga.base.util.ContextUtils;
-import gov.anzong.androidnga.util.GlideApp;
 import sp.phone.common.PhoneConfiguration;
 
 public class ImageUtils {
@@ -440,7 +440,7 @@ public class ImageUtils {
             sDefaultAvatar = new BitmapDrawable(context.getResources(), ImageUtils.toRoundCorner(defaultAvatar, 2));
         }
         // Keep requests with this avatar's screen even while the global current Activity changes.
-        GlideApp.with(imageView)
+        Glide.with(imageView)
                 .load(url)
                 .placeholder(sDefaultAvatar)
                 .circleCrop()
@@ -464,7 +464,7 @@ public class ImageUtils {
             Bitmap defaultAvatar = BitmapFactory.decodeResource(context.getResources(), com.justwen.androidnga.module.message.R.drawable.default_avatar);
             sDefaultAvatar = new BitmapDrawable(context.getResources(), ImageUtils.toRoundCorner(defaultAvatar, 2));
         }
-        GlideApp.with(ContextUtils.getContext())
+        Glide.with(ContextUtils.getContext())
                 .load(url)
                 .placeholder(sDefaultAvatar)
                 .diskCacheStrategy(DiskCacheStrategy.RESOURCE)

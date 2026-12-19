@@ -48,7 +48,6 @@ dependencies {
     api "androidx.compose.material3:material3-android:$compose_material3_version"
     api "androidx.compose.material:material-icons-core:$compose_material_icons_version"
     debugApi "androidx.compose.ui:ui-tooling:$compose_ui_version"
-    implementation 'com.alibaba:arouter-api:1.5.2'
 
     api "io.coil-kt:coil-compose:2.5.0"
 
@@ -64,7 +63,7 @@ dependencies {
     api "top.yukonga.miuix.kmp:miuix-icons:$miuix_version"
     // Builds the host options menu for Miuix top app bars with the same item semantics as the
     // classic AppCompat toolbar.
-    implementation "androidx.appcompat:appcompat:$appcompat_version"
+    api "androidx.appcompat:appcompat:$appcompat_version"
     implementation project(':lib_base_service_api')
     implementation project(':lib_base_common')
 

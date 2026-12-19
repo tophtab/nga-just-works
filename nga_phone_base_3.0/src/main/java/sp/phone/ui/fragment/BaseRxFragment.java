@@ -1,18 +1,12 @@
 package sp.phone.ui.fragment;
 
-import android.os.Bundle;
-import android.view.View;
+import androidx.annotation.NonNull;
 
-import androidx.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 
-import com.trello.rxlifecycle2.LifecycleProvider;
-import com.trello.rxlifecycle2.android.FragmentEvent;
-
-import io.reactivex.annotations.NonNull;
-import sp.phone.rxjava.BaseSubscriber;
 import sp.phone.rxjava.RxBus;
 import sp.phone.rxjava.RxEvent;
-import sp.phone.rxjava.RxLifecycleProvider;
 
 /**
  * Created by Justwen on 2017/11/27.
@@ -20,84 +14,38 @@ import sp.phone.rxjava.RxLifecycleProvider;
 
 public class BaseRxFragment extends BaseFragment {
 
-    private RxLifecycleProvider mRxLifecycleProvider = new RxLifecycleProvider();
-
-    @Override
-    public void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        mRxLifecycleProvider.onNext(FragmentEvent.CREATE);
-    }
-
-    @Override
-    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
-        mRxLifecycleProvider.onNext(FragmentEvent.CREATE_VIEW);
-    }
-
-    @Override
-    public void onStart() {
-        super.onStart();
-        mRxLifecycleProvider.onNext(FragmentEvent.START);
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        mRxLifecycleProvider.onNext(FragmentEvent.RESUME);
-    }
+    private final List<RxBus.Subscription> mDetachSubscriptions = new ArrayList<>();
+    private final List<RxBus.Subscription> mPauseSubscriptions = new ArrayList<>();
 
     @Override
     public void onPause() {
-        mRxLifecycleProvider.onNext(FragmentEvent.PAUSE);
+        clearSubscriptions(mPauseSubscriptions);
         super.onPause();
     }
 
     @Override
-    public void onStop() {
-        mRxLifecycleProvider.onNext(FragmentEvent.STOP);
-        super.onStop();
-    }
-
-    @Override
-    public void onDestroyView() {
-        mRxLifecycleProvider.onNext(FragmentEvent.DESTROY_VIEW);
-        super.onDestroyView();
-    }
-
-    @Override
-    public void onDestroy() {
-        mRxLifecycleProvider.onNext(FragmentEvent.DESTROY);
-        super.onDestroy();
-    }
-
-    @Override
     public void onDetach() {
-        mRxLifecycleProvider.onNext(FragmentEvent.DETACH);
+        clearSubscriptions(mPauseSubscriptions);
+        clearSubscriptions(mDetachSubscriptions);
         super.onDetach();
     }
 
     protected void registerRxBus() {
-        registerRxBus(FragmentEvent.DETACH);
+        mDetachSubscriptions.add(RxBus.getInstance().subscribe(RxEvent.class, this::accept));
     }
 
-    protected void registerRxBus(FragmentEvent event) {
-        RxBus.getInstance().register(RxEvent.class)
-                .compose(mRxLifecycleProvider.bindUntilEvent(event))
-                .subscribe(new BaseSubscriber<RxEvent>() {
-                    @Override
-                    public void onNext(@NonNull RxEvent rxEvent) {
-                        accept(rxEvent);
-                    }
-                });
-
+    protected void registerRxBusUntilPause() {
+        mPauseSubscriptions.add(RxBus.getInstance().subscribe(RxEvent.class, this::accept));
     }
 
     protected void accept(@NonNull RxEvent rxEvent) {
 
     }
 
-    public LifecycleProvider<FragmentEvent> getLifecycleProvider() {
-        return mRxLifecycleProvider;
+    private static void clearSubscriptions(List<RxBus.Subscription> subscriptions) {
+        for (RxBus.Subscription subscription : subscriptions) {
+            subscription.cancel();
+        }
+        subscriptions.clear();
     }
-
 }

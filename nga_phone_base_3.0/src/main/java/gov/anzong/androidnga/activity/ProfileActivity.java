@@ -22,10 +22,9 @@ import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 
-import com.alibaba.android.arouter.facade.annotation.Route;
-import com.alibaba.android.arouter.launcher.ARouter;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
+import com.justwen.androidnga.base.router.AppRouter;
 
 import java.util.List;
 import java.util.Objects;
@@ -64,7 +63,6 @@ import sp.phone.util.ImageUtils;
 import sp.phone.util.StringUtils;
 import sp.phone.view.webview.WebViewEx;
 
-@Route(path = ARouterConstants.ACTIVITY_PROFILE)
 public class ProfileActivity extends BaseActivity implements OnHttpCallBack<ProfileData> {
 
     private static final String TAG = "ProfileActivity";
@@ -659,7 +657,7 @@ public class ProfileActivity extends BaseActivity implements OnHttpCallBack<Prof
     }
 
     private void sendShortMessage() {
-        ARouter.getInstance()
+        AppRouter
                 .build(ARouterConstants.ACTIVITY_MESSAGE_POST)
                 .withString("to", mProfileData.getUserName())
                 .withString(ParamKey.KEY_ACTION, "new")

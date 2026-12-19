@@ -1,33 +1,66 @@
 package sp.phone.task;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
-import com.trello.rxlifecycle2.LifecycleProvider;
-import com.trello.rxlifecycle2.android.FragmentEvent;
+
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import gov.anzong.androidnga.common.util.ForumUtils;
 import gov.anzong.androidnga.http.OnHttpCallBack;
-import io.reactivex.Observable;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.annotations.NonNull;
-import io.reactivex.schedulers.Schedulers;
 import okhttp3.Request;
 import sp.phone.common.User;
 import sp.phone.common.UserManagerImpl;
 import sp.phone.mvp.model.entity.SubBoard;
-import sp.phone.rxjava.BaseSubscriber;
 
 /** BOARD.SUBSCRIPTION.SET. One-shot transport; subscription operations own completion lifetime. */
 public class SubscribeSubBoardTask {
+    private static volatile Executor sIoExecutor;
+    private static volatile Executor sMainExecutor;
+
+    private static final class DefaultExecutors {
+        static final Executor IO = Executors.newCachedThreadPool(runnable -> {
+            Thread thread = new Thread(runnable, "sub-board-subscription");
+            thread.setDaemon(true);
+            return thread;
+        });
+        static final Executor MAIN = new Executor() {
+            private volatile Handler handler;
+
+            @Override
+            public void execute(Runnable command) {
+                Handler mainHandler = handler;
+                if (mainHandler == null) {
+                    mainHandler = new Handler(Looper.getMainLooper());
+                    handler = mainHandler;
+                }
+                mainHandler.post(command);
+            }
+        };
+    }
+
+    public static void setExecutorsForTest(Executor ioExecutor, Executor mainExecutor) {
+        sIoExecutor = ioExecutor;
+        sMainExecutor = mainExecutor;
+    }
+
+    private static Executor ioExecutor() {
+        Executor override = sIoExecutor;
+        return override != null ? override : DefaultExecutors.IO;
+    }
+
+    private static Executor mainExecutor() {
+        Executor override = sMainExecutor;
+        return override != null ? override : DefaultExecutors.MAIN;
+    }
+
     private SubBoardSubscriptionClient mService;
     public SubscribeSubBoardTask() {
         mService = new SubBoardSubscriptionClient();
-    }
-
-    /** Compatible facade; the operation lifetime deliberately is not a fragment lifecycle. */
-    public SubscribeSubBoardTask(LifecycleProvider<FragmentEvent> ignored) {
-        this();
     }
 
     /** Applies the captured target, independent of a switch's transient UI state. */
@@ -55,30 +88,34 @@ public class SubscribeSubBoardTask {
         }
     }
 
-    private void observe(Observable<String> response, OnHttpCallBack<String> callBack, String successMessage) {
-        response.subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                .subscribe(new BaseSubscriber<String>() {
-                    @Override public void onError(@NonNull Throwable throwable) {
-                        callBack.onError(SubBoardSubscriptionClient.failure(throwable, true).getMessage());
-                    }
-                    @Override public void onNext(@NonNull String text) {
-                        JSONObject envelope = parseEnvelope(text);
-                        if (isSuccessfulResponse(envelope)) {
-                            callBack.onSuccess(successMessage);
-                        } else if (envelope != null && envelope.containsKey("error")) {
-                            callBack.onError(rejectionMessage(envelope.get("error")));
+    private static void observe(SubBoardSubscriptionClient.Submission submission,
+                                OnHttpCallBack<String> callBack, String successMessage) {
+        Executor main = mainExecutor();
+        ioExecutor().execute(() -> submission.enqueue(new SubBoardSubscriptionClient.Listener() {
+            @Override public void onError(SubBoardSubscriptionClient.Failure failure) {
+                String message = SubBoardSubscriptionClient.failure(failure, true).getMessage();
+                main.execute(() -> callBack.onError(message));
+            }
+            @Override public void onSuccess(String text) {
+                main.execute(() -> {
+                    JSONObject envelope = parseEnvelope(text);
+                    if (isSuccessfulResponse(envelope)) {
+                        callBack.onSuccess(successMessage);
+                    } else if (envelope != null && envelope.containsKey("error")) {
+                        callBack.onError(rejectionMessage(envelope.get("error")));
+                    } else {
+                        JSONObject data = data(envelope);
+                        if (data != null && data.containsKey("error")) {
+                            callBack.onError(rejectionMessage(data.get("error")));
                         } else {
-                            JSONObject data = data(envelope);
-                            if (data != null && data.containsKey("error")) {
-                                callBack.onError(rejectionMessage(data.get("error")));
-                            } else {
-                                // HTTP 200, HTML, malformed/unknown data and incidental text do not
-                                // confirm this write. Retain the last saved value and release pending.
-                                callBack.onError(SubBoardSubscriptionClient.UNKNOWN_MESSAGE);
-                            }
+                            // HTTP 200, HTML, malformed/unknown data and incidental text do not
+                            // confirm this write. Retain the last saved value and release pending.
+                            callBack.onError(SubBoardSubscriptionClient.UNKNOWN_MESSAGE);
                         }
                     }
                 });
+            }
+        }));
     }
 
     private static JSONObject parseEnvelope(String response) {

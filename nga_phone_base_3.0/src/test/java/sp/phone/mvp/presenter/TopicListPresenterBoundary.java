@@ -54,8 +54,8 @@ final class TopicListPresenterBoundary {
         for (String name : List.of("sp.phone.mvp.presenter.TopicListPresenter", "sp.phone.param.TopicListParam",
                 "gov.anzong.androidnga.base.util.ContextUtils", "gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel",
                 "androidx.lifecycle.MutableLiveData", "androidx.lifecycle.ViewModel", "androidx.fragment.app.Fragment",
-                "gov.anzong.androidnga.http.OnHttpCallBack", "io.reactivex.Observable", "io.reactivex.android.schedulers.AndroidSchedulers",
-                "com.alibaba.android.arouter.facade.Postcard", "kotlin.Unit")) {
+                "gov.anzong.androidnga.http.OnHttpCallBack",
+                "com.justwen.androidnga.base.router.RouteRequest", "kotlin.Unit")) {
             Class<?> type = Class.forName(name, false, TopicListPresenterBoundary.class.getClassLoader());
             if (type.getProtectionDomain().getCodeSource() != null) {
                 paths.add(Paths.get(type.getProtectionDomain().getCodeSource().getLocation().toURI()));

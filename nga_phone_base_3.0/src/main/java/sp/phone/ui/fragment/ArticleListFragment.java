@@ -21,7 +21,7 @@ import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
-import com.alibaba.android.arouter.launcher.ARouter;
+import com.justwen.androidnga.base.router.AppRouter;
 
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeKt;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderStyle;
@@ -120,7 +120,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
                         showToast(R.string.cannot_eidt_comment);
                         break;
                     } else {
-                        ARouter.getInstance()
+                        AppRouter
                                 .build(ARouterConstants.ACTIVITY_POST)
                                 .withString(ParamKey.KEY_PID, pidStr)
                                 .withString(ParamKey.KEY_TID, tidStr)
@@ -149,7 +149,7 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
                     }
                     break;
                 case R.id.menu_show_this_person_only:
-                    ARouter.getInstance()
+                    AppRouter
                             .build(ARouterConstants.ACTIVITY_TOPIC_CONTENT)
                             .withString("tab", "1")
                             .withInt(ParamKey.KEY_TID, tid)
@@ -302,7 +302,6 @@ public class ArticleListFragment extends BaseMvpFragment<ArticleListPresenter> i
             ArticleReaderSession session = getReaderViewModel().initializeReader(mRequestParam);
             if (mRequestParam.readerGeneration == 0 || session.isUnbound()) mRequestParam.readerGeneration = session.state().generation;
         }
-        registerRxBus();
 
         initData();
         super.onCreate(savedInstanceState);

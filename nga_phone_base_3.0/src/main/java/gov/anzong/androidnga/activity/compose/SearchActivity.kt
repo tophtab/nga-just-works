@@ -60,14 +60,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
-import com.alibaba.android.arouter.facade.annotation.Route
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
 import com.justwen.androidnga.ui.compose.widget.ClassicRetryAction
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.arouter.ARouterConstants
 
-@Route(path = ARouterConstants.ACTIVITY_SEARCH)
 class SearchActivity : BaseComposeActivity() {
 
     private val viewModel: SearchViewModel by lazy {

@@ -158,7 +158,7 @@ object UserManager {
 
     fun getCookie(user: User? = activeUser): String {
         user?.let {
-            if (it.cid.isNotEmpty() && it.userId.isNotEmpty()) {
+            if (!it.cid.isNullOrEmpty() && it.userId.isNotEmpty()) {
                 return "ngaPassportUid=" + it.userId + "; ngaPassportCid=" + it.cid
             }
         }

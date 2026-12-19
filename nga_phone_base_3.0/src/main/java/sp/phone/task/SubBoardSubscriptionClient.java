@@ -10,11 +10,11 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.reactivex.Observable;
-import io.reactivex.ObservableEmitter;
 import okhttp3.Authenticator;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -58,42 +58,66 @@ public final class SubBoardSubscriptionClient {
                 .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE).build();
     }
 
-    public Observable<String> post(Request request) {
-        return Observable.create(emitter -> {
+    public interface Cancellable {
+        void cancel();
+    }
+
+    public interface Listener {
+        void onSuccess(String text);
+        void onError(Failure failure);
+    }
+
+    public interface Submission {
+        Cancellable enqueue(Listener listener);
+    }
+
+    public Submission post(Request request) {
+        return listener -> {
+            AtomicBoolean disposed = new AtomicBoolean(false);
+            AtomicReference<Call> ownedCall = new AtomicReference<>();
+            Cancellable handle = () -> {
+                if (disposed.compareAndSet(false, true)) {
+                    Call active = ownedCall.getAndSet(null);
+                    if (active != null) active.cancel();
+                }
+            };
             boolean possibleSend = false;
             try {
                 Call call = calls.newCall(request);
-                emitter.setCancellable(call::cancel);
-                if (emitter.isDisposed()) return;
+                ownedCall.set(call);
+                if (disposed.get()) {
+                    call.cancel();
+                    return handle;
+                }
                 // Enqueue is the conservative possible-send boundary. Interceptor timeouts cannot
                 // prove that a write was not sent; cancellation must not be treated as rejection.
                 possibleSend = true;
                 call.enqueue(new Callback() {
                     @Override public void onFailure(Call call, IOException error) {
-                        emitFailure(emitter, error, true);
+                        emitFailure(disposed, listener, error, true);
                     }
                     @Override public void onResponse(Call call, Response response) {
                         try (Response owned = response) {
-                            if (emitter.isDisposed()) return;
+                            if (disposed.get()) return;
                             classifyHttp(owned.code());
                             String text = decode(owned);
-                            if (!emitter.isDisposed()) {
-                                emitter.onNext(text);
-                                emitter.onComplete();
+                            if (disposed.compareAndSet(false, true)) {
+                                listener.onSuccess(text);
                             }
                         } catch (Exception error) {
-                            emitFailure(emitter, error, true);
+                            emitFailure(disposed, listener, error, true);
                         }
                     }
                 });
             } catch (Exception error) {
-                emitFailure(emitter, error, possibleSend);
+                emitFailure(disposed, listener, error, possibleSend);
             }
-        });
+            return handle;
+        };
     }
 
-    private static void emitFailure(ObservableEmitter<String> emitter, Throwable error, boolean possibleSend) {
-        if (!emitter.isDisposed()) emitter.tryOnError(failure(error, possibleSend));
+    private static void emitFailure(AtomicBoolean disposed, Listener listener, Throwable error, boolean possibleSend) {
+        if (disposed.compareAndSet(false, true)) listener.onError(failure(error, possibleSend));
     }
 
     public enum Kind { AUTH, ACCESS, RATE_LIMIT, PROTOCOL, UNKNOWN }

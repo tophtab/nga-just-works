@@ -73,10 +73,8 @@ public class SubBoardSubscriptionTransportTest {
                 "nga_phone_base_3.0/src/main/java/sp/phone/task/SubBoardSubscriptionOperations.java",
                 "nga_phone_base_3.0/src/main/java/sp/phone/task/SubscribeSubBoardTask.java",
                 "nga_phone_base_3.0/src/main/java/sp/phone/task/SubBoardSubscriptionClient.java",
-                "nga_phone_base_3.0/src/main/java/sp/phone/rxjava/BaseSubscriber.java",
                 "lib_base_common/src/main/java/gov/anzong/androidnga/common/util/ForumUtils.java",
                 "lib_base_network/src/main/java/com/justwen/androidnga/base/network/retrofit/RetrofitHelper.java",
-                "lib_base_network/src/main/java/com/justwen/androidnga/base/network/retrofit/RetrofitService.java",
                 "lib_base_network/src/main/java/com/justwen/androidnga/base/network/retrofit/converter/JsonStringConvertFactory.java")) {
             command.add(root.resolve(source).toString());
         }
@@ -296,10 +294,8 @@ public class SubBoardSubscriptionTransportTest {
             }
         }
         for (String name : List.of(
-                "com.alibaba.fastjson2.JSON", "io.reactivex.Observable",
-                "io.reactivex.android.schedulers.AndroidSchedulers", "org.reactivestreams.Subscription",
-                "com.trello.rxlifecycle2.LifecycleProvider", "com.trello.rxlifecycle2.android.FragmentEvent",
-                "retrofit2.Retrofit", "retrofit2.adapter.rxjava2.RxJava2CallAdapterFactory",
+                "com.alibaba.fastjson2.JSON",
+                "retrofit2.Retrofit",
                 "okhttp3.OkHttpClient", "okio.Buffer", "kotlin.Unit", "org.apache.commons.io.IOUtils",
                 "gov.anzong.androidnga.common.base.JavaBean", "gov.anzong.androidnga.http.OnHttpCallBack",
                 "gov.anzong.androidnga.base.util.StringUtils", "gov.anzong.androidnga.common.PreferenceKey",
@@ -400,16 +396,8 @@ public class SubBoardSubscriptionTransportTest {
             import java.util.Map;
             import javax.net.SocketFactory;
             import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
-            import com.trello.rxlifecycle2.LifecycleProvider;
-            import com.trello.rxlifecycle2.LifecycleTransformer;
-            import com.trello.rxlifecycle2.RxLifecycle;
-            import com.trello.rxlifecycle2.android.FragmentEvent;
             import gov.anzong.androidnga.base.util.ContextUtils;
             import gov.anzong.androidnga.http.OnHttpCallBack;
-            import io.reactivex.Observable;
-            import io.reactivex.android.plugins.RxAndroidPlugins;
-            import io.reactivex.plugins.RxJavaPlugins;
-            import io.reactivex.schedulers.Schedulers;
             import okhttp3.Call;
             import okhttp3.EventListener;
             import okhttp3.OkHttpClient;
@@ -430,10 +418,8 @@ public class SubBoardSubscriptionTransportTest {
                     return run(domains,1,0,false,false,origin);
                 }
                 private static Map<String,Object> run(String[] domains,int index,int type,boolean target,boolean switchAfterCapture,String invalidOrigin) throws Exception {
-                    io.reactivex.schedulers.TestScheduler io=new io.reactivex.schedulers.TestScheduler();
-                    RxJavaPlugins.setIoSchedulerHandler(ignored -> io);
-                    RxAndroidPlugins.setInitMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
-                    RxAndroidPlugins.setMainThreadSchedulerHandler(ignored -> Schedulers.trampoline());
+                    java.util.ArrayDeque<Runnable> ioQueue=new java.util.ArrayDeque<>();
+                    SubscribeSubBoardTask.setExecutorsForTest(ioQueue::add, Runnable::run);
                     ContextUtils.domains=domains.clone();
                     RetrofitHelper.setCookieProvider(() -> ""); // Deliberately no session/credentials.
                     RetrofitHelper helper=RetrofitHelper.getInstance();
@@ -441,11 +427,7 @@ public class SubBoardSubscriptionTransportTest {
                     helper.setUserAgent("fixture-UA-a");
                     sp.phone.common.UserManagerImpl.reads=0;
                     sp.phone.common.UserManagerImpl.active=switchAfterCapture ? new sp.phone.common.User("17","fixture-session-a") : null;
-                    SubscribeSubBoardTask task=new SubscribeSubBoardTask(new LifecycleProvider<FragmentEvent>() {
-                        public Observable<FragmentEvent> lifecycle() { return Observable.never(); }
-                        public <T> LifecycleTransformer<T> bindUntilEvent(FragmentEvent event) { return RxLifecycle.bindUntilEvent(lifecycle(),event); }
-                        public <T> LifecycleTransformer<T> bindToLifecycle() { return bindUntilEvent(FragmentEvent.DETACH); }
-                    });
+                    SubscribeSubBoardTask task=new SubscribeSubBoardTask();
                     Field serviceField=SubscribeSubBoardTask.class.getDeclaredField("mService");
                     serviceField.setAccessible(true);
                     Field callsField=SubBoardSubscriptionClient.class.getDeclaredField("calls");
@@ -495,7 +477,7 @@ public class SubBoardSubscriptionTransportTest {
                         sp.phone.common.UserManagerImpl.active=new sp.phone.common.User("18","fixture-session-b");
                         helper.setUserAgent("fixture-UA-b"); ContextUtils.selectDomain(4);
                     }
-                    io.triggerActions();
+                    while (!ioQueue.isEmpty()) ioQueue.removeFirst().run();
                     if (!done.await(10,java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("No local transport callback");
                     result.put("accountReads",sp.phone.common.UserManagerImpl.reads);
                     sp.phone.common.UserManagerImpl.active=null;

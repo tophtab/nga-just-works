@@ -12,13 +12,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.alibaba.android.arouter.facade.annotation.Route
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.TabletSplit
@@ -34,7 +32,6 @@ import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.RecentReplyInfo
 import sp.phone.param.ParamKey
 
-@Route(path = ARouterConstants.ACTIVITY_NOTIFICATION)
 class RecentNotificationActivity : BaseComposeActivity() {
 
     override val useMaterial3Classic: Boolean

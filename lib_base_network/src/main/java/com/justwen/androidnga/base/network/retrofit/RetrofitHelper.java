@@ -21,7 +21,6 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import retrofit2.Retrofit;
-import retrofit2.adapter.rxjava2.RxJava2CallAdapterFactory;
 
 /**
  * Created by Justwen on 2017/10/10.
@@ -95,7 +94,6 @@ public class RetrofitHelper {
         return new Retrofit.Builder()
                 .baseUrl(baseUrl)
                 .addConverterFactory(JsonStringConvertFactory.create())
-                .addCallAdapterFactory(RxJava2CallAdapterFactory.create())
                 .client(builder.build())
                 .build();
     }
@@ -148,29 +146,8 @@ public class RetrofitHelper {
         return mRetrofit.create(service);
     }
 
-    public RetrofitService getService() {
-        return mRetrofit.create(RetrofitService.class);
-    }
-
     public RetrofitServiceKt getServiceKt() {
         return mRetrofit.create(RetrofitServiceKt.class);
-    }
-
-    public static RetrofitService getAuthCodeService() {
-        return new Retrofit.Builder()
-                .baseUrl(URL_NGA_BASE_CC)
-                .addCallAdapterFactory(RxJava2CallAdapterFactory.create())
-                .build()
-                .create(RetrofitService.class);
-    }
-
-    public static RetrofitService getDefault() {
-        return new Retrofit.Builder()
-                .baseUrl(URL_NGA_BASE_CC)
-                .addConverterFactory(JsonStringConvertFactory.create())
-                .addCallAdapterFactory(RxJava2CallAdapterFactory.create())
-                .build()
-                .create(RetrofitService.class);
     }
 
     private static class SingleTonHolder {

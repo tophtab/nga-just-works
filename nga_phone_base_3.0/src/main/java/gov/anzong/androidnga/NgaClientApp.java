@@ -11,7 +11,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixToast;
 import android.os.Process;
 import android.webkit.WebView;
 
-import com.alibaba.android.arouter.launcher.ARouter;
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper;
 import com.justwen.androidnga.cloud.CloudServerManager;
 import com.justwent.androidnga.bu.UserManager;
@@ -22,6 +21,7 @@ import java.io.File;
 import java.io.IOException;
 
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel;
+import gov.anzong.androidnga.arouter.AppRouterRegistry;
 import gov.anzong.androidnga.base.logger.Logger;
 import gov.anzong.androidnga.base.util.ContextUtils;
 import gov.anzong.androidnga.base.util.PreferenceUtils;
@@ -32,6 +32,7 @@ import gov.anzong.androidnga.common.util.ReflectUtils;
 import gov.anzong.androidnga.db.AppDatabase;
 import gov.anzong.androidnga.launcher.LauncherIconManager;
 import gov.anzong.androidnga.ui.TabletSplit;
+import gov.anzong.androidnga.util.CustomGlideModule;
 import sp.phone.common.UserManagerImpl;
 import sp.phone.common.VersionUpgradeHelper;
 import sp.phone.task.CheckInTask;
@@ -76,6 +77,7 @@ public class NgaClientApp extends Application {
         StartupTiming.stage("database", () -> AppDatabase.init(this));
         StartupTiming.stage("core", this::initCoreModule);
         StartupTiming.stage("router", this::initRouter);
+        CustomGlideModule.init(this);
         registerMiuixIcons();
         com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs.install();
         MiuixTransitions.register(R.anim.miuix_open_enter, R.anim.miuix_open_exit,
@@ -150,11 +152,7 @@ public class NgaClientApp extends Application {
     }
 
     private void initRouter() {
-        if (BuildConfig.DEBUG) {   // 这两行必须写在init之前，否则这些配置在init过程中将无效
-            ARouter.openLog();     // 打印日志
-            ARouter.openDebug();   // 开启调试模式(如果在InstantRun模式下运行，必须开启调试模式！线上版本需要关闭,否则有安全风险)
-        }
-        ARouter.init(this); // 尽可能早，推荐在Application中初始化
+        AppRouterRegistry.init(this);
     }
 
     private void initCoreModule() {
