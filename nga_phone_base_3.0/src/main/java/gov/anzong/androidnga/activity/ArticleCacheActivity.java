@@ -15,11 +15,9 @@ import gov.anzong.androidnga.base.widget.TabLayoutEx;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderCallbacks;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderShellKt;
 import gov.anzong.androidnga.ui.miuix.MiuixReaderTabsState;
-import io.reactivex.Observable;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.disposables.Disposable;
-import io.reactivex.schedulers.Schedulers;
 import kotlin.Unit;
+import kotlinx.coroutines.Job;
+import sp.phone.mvp.model.ArticleAsyncRunner;
 import sp.phone.mvp.model.thread.ArticleAccounts;
 import sp.phone.mvp.model.thread.ArticleCacheEntry;
 import sp.phone.mvp.model.thread.ArticleCacheStore;
@@ -31,7 +29,7 @@ import sp.phone.ui.adapter.ArticlePagerAdapter;
 public class ArticleCacheActivity extends BaseActivity {
     private ArticleListParam mRequestParam;
     private ArticleCacheEntry mEntry;
-    private Disposable mCacheLoad;
+    private Job mCacheLoad;
 
     @Override protected void onCreate(@Nullable Bundle savedInstanceState) {
         setToolbarEnabled(true);
@@ -47,14 +45,14 @@ public class ArticleCacheActivity extends BaseActivity {
             if (!ownerMatches()) { finish(); return; }
         } catch (IllegalArgumentException invalid) { finish(); return; }
         setTitle(mRequestParam.title);
-        mCacheLoad = Observable.fromCallable(() -> new ArticleCacheStore(getFilesDir())
-                        .pages(mEntry, ArticleAccounts.currentOwner()))
-                .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                .subscribe(pages -> {
+        mCacheLoad = ArticleAsyncRunner.run(
+                () -> new ArticleCacheStore(getFilesDir()).pages(mEntry, ArticleAccounts.currentOwner()),
+                pages -> {
                     if (isFinishing() || isDestroyed() || !ownerMatches()) return;
                     if (pages.isEmpty()) { failLoad(); return; }
                     initViews(pages);
-                }, error -> { if (!isFinishing() && !isDestroyed()) failLoad(); });
+                },
+                error -> { if (!isFinishing() && !isDestroyed()) failLoad(); });
     }
 
     private boolean ownerMatches() {
@@ -118,7 +116,7 @@ public class ArticleCacheActivity extends BaseActivity {
     }
 
     @Override protected void onDestroy() {
-        if (mCacheLoad != null) mCacheLoad.dispose();
+        if (mCacheLoad != null) mCacheLoad.cancel(null);
         super.onDestroy();
     }
 }

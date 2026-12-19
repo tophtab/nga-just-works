@@ -21,12 +21,9 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import com.trello.rxlifecycle2.android.FragmentEvent;
-import io.reactivex.Observable;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.schedulers.Schedulers;
 import gov.anzong.androidnga.base.util.ContextUtils;
-import sp.phone.rxjava.BaseSubscriber;
+import kotlinx.coroutines.Job;
+import sp.phone.mvp.model.ArticleAsyncRunner;
 import sp.phone.mvp.model.convert.ReplyContextRenderer;
 import sp.phone.replycontext.ReplyContextBody;
 import sp.phone.replycontext.ReplyContextCoordinator;
@@ -74,6 +71,7 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     private long mReplySequence;
     private String mReplyFingerprint;
     private String mCacheError;
+    private Job mReplyContextCacheJob;
 
     @Override protected ArticleListModel onCreateModel() { return new ArticleListModel(); }
 
@@ -179,13 +177,15 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
             @Override public void cached(Set<Target> references,
                     ReplyContextCoordinator.Result<Map<Target, ReplyContextBody>> callback) {
                 if (!externalAllowed) { callback.complete(Collections.emptyMap()); return; }
-                Observable.fromCallable(() -> ReplyContextCachedPages.load(ContextUtils.getContext().getFilesDir(),
-                        snapshot, request, owner, references, () -> fingerprint.equals(ArticleAccounts.fingerprint())))
-                        .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                        .compose(mBaseView.getLifecycleProvider().<Map<Target, ReplyContextBody>>bindUntilEvent(FragmentEvent.DETACH))
-                        .subscribe(new BaseSubscriber<Map<Target, ReplyContextBody>>() {
-                            @Override public void onNext(Map<Target, ReplyContextBody> value) { callback.complete(value); }
-                            @Override public void onError(Throwable error) { callback.complete(Collections.emptyMap()); }
+                if (mReplyContextCacheJob != null) mReplyContextCacheJob.cancel(null);
+                mReplyContextCacheJob = ArticleAsyncRunner.run(
+                        () -> ReplyContextCachedPages.load(ContextUtils.getContext().getFilesDir(),
+                                snapshot, request, owner, references, () -> fingerprint.equals(ArticleAccounts.fingerprint())),
+                        value -> {
+                            if (isAttached()) callback.complete(value);
+                        },
+                        error -> {
+                            if (isAttached()) callback.complete(Collections.emptyMap());
                         });
             }
             @Override public void load(Target target, ReplyContextCoordinator.Result<ReplyContextBody> callback) {
@@ -678,6 +678,10 @@ public class ArticleListPresenter extends BasePresenter<ArticleListFragment, Art
     }
 
     @Override protected void onDestroy() {
+        if (mReplyContextCacheJob != null) {
+            mReplyContextCacheJob.cancel(null);
+            mReplyContextCacheJob = null;
+        }
         clearReplyContexts();
         mSequence++;
         mPageRequestState.reset();

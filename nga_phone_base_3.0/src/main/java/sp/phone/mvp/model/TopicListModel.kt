@@ -7,7 +7,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.mvp.contract.TopicListContract
@@ -32,7 +32,7 @@ open class TopicListModel @JvmOverloads constructor(
     private var cacheSequence: Long = 0L
 
     override fun detach() {
-        scope.cancel()
+        scope.coroutineContext.cancelChildren()
         super.detach()
     }
 
