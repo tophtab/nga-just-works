@@ -33,7 +33,7 @@ public class AutoClearCachePolicyTest {
         temporary = Files.createTempDirectory(scratch, "fixture-");
         cacheParent = Files.createDirectory(temporary.resolve("cache"));
         protectedFiles = Files.createDirectory(temporary.resolve("files"));
-        cache = Files.createDirectory(cacheParent.resolve("image_manager_disk_cache"));
+        cache = Files.createDirectory(cacheParent.resolve(AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY));
     }
 
     @After public void removeFixture() throws Exception {
@@ -89,9 +89,10 @@ public class AutoClearCachePolicyTest {
         assertFalse(AutoClearCachePolicy.shouldClear("invalid", safeSize()));
     }
 
-    @Test public void appCacheTotalsGlideAndOwnProfileFilesButExcludesProtectedAppFiles() throws Exception {
+    @Test public void appCacheTotalsCoilAndOwnProfileFilesButExcludesProtectedAppFiles() throws Exception {
         Path first = Files.write(cache.resolve(FIRST_KEY + ".0"), new byte[12]);
-        Path second = Files.write(cache.resolve(SECOND_KEY + ".0.tmp"), new byte[30]);
+        Path second = Files.write(cache.resolve(SECOND_KEY + ".1"), new byte[20]);
+        Path third = Files.write(cache.resolve(SECOND_KEY + ".1.tmp"), new byte[10]);
         Path ownProfiles = Files.createDirectory(cacheParent.resolve("own-profiles-v1"));
         Path profile = Files.write(ownProfiles.resolve("101.bin"), new byte[40]);
         Path avatar = Files.write(ownProfiles.resolve("102.bin"), new byte[50]);
@@ -100,6 +101,7 @@ public class AutoClearCachePolicyTest {
         assertEquals(192L, AutoClearCachePolicy.safeAppCacheBytes(cacheParent.toFile(), protectedFiles.toFile()));
         assertTrue(Files.exists(first));
         assertTrue(Files.exists(second));
+        assertTrue(Files.exists(third));
         assertTrue(Files.exists(profile));
         assertTrue(Files.exists(avatar));
         assertTrue(Files.exists(profileTemp));
@@ -138,17 +140,17 @@ public class AutoClearCachePolicyTest {
         }
     }
 
-    @Test public void trustedFrameworkRootAliasKeepsExistingGlideCanonicalBoundary() throws Exception {
-        Files.write(cache.resolve(FIRST_KEY + ".0"), new byte[12]);
+    @Test public void trustedFrameworkRootAliasKeepsCanonicalImageCacheBoundary() throws Exception {
+        Files.write(cache.resolve(FIRST_KEY + ".1"), new byte[12]);
         Path alias = temporary.resolve("framework-root-alias");
         Files.createSymbolicLink(alias, temporary);
-        assertEquals(12L, AutoClearCachePolicy.safeCacheBytes(alias.resolve("cache/image_manager_disk_cache").toFile(),
+        assertEquals(12L, AutoClearCachePolicy.safeCacheBytes(alias.resolve("cache/" + AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY).toFile(),
                 alias.resolve("cache").toFile(), alias.resolve("files").toFile()));
         assertEquals(12L, AutoClearCachePolicy.safeAppCacheBytes(alias.resolve("cache").toFile(),
                 alias.resolve("files").toFile()));
     }
 
-    @Test public void missingGlideCacheStillCountsOwnProfilesAndRejectsAReplacedCacheRoot() throws Exception {
+    @Test public void missingImageCacheStillCountsOwnProfilesAndRejectsAReplacedCacheRoot() throws Exception {
         Files.delete(cache);
         Path profiles = Files.createDirectory(cacheParent.resolve("own-profiles-v1"));
         Files.write(profiles.resolve("101.bin"), new byte[42]);
@@ -160,7 +162,7 @@ public class AutoClearCachePolicyTest {
     }
 
     @Test public void unknownCacheRootSiblingsIncludingActiveUploadsAreExcludedAndUntouched() throws Exception {
-        Files.write(cache.resolve(FIRST_KEY + ".0"), new byte[12]);
+        Files.write(cache.resolve(FIRST_KEY + ".1"), new byte[12]);
         Path draft = Files.writeString(cacheParent.resolve("draft.txt"), "keep draft");
         Path offline = Files.writeString(cacheParent.resolve("offline-post.json"), "keep offline");
         Path upload = Files.writeString(cacheParent.resolve("upload.tmp"), "keep active upload");
@@ -176,7 +178,7 @@ public class AutoClearCachePolicyTest {
 
     @Test public void countsOnlyFlatCacheFilesAndNeverDeletesProtectedSiblings() throws Exception {
         Path first = Files.write(cache.resolve(FIRST_KEY + ".0"), new byte[12]);
-        Path second = Files.write(cache.resolve(SECOND_KEY + ".0.tmp"), new byte[30]);
+        Path second = Files.write(cache.resolve(SECOND_KEY + ".1.tmp"), new byte[30]);
         Path draft = Files.write(protectedFiles.resolve("draft.txt"), new byte[41]);
         assertEquals(42L, AutoClearCachePolicy.safeCacheBytes(cache.toFile(), cacheParent.toFile(), protectedFiles.toFile()));
         assertTrue(Files.exists(first));
@@ -185,7 +187,7 @@ public class AutoClearCachePolicyTest {
         assertEquals(41L, Files.size(draft));
     }
 
-    @Test public void rejectsSymlinksNestedDirectoriesAndPathsOutsideExpectedGlideCache() throws Exception {
+    @Test public void rejectsSymlinksNestedDirectoriesAndPathsOutsideExpectedImageCache() throws Exception {
         Path external = Files.createDirectory(temporary.resolve("outside"));
         Files.write(external.resolve("keep"), new byte[77]);
         Path linkRoot = cacheParent.resolve("linked-cache");
@@ -193,9 +195,9 @@ public class AutoClearCachePolicyTest {
         assertEquals(-1L, AutoClearCachePolicy.safeCacheBytes(linkRoot.toFile(), cacheParent.toFile(), protectedFiles.toFile()));
         assertTrue(Files.exists(external.resolve("keep")));
 
-        Files.createSymbolicLink(cache.resolve(FIRST_KEY + ".0"), external.resolve("keep"));
+        Files.createSymbolicLink(cache.resolve(FIRST_KEY + ".1"), external.resolve("keep"));
         assertEquals(-1L, safeSize());
-        Files.delete(cache.resolve(FIRST_KEY + ".0"));
+        Files.delete(cache.resolve(FIRST_KEY + ".1"));
         Files.createDirectory(cache.resolve("nested-directory"));
         assertEquals(-1L, safeSize());
         assertEquals(-1L, AutoClearCachePolicy.safeCacheBytes(external.toFile(), cacheParent.toFile(), protectedFiles.toFile()));
@@ -208,11 +210,39 @@ public class AutoClearCachePolicyTest {
         assertEquals(-1L, safeSize());
         assertEquals(19L, Files.size(unexpected));
         Files.delete(unexpected);
-        String header = "libcore.io.DiskLruCache\n1\n1\n1\n\n";
-        Files.writeString(cache.resolve("journal"), header + "CLEAN ../../files/account 42\n");
+        String header = "libcore.io.DiskLruCache\n1\n1\n2\n\n";
+        Files.writeString(cache.resolve("journal"), header + "CLEAN ../../files/account 16 42\n");
         assertEquals(-1L, safeSize());
-        Files.writeString(cache.resolve("journal"), header + "CLEAN " + FIRST_KEY + " 42\n");
+        Files.writeString(cache.resolve("journal"), "libcore.io.DiskLruCache\n1\n1\n1\n\nCLEAN " + FIRST_KEY + " 42\n");
+        assertEquals(-1L, safeSize());
+        Files.writeString(cache.resolve("journal"), header + "CLEAN " + FIRST_KEY + " 16 42\n");
         assertEquals(Files.size(cache.resolve("journal")), safeSize());
+    }
+
+    @Test public void countsAndSafelyReclaimsLegacyImageCacheDirectory() throws Exception {
+        Path legacy = Files.createDirectory(cacheParent.resolve(AutoClearCachePolicy.LEGACY_IMAGE_CACHE_DIRECTORY));
+        Path legacyEntry = Files.write(legacy.resolve(FIRST_KEY + ".0"), new byte[25]);
+        Path legacyJournal = Files.writeString(legacy.resolve("journal"),
+                "libcore.io.DiskLruCache\n1\n1\n1\n\nCLEAN " + FIRST_KEY + " 25\n");
+        Path currentEntry = Files.write(cache.resolve(SECOND_KEY + ".1"), new byte[15]);
+        long expected = 25L + Files.size(legacyJournal) + 15L;
+        assertEquals(expected, AutoClearCachePolicy.safeAppCacheBytes(cacheParent.toFile(), protectedFiles.toFile()));
+        assertFalse(AutoClearCachePolicy.areOwnedCachesCleared(cacheParent.toFile(), protectedFiles.toFile()));
+
+        AutoClearCachePolicy.clearLegacyImageCache(cacheParent.toFile(), protectedFiles.toFile());
+        assertFalse(Files.exists(legacyEntry));
+        assertFalse(Files.exists(legacy));
+        assertTrue(Files.exists(currentEntry));
+        assertEquals(15L, AutoClearCachePolicy.safeAppCacheBytes(cacheParent.toFile(), protectedFiles.toFile()));
+
+        // Unsafe legacy cache fails closed and is never modified.
+        Path unsafeLegacy = Files.createDirectory(cacheParent.resolve(AutoClearCachePolicy.LEGACY_IMAGE_CACHE_DIRECTORY));
+        Path outside = Files.writeString(temporary.resolve("outside-legacy.txt"), "keep outside");
+        Files.createSymbolicLink(unsafeLegacy.resolve(FIRST_KEY + ".0"), outside);
+        assertEquals(-1L, AutoClearCachePolicy.safeAppCacheBytes(cacheParent.toFile(), protectedFiles.toFile()));
+        AutoClearCachePolicy.clearLegacyImageCache(cacheParent.toFile(), protectedFiles.toFile());
+        assertEquals("keep outside", Files.readString(outside));
+        assertTrue(Files.exists(unsafeLegacy));
     }
 
     @Test public void rejectsAnExactNamedCacheRootSymlinkAndMissingDirectories() throws Exception {

@@ -11,17 +11,22 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
-/** Pure policy and filesystem boundary for the app's redownloadable Glide image cache. */
+/** Pure policy and filesystem boundary for the app's redownloadable Coil image cache. */
 object AutoClearCachePolicy {
     const val PREFERENCE_KEY = "auto_clear_cache_mb"
-    const val GLIDE_CACHE_DIRECTORY = "image_manager_disk_cache"
+    const val IMAGE_CACHE_DIRECTORY = "image_cache"
+    const val LEGACY_IMAGE_CACHE_DIRECTORY = "image_manager_disk_cache"
     const val COOLDOWN_MILLIS = 15L * 60L * 1000L
     private const val MIB = 1024L * 1024L
     private const val OWN_PROFILE_CACHE_DIRECTORY = "own-profiles-v1"
     private val PROFILE_FILE = Pattern.compile("([0-9a-f]{64}|[1-9][0-9]{0,9})\\.bin")
     private val PROFILE_TEMP_FILE = Pattern.compile("([0-9a-f]{64}|[1-9][0-9]{0,9})\\.tmp-[0-9]+")
-    private val IMAGE_FILE = Pattern.compile("[0-9a-f]{64}\\.0(?:\\.tmp)?")
-    private val JOURNAL_OPERATION = Pattern.compile(
+    private val IMAGE_FILE = Pattern.compile("[0-9a-f]{64}\\.[01](?:\\.tmp)?")
+    private val LEGACY_IMAGE_FILE = Pattern.compile("[0-9a-f]{64}\\.0(?:\\.tmp)?")
+    private val JOURNAL_OPERATION_V2 = Pattern.compile(
+        "(?:CLEAN [0-9a-f]{64} [0-9]+ [0-9]+|(?:DIRTY|REMOVE|READ) [0-9a-f]{64})",
+    )
+    private val JOURNAL_OPERATION_V1 = Pattern.compile(
         "(?:CLEAN [0-9a-f]{64} [0-9]+|(?:DIRTY|REMOVE|READ) [0-9a-f]{64})",
     )
     private const val MAX_JOURNAL_BYTES = 8L * MIB
@@ -45,18 +50,51 @@ object AutoClearCachePolicy {
     }
 
     /**
-     * Scans only the exact, flat Glide cache directory directly below the app cache root.
+     * Scans only the exact, flat Coil image cache directory directly below the app cache root.
      * Returns -1 on any unsafe, unreadable, symlinked, nested, or unexpected entry so callers
      * fail closed. The files directory is explicitly disjoint from the deletion target.
      */
     @JvmStatic
-    fun safeCacheBytes(cacheDirectory: File?, cacheRoot: File?, filesDirectory: File?): Long {
+    fun safeCacheBytes(cacheDirectory: File?, cacheRoot: File?, filesDirectory: File?): Long =
+        safeDiskLruCacheBytes(
+            cacheDirectory = cacheDirectory,
+            cacheRoot = cacheRoot,
+            filesDirectory = filesDirectory,
+            expectedDirectoryName = IMAGE_CACHE_DIRECTORY,
+            entryPattern = IMAGE_FILE,
+            expectedValueCount = 2,
+        )
+
+    /**
+     * Scans the legacy pre-migration image disk cache directory directly below the app cache root
+     * using the same fail-closed symlink/flat-entry boundary so upgrading users' leftover cache can
+     * be counted and reclaimed safely.
+     */
+    @JvmStatic
+    fun safeLegacyImageCacheBytes(cacheDirectory: File?, cacheRoot: File?, filesDirectory: File?): Long =
+        safeDiskLruCacheBytes(
+            cacheDirectory = cacheDirectory,
+            cacheRoot = cacheRoot,
+            filesDirectory = filesDirectory,
+            expectedDirectoryName = LEGACY_IMAGE_CACHE_DIRECTORY,
+            entryPattern = LEGACY_IMAGE_FILE,
+            expectedValueCount = 1,
+        )
+
+    private fun safeDiskLruCacheBytes(
+        cacheDirectory: File?,
+        cacheRoot: File?,
+        filesDirectory: File?,
+        expectedDirectoryName: String,
+        entryPattern: Pattern,
+        expectedValueCount: Int,
+    ): Long {
         if (cacheDirectory == null || cacheRoot == null || filesDirectory == null) return -1L
         return try {
             val rootPath = cacheRoot.toPath().toAbsolutePath().normalize()
             val cachePath = cacheDirectory.toPath().toAbsolutePath().normalize()
             val filesPath = filesDirectory.toPath().toAbsolutePath().normalize()
-            if (cachePath != rootPath.resolve(GLIDE_CACHE_DIRECTORY)) return -1L
+            if (cachePath != rootPath.resolve(expectedDirectoryName)) return -1L
             if (Files.isSymbolicLink(rootPath) || Files.isSymbolicLink(cachePath) ||
                 Files.isSymbolicLink(filesPath)
             ) return -1L
@@ -68,7 +106,7 @@ object AutoClearCachePolicy {
             val canonicalRoot = cacheRoot.canonicalFile.toPath()
             val canonicalCache = cacheDirectory.canonicalFile.toPath()
             val canonicalFiles = filesDirectory.canonicalFile.toPath()
-            val expectedCache = canonicalRoot.resolve(GLIDE_CACHE_DIRECTORY)
+            val expectedCache = canonicalRoot.resolve(expectedDirectoryName)
             if (canonicalCache != expectedCache) return -1L
             if (canonicalCache.startsWith(canonicalFiles) || canonicalFiles.startsWith(canonicalCache)) return -1L
 
@@ -84,10 +122,10 @@ object AutoClearCachePolicy {
                 val size = Files.size(path)
                 val name = entry.name
                 if ("journal" == name || "journal.bkp" == name) {
-                    // Glide may open a journal before clearing. Never allow it to reconstruct
+                    // DiskLruCache may open a journal before clearing. Never allow it to reconstruct
                     // a ../ path from a corrupt key, even though the journal file itself is safe.
-                    if (!safeJournal(path, size)) return -1L
-                } else if ("journal.tmp" != name && !IMAGE_FILE.matcher(name).matches()) {
+                    if (!safeJournal(path, size, expectedValueCount)) return -1L
+                } else if ("journal.tmp" != name && !entryPattern.matcher(name).matches()) {
                     return -1L
                 }
                 if (size < 0L || Long.MAX_VALUE - bytes < size) return -1L
@@ -109,6 +147,45 @@ object AutoClearCachePolicy {
     }
 
     /**
+     * Reclaims the legacy pre-migration image disk cache directory if present and valid under the
+     * fail-closed allowlist. Never traverses symlinks or deletes unexpected entries.
+     */
+    @JvmStatic
+    fun clearLegacyImageCache(cacheRoot: File?, filesDirectory: File?) {
+        if (cacheRoot == null || filesDirectory == null) return
+        try {
+            val legacyCache = File(cacheRoot, LEGACY_IMAGE_CACHE_DIRECTORY)
+            val legacyPath = legacyCache.toPath().toAbsolutePath().normalize()
+            if (!Files.exists(legacyPath, LinkOption.NOFOLLOW_LINKS)) return
+            if (safeLegacyImageCacheBytes(legacyCache, cacheRoot, filesDirectory) < 0L) return
+            val canonicalLegacy = legacyCache.canonicalFile.toPath()
+            val entries = legacyCache.listFiles() ?: return
+            for (entry in entries) {
+                val path = entry.toPath().toAbsolutePath().normalize()
+                if (legacyPath != path.parent ||
+                    Files.isSymbolicLink(path) ||
+                    !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
+                    canonicalLegacy != entry.canonicalFile.toPath().parent
+                ) return
+                val name = entry.name
+                if ("journal" != name && "journal.bkp" != name && "journal.tmp" != name &&
+                    !LEGACY_IMAGE_FILE.matcher(name).matches()
+                ) return
+                Files.deleteIfExists(path)
+            }
+            if (!Files.isSymbolicLink(legacyPath) && canonicalLegacy == legacyCache.canonicalFile.toPath()) {
+                Files.deleteIfExists(legacyPath)
+            }
+        } catch (_: IOException) {
+            // Post-clear verification catches any remnant and reports failure.
+        } catch (_: SecurityException) {
+            // Post-clear verification catches any remnant and reports failure.
+        } catch (_: UnsupportedOperationException) {
+            // Post-clear verification catches any remnant and reports failure.
+        }
+    }
+
+    /**
      * Counts only app-owned, rebuildable image/profile cache files. Unknown cache-root siblings
      * are deliberately untouched and excluded; unsafe entries inside an owned subtree fail closed.
      */
@@ -125,17 +202,30 @@ object AutoClearCachePolicy {
             val canonicalRoot = cacheRoot.canonicalFile.toPath()
             val canonicalFiles = filesDirectory.canonicalFile.toPath()
             // Framework cache/files roots may have a stable canonical ancestor alias. Preserve
-            // the existing Glide contract: reject a linked root itself, compare canonical roots
+            // the canonical boundary: reject a linked root itself, compare canonical roots
             // for separation, and require every owned child to stay exactly under that root.
             if (canonicalRoot.startsWith(canonicalFiles) || canonicalFiles.startsWith(canonicalRoot)) return -1L
 
-            val glideCache = File(cacheRoot, GLIDE_CACHE_DIRECTORY)
-            val glidePath = glideCache.toPath().toAbsolutePath().normalize()
-            if (rootPath.resolve(GLIDE_CACHE_DIRECTORY) != glidePath || Files.isSymbolicLink(glidePath)) return -1L
-            val glideBytes = if (!Files.exists(glidePath, LinkOption.NOFOLLOW_LINKS)) {
+            val imageCache = File(cacheRoot, IMAGE_CACHE_DIRECTORY)
+            val imagePath = imageCache.toPath().toAbsolutePath().normalize()
+            if (rootPath.resolve(IMAGE_CACHE_DIRECTORY) != imagePath || Files.isSymbolicLink(imagePath)) return -1L
+            val imageBytes = if (!Files.exists(imagePath, LinkOption.NOFOLLOW_LINKS)) {
                 0L
             } else {
-                safeCacheBytes(glideCache, cacheRoot, filesDirectory).also {
+                safeCacheBytes(imageCache, cacheRoot, filesDirectory).also {
+                    if (it < 0L) return -1L
+                }
+            }
+
+            val legacyImageCache = File(cacheRoot, LEGACY_IMAGE_CACHE_DIRECTORY)
+            val legacyImagePath = legacyImageCache.toPath().toAbsolutePath().normalize()
+            if (rootPath.resolve(LEGACY_IMAGE_CACHE_DIRECTORY) != legacyImagePath ||
+                Files.isSymbolicLink(legacyImagePath)
+            ) return -1L
+            val legacyImageBytes = if (!Files.exists(legacyImagePath, LinkOption.NOFOLLOW_LINKS)) {
+                0L
+            } else {
+                safeLegacyImageCacheBytes(legacyImageCache, cacheRoot, filesDirectory).also {
                     if (it < 0L) return -1L
                 }
             }
@@ -185,8 +275,10 @@ object AutoClearCachePolicy {
                 canonicalRoot != cacheRoot.canonicalFile.toPath() ||
                 canonicalFiles != filesDirectory.canonicalFile.toPath()
             ) return -1L
-            if (Long.MAX_VALUE - glideBytes < profileBytes) return -1L
-            glideBytes + profileBytes
+            if (Long.MAX_VALUE - imageBytes < legacyImageBytes) return -1L
+            val totalImageBytes = imageBytes + legacyImageBytes
+            if (Long.MAX_VALUE - totalImageBytes < profileBytes) return -1L
+            totalImageBytes + profileBytes
         } catch (_: IOException) {
             -1L
         } catch (_: SecurityException) {
@@ -201,13 +293,18 @@ object AutoClearCachePolicy {
     fun areOwnedCachesCleared(cacheRoot: File?, filesDirectory: File?): Boolean {
         if (safeAppCacheBytes(cacheRoot, filesDirectory) < 0L) return false
         return try {
-            val images = File(cacheRoot, GLIDE_CACHE_DIRECTORY)
+            val images = File(cacheRoot, IMAGE_CACHE_DIRECTORY)
+            val legacyImages = File(cacheRoot, LEGACY_IMAGE_CACHE_DIRECTORY)
             val profiles = File(cacheRoot, OWN_PROFILE_CACHE_DIRECTORY)
             if (Files.exists(images.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                 val entries = images.listFiles() ?: return false
                 for (entry in entries) {
                     if (IMAGE_FILE.matcher(entry.name).matches()) return false
                 }
+            }
+            if (Files.exists(legacyImages.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                val entries = legacyImages.listFiles()
+                if (entries == null || entries.isNotEmpty()) return false
             }
             if (Files.exists(profiles.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                 val entries = profiles.listFiles()
@@ -236,8 +333,9 @@ object AutoClearCachePolicy {
     }
 
     @Throws(IOException::class)
-    private fun safeJournal(path: Path, bytes: Long): Boolean {
+    private fun safeJournal(path: Path, bytes: Long, expectedValueCount: Int): Boolean {
         if (bytes < 0L || bytes > MAX_JOURNAL_BYTES) return false
+        val operationPattern = if (expectedValueCount == 2) JOURNAL_OPERATION_V2 else JOURNAL_OPERATION_V1
         BufferedReader(
             InputStreamReader(
                 Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS),
@@ -247,12 +345,12 @@ object AutoClearCachePolicy {
             if ("libcore.io.DiskLruCache" != reader.readLine() ||
                 "1" != reader.readLine() ||
                 "1" != reader.readLine() ||
-                "1" != reader.readLine() ||
+                expectedValueCount.toString() != reader.readLine() ||
                 "" != reader.readLine()
             ) return false
             while (true) {
                 val line = reader.readLine() ?: break
-                if (!JOURNAL_OPERATION.matcher(line).matches()) return false
+                if (!operationPattern.matcher(line).matches()) return false
             }
             return true
         }

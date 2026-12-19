@@ -148,11 +148,7 @@ dependencies {
     implementation "androidx.activity:activity-compose:$compose_activity_version"
     implementation "androidx.compose.ui:ui:$compose_ui_version"
     implementation "androidx.compose.ui:ui-tooling-preview:$compose_ui_version"
-    implementation "androidx.compose.material:material:$compose_version"
     debugImplementation "androidx.compose.ui:ui-tooling:$compose_ui_version"
-
-    //glide
-    implementation 'com.github.bumptech.glide:glide:4.11.0'
 
     // retrofit
     // AI RequestBody.isOneShot() requires the version already resolved by the app runtime.
@@ -160,8 +156,6 @@ dependencies {
     implementation "com.squareup.retrofit2:retrofit:$retrofit_version"
     implementation "com.squareup.retrofit2:retrofit-converters:$retrofit_version"
     implementation "com.squareup.retrofit2:converter-scalars:$retrofit_version"
-
-    implementation 'com.github.chrisbanes:PhotoView:2.3.0'
 
     implementation project(':lib_base_common')
     implementation project(':lib_bu_statistics')

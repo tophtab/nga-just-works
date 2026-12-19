@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.SystemClock
-import com.bumptech.glide.Glide
+import coil.Coil
+import coil.ImageLoader
+import coil.annotation.ExperimentalCoilApi
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThreadUtils
 import sp.phone.common.UserManagerImpl
@@ -15,7 +17,7 @@ import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
 /**
- * Opportunistic, background-only cleanup of rebuildable app caches plus Glide images.
+ * Opportunistic, background-only cleanup of rebuildable app caches plus Coil images.
  * Never treats the whole app cache, files directory, WebView data, or external storage as disposable.
  */
 class AutoClearCache private constructor(
@@ -27,7 +29,7 @@ class AutoClearCache private constructor(
 
     /**
      * Called on activity resume and on an explicit preference change. All preferences, directory
-     * inspection, durable rate limiting, Glide initialization, and deletion stay off the UI thread.
+     * inspection, durable rate limiting, Coil initialization, and deletion stay off the UI thread.
      */
     @Synchronized
     private fun requestCheck(preferenceChanged: Boolean) {
@@ -158,6 +160,7 @@ class AutoClearCache private constructor(
             }
         }
 
+        @OptIn(ExperimentalCoilApi::class)
         private fun clearOnWorker(
             context: Context?,
             canStart: BooleanSupplier,
@@ -169,9 +172,10 @@ class AutoClearCache private constructor(
                 app.cacheDir,
                 app.filesDir,
                 object : AppCacheCoordinator.Owners {
-                    private var glide: Glide? = null
+                    private var imageLoader: ImageLoader? = null
+
                     override fun prepareImages() {
-                        glide = Glide.get(app)
+                        imageLoader = Coil.imageLoader(app)
                     }
 
                     override fun clearProfiles() {
@@ -179,7 +183,10 @@ class AutoClearCache private constructor(
                     }
 
                     override fun clearImages() {
-                        glide!!.clearDiskCache()
+                        val loader = imageLoader ?: Coil.imageLoader(app)
+                        loader.memoryCache?.clear()
+                        loader.diskCache?.clear()
+                        AutoClearCachePolicy.clearLegacyImageCache(app.cacheDir, app.filesDir)
                     }
 
                     // Preserve the old manual cleanup's narrowly scoped legacy avatar URL cache.

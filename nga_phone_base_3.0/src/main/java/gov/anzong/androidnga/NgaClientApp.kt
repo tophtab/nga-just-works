@@ -2,8 +2,13 @@ package gov.anzong.androidnga
 
 import android.app.Application
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.os.Process
 import android.webkit.WebView
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.cloud.CloudServerManager
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
@@ -29,15 +34,16 @@ import gov.anzong.androidnga.db.AppDatabase
 import gov.anzong.androidnga.launcher.LauncherIconManager
 import gov.anzong.androidnga.ui.TabletSplit
 import gov.anzong.androidnga.util.AutoClearCache
-import gov.anzong.androidnga.util.CustomGlideModule
+import gov.anzong.androidnga.util.AutoClearCachePolicy
 import org.apache.commons.io.FileUtils
 import sp.phone.common.UserManagerImpl
 import sp.phone.common.VersionUpgradeHelper
 import sp.phone.task.CheckInTask
 import sp.phone.theme.ThemeManager
+import java.io.File
 import java.io.IOException
 
-open class NgaClientApp : Application() {
+open class NgaClientApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         StartupTiming.begin()
@@ -56,7 +62,6 @@ open class NgaClientApp : Application() {
         StartupTiming.stage("database") { AppDatabase.init(this) }
         StartupTiming.stage("core") { initCoreModule() }
         StartupTiming.stage("router") { initRouter() }
-        CustomGlideModule.init(this)
         registerMiuixIcons()
         MiuixConfirmationDialogs.install()
         MiuixTransitions.register(
@@ -95,6 +100,23 @@ open class NgaClientApp : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         TabletSplit.apply(this, newConfig)
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .bitmapConfig(Bitmap.Config.ARGB_8888)
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(IMAGE_MEMORY_CACHE_PERCENT)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(cacheDir, AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY))
+                    .maxSizeBytes(IMAGE_DISK_CACHE_MAX_BYTES)
+                    .build()
+            }
+            .build()
     }
 
     private fun initLogger() {
@@ -165,6 +187,8 @@ open class NgaClientApp : Application() {
 
     companion object {
         private val TAG = NgaClientApp::class.java.simpleName
+        private const val IMAGE_MEMORY_CACHE_PERCENT = 0.33
+        private const val IMAGE_DISK_CACHE_MAX_BYTES = 256L * 1024L * 1024L
         private var sNewVersion = false
 
         /** Miuix outline icons used instead of the classic Material ones in the Miuix appearance. */

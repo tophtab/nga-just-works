@@ -15,8 +15,10 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.widget.ImageView
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.engine.DiskCacheStrategy
+import coil.Coil
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.transform.CircleCropTransformation
 import gov.anzong.androidnga.base.util.ContextUtils
 import org.apache.commons.io.FilenameUtils
 import sp.phone.common.PhoneConfiguration
@@ -387,6 +389,18 @@ object ImageUtils {
         return output
     }
 
+    private fun getDefaultAvatarDrawable(): Drawable {
+        sDefaultAvatar?.let { return it }
+        val context = ContextUtils.getContext()
+        val defaultAvatar = BitmapFactory.decodeResource(
+            context.resources,
+            com.justwen.androidnga.module.message.R.drawable.default_avatar,
+        )
+        return BitmapDrawable(context.resources, toRoundCorner(defaultAvatar, 2f)).also {
+            sDefaultAvatar = it
+        }
+    }
+
     @JvmStatic
     @JvmOverloads
     fun loadRoundCornerAvatar(
@@ -394,22 +408,21 @@ object ImageUtils {
         url: String?,
         onlyRetrieveFromCache: Boolean = false,
     ) {
-        val context = ContextUtils.getContext()
-        if (sDefaultAvatar == null) {
-            val defaultAvatar = BitmapFactory.decodeResource(
-                context.resources,
-                com.justwen.androidnga.module.message.R.drawable.default_avatar,
-            )
-            sDefaultAvatar = BitmapDrawable(context.resources, toRoundCorner(defaultAvatar, 2f))
-        }
+        val defaultAvatar = getDefaultAvatarDrawable()
+        val requestContext = imageView.context
         // Keep requests with this avatar's screen even while the global current Activity changes.
-        Glide.with(imageView)
-            .load(url)
-            .placeholder(sDefaultAvatar)
-            .circleCrop()
-            .onlyRetrieveFromCache(onlyRetrieveFromCache)
-            .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
-            .into(imageView)
+        val requestBuilder = ImageRequest.Builder(requestContext)
+            .data(url)
+            .placeholder(defaultAvatar)
+            .error(defaultAvatar)
+            .fallback(defaultAvatar)
+            .transformations(CircleCropTransformation())
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .target(imageView)
+        if (onlyRetrieveFromCache) {
+            requestBuilder.networkCachePolicy(CachePolicy.DISABLED)
+        }
+        Coil.imageLoader(requestContext).enqueue(requestBuilder.build())
     }
 
     @Deprecated("Use loadAvatar instead")
@@ -420,18 +433,16 @@ object ImageUtils {
 
     @JvmStatic
     fun loadAvatar(imageView: ImageView, url: String?) {
-        val context = ContextUtils.getContext()
-        if (sDefaultAvatar == null) {
-            val defaultAvatar = BitmapFactory.decodeResource(
-                context.resources,
-                com.justwen.androidnga.module.message.R.drawable.default_avatar,
-            )
-            sDefaultAvatar = BitmapDrawable(context.resources, toRoundCorner(defaultAvatar, 2f))
-        }
-        Glide.with(ContextUtils.getContext())
-            .load(url)
-            .placeholder(sDefaultAvatar)
-            .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
-            .into(imageView)
+        val defaultAvatar = getDefaultAvatarDrawable()
+        val requestContext = imageView.context
+        val request = ImageRequest.Builder(requestContext)
+            .data(url)
+            .placeholder(defaultAvatar)
+            .error(defaultAvatar)
+            .fallback(defaultAvatar)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .target(imageView)
+            .build()
+        Coil.imageLoader(requestContext).enqueue(request)
     }
 }

@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
-import androidx.compose.material.TextButton
-import androidx.compose.material.TextField
-import androidx.compose.material.TextFieldDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +35,10 @@ internal fun MessagePostScreen(
     onContentChange: (String) -> Unit = {},
     onSend: () -> Unit = {},
 ) {
+    val textFieldColors = TextFieldDefaults.colors(
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White,
+    )
     Column(
         modifier = Modifier.padding(
             start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp
@@ -49,7 +53,7 @@ internal fun MessagePostScreen(
                 TextField(modifier = Modifier.fillMaxWidth(),
                     maxLines = 1,
                     value = recipient,
-                    colors = TextFieldDefaults.textFieldColors(backgroundColor = Color.White),
+                    colors = textFieldColors,
                     onValueChange = onRecipientChange,
                     placeholder = { Text(text = "输入ID/用户名") })
             }
@@ -60,7 +64,7 @@ internal fun MessagePostScreen(
             TextField(modifier = Modifier.fillMaxWidth(),
                 maxLines = 1,
                 value = subject,
-                colors = TextFieldDefaults.textFieldColors(backgroundColor = Color.White),
+                colors = textFieldColors,
                 onValueChange = onSubjectChange,
                 placeholder = { Text(text = "标题") })
         }
@@ -75,7 +79,7 @@ internal fun MessagePostScreen(
                 .fillMaxWidth()
                 .height(240.dp),
                 value = content,
-                colors = TextFieldDefaults.textFieldColors(backgroundColor = Color.White),
+                colors = textFieldColors,
                 onValueChange = onContentChange,
                 placeholder = { Text(text = "内容") })
 
@@ -83,7 +87,7 @@ internal fun MessagePostScreen(
                 .padding(top = 16.dp)
                 .fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColors(
-                    backgroundColor = MaterialTheme.colors.primary,
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White
                 ),
                 onClick = onSend) {

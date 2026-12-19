@@ -25,9 +25,6 @@ import kotlinx.coroutines.launch
  */
 class ImageZoomActivity : BaseComposeActivity() {
 
-    override val useMaterial3Classic: Boolean
-        get() = true
-
     override val useMiuixLargeTitle: Boolean
         get() = false
 

@@ -5,7 +5,7 @@ import java.util.function.BooleanSupplier
 
 /**
  * One synchronous, worker-only operation for manual and automatic cache clearing. It never deletes
- * files itself: Glide and the profile store serialize deletion with their own writers. Unknown
+ * files itself: Coil and the profile store serialize deletion with their own writers. Unknown
  * cache-root siblings, application files, WebView data and external storage are not cleanup targets.
  */
 object AppCacheCoordinator {

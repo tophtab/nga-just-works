@@ -4,9 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.darkColors
-import androidx.compose.material.lightColors
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
+import androidx.compose.material3.lightColorScheme as m3LightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -30,8 +30,8 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
  * Root theme for every Miuix screen.
  *
  * The app keeps owning day/night through `ThemeManager`, so the controller uses an explicit
- * Light/Dark scheme instead of following the system. A Material 2 palette derived from the same
- * Miuix scheme is provided outside [MiuixTheme] so that legacy Material content embedded in a
+ * Light/Dark scheme instead of following the system. A Material 3 color scheme derived from the
+ * same Miuix scheme is provided outside [MiuixTheme] so that Material content embedded in a
  * Miuix page harmonises, while Miuix keeps its own indication and overscroll.
  */
 @Composable
@@ -43,8 +43,8 @@ fun NgaMiuixTheme(content: @Composable () -> Unit) {
     val controller = remember(dark) {
         ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
     }
-    val materialColors = remember(dark) { materialColorsOf(miuixColors, dark) }
-    MaterialTheme(colors = materialColors) {
+    val materialColorScheme = remember(dark) { materialColorSchemeOf(miuixColors, dark) }
+    MaterialTheme(colorScheme = materialColorScheme) {
         MiuixTheme(controller = controller) {
             MiuixSystemBars(activity, dark)
             CompositionLocalProvider(LocalNgaMiuixStyle provides true, content = content)
@@ -94,32 +94,34 @@ private fun MiuixSystemBars(activity: Activity?, dark: Boolean) {
     }
 }
 
-private fun materialColorsOf(colors: Colors, dark: Boolean) = if (dark) {
-    darkColors(
+private fun materialColorSchemeOf(colors: Colors, dark: Boolean) = if (dark) {
+    m3DarkColorScheme(
         primary = colors.primary,
-        primaryVariant = colors.primaryVariant,
         secondary = colors.primary,
         background = colors.surface,
         surface = colors.surfaceContainer,
+        surfaceVariant = colors.surfaceVariant,
         error = colors.error,
         onPrimary = colors.onPrimary,
         onSecondary = colors.onPrimary,
         onBackground = colors.onSurface,
         onSurface = colors.onSurfaceContainer,
+        onSurfaceVariant = colors.onSurfaceVariantSummary,
         onError = colors.onError,
     )
 } else {
-    lightColors(
+    m3LightColorScheme(
         primary = colors.primary,
-        primaryVariant = colors.primaryVariant,
         secondary = colors.primary,
         background = colors.surface,
         surface = colors.surfaceContainer,
+        surfaceVariant = colors.surfaceVariant,
         error = colors.error,
         onPrimary = colors.onPrimary,
         onSecondary = colors.onPrimary,
         onBackground = colors.onSurface,
         onSurface = colors.onSurfaceContainer,
+        onSurfaceVariant = colors.onSurfaceVariantSummary,
         onError = colors.onError,
     )
 }

@@ -3,7 +3,7 @@
 
 All generated files stay in this worktree's ignored build/w17-editor-scan directory.
 --baseline uses the unchanged HEAD decorator for a reproducible differential RED.
-This does not execute Android EditText/IME, Glide decoding, or device layout.
+This does not execute Android EditText/IME, Coil decoding, or device layout.
 """
 import argparse
 import hashlib
@@ -33,20 +33,35 @@ JUNIT = next(CACHE.glob("junit/junit/4.13.2/*/junit-4.13.2.jar"))
 HAMCREST = next(CACHE.glob("org.hamcrest/hamcrest-core/1.3/*/hamcrest-core-1.3.jar"))
 COMMONS = next(CACHE.glob("commons-io/commons-io/2.11.0/*/commons-io-2.11.0.jar"))
 
-# Only Android widgets/drawables, Glide transport and preferences are stand-ins.
+# Only Android widgets/drawables, Coil transport and preferences are stand-ins.
 # Parser, URL normalization, emoticon map, queue, revision and decorator are real.
 FIXTURES = {
     "androidx/annotation/NonNull.java": "package androidx.annotation; public @interface NonNull {}",
     "androidx/annotation/Nullable.java": "package androidx.annotation; public @interface Nullable {}",
+    "android/content/Context.java": """package android.content;
+        import sp.phone.view.editor.InlineMediaEditText;
+        public class Context {
+            public final InlineMediaEditText host;
+            public Context(InlineMediaEditText host){this.host=host;}
+        }
+    """,
     "android/graphics/Bitmap.java": """package android.graphics; public class Bitmap {
         public int getWidth(){return 64;} public int getHeight(){return 48;}
     }""",
     "android/graphics/drawable/Drawable.java": """package android.graphics.drawable;
-        public class Drawable { public void setBounds(int l,int t,int r,int b){} }
+        public class Drawable {
+            public void setBounds(int l,int t,int r,int b){}
+            public int getIntrinsicWidth(){return 64;}
+            public int getIntrinsicHeight(){return 48;}
+        }
     """,
     "android/graphics/drawable/BitmapDrawable.java": """package android.graphics.drawable;
         import android.graphics.Bitmap; import android.content.res.Resources;
-        public class BitmapDrawable extends Drawable { public BitmapDrawable(Resources r,Bitmap b){} }
+        public class BitmapDrawable extends Drawable {
+            private final Bitmap bitmap;
+            public BitmapDrawable(Resources r,Bitmap b){bitmap=b;}
+            public Bitmap getBitmap(){return bitmap;}
+        }
     """,
     "android/content/res/Resources.java": """package android.content.res;
         public class Resources { public final Metrics metrics=new Metrics();
@@ -92,64 +107,89 @@ FIXTURES = {
         public boolean images=true; public static PhoneConfiguration getInstance(){return INSTANCE;}
         public boolean isImageLoadEnabled(){return images;} public int getEmoticonSize(){return 48;} }
     """,
-    "com/bumptech/glide/load/engine/DiskCacheStrategy.java": """package com.bumptech.glide.load.engine;
-        public enum DiskCacheStrategy { AUTOMATIC }
+    "coil/size/Size.java": """package coil.size;
+        public final class Size { public static final Size ORIGINAL=new Size(); }
     """,
-    "com/bumptech/glide/request/transition/Transition.java": """package com.bumptech.glide.request.transition;
-        public interface Transition<T> {}
+    "coil/size/Scale.java": """package coil.size;
+        public enum Scale { FILL, FIT }
     """,
-    "com/bumptech/glide/request/target/Target.java": """package com.bumptech.glide.request.target;
-        public interface Target<T> { int SIZE_ORIGINAL=Integer.MIN_VALUE; }
+    "coil/request/CachePolicy.java": """package coil.request;
+        public enum CachePolicy { ENABLED, READ_ONLY, WRITE_ONLY, DISABLED }
     """,
-    "com/bumptech/glide/request/target/CustomTarget.java": """package com.bumptech.glide.request.target;
+    "coil/target/Target.java": """package coil.target;
         import android.graphics.drawable.Drawable;
-        import com.bumptech.glide.request.transition.Transition;
-        public abstract class CustomTarget<T> implements Target<T> {
-        public CustomTarget(int w,int h){} public abstract void onResourceReady(T value,Transition<? super T> t);
-        public void onLoadFailed(Drawable d){} public abstract void onLoadCleared(Drawable d); }
+        public interface Target {
+            default void onStart(Drawable placeholder){}
+            default void onError(Drawable error){}
+            default void onSuccess(Drawable result){}
+        }
     """,
-    "com/bumptech/glide/Glide.java": """package com.bumptech.glide;
-        import sp.phone.view.editor.InlineMediaEditText;
-        public class Glide { public static RequestManager with(InlineMediaEditText editor){return editor.requests;} }
+    "coil/request/Disposable.java": """package coil.request;
+        public interface Disposable { boolean isDisposed(); void dispose(); }
     """,
-    "com/bumptech/glide/RequestManager.java": """package com.bumptech.glide;
-        import java.util.*; import android.graphics.Bitmap;
-        import com.bumptech.glide.request.target.CustomTarget;
-        import com.bumptech.glide.load.engine.DiskCacheStrategy;
-        public class RequestManager {
-            public final List<CustomTarget<Bitmap>> issued=new ArrayList<>();
+    "coil/request/ImageRequest.java": """package coil.request;
+        import android.content.Context;
+        import coil.size.Scale; import coil.size.Size; import coil.target.Target;
+        public final class ImageRequest {
+            public final Object data; public final Target target;
+            ImageRequest(Object data,Target target){this.data=data;this.target=target;}
+            public static final class Builder {
+                private Object data; private Target target;
+                public Builder(Context context){}
+                public Builder data(Object data){this.data=data;return this;}
+                public Builder size(int width,int height){return this;}
+                public Builder size(Size size){return this;}
+                public Builder scale(Scale scale){return this;}
+                public Builder allowHardware(boolean enable){return this;}
+                public Builder diskCachePolicy(CachePolicy policy){return this;}
+                public Builder target(Target target){this.target=target;return this;}
+                public ImageRequest build(){return new ImageRequest(data,target);}
+            }
+        }
+    """,
+    "coil/Coil.java": """package coil;
+        import android.content.Context;
+        public final class Coil {
+            public static ImageLoader imageLoader(Context context){return context.host.requests;}
+        }
+    """,
+    "coil/ImageLoader.java": """package coil;
+        import java.util.*; import android.graphics.Bitmap; import android.graphics.drawable.BitmapDrawable;
+        import coil.request.Disposable; import coil.request.ImageRequest; import coil.target.Target;
+        public class ImageLoader {
+            public final List<Target> issued=new ArrayList<>();
             public final List<Object> models=new ArrayList<>();
-            public final Set<CustomTarget<Bitmap>> cleared=Collections.newSetFromMap(new IdentityHashMap<>());
+            public final Set<Target> disposed=Collections.newSetFromMap(new IdentityHashMap<>());
             private boolean inCallback;
-            public Builder asBitmap(){return new Builder();}
-            public void clear(CustomTarget<Bitmap> target){
-                if(inCallback) throw new AssertionError("Glide clear inside callback");
-                cleared.add(target); target.onLoadCleared(null);
+            public Disposable enqueue(ImageRequest request){
+                if(inCallback) throw new AssertionError("Coil enqueue inside callback");
+                issued.add(request.target); models.add(request.data);
+                return new Disposable() {
+                    private boolean done;
+                    @Override public boolean isDisposed(){return done;}
+                    @Override public void dispose(){
+                        if(inCallback) throw new AssertionError("Coil dispose inside callback");
+                        done=true; disposed.add(request.target);
+                    }
+                };
             }
-            public void ready(CustomTarget<Bitmap> target){inCallback=true;
-                try{target.onResourceReady(new Bitmap(),null);}finally{inCallback=false;}}
-            public void fail(CustomTarget<Bitmap> target){inCallback=true;
-                try{target.onLoadFailed(null);}finally{inCallback=false;}}
-            public final class Builder {
-                private Object model; public Builder load(Object m){model=m;return this;}
-                public Builder override(int w,int h){return this;} public Builder fitCenter(){return this;}
-                public Builder diskCacheStrategy(DiskCacheStrategy s){return this;}
-                public void into(CustomTarget<Bitmap> target){
-                    if(inCallback) throw new AssertionError("Glide start inside callback");
-                    issued.add(target); models.add(model);
-                }
-            }
+            public void ready(Target target){inCallback=true;
+                try{target.onSuccess(new BitmapDrawable(null,new Bitmap()));}finally{inCallback=false;}}
+            public void fail(Target target){inCallback=true;
+                try{target.onError(null);}finally{inCallback=false;}}
         }
     """,
     "sp/phone/view/editor/InlineMediaEditText.java": """package sp.phone.view.editor;
         import java.util.*; import java.lang.reflect.Array; import android.text.*;
-        import android.content.res.Resources; import com.bumptech.glide.RequestManager;
+        import android.content.Context; import android.content.res.Resources; import coil.ImageLoader;
         public final class InlineMediaEditText {
-            public final Text text; public final RequestManager requests=new RequestManager();
+            public final Text text; public final ImageLoader requests=new ImageLoader();
             public int selectionStart,selectionEnd;
+            private final Context context=new Context(this);
             private final List<TextWatcher> watchers=new ArrayList<>();
             private final List<Runnable> posted=new ArrayList<>(); private final Resources resources=new Resources();
             public InlineMediaEditText(String s){text=new Text(s);}
+            public Context getContext(){return context;}
             public Editable getText(){return text;} public Resources getResources(){return resources;}
             public int getWidth(){return 400;} public int getPaddingLeft(){return 0;} public int getPaddingRight(){return 0;}
             public void addTextChangedListener(TextWatcher w){watchers.add(w);}
@@ -223,7 +263,7 @@ env = dict(os.environ, TMPDIR=str(WORK / "tmp"))
 compile_command = [str(JDK / "bin/javac"), "-encoding", "UTF-8", "--release", "17", "-cp", classpath,
                    "-d", str(OUT), *map(str, files)]
 compiled = subprocess.run(compile_command, env=env, text=True, capture_output=True)
-record = {"baseline": args.baseline, "scope": "real JVM editor logic; explicit Android/Glide seams, not device UI",
+record = {"baseline": args.baseline, "scope": "real JVM editor logic; explicit Android/Coil seams, not device UI",
           "compile_command": compile_command, "compile_exit": compiled.returncode,
           "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in real_sources + tests}}
 (WORK / "compile.log").write_text(compiled.stdout + compiled.stderr, encoding="utf-8")

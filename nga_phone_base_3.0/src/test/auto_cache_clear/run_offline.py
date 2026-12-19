@@ -31,35 +31,49 @@ def cached_jar(home, dependency, version, filename):
     return matches[0]
 
 
+def cached_kotlin_stdlib(home):
+    directory = home / "caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib"
+    matches = sorted(directory.glob("*/*/kotlin-stdlib-*.jar"))
+    matches = [p for p in matches if not p.name.endswith(("-sources.jar", "-javadoc.jar"))]
+    if not matches:
+        raise RuntimeError("Required offline dependency is not cached: " + str(directory))
+    return matches[-1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java-home")
     parser.add_argument("--scratch", type=Path, default=Path.home() / ".hermes/cache/scratch")
     parser.add_argument("--gradle-user-home", type=Path,
                         default=Path(os.environ.get("GRADLE_USER_HOME", str(Path.home() / ".gradle"))))
+    parser.add_argument("--prod-classes", type=Path,
+                        default=MODULE / "build/tmp/kotlin-classes/debug")
+    parser.add_argument("--common-classes", type=Path,
+                        default=ROOT / "lib_base_common/build/tmp/kotlin-classes/debug")
     args = parser.parse_args()
     jdk = existing_jdk(args.java_home)
     junit = cached_jar(args.gradle_user_home, "junit/junit", "4.13.2", "junit-4.13.2.jar")
     hamcrest = cached_jar(args.gradle_user_home, "org.hamcrest/hamcrest-core", "1.3", "hamcrest-core-1.3.jar")
-    disk = cached_jar(args.gradle_user_home, "com.github.bumptech.glide/disklrucache", "4.11.0", "disklrucache-4.11.0.jar")
+    kotlin_stdlib = cached_kotlin_stdlib(args.gradle_user_home)
     args.scratch.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="nga-cache-offline-", dir=args.scratch.resolve()))
     classes = scratch / "classes"
     classes.mkdir()
     steps: list[dict[str, object]] = []
-    inputs = [MODULE / "src/main/java/gov/anzong/androidnga/util" / (name + ".java")
-              for name in ("AutoClearCachePolicy", "AppCacheCoordinator", "AutoClearCache")]
+    inputs = [MODULE / "src/main/java/gov/anzong/androidnga/NgaClientApp.kt"]
+    inputs += [MODULE / "src/main/java/gov/anzong/androidnga/util" / (name + ".kt")
+               for name in ("AutoClearCachePolicy", "AppCacheCoordinator", "AutoClearCache")]
     inputs += [MODULE / "src/test/java/gov/anzong/androidnga/util" / (name + ".java")
                for name in ("AutoClearCachePolicyTest", "AppCacheCoordinatorTest", "AutoClearCacheLifecycleTest")]
-    inputs += [MODULE / "src/main/java/sp/phone/profile" / (name + ".java")
+    inputs += [MODULE / "src/main/java/sp/phone/profile" / (name + ".kt")
                for name in ("ProfileCacheStore", "ProfileDataCache")]
     inputs += [MODULE / "src/main/java/sp/phone/ui/fragment/SettingsFragment.java",
                MODULE / "src/main/res/values/settings_page_strings.xml"]
     input_hashes = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     manifest: dict[str, object] = {
-        "scope": "offline JVM/source/XML; controllable Android edges, fake-owner failures, real Glide and ProfileCacheStore integration",
+        "scope": "offline JVM/source/XML; controllable Android edges, fake-owner failures, Coil and ProfileCacheStore integration",
         "scratch": str(scratch), "jdk": str(jdk), "inputs": input_hashes,
-        "dependencies": [str(junit), str(hamcrest), str(disk)], "steps": steps}
+        "dependencies": [str(junit), str(hamcrest), str(kotlin_stdlib)], "steps": steps}
     env = os.environ.copy()
     env["TMPDIR"] = str(scratch)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -78,11 +92,14 @@ def main():
         return output
 
     run("contracts", [sys.executable, "-m", "unittest", "src/test/auto_cache_clear/test_cache_clear_contract.py", "-v"], MODULE)
-    sources = [MODULE / "src/main/java/gov/anzong/androidnga/util" / (name + ".java")
-               for name in ("AutoClearCachePolicy", "AppCacheCoordinator")]
-    sources += [MODULE / "src/test/java/gov/anzong/androidnga/util" / (name + ".java")
-                for name in ("AutoClearCachePolicyTest", "AppCacheCoordinatorTest", "AutoClearCacheLifecycleTest")]
-    cp = os.pathsep.join(map(str, (junit, hamcrest)))
+    sources = [MODULE / "src/test/java/gov/anzong/androidnga/util" / (name + ".java")
+               for name in ("AutoClearCachePolicyTest", "AppCacheCoordinatorTest", "AutoClearCacheLifecycleTest")]
+    if not args.prod_classes.is_dir() or not args.common_classes.is_dir():
+        raise RuntimeError(
+            "Pre-compiled Kotlin classes are required for offline JUnit execution; "
+            "pass --prod-classes and --common-classes."
+        )
+    cp = os.pathsep.join(map(str, (junit, hamcrest, kotlin_stdlib, args.prod_classes, args.common_classes)))
     run("javac", [jdk / "bin/javac", "--release", "17", "-encoding", "UTF-8", "-proc:none",
                   "-cp", cp, "-d", classes, *sources], ROOT)
     output = run("junit", [jdk / "bin/java", "-Djava.io.tmpdir=" + str(scratch),
@@ -90,7 +107,7 @@ def main():
                   "org.junit.runner.JUnitCore", "gov.anzong.androidnga.util.AutoClearCachePolicyTest",
                   "gov.anzong.androidnga.util.AppCacheCoordinatorTest",
                   "gov.anzong.androidnga.util.AutoClearCacheLifecycleTest"], ROOT)
-    expected = sum(len(re.findall(r"(?m)^\s*@Test\b", path.read_text(encoding="utf-8"))) for path in sources[2:])
+    expected = sum(len(re.findall(r"(?m)^\s*@Test\b", path.read_text(encoding="utf-8"))) for path in sources)
     found = re.search(r"OK \(([0-9]+) tests\)", output)
     if found is None or int(found.group(1)) != expected:
         raise RuntimeError("JUnit coverage count did not match the enumerated test methods")

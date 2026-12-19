@@ -21,13 +21,12 @@ import java.util.Map;
 
 /**
  * Runs the real lifecycle adapter against controllable framework edges and actual temporary
- * files. The Glide facade is a boundary shim; deletion is the cached Glide 4.11 DiskLruCache's
- * real delete(), not a simulated filesystem or a claim about Android instrumentation.
+ * files. The Coil facade is a boundary shim exercising real file deletion and Coil v2 journal
+ * rewrites on temporary directories, not a simulated filesystem or a claim about Android instrumentation.
  */
 public class AutoClearCacheLifecycleTest {
     private static Path temporary;
     private static Path classes;
-    private static Path diskLruCache;
     private static Path root;
 
     private static Path prodClasses;
@@ -44,17 +43,10 @@ public class AutoClearCacheLifecycleTest {
         prodClasses = Paths.get(AutoClearCache.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         commonClasses = Paths.get(gov.anzong.androidnga.common.base.JavaBean.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         kotlinStdlib = Paths.get(kotlin.Unit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        Path dependencies = Paths.get(System.getProperty("gradle.user.home",
-                Paths.get(System.getProperty("user.home"), ".gradle").toString()),
-                "caches/modules-2/files-2.1/com.github.bumptech.glide/disklrucache/4.11.0");
-        try (java.util.stream.Stream<Path> paths = Files.walk(dependencies)) {
-            diskLruCache = paths.filter(p -> p.getFileName().toString().equals("disklrucache-4.11.0.jar"))
-                    .findFirst().orElseThrow(() -> new IllegalStateException("Glide disk cache is not cached offline"));
-        }
         Map<String, String> sources = frameworkBoundary();
         sources.put("fixture/CacheFixture.java", FIXTURE);
         String cp = String.join(java.io.File.pathSeparator,
-                diskLruCache.toString(), prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
+                prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
         List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin/javac").toString(),
                 "--release", "17", "-cp", cp, "-d", classes.toString()));
@@ -79,8 +71,9 @@ public class AutoClearCacheLifecycleTest {
     }
 
     @Test public void defaultsAndWrongTypesAreOffWithoutUiThreadDiskWork() throws Exception { run("defaults"); }
-    @Test public void clearsRealGlideFilesButPreservesDraftsOfflinePostsAccountsAndUserFiles() throws Exception { run("clear"); }
-    @Test public void clearsARealPopulatedGlideJournalAndCommittedImageEntry() throws Exception { run("populated"); }
+    @Test public void clearsRealCoilFilesButPreservesDraftsOfflinePostsAccountsAndUserFiles() throws Exception { run("clear"); }
+    @Test public void clearsARealPopulatedCoilJournalAndCommittedImageEntry() throws Exception { run("populated"); }
+    @Test public void reclaimsLegacyImageCacheDirectoryDuringCleanup() throws Exception { run("legacy"); }
     @Test public void preferenceListenerWakesAfterTheInitiallyDisabledCheck() throws Exception { run("enable"); }
     @Test public void disabledSettingBeforeDeletionCancelsCleanup() throws Exception { run("disable"); }
     @Test public void symlinkAddedAfterTheFirstScanCancelsCleanup() throws Exception { run("symlink"); }
@@ -94,20 +87,24 @@ public class AutoClearCacheLifecycleTest {
     @Test public void manualAndAutomaticShareOneInFlightGate() throws Exception { run("manual-busy"); }
     @Test public void manualExecutorFailureReleasesGateAndReportsFailure() throws Exception { run("manual-executor"); }
 
-    @Test public void appInstallsAfterPreferenceMigrationWithoutChangingSettingsOwner() throws Exception {
+    @Test public void appInstallsAfterPreferenceMigrationAndConfiguresCoilImageLoader() throws Exception {
         String app = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/NgaClientApp.kt"));
         int installation = app.indexOf("AutoClearCache.install(this)");
         assertTrue("Lifecycle trigger must be connected in the real application", installation >= 0);
         assertTrue("Install only after preference migration", installation > app.indexOf("PreferenceUtils.transfer(this)"));
-        String glide = Files.readString(root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/util/CustomGlideModule.kt"));
-        assertTrue("The allowlist must match the existing Glide owner", glide.contains("InternalCacheDiskCacheFactory(context)"));
+        assertTrue("NgaClientApp must implement Coil ImageLoaderFactory", app.contains("ImageLoaderFactory"));
+        assertTrue("NgaClientApp must configure Coil DiskCache directory matching policy",
+                app.contains("DiskCache.Builder()") && app.contains("AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY"));
+        assertTrue("NgaClientApp must cap Coil disk cache at 256 MiB",
+                app.contains("256L * 1024L * 1024L") && app.contains(".maxSizeBytes("));
+        assertTrue("NgaClientApp must configure Coil MemoryCache", app.contains("MemoryCache.Builder(this)"));
     }
 
     private void run(String scenario) throws Exception {
         Path fixtureRoot = Files.createTempDirectory(temporary, scenario + "-");
         try (URLClassLoader loader = new URLClassLoader(new URL[]{
                 classes.toUri().toURL(), prodClasses.toUri().toURL(), commonClasses.toUri().toURL(),
-                kotlinStdlib.toUri().toURL(), diskLruCache.toUri().toURL()},
+                kotlinStdlib.toUri().toURL()},
                 ClassLoader.getSystemClassLoader().getParent())) {
             Class<?> fixture = loader.loadClass("fixture.CacheFixture");
             try {
@@ -128,7 +125,7 @@ public class AutoClearCacheLifecycleTest {
         sources.remove("sp/phone/profile/ProfileCacheStore.java");
         sources.put("fixture/RealProfileOwner.java", REAL_PROFILE_FIXTURE);
         String cp = String.join(java.io.File.pathSeparator,
-                diskLruCache.toString(), prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
+                prodClasses.toString(), commonClasses.toString(), kotlinStdlib.toString());
         List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin/javac").toString(),
                 "--release", "17", "-encoding", "UTF-8", "-proc:none", "-cp", cp,
@@ -145,7 +142,7 @@ public class AutoClearCacheLifecycleTest {
         Path data = Files.createDirectory(realRoot.resolve("fixture-data"));
         try (URLClassLoader loader = new URLClassLoader(new URL[]{
                 realClasses.toUri().toURL(), prodClasses.toUri().toURL(), commonClasses.toUri().toURL(),
-                kotlinStdlib.toUri().toURL(), diskLruCache.toUri().toURL()},
+                kotlinStdlib.toUri().toURL()},
                 ClassLoader.getSystemClassLoader().getParent())) {
             try {
                 assertEquals("verified", loader.loadClass("fixture.RealProfileOwner").getMethod("run", Path.class).invoke(null, data));
@@ -165,7 +162,7 @@ public class AutoClearCacheLifecycleTest {
             import gov.anzong.androidnga.util.*;
             import sp.phone.profile.*;
             import sp.phone.http.bean.ProfileData;
-            import com.bumptech.glide.Glide;
+            import coil.Coil;
             import java.io.*;
             import java.nio.file.*;
             import java.util.*;
@@ -180,8 +177,8 @@ public class AutoClearCacheLifecycleTest {
                     Path upload = Files.writeString(app.cache.toPath().resolve("selected-upload.jpg"), "protected upload");
                     app.settings.data.put("userList", "protected synthetic account");
                     PreferenceUtils.preferences = app.settings;
-                    Path images = Files.createDirectory(app.cache.toPath().resolve(AutoClearCachePolicy.GLIDE_CACHE_DIRECTORY));
-                    Path image = Files.write(images.resolve("a".repeat(64) + ".0"), new byte[200]);
+                    Path images = Files.createDirectory(app.cache.toPath().resolve(AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY));
+                    Path image = Files.write(images.resolve("a".repeat(64) + ".1"), new byte[200]);
                     String identity = ProfileCacheStore.identityKey("https://example.invalid", "101", "synthetic-profile-session");
                     ProfileData profile = new ProfileData(); profile.setUid("101"); profile.setUserName("synthetic summary");
                     ProfileCacheStore store = new ProfileCacheStore(app.cache);
@@ -200,14 +197,16 @@ public class AutoClearCacheLifecycleTest {
                     ThreadUtils.drain(); ThreadUtils.drainMain();
                     require(results.equals(List.of(AppCacheCoordinator.Result.CLEARED)) && !Files.exists(record) && !Files.exists(image),
                             "real manual profile/image clear did not finish successfully");
+                    require(Coil.memoryClears == 1 && Coil.diskClears == 1, "manual clear did not clear both Coil memory and disk caches");
                     require(memoryClears.get() == 1 && !store.saveIfEpoch(summary, before), "real clear did not synchronously fence memory/stale writes");
                     require(store.save(summary), "profile could not be rebuilt after clear");
-                    long imageBytes = 50L*1024L*1024L - Files.size(record);
+                    long journalBytes = Files.exists(images.resolve("journal")) ? Files.size(images.resolve("journal")) : 0L;
+                    long imageBytes = 50L*1024L*1024L - Files.size(record) - journalBytes;
                     try (RandomAccessFile file = new RandomAccessFile(image.toFile(), "rw")) { file.setLength(imageBytes); }
                     require(AutoClearCachePolicy.safeCacheBytes(images.toFile(), app.cache, app.files) < 50L*1024L*1024L,
                             "fixture image alone unexpectedly reaches the limit");
                     app.settings.data.put(AutoClearCachePolicy.PREFERENCE_KEY, "50"); app.resume(); ThreadUtils.drain();
-                    require(!Files.exists(record) && !Files.exists(image) && Glide.clears == 2 && memoryClears.get() == 2,
+                    require(!Files.exists(record) && !Files.exists(image) && Coil.memoryClears == 2 && Coil.diskClears == 2 && memoryClears.get() == 2,
                             "real automatic combined threshold counted but failed to clear profile/image owners");
                     require(Files.readString(draft).equals("protected draft") && Files.readString(upload).equals("protected upload")
                             && app.settings.data.get("userList").equals("protected synthetic account"), "protected app data changed");
@@ -329,23 +328,70 @@ public class AutoClearCacheLifecycleTest {
                     }
                 }
                 """);
-        sources.put("com/bumptech/glide/Glide.java", """
-                package com.bumptech.glide;
-                import android.app.Application; import com.bumptech.glide.disklrucache.DiskLruCache; import java.io.File;
-                public final class Glide {
-                    public static int gets, clears; public static Runnable beforeGet; private final Application app;
-                    private Glide(Application app) { this.app = app; }
-                    public static Glide get(android.content.Context context) {
-                        if (gov.anzong.androidnga.base.util.ThreadUtils.isMainThread()) throw new AssertionError("Glide initialized on UI thread");
-                        Application app = (Application)context; gets++;
-                        if(beforeGet != null) { Runnable run=beforeGet; beforeGet=null; run.run(); }
-                        return new Glide(app);
-                    }
-                    public void clearDiskCache() {
-                        if(!Thread.currentThread().getName().equals("cache-fixture-worker")) throw new AssertionError("clear ran on UI thread");
-                        clears++;
-                        try { DiskLruCache.open(new File(app.cache, "image_manager_disk_cache"), 1, 1, 256L*1024L*1024L).delete(); }
-                        catch(java.io.IOException e) { throw new RuntimeException(e); }
+        sources.put("coil/memory/MemoryCache.java", """
+                package coil.memory;
+                public interface MemoryCache {
+                    void clear();
+                }
+                """);
+        sources.put("coil/disk/DiskCache.java", """
+                package coil.disk;
+                public interface DiskCache {
+                    void clear();
+                }
+                """);
+        sources.put("coil/ImageLoader.java", """
+                package coil;
+                import coil.disk.DiskCache;
+                import coil.memory.MemoryCache;
+                public interface ImageLoader {
+                    MemoryCache getMemoryCache();
+                    DiskCache getDiskCache();
+                }
+                """);
+        sources.put("coil/Coil.java", """
+                package coil;
+                import android.app.Application;
+                import android.content.Context;
+                import coil.disk.DiskCache;
+                import coil.memory.MemoryCache;
+                import java.io.IOException;
+                import java.nio.file.*;
+                public final class Coil {
+                    public static int gets, memoryClears, diskClears;
+                    public static Runnable beforeGet;
+                    public static ImageLoader imageLoader(Context context) {
+                        if (gov.anzong.androidnga.base.util.ThreadUtils.isMainThread()) throw new AssertionError("Coil initialized on UI thread");
+                        Application app = (Application) context;
+                        gets++;
+                        if (beforeGet != null) { Runnable run = beforeGet; beforeGet = null; run.run(); }
+                        return new ImageLoader() {
+                            @Override public MemoryCache getMemoryCache() {
+                                return () -> {
+                                    if (!Thread.currentThread().getName().equals("cache-fixture-worker")) throw new AssertionError("memory clear ran on UI thread");
+                                    memoryClears++;
+                                };
+                            }
+                            @Override public DiskCache getDiskCache() {
+                                return () -> {
+                                    if (!Thread.currentThread().getName().equals("cache-fixture-worker")) throw new AssertionError("disk clear ran on UI thread");
+                                    diskClears++;
+                                    Path dir = app.cache.toPath().resolve("image_cache");
+                                    try {
+                                        if (Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+                                            try (var entries = Files.list(dir)) {
+                                                for (Path entry : entries.toArray(Path[]::new)) {
+                                                    if (!"journal".equals(entry.getFileName().toString())) Files.deleteIfExists(entry);
+                                                }
+                                            }
+                                            Files.writeString(dir.resolve("journal"), "libcore.io.DiskLruCache\\n1\\n1\\n2\\n\\n");
+                                        }
+                                    } catch (IOException e) {
+                                        throw new RuntimeException(e);
+                                    }
+                                };
+                            }
+                        };
                     }
                 }
                 """);
@@ -399,16 +445,17 @@ public class AutoClearCacheLifecycleTest {
             package fixture;
             import android.app.Application; import android.os.SystemClock;
             import gov.anzong.androidnga.base.util.*; import gov.anzong.androidnga.util.*;
-            import com.bumptech.glide.Glide; import java.nio.file.*; import java.io.*;
+            import coil.Coil; import java.nio.file.*; import java.io.*;
             public final class CacheFixture {
                 static final long MIB = 1024L*1024L; static final String KEY = AutoClearCachePolicy.PREFERENCE_KEY;
-                static final String IMAGE = "a".repeat(64) + ".0";
+                static final String ENTRY_KEY = "a".repeat(64);
+                static final String IMAGE = ENTRY_KEY + ".1";
                 static Application app; static Path cache, image, draft, offline, account, userFile, otherCache;
                 static void require(boolean condition, String message) { if(!condition) throw new AssertionError(message); }
                 static void setup(Path root) throws Exception {
                     app = new Application(); app.cache = Files.createDirectory(root.resolve("cache")).toFile();
                     app.files = Files.createDirectory(root.resolve("files")).toFile();
-                    cache = Files.createDirectory(app.cache.toPath().resolve("image_manager_disk_cache"));
+                    cache = Files.createDirectory(app.cache.toPath().resolve(AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY));
                     image = Files.createFile(cache.resolve(IMAGE));
                     draft = Files.writeString(app.files.toPath().resolve("draft.txt"), "fixture draft");
                     offline = Files.writeString(app.files.toPath().resolve("offline-post.json"), "fixture offline post");
@@ -452,7 +499,7 @@ public class AutoClearCacheLifecycleTest {
                             ThreadUtils.drainMain();
                             require(result.equals(java.util.List.of(AppCacheCoordinator.Result.BUSY)), "manual/auto gate was not shared");
                             require(ThreadUtils.tasks.size() == 1, "manual scheduled a competing clear");
-                            ThreadUtils.drain(); require(Glide.clears == 1 && !Files.exists(own), "automatic shared owner did not clear");
+                            ThreadUtils.drain(); require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(own), "automatic shared owner did not clear");
                             protectedFiles(); return "verified";
                         }
                         if(scenario.equals("manual-executor")) {
@@ -472,7 +519,19 @@ public class AutoClearCacheLifecycleTest {
                             require(result.equals(java.util.List.of(AppCacheCoordinator.Result.CLEARED)) && !Files.exists(own) && !Files.exists(image),
                                     "manual did not clear both owners with automatic setting disabled");
                         }
+                        require(Coil.memoryClears == 1 && Coil.diskClears == 1, "manual clear did not clear both Coil memory and disk caches");
                         require(sp.phone.common.UserManagerImpl.clears == 1, "legacy avatar cache reset was not preserved");
+                        protectedFiles(); return "verified";
+                    }
+                    if(scenario.equals("legacy")) {
+                        Path legacy = Files.createDirectory(app.cache.toPath().resolve(AutoClearCachePolicy.LEGACY_IMAGE_CACHE_DIRECTORY));
+                        Path legacyFile = Files.createFile(legacy.resolve("b".repeat(64) + ".0"));
+                        try(RandomAccessFile file = new RandomAccessFile(legacyFile.toFile(), "rw")) { file.setLength(50L*MIB); }
+                        Files.writeString(legacy.resolve("journal"), "libcore.io.DiskLruCache\\n1\\n1\\n1\\n\\nCLEAN " + "b".repeat(64) + " " + (50L*MIB) + "\\n");
+                        app.settings.data.put(KEY, "50");
+                        app.resume(); ThreadUtils.drain();
+                        require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(legacy) && !Files.exists(image),
+                                "legacy image cache was not reclaimed during cleanup");
                         protectedFiles(); return "verified";
                     }
                     if(scenario.equals("combined") || scenario.equals("200")) {
@@ -480,7 +539,7 @@ public class AutoClearCacheLifecycleTest {
                         app.settings.data.put(KEY, scenario.equals("200") ? "200" : "50");
                         size(scenario.equals("200") ? 200L*MIB : 49L*MIB);
                         app.resume(); ThreadUtils.drain();
-                        require(Glide.clears == 1 && !Files.exists(image), "combined/200 MB threshold did not clear image cache");
+                        require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(image), "combined/200 MB threshold did not clear image cache");
                         require(!Files.exists(own) && !Files.exists(second) && sp.phone.profile.ProfileCacheStore.clearCalls == 1
                                 && sp.phone.profile.ProfileCacheStore.memoryClearCalls == 1, "automatic threshold counted profiles but did not clear them");
                         protectedFiles(); return "verified";
@@ -491,63 +550,59 @@ public class AutoClearCacheLifecycleTest {
                             int reads = app.settings.reads; next();
                             require(app.settings.reads == reads && app.pathReads == 0, "UI lifecycle performed disk work");
                             require(ThreadUtils.tasks.size() == 1, "expected one background request"); ThreadUtils.drain();
-                            require(Glide.gets == 0 && app.pathReads == 0, "disabled policy touched image cache");
+                            require(Coil.gets == 0 && app.pathReads == 0, "disabled policy touched image cache");
                         }
                         return "verified";
                     }
                     if(scenario.equals("enable")) {
                         size(50L*MIB); app.resume(); ThreadUtils.drain();
-                        require(Glide.clears == 0 && app.pathReads == 0, "default-off check touched image files");
+                        require(Coil.diskClears == 0 && app.pathReads == 0, "default-off check touched image files");
                         app.settings.change(KEY, "50");
                         require(ThreadUtils.tasks.size() == 1, "standard preference change did not wake cleanup");
-                        ThreadUtils.drain(); require(Glide.clears == 1 && !Files.exists(image), "enabled check did not clean");
+                        ThreadUtils.drain(); require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(image), "enabled check did not clean");
                         protectedFiles(); return "verified";
                     }
                     app.settings.data.put(KEY, "50"); size(50L*MIB);
                     if(scenario.equals("populated")) {
-                        Files.delete(image);
-                        try(com.bumptech.glide.disklrucache.DiskLruCache disk =
-                                com.bumptech.glide.disklrucache.DiskLruCache.open(cache.toFile(), 1, 1, 256L*MIB)) {
-                            var editor = disk.edit("a".repeat(64));
-                            try(RandomAccessFile file = new RandomAccessFile(editor.getFile(0), "rw")) { file.setLength(50L*MIB); }
-                            editor.commit(); disk.flush();
-                            require(disk.get("a".repeat(64)) != null, "fixture is not a committed cache entry");
-                        }
-                        require(AutoClearCachePolicy.safeCacheBytes(cache.toFile(), app.cache, app.files) >= 50L*MIB,
-                                "real Glide journal was rejected by policy");
+                        Path metadata = Files.write(cache.resolve(ENTRY_KEY + ".0"), new byte[16]);
+                        Files.writeString(cache.resolve("journal"),
+                                "libcore.io.DiskLruCache\\n1\\n1\\n2\\n\\nCLEAN " + ENTRY_KEY + " 16 " + (50L*MIB) + "\\n");
+                        require(Files.exists(metadata) && AutoClearCachePolicy.safeCacheBytes(cache.toFile(), app.cache, app.files) >= 50L*MIB,
+                                "real Coil v2 journal was rejected by policy");
                     }
-                    if(scenario.equals("disable")) Glide.beforeGet = () -> app.settings.data.put(KEY, "0");
-                    if(scenario.equals("symlink")) Glide.beforeGet = () -> {
-                        try { Files.createSymbolicLink(cache.resolve("b".repeat(64) + ".0"), draft); }
+                    if(scenario.equals("disable")) Coil.beforeGet = () -> app.settings.data.put(KEY, "0");
+                    if(scenario.equals("symlink")) Coil.beforeGet = () -> {
+                        try { Files.createSymbolicLink(cache.resolve("b".repeat(64) + ".1"), draft); }
                         catch(Exception e) { throw new RuntimeException(e); }
                     };
                     if(scenario.equals("failures")) {
                         app.runtime.commit = false; app.resume(); ThreadUtils.drain();
-                        require(Glide.clears == 0 && Files.exists(image), "failed persistence deleted files");
+                        require(Coil.diskClears == 0 && Files.exists(image), "failed persistence deleted files");
                         protectedFiles(); app.runtime.commit = true; app.runtime.data.clear();
                         ThreadUtils.reject = true; next(); require(ThreadUtils.tasks.size() == 0, "rejected executor was not isolated");
                         next(); require(ThreadUtils.tasks.size() == 1, "failed executor stranded gate"); ThreadUtils.drain();
-                        require(Glide.clears == 1 && !Files.exists(image), "successful retry did not clean");
+                        require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(image), "successful retry did not clean");
                         protectedFiles(); return "verified";
                     }
                     if(scenario.equals("throttle")) {
                         size(1L); for(int i=0;i<20;i++) app.resume();
                         require(ThreadUtils.tasks.size() == 1, "concurrent lifecycle requests queued duplicate workers");
                         require(app.pathReads == 0 && app.settings.reads == 0, "request blocked on disk"); ThreadUtils.drain();
-                        require(Glide.clears == 0, "below threshold cleared");
+                        require(Coil.diskClears == 0, "below threshold cleared");
                         size(50L*MIB); app.resume(); require(ThreadUtils.tasks.size() == 0, "monotonic limit ignored");
-                        next(); ThreadUtils.drain(); require(Glide.clears == 0, "persisted limit ignored");
+                        next(); ThreadUtils.drain(); require(Coil.diskClears == 0, "persisted limit ignored");
                         app.runtime.data.put("last_attempt_at", System.currentTimeMillis() - AutoClearCachePolicy.COOLDOWN_MILLIS - 1_000L);
-                        next(); ThreadUtils.drain(); require(Glide.clears == 1 && !Files.exists(image), "expired limit blocked cleanup");
+                        next(); ThreadUtils.drain(); require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(image), "expired limit blocked cleanup");
                         protectedFiles(); return "verified";
                     }
                     app.resume(); require(ThreadUtils.tasks.size() == 1, "not scheduled");
                     require(Files.exists(image) && app.pathReads == 0, "cleanup ran in lifecycle callback");
                     ThreadUtils.drain();
                     if(scenario.equals("clear") || scenario.equals("populated")) {
-                        require(Glide.clears == 1 && !Files.exists(image), "real Glide delete did not remove image");
+                        require(Coil.memoryClears == 1 && Coil.diskClears == 1 && !Files.exists(image), "Coil clear did not remove image");
+                        require(!Files.exists(cache.resolve(ENTRY_KEY + ".0")), "Coil clear did not remove metadata entry");
                         require(Files.isDirectory(cache), "cache parent should remain");
-                    } else require(Glide.clears == 0 && Files.exists(image), "late safety change did not cancel deletion");
+                    } else require(Coil.diskClears == 0 && Files.exists(image), "late safety change did not cancel deletion");
                     protectedFiles(); return "verified";
                 }
             }

@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.lightColors
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
@@ -114,8 +114,8 @@ class ClassicUserHeaderFrameInstrumentedTest {
                             densityValue = density.density
                             statusInsetPx = topInset
                         }
-                        MaterialTheme(colors = lightColors(primary = TestPrimary, background = TestMenu)) {
-                            Column(Modifier.fillMaxSize().background(MaterialTheme.colors.background)) {
+                        MaterialTheme(colorScheme = lightColorScheme(primary = TestPrimary, background = TestMenu)) {
+                            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                                 Box(Modifier.width(280.dp).onGloballyPositioned {
                                     headerBounds = it.boundsInRoot()
                                 }) {

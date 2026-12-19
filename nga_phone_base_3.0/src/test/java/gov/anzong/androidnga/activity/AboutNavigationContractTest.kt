@@ -56,6 +56,7 @@ class AboutNavigationContractTest {
     @Test fun aboutKeepsVersionAndChangelogButNoLegacyUpdateAction() {
         val about = source("gov/anzong/androidnga/activity/AboutActivity.kt")
         val models = source("gov/anzong/androidnga/ui/about/AboutModels.kt")
+        val screen = source("gov/anzong/androidnga/ui/about/AboutScreen.kt")
         val combined = about + "\n" + models
         assertFalse(combined.contains("检测更新"))
         assertFalse(combined.contains("检查更新"))
@@ -66,7 +67,8 @@ class AboutNavigationContractTest {
         assertTrue(about.contains("VersionUpgradeDialogFragment().show"))
         assertTrue(models.contains("AboutLinks.RELEASES_URL"))
         assertTrue(about.contains("BuildConfig.VERSION_NAME"))
-        assertTrue(about.contains("useMaterial3Classic"))
+        assertTrue(about.contains("BaseComposeActivity"))
+        assertTrue(screen.contains("androidx.compose.material3."))
         assertTrue(about.contains("AboutScreen("))
         assertTrue(about.contains("MiuixAboutPage("))
     }

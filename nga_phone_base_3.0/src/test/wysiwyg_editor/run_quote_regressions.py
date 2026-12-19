@@ -2,7 +2,7 @@
 """One offline gate for real editor projection/spans/media and existing source contracts.
 
 No Gradle, network, device, release or posting. Outputs stay in Hermes scratch.
-Android EditText/Canvas/Glide are explicit host seams; this is not native UI proof.
+Android EditText/Canvas/Coil are explicit host seams; this is not native UI proof.
 """
 import argparse
 import hashlib

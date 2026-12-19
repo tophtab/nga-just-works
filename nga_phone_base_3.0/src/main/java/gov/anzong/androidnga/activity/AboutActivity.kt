@@ -19,9 +19,6 @@ import sp.phone.util.FunctionUtils
 
 class AboutActivity : BaseComposeActivity() {
 
-    override val useMaterial3Classic: Boolean
-        get() = true
-
     private val sections: List<AboutSection> by lazy {
         buildAboutSections(
             appName = getString(R.string.start_title),

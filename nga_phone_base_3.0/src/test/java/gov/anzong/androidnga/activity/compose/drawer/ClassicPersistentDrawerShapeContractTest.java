@@ -36,7 +36,7 @@ public class ClassicPersistentDrawerShapeContractTest {
         String source = source("NavigationDrawerFragment.kt").replaceAll("\\s+", "");
         assertTrue(source.contains("DrawerDefaults.windowInsets.exclude(WindowInsets.statusBars)"));
         assertTrue(source.contains("else{DrawerDefaults.windowInsets}"));
-        assertTrue(source.contains(".background(MaterialTheme.colors.primary).then(if(isPersistent)Modifier.statusBarsPadding()elseModifier).height(160.dp)"));
+        assertTrue(source.contains(".background(MaterialTheme.colorScheme.primary).then(if(isPersistent)Modifier.statusBarsPadding()elseModifier).height(160.dp)"));
         assertTrue(source.contains(".clip(shape=CircleShape)"));
         String layout = source("HomeDrawerLayout.kt");
         assertTrue(layout.contains("availableWidthDp >= maxOf(600f, drawerWidthDp + 360f)"));

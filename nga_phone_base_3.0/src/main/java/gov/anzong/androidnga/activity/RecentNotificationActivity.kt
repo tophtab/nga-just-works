@@ -34,9 +34,6 @@ import sp.phone.param.ParamKey
 
 class RecentNotificationActivity : BaseComposeActivity() {
 
-    override val useMaterial3Classic: Boolean
-        get() = true
-
     private var activeUserId: String? = null
 
     private val viewModel: NotificationViewModel by lazy {

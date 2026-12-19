@@ -44,7 +44,6 @@ dependencies {
     api "androidx.activity:activity-compose:$compose_activity_version"
     api "androidx.compose.ui:ui:$compose_ui_version"
     api "androidx.compose.ui:ui-tooling-preview:$compose_ui_version"
-    api "androidx.compose.material:material:$compose_version"
     api "androidx.compose.material3:material3-android:$compose_material3_version"
     api "androidx.compose.material:material-icons-core:$compose_material_icons_version"
     debugApi "androidx.compose.ui:ui-tooling:$compose_ui_version"
@@ -53,7 +52,6 @@ dependencies {
 
     api "androidx.compose.runtime:runtime-livedata:$compose_version"
 
-    implementation "com.google.accompanist:accompanist-systemuicontroller:0.16.0"
     // paging
     implementation "androidx.paging:paging-compose:$paging_version"
 

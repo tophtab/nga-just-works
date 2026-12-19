@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material.Divider
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Text
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,13 +88,13 @@ fun <T : Any> LazyColumnEx(
 
 @Composable
 fun DividerView() {
-    Divider(
+    HorizontalDivider(
         modifier = Modifier.padding(
             start = dimensionResource(id = R.dimen.topic_list_item_padding),
             end = dimensionResource(id = R.dimen.topic_list_item_padding)
         ),
-        color = Color(0xFFC4BEAE),
-        thickness = 0.5.dp
+        thickness = 0.5.dp,
+        color = Color(0xFFC4BEAE)
     )
 }
 
@@ -114,7 +112,7 @@ private fun LazyItemScope.CircularProgressIndicatorView() {
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T : Any> PullRefreshColumn(
     columnItem: @Composable (T) -> Unit,
@@ -126,12 +124,11 @@ fun <T : Any> PullRefreshColumn(
     onRefresh: () -> Unit,
 ) {
     val refreshing = lazyPagingItems.loadState.refresh is LoadState.Loading && lazyPagingItems.itemCount > 0
-    val state = rememberPullRefreshState(refreshing = refreshing, onRefresh = onRefresh)
 
-    Box(
-        modifier = Modifier
-            .pullRefresh(state = state)
-            .fillMaxSize(),
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumnEx(
             columnItem = columnItem,
@@ -141,7 +138,6 @@ fun <T : Any> PullRefreshColumn(
             appendErrorText = appendErrorText,
             retryText = retryText,
         )
-        PullRefreshIndicator(refreshing, state, Modifier.align(Alignment.TopCenter))
     }
 }
 

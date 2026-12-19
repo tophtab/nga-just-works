@@ -12,20 +12,22 @@ import android.text.style.ImageSpan;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.RequestManager;
-import com.bumptech.glide.load.engine.DiskCacheStrategy;
-import com.bumptech.glide.request.target.CustomTarget;
-import com.bumptech.glide.request.target.Target;
-import com.bumptech.glide.request.transition.Transition;
+import coil.Coil;
+import coil.ImageLoader;
+import coil.request.CachePolicy;
+import coil.request.Disposable;
+import coil.request.ImageRequest;
+import coil.size.Scale;
+import coil.size.Size;
+import coil.target.Target;
 
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.HashSet;
-import java.util.Collections;
 
 import gov.anzong.androidnga.common.util.NgaImageHost;
 import sp.phone.common.PhoneConfiguration;
@@ -36,7 +38,7 @@ public final class InlineMediaDecorator implements TextWatcher {
     private static final int IMAGE_SIZE = 384;
     private static final String ASSET_PREFIX = "file:///android_asset/";
     private final InlineMediaEditText editor;
-    private final RequestManager requests;
+    private final ImageLoader imageLoader;
     private final InlineMediaSource.Revision revision = new InlineMediaSource.Revision();
     private final InlineMediaScan scan = new InlineMediaScan();
     private final List<MediaTarget> targets = new ArrayList<>();
@@ -51,7 +53,7 @@ public final class InlineMediaDecorator implements TextWatcher {
 
     public InlineMediaDecorator(InlineMediaEditText editor) {
         this.editor = editor;
-        requests = Glide.with(editor);
+        imageLoader = Coil.imageLoader(editor.getContext());
         editor.addTextChangedListener(this);
         schedule();
     }
@@ -105,22 +107,37 @@ public final class InlineMediaDecorator implements TextWatcher {
                 queue.complete(ticket);
                 continue;
             }
-            // Built-in emoticons are small local assets. Preserve their natural dimensions;
-            // the reader uses those dimensions for all non-AC families.
-            int size = token.image ? IMAGE_SIZE : Target.SIZE_ORIGINAL;
-            MediaTarget target = new MediaTarget(ticket, generation, size);
+            MediaTarget target = new MediaTarget(ticket, generation);
             targets.add(target);
             Object resource = localImages.containsKey(token.source) ? localImages.get(token.source) : token.resource;
-            requests.asBitmap().load(resource).override(size, size).fitCenter()
-                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(target);
+            // Built-in emoticons are small local assets. Preserve their natural dimensions;
+            // the reader uses those dimensions for all non-AC families.
+            ImageRequest.Builder requestBuilder = new ImageRequest.Builder(editor.getContext())
+                    .data(resource)
+                    .allowHardware(false)
+                    .scale(Scale.FIT)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .target(target);
+            if (token.image) {
+                requestBuilder.size(IMAGE_SIZE, IMAGE_SIZE);
+            } else {
+                requestBuilder.size(Size.ORIGINAL);
+            }
+            target.disposable = imageLoader.enqueue(requestBuilder.build());
         }
     }
 
     private void retire(MediaTarget target) {
         targets.remove(target);
         queue.complete(target.ticket);
-        if (target.span != null) editor.getText().removeSpan(target.span);
-        requests.clear(target);
+        if (target.span != null) {
+            editor.getText().removeSpan(target.span);
+            target.span = null;
+        }
+        if (target.disposable != null) {
+            target.disposable.dispose();
+            target.disposable = null;
+        }
     }
 
     public void suspend() {
@@ -153,14 +170,14 @@ public final class InlineMediaDecorator implements TextWatcher {
 
     public void registerLocalImage(String source, Uri uri) { localImages.put(source, uri); }
 
-    private final class MediaTarget extends CustomTarget<Bitmap> {
+    private final class MediaTarget implements Target {
         final InlineMediaSource.Token token;
         final InlineMediaLoadQueue.Ticket ticket;
         final long generation;
+        Disposable disposable;
         ImageSpan span;
 
-        MediaTarget(InlineMediaLoadQueue.Ticket ticket, long generation, int size) {
-            super(size, size);
+        MediaTarget(InlineMediaLoadQueue.Ticket ticket, long generation) {
             this.ticket = ticket;
             this.token = ticket.token;
             this.generation = generation;
@@ -168,20 +185,36 @@ public final class InlineMediaDecorator implements TextWatcher {
 
         private void complete() {
             queue.complete(ticket);
-            // Glide forbids starting/clearing requests synchronously inside its callbacks.
+            // Defer starting follow-up requests outside target delivery callbacks.
             editor.removeCallbacks(pump);
             if (!closed && !suspended) editor.post(pump);
         }
 
-        @Override public void onResourceReady(@NonNull Bitmap bitmap, @Nullable Transition<? super Bitmap> transition) {
+        @Override public void onSuccess(@NonNull Drawable result) {
             if (targets.contains(this) && revision.accepts(generation, token, editor.getText())
                     && (!token.image || PhoneConfiguration.getInstance().isImageLoadEnabled())) {
-                BitmapDrawable drawable = new BitmapDrawable(editor.getResources(), bitmap);
+                Drawable drawable;
+                int width;
+                int height;
+                if (result instanceof BitmapDrawable) {
+                    Bitmap bitmap = ((BitmapDrawable) result).getBitmap();
+                    if (bitmap == null) {
+                        onError(null);
+                        return;
+                    }
+                    drawable = new BitmapDrawable(editor.getResources(), bitmap);
+                    width = bitmap.getWidth();
+                    height = bitmap.getHeight();
+                } else {
+                    drawable = result;
+                    width = Math.max(1, result.getIntrinsicWidth());
+                    height = Math.max(1, result.getIntrinsicHeight());
+                }
                 int maxWidth = Math.max(1, editor.getWidth() - editor.getPaddingLeft() - editor.getPaddingRight());
                 if (token.image) {
-                    float scale = Math.min(1f, (float) maxWidth / bitmap.getWidth());
-                    drawable.setBounds(0, 0, Math.max(1, (int) (bitmap.getWidth() * scale)),
-                            Math.max(1, (int) (bitmap.getHeight() * scale)));
+                    float scale = Math.min(1f, (float) maxWidth / Math.max(1, width));
+                    drawable.setBounds(0, 0, Math.max(1, (int) (width * scale)),
+                            Math.max(1, (int) (height * scale)));
                     span = new ImageSpan(drawable, ImageSpan.ALIGN_BASELINE);
                 } else {
                     if (editor.getWidth() == 0) {
@@ -191,7 +224,7 @@ public final class InlineMediaDecorator implements TextWatcher {
                     InlineEmoticonSize size = new InlineEmoticonSize(
                             token.resource.substring(ASSET_PREFIX.length()),
                             PhoneConfiguration.getInstance().getEmoticonSize(),
-                            bitmap.getWidth(), bitmap.getHeight(),
+                            width, height,
                             editor.getResources().getDisplayMetrics().density, maxWidth);
                     drawable.setBounds(0, 0, size.width, size.height);
                     span = new InlineEmoticonSpan(drawable);
@@ -203,15 +236,11 @@ public final class InlineMediaDecorator implements TextWatcher {
             complete();
         }
 
-        @Override public void onLoadFailed(@Nullable Drawable errorDrawable) {
+        @Override public void onError(@Nullable Drawable error) {
             if (targets.contains(this) && revision.accepts(generation, token, editor.getText())) {
                 failedResources.add(token.resource);
             }
             complete();
-        }
-
-        @Override public void onLoadCleared(@Nullable Drawable placeholder) {
-            if (span != null) editor.getText().removeSpan(span);
         }
     }
 }

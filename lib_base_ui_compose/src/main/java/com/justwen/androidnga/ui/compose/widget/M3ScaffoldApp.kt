@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,8 +33,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import androidx.core.view.WindowCompat
+import com.justwen.androidnga.ui.compose.miuix.findActivity
+
+data class TopAppBarData(val title: String) {
+    var navigationIconAction: (() -> Unit)? = null
+    var navigationIcon: TopAppBarNavigationIcon = TopAppBarNavigationIcon.Back
+    var showNavigationIcon: Boolean = true
+    var optionMenuData: List<OptionMenuData>? = null
+    var customTopBar: @Composable (() -> Unit)? = null
+}
+
+enum class TopAppBarNavigationIcon(val contentDescription: String) {
+    Back("返回"),
+    Menu("打开侧边栏"),
+}
+
+data class OptionMenuData(
+    val title: String? = null,
+    val icon: Int? = null,
+    val action: (() -> Unit),
+    val type: Int = OPTION_MENU_TYPE_HIDDEN
+) {
+    companion object {
+        const val OPTION_MENU_TYPE_HIDDEN = 1
+        const val OPTION_MENU_TYPE_ALWAYS_SHOW = 2
+    }
+}
 
 @Composable
 private fun M3OptionActionMenu(optionActions: List<OptionMenuData>? = null) {
@@ -125,9 +154,18 @@ fun M3ScaffoldApp(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val darkIconsForNav = colorScheme.background.luminance() > 0.5f
-    rememberSystemUiController().run {
-        setStatusBarColor(colorScheme.primary, false)
-        setNavigationBarColor(colorScheme.background, darkIconsForNav)
+    val view = LocalView.current
+    val activity = remember(view) { view.context.findActivity() }
+    SideEffect {
+        val window = activity?.window ?: return@SideEffect
+        @Suppress("DEPRECATION")
+        window.statusBarColor = colorScheme.primary.toArgb()
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = colorScheme.background.toArgb()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = darkIconsForNav
+        }
     }
     Scaffold(
         containerColor = colorScheme.background,

@@ -5,10 +5,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import androidx.compose.material3.MaterialTheme as M3MaterialTheme
-import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -21,16 +19,10 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixScaffoldApp
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.theme.AppM3Theme
-import com.justwen.androidnga.ui.compose.theme.AppTheme
 import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
-import com.justwen.androidnga.ui.compose.widget.ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
 open class BaseComposeFragment : Fragment(), MiuixFragment {
-
-    /** Opt-in flag for newly migrated Classic screens using Material 3 instead of legacy Material 2. */
-    open val useMaterial3Classic: Boolean
-        get() = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -49,33 +41,14 @@ open class BaseComposeFragment : Fragment(), MiuixFragment {
                 }
             }
         }
-        if (useMaterial3Classic) {
-            return ComposeView(inflater.context).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AppM3Theme {
-                        M3ScaffoldApp(topAppBarData = getTopAppBarData()) {
-                            M3Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = M3MaterialTheme.colorScheme.background,
-                            ) {
-                                ContentView()
-                            }
-                        }
-                    }
-                }
-            }
-        }
         return ComposeView(inflater.context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AppTheme {
-                    ScaffoldApp(
-                        topAppBarData = getTopAppBarData()
-                    ) {
+                AppM3Theme {
+                    M3ScaffoldApp(topAppBarData = getTopAppBarData()) {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colors.background
+                            color = MaterialTheme.colorScheme.background,
                         ) {
                             ContentView()
                         }

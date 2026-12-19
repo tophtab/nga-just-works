@@ -8,9 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.ClickableText
-import androidx.compose.material.ContentAlpha
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +50,7 @@ internal fun MessageDetailItem(
     messageInfo: MessageArticlePageInfo = MessageArticlePageInfo(),
     onOpenLink: (String) -> Unit = {},
 ) {
-    val metadataColor = MaterialTheme.colors.onSurface.copy(alpha = ContentAlpha.medium)
+    val metadataColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     val annotatedText = buildAnnotatedString {
         messageInfo.contentSections.forEach(action = {
