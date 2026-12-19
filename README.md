@@ -55,6 +55,10 @@
 
 ## 致谢
 
+**协作者**
+
+- [@ghr1025](https://github.com/ghr1025) — 合作开发
+
 **代码基线**
 
 - [Justwen/NGA-CLIENT-VER-OPEN-SOURCE](https://github.com/Justwen/NGA-CLIENT-VER-OPEN-SOURCE) — 本项目的上游
