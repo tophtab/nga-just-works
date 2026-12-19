@@ -27,14 +27,8 @@
         <item name="buttonBarNeutralButtonStyle">@style/AppThemeDayNightMiuix.DialogButton</item>
         <item name="android:textColorPrimary">@color/miuix_on_surface</item>
         <item name="android:textColorSecondary">@color/miuix_on_surface_summary</item>
-        <!-- AppCompat AlertDialog layout with centred texts and capsule buttons. -->
-        <item name="alertDialogStyle">@style/AppThemeDayNightMiuix.AlertDialogStyle</item>
         <item name="android:windowMinWidthMajor">100%</item>
         <item name="android:windowMinWidthMinor">100%</item>
-    </style>
-
-    <style name="AppThemeDayNightMiuix.AlertDialogStyle" parent="AlertDialog.AppCompat">
-        <item name="android:layout">@layout/miuix_alert_dialog</item>
     </style>
 
     <!-- Miuix dialog buttons: equal capsules, grey secondary and Miuix-primary confirm. -->

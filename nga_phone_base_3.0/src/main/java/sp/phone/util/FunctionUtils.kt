@@ -1,7 +1,7 @@
 package sp.phone.util
 
 import android.annotation.SuppressLint
-import android.app.Activity
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentUris
@@ -14,6 +14,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
@@ -21,7 +22,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -37,6 +44,8 @@ import sp.phone.mvp.model.thread.ArticleRowKind
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.proxy.ProxyBridge
 import sp.phone.theme.ThemeManager
+import sp.phone.ui.fragment.dialog.ClassicComposeDialogHost
+import sp.phone.ui.fragment.dialog.ClassicM3DialogCard
 import sp.phone.ui.fragment.dialog.LegacyMiuixDialog
 import sp.phone.ui.fragment.dialog.MiuixLegacyDialogSurface
 import sp.phone.ui.fragment.dialog.MiuixVoteHtml
@@ -107,17 +116,11 @@ object FunctionUtils {
         }
     }
 
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION", "UNUSED_PARAMETER")
     @SuppressLint("SetJavaScriptEnabled")
     @JvmStatic
     fun Create_Signature_Dialog(row: ThreadRowInfo, context: Context, scrollview: View?) {
-        val layoutInflater = (context as Activity).layoutInflater
-        val view = layoutInflater.inflate(R.layout.dialog_signature, null)
         val name = row.author
-        val alert = AlertDialog.Builder(context)
-        alert.setView(view)
-        alert.setTitle("${name}的签名")
-
         val theme = ThemeManager.getInstance()
         val bgColor = context.resources.getColor(theme.getBackgroundColor(0)) and 0xffffff
         val fgColor = context.resources.getColor(theme.foregroundColor) and 0xffffff
@@ -125,11 +128,16 @@ object FunctionUtils {
         val fgColorStr = String.format("%06x", fgColor)
 
         val client: WebViewClient = WebViewClientEx()
-        val contentTV = view.findViewById<WebView>(R.id.signature)
-        contentTV.setBackgroundColor(0)
-        contentTV.isFocusableInTouchMode = false
-        contentTV.isFocusable = false
-        contentTV.isLongClickable = false
+        val contentTV = WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            setBackgroundColor(0)
+            isFocusableInTouchMode = false
+            isFocusable = false
+            isLongClickable = false
+        }
         val showImage = PhoneConfiguration.getInstance().isImageLoadEnabled()
         val setting = contentTV.settings
         setting.defaultFontSize = PhoneConfiguration.getInstance().topicContentSize
@@ -142,21 +150,43 @@ object FunctionUtils {
             "utf-8",
             null,
         )
-        alert.setPositiveButton("关闭") { dialog, _ -> dialog.dismiss() }
 
-        val dialog = alert.create()
+        val dialog = ClassicComposeDialogHost.createDialog(
+            context = context,
+            onDismiss = {
+                contentTV.stopLoading()
+                (contentTV.parent as? ViewGroup)?.removeView(contentTV)
+                contentTV.destroy()
+            },
+        ) { dismiss ->
+            ClassicM3DialogCard(
+                title = "${name}的签名",
+                confirmText = "关闭",
+                scrollableBody = false,
+                onConfirm = dismiss,
+            ) {
+                AndroidView(
+                    factory = {
+                        (contentTV.parent as? ViewGroup)?.removeView(contentTV)
+                        contentTV
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 420.dp),
+                )
+            }
+        }
         dialog.show()
-        dialog.setOnDismissListener { dialog.dismiss() }
     }
 
     @Suppress("DEPRECATION", "UNUSED_PARAMETER")
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     @JvmStatic
     fun createVoteDialog(row: ThreadRowInfo, context: Context, scrollview: View?, toast: Toast?) {
-        val layoutInflater = (context as Activity).layoutInflater
-        val view = layoutInflater.inflate(R.layout.dialog_vote, null)
+        val activity = context as FragmentActivity
         val miuix = LegacyMiuixDialog.isMiuix(context)
         val jsDialogs = ArrayList<MiuixLegacyDialogSurface>()
+        val classicJsDialogs = ArrayList<Pair<Dialog, () -> Unit>>()
 
         val theme = ThemeManager.getInstance()
         val bgColor = context.resources.getColor(theme.getBackgroundColor(0)) and 0xffffff
@@ -164,13 +194,18 @@ object FunctionUtils {
         val bgcolorStr = String.format("%06x", bgColor)
         val fgColorStr = String.format("%06x", fgColor)
 
-        val client: WebViewClient = WebViewClientEx(context as FragmentActivity)
-        val contentTV = view.findViewById<WebView>(R.id.votewebview)
-        contentTV.setBackgroundColor(0)
-        contentTV.isLongClickable = false
-        contentTV.setOnLongClickListener { true }
+        val client: WebViewClient = WebViewClientEx(activity)
+        val contentTV = WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            setBackgroundColor(0)
+            isLongClickable = false
+            setOnLongClickListener { true }
+        }
         if (!miuix) {
-            context.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+            activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         }
         val showImage = PhoneConfiguration.getInstance().isImageLoadEnabled()
         val setting = contentTV.settings
@@ -217,12 +252,33 @@ object FunctionUtils {
                     jsDialogs.add(sheet)
                     return true
                 }
-                val b2 = AlertDialog.Builder(context)
-                    .setMessage(message)
-                    .setPositiveButton("确定") { _, _ -> result.confirm() }
-                b2.setCancelable(false)
-                b2.create()
-                b2.show()
+                var settled = false
+                fun settle(confirm: Boolean) {
+                    if (settled) return
+                    settled = true
+                    if (confirm) result.confirm() else result.cancel()
+                }
+                val jsDialog = ClassicComposeDialogHost.createDialog(
+                    context = context,
+                    cancelable = false,
+                    onDismiss = { settle(false) },
+                ) { dismiss ->
+                    ClassicM3DialogCard(
+                        confirmText = "确定",
+                        onConfirm = {
+                            settle(true)
+                            dismiss()
+                        },
+                    ) {
+                        Text(
+                            text = message ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                classicJsDialogs.add(jsDialog to { settle(false) })
+                jsDialog.show()
                 return true
             }
 
@@ -244,13 +300,38 @@ object FunctionUtils {
                     jsDialogs.add(sheet)
                     return true
                 }
-                val b1 = AlertDialog.Builder(context)
-                    .setMessage(message)
-                    .setPositiveButton("确定") { _, _ -> result.confirm() }
-                    .setNeutralButton("取消") { _, _ -> result.cancel() }
-                    .setOnCancelListener { result.cancel() }
-                b1.create()
-                b1.show()
+                var settled = false
+                fun settle(confirm: Boolean) {
+                    if (settled) return
+                    settled = true
+                    if (confirm) result.confirm() else result.cancel()
+                }
+                val jsDialog = ClassicComposeDialogHost.createDialog(
+                    context = context,
+                    cancelable = true,
+                    onDismiss = { settle(false) },
+                ) { dismiss ->
+                    ClassicM3DialogCard(
+                        confirmText = "确定",
+                        dismissText = "取消",
+                        onConfirm = {
+                            settle(true)
+                            dismiss()
+                        },
+                        onDismiss = {
+                            settle(false)
+                            dismiss()
+                        },
+                    ) {
+                        Text(
+                            text = message ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                classicJsDialogs.add(jsDialog to { settle(false) })
+                jsDialog.show()
                 return true
             }
         }
@@ -265,7 +346,7 @@ object FunctionUtils {
             LegacyMiuixDialog.showWebContent(
                 context,
                 context.getString(R.string.miuix_remaining_vote_title),
-                view,
+                contentTV,
             ) {
                 // Settle every pending JS result before destroying its WebView.
                 for (sheet in jsDialogs) {
@@ -274,19 +355,50 @@ object FunctionUtils {
                 jsDialogs.clear()
                 contentTV.stopLoading()
                 contentTV.webChromeClient = null
+                (contentTV.parent as? ViewGroup)?.removeView(contentTV)
                 contentTV.destroy()
             }
             return
         }
-        val alert = AlertDialog.Builder(context)
-        alert.setView(view)
-        alert.setTitle("投票/投注")
-        alert.setPositiveButton("关闭") { dialog, _ -> dialog.dismiss() }
-
-        val dialog = alert.create()
+        val dialog = ClassicComposeDialogHost.createDialog(
+            context = context,
+            onDismiss = {
+                for ((jsDialog, settleCancel) in classicJsDialogs) {
+                    settleCancel()
+                    if (jsDialog.isShowing) {
+                        jsDialog.dismiss()
+                    }
+                }
+                classicJsDialogs.clear()
+                for (sheet in jsDialogs) {
+                    sheet.dismissNow()
+                }
+                jsDialogs.clear()
+                contentTV.stopLoading()
+                contentTV.webChromeClient = null
+                (contentTV.parent as? ViewGroup)?.removeView(contentTV)
+                contentTV.destroy()
+            },
+        ) { dismiss ->
+            ClassicM3DialogCard(
+                title = "投票/投注",
+                confirmText = "关闭",
+                scrollableBody = false,
+                onConfirm = dismiss,
+            ) {
+                AndroidView(
+                    factory = {
+                        (contentTV.parent as? ViewGroup)?.removeView(contentTV)
+                        contentTV
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 420.dp),
+                )
+            }
+        }
         dialog.show()
         dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-        dialog.setOnDismissListener { dialog.dismiss() }
     }
 
     @Suppress("DEPRECATION")

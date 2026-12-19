@@ -24,22 +24,22 @@ public class AiProfileMiuixFloatingContractTest {
     }
 
     @Test public void floorAndProfileShareMiuixSurfaceAndExistingController() throws Exception {
-        String dialog = compact(text("AiSummaryDialog.java"));
-        assertTrue("Both entry points use the host-aware shared Miuix surface", dialog.contains("MiuixAiSummarySurface.create(context,title,this::retry,()->copy(context),this::dismiss)"));
-        assertTrue(dialog.contains("AiSummarySources.floor(input),currentTarget)"));
-        assertTrue(dialog.contains("AiSummarySources.profile(uid,userName),currentTarget)"));
+        String dialog = compact(text("AiSummaryDialog.kt"));
+        assertTrue("Both entry points use the host-aware shared Miuix surface", dialog.contains("MiuixAiSummarySurface.create(context,title,Runnable{retry()},Runnable{copy(context)},Runnable{dismiss()},)"));
+        assertTrue(dialog.contains("AiSummarySources.floor(input),currentTarget,)"));
+        assertTrue(dialog.contains("AiSummarySources.profile(uid,userName),currentTarget,)"));
         assertFalse("Routing no longer depends on which AI summary entry point opened", dialog.contains("miuixProfile"));
-        assertTrue(dialog.contains("miuixSurface.render(state);return;"));
+        assertTrue(dialog.contains("miuixSurface.render(state)return"));
         assertTrue(dialog.contains("miuixSurface.dismiss()"));
-        assertEquals(1, dialog.split("newSummaryController\\(", -1).length - 1);
+        assertEquals(1, dialog.split("SummaryController\\(", -1).length - 1);
         assertEquals("One surface selection point is shared by both sources", 1,
                 dialog.split("MiuixAiSummarySurface.create\\(", -1).length - 1);
         assertEquals("Both profile and floor keep the original classic fallback", 2,
-                dialog.split("newAiSummaryDialog\\(", -1).length - 1);
-        assertTrue("The classic renderer stays available", dialog.contains("R.layout.dialog_ai_summary"));
-        assertTrue("The classic and Miuix renderers are mutually exclusive", dialog.contains("if(miuixSurface!=null){dialog=null;")
-                && dialog.contains("}else{AlertDialog.Builder"));
-        assertTrue("Repeated back/outside/lifecycle callbacks cancel only once", dialog.contains("if(dismissed)return;dismissed=true;"));
+                dialog.split("=AiSummaryDialog\\(", -1).length - 1);
+        assertTrue("The classic Compose M3 renderer stays available", dialog.contains("ClassicComposeDialogHost.createDialog("));
+        assertTrue("The classic and Miuix renderers are mutually exclusive", dialog.contains("if(miuixSurface!=null){classicDialog=null;")
+                || (dialog.contains("if(miuixSurface!=null){classicDialog=null") && dialog.contains("}else{valstate=MiuixAiSummarySurfaceState()")));
+        assertTrue("Repeated back/outside/lifecycle callbacks cancel only once", dialog.contains("if(dismissed)returndismissed=true"));
         String surface = text("MiuixAiSummarySurface.kt");
         assertFalse(surface.contains("new AiSummaryClient"));
         assertFalse(surface.contains("AiConfigStore("));
@@ -56,7 +56,7 @@ public class AiProfileMiuixFloatingContractTest {
         assertTrue(sheet.contains("Modifier.weight(1f,fill=false)"));
         assertTrue(sheet.contains("verticalScroll(rememberScrollState())"));
         assertFalse("Only the Miuix summary drops its explicit close button", sheet.contains("ai_summary_close"));
-        assertTrue(compact(text("AiSummaryDialog.java")).contains(".setNeutralButton(R.string.ai_summary_close,"));
+        assertTrue(compact(text("AiSummaryDialog.kt")).contains("R.string.ai_summary_close"));
         assertFalse("A short result must leave the surrounding window tappable", sheet.contains("fillMaxSize("));
         assertTrue("Even long answers must leave space to tap outside", sheet.contains("heightIn(max=maxHeight-outsideSpace)"));
         assertTrue(sheet.contains("R.string.ai_summary_retry"));

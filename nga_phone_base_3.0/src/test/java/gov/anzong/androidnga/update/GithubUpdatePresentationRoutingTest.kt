@@ -46,12 +46,14 @@ class GithubUpdatePresentationRoutingTest {
             root,
             "nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/update/GithubUpdateDialog.kt",
         ).readText()
-        val fragment = source.substringAfter("class GithubUpdateSheetFragment : BottomSheetDialogFragment()")
+        val fragment = source.substringAfter("class GithubUpdateSheetFragment : DialogFragment()")
 
         assertTrue("Capture appearance once in Fragment.onCreate", fragment.contains("GithubUpdatePresentation.capture"))
         assertTrue("DialogFragment window is disabled for Compose presentation", fragment.contains("setShowsDialog(presentation.showsDialog)"))
         assertTrue("Miuix content has a dedicated renderer", fragment.contains("MiuixGithubUpdateSheet"))
-        assertTrue("Classic keeps its existing XML renderer", fragment.contains("R.layout.dialog_github_update"))
+        assertTrue("Classic uses ClassicComposeDialogHost", fragment.contains("ClassicComposeDialogHost.createDialog"))
+        assertTrue("Classic renders through ClassicM3DialogCard", source.contains("ClassicM3DialogCard("))
+        assertFalse("Classic no longer inflates an XML layout", fragment.contains("inflater.inflate("))
         assertTrue("Compose host is attached only to the Activity decor", fragment.contains("decor.addView"))
         assertTrue("Compose host lives through the Miuix exit animation", fragment.contains("onDismissFinished"))
         assertTrue("The owned host is removed after dismissal", fragment.contains("decor.removeView"))

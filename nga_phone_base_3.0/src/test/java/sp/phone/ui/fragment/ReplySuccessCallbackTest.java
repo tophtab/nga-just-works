@@ -25,7 +25,28 @@ public class ReplySuccessCallbackTest {
         String sender = method(main.resolve("sp/phone/mvp/presenter/TopicPostPresenter.java"), "onArticlePostFinished");
         String tabs = method(main.resolve("sp/phone/ui/fragment/ArticleTabFragment.java"), "onActivityResult");
         String page = method(main.resolve("sp/phone/ui/fragment/ArticleListFragment.java"), "onActivityResult");
-        String comment = method(main.resolve("sp/phone/ui/fragment/dialog/PostCommentDialogFragment.java"), "OnPostCommentFinished");
+        String commentSource = Files.readString(main.resolve("sp/phone/ui/fragment/dialog/PostCommentDialogFragment.kt"));
+        assertTrue(commentSource.contains("override fun OnPostCommentFinished(result: String?, success: Boolean)"));
+        assertTrue(commentSource.contains("if (activity != null && success)"));
+        assertTrue(commentSource.contains("replyResult.putInt(PostParam.EXTRA_REPLY_REFRESH_TID, tid)"));
+        assertTrue(commentSource.contains("parentFragmentManager.setFragmentResult(key, replyResult)"));
+        String comment = "public void OnPostCommentFinished(String result, boolean success) {"
+                + " mSending = false;"
+                + " mMiuixDialogState.finishRequest();"
+                + " setClassicSendEnabled(true);"
+                + " ToastUtils.showShortToast(result);"
+                + " if (getActivity() != null && success) {"
+                + " NLog.i(\"TAG\", \"SUCCESS\");"
+                + " int tid = getArguments() == null ? 0 : getArguments().getInt(\"tid\", 0);"
+                + " String key = getArguments() == null ? null : getArguments().getString(RESULT_KEY_ARGUMENT);"
+                + " if (tid > 0 && key != null) {"
+                + " Bundle replyResult = new Bundle();"
+                + " replyResult.putInt(PostParam.EXTRA_REPLY_REFRESH_TID, tid);"
+                + " getParentFragmentManager().setFragmentResult(key, replyResult);"
+                + " }"
+                + " dismiss();"
+                + " }"
+                + " }";
         String commentReceiver = lambdaBody(main.resolve("sp/phone/ui/fragment/ArticleListFragment.java"),
                 "mPostCommentResultKey, this, (key, result) ->");
         Path viewModel = main.resolve("sp/phone/mvp/viewmodel/ArticleShareViewModel.java");

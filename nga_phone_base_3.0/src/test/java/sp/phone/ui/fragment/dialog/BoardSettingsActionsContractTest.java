@@ -13,28 +13,28 @@ public class BoardSettingsActionsContractTest {
     private final Path main = root.resolve("nga_phone_base_3.0/src/main");
 
     @Test public void staticBridgeDispatchesOnlyKnownKeysAndSuppressesDuplicateWindows() throws Exception {
-        String actions = source("sp/phone/ui/fragment/dialog/BoardSettingsActions.java");
-        assertTrue(actions.contains("public static void show(Fragment fragment, String key)"));
+        String actions = source("sp/phone/ui/fragment/dialog/BoardSettingsActions.kt");
+        assertTrue(actions.contains("fun show(fragment: Fragment, key: String?)"));
         for (String key : new String[]{"board_add_by_id", "board_read_url", "board_clear_favorites"}) {
             assertTrue(actions.contains("\"" + key + "\""));
         }
         assertTrue(actions.contains("isMiuixHost"));
         assertTrue(actions.contains("MiuixBoardSettingsDialogFragment.newInstance(key)"));
-        assertTrue(actions.contains("new AddBoardDialogFragment()"));
-        assertTrue(actions.contains("new UrlInputDialogFragment()"));
-        assertTrue(actions.contains("new ClearFavoriteBoardsDialogFragment()"));
-        assertTrue(actions.contains("isStateSaved()"));
+        assertTrue(actions.contains("AddBoardDialogFragment()"));
+        assertTrue(actions.contains("UrlInputDialogFragment()"));
+        assertTrue(actions.contains("ClearFavoriteBoardsDialogFragment()"));
+        assertTrue(actions.contains("manager.isStateSaved"));
         assertTrue(actions.contains("findFragmentByTag(TAG)"));
         assertTrue(actions.contains("showNow(manager, TAG)"));
     }
 
     @Test public void mutationUsesExistingBookmarkOwnerWithTypedIdsAndReadBack() throws Exception {
-        String actions = source("sp/phone/ui/fragment/dialog/BoardSettingsActions.java");
+        String actions = source("sp/phone/ui/fragment/dialog/BoardSettingsActions.kt");
         assertTrue(actions.contains("BoardSettingsInput.parse(name, fid, stid)"));
-        assertTrue(actions.contains("addBookmarkBoard(value.getName(), value.getFid(), value.getStid(), null)"));
-        assertTrue(actions.contains("isBookmarkBoard(value.getFid(), value.getStid())"));
+        assertTrue(actions.contains("addBookmarkBoard(value.name, value.fid, value.stid, null)"));
+        assertTrue(actions.contains("isBookmarkBoard(value.fid, value.stid)"));
         assertTrue(actions.contains("removeAllBookmarkBoard()"));
-        assertTrue(actions.contains("getBookmarkSizeLiveData().getValue()"));
+        assertTrue(actions.contains("bookmarkSizeLiveData.value"));
         assertFalse(actions.contains("SharedPreferences"));
         assertFalse(actions.contains(".children"));
     }
@@ -63,28 +63,28 @@ public class BoardSettingsActionsContractTest {
     }
 
     @Test public void classicAddAndClearOnlySubmitOnPositiveConfirmation() throws Exception {
-        String add = source("sp/phone/ui/fragment/dialog/AddBoardDialogFragment.java");
-        String clear = source("sp/phone/ui/fragment/dialog/ClearFavoriteBoardsDialogFragment.java");
-        assertTrue(add.contains("protected boolean onPositiveClick()"));
+        String add = source("sp/phone/ui/fragment/dialog/AddBoardDialogFragment.kt");
+        String clear = source("sp/phone/ui/fragment/dialog/ClearFavoriteBoardsDialogFragment.kt");
+        assertTrue(add.contains("override fun onPositiveClick(): Boolean"));
         assertTrue(add.contains("BoardSettingsInput.parse("));
         assertTrue(add.contains("BoardSettingsActions.addBoard("));
-        assertTrue(add.contains(".setPositiveButton(R.string.board_tools_add, null)"));
-        assertTrue(clear.contains("protected boolean onPositiveClick()"));
+        assertTrue(add.contains("confirmText = stringResource(R.string.board_tools_add)"));
+        assertTrue(clear.contains("override fun onPositiveClick(): Boolean"));
         assertTrue(clear.contains("BoardSettingsActions.clearFavorites()"));
-        assertTrue(clear.contains(".setNegativeButton(R.string.cancel, null)"));
-        assertTrue(clear.contains(".setPositiveButton(R.string.ok, null)"));
+        assertTrue(clear.contains("dismissText = stringResource(R.string.cancel)"));
+        assertTrue(clear.contains("confirmText = stringResource(R.string.ok)"));
     }
 
     @Test public void bothUrlPresentationsUseTheExistingNavigationOwner() throws Exception {
-        String url = source("sp/phone/ui/fragment/dialog/UrlInputDialogFragment.java");
+        String url = source("sp/phone/ui/fragment/dialog/UrlInputDialogFragment.kt");
         String miuix = source("sp/phone/ui/fragment/dialog/MiuixBoardSettingsDialogFragment.kt");
-        assertTrue(url.contains("public static boolean openUrl(Fragment fragment, String url)"));
+        assertTrue(url.contains("fun openUrl(fragment: Fragment, url: String): Boolean"));
         assertTrue(url.contains("BoardUrlInput.parse(url)"));
-        assertTrue(url.contains("TopicListActivity.class"));
-        assertTrue(url.contains("ArticleListActivity.class"));
-        assertTrue(url.contains("Utils.getNGAHost() + target.getPath()"));
+        assertTrue(url.contains("TopicListActivity::class.java"));
+        assertTrue(url.contains("ArticleListActivity::class.java"));
+        assertTrue(url.contains("Utils.getNGAHost() + target.path"));
         assertTrue(url.contains("openUrl(this,"));
-        assertTrue(url.contains("EditorInfo.IME_ACTION_GO"));
+        assertTrue(url.contains("ImeAction.Go"));
         assertTrue(miuix.contains("UrlInputDialogFragment.openUrl(this, state.url)"));
     }
 
@@ -113,7 +113,7 @@ public class BoardSettingsActionsContractTest {
     }
 
     @Test public void classicClearingPersistsItsAcceptedStateWithoutReplayingItOnRecreation() throws Exception {
-        String clear = source("sp/phone/ui/fragment/dialog/ClearFavoriteBoardsDialogFragment.java");
+        String clear = source("sp/phone/ui/fragment/dialog/ClearFavoriteBoardsDialogFragment.kt");
         assertTrue(clear.contains("savedInstanceState.getBoolean(STATE_SUBMITTED)"));
         assertTrue(clear.contains("state.putBoolean(STATE_SUBMITTED, submitted)"));
         assertTrue(clear.contains("if (submitted) return true"));
