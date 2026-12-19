@@ -39,9 +39,9 @@ class Preview2SettingsSurfacesTest(unittest.TestCase):
             text = compact(MAIN / ("sp/phone/ui/fragment/" + name + ".java"))
             self.assertIn("extendsBasePreferenceFragment", text)
             self.assertIn("MiuixPreferencesKt.showSettingsDialog", text)
-        size = compact(MAIN / "sp/phone/ui/fragment/SettingsSizeFragment.java")
-        self.assertIn("if(MiuixChromeKt.isMiuixHost(getActivity())){returncreateMiuixView();}", size)
-        self.assertIn("MiuixSizeSettingsPageKt.miuixSizeSettingsView", size)
+        size = compact(MAIN / "sp/phone/ui/fragment/SettingsSizeFragment.kt")
+        self.assertIn("if(isMiuixHost(activity)){miuixSizeSettingsView(requireActivity(),items)}", size)
+        self.assertIn("classicSizeSettingsView(requireActivity(),items)", size)
 
 
 if __name__ == "__main__":

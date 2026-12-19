@@ -205,6 +205,6 @@ internal class MiuixPreferenceHost(private val fragment: PreferenceFragmentCompa
  * the same order the classic RecyclerView row does.
  */
 @android.annotation.SuppressLint("RestrictedApi")
-private fun Preference.performClickCompat() {
+internal fun Preference.performClickCompat() {
     performClick()
 }
