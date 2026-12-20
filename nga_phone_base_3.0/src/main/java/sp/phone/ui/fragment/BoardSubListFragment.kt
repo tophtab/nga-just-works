@@ -73,7 +73,7 @@ import java.util.IdentityHashMap
 /**
  * Created by Justwen on 2018/1/27.
  */
-class BoardSubListFragment : BaseRxFragment(), MiuixFragment, SubBoardSubscriptionOperations.Observer {
+class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscriptionOperations.Observer {
 
     private val mOrderStore: SubBoardOrderStore = SubBoardOrderStore.getInstance()
     private var mOrderEnabled: Boolean = false

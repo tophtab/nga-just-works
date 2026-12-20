@@ -4,7 +4,6 @@ import android.app.Activity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import gov.anzong.androidnga.arouter.ARouterConstants
@@ -13,6 +12,7 @@ import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.core.board.data.BoardEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.param.ParamKey
@@ -20,11 +20,11 @@ import sp.phone.util.ARouterUtils
 
 object ForumBoardViewModel : ViewModel() {
 
-    val boardLiveData: MutableLiveData<List<BoardEntity>> = MutableLiveData()
+    val boardLiveData: MutableStateFlow<List<BoardEntity>> = MutableStateFlow(emptyList())
 
-    val bookmarkSizeLiveData: MutableLiveData<Int> = MutableLiveData(0)
+    val bookmarkSizeLiveData: MutableStateFlow<Int> = MutableStateFlow(0)
 
-    val bookmarkBoardsLiveData: MutableLiveData<List<BoardEntity>> = MutableLiveData(emptyList())
+    val bookmarkBoardsLiveData: MutableStateFlow<List<BoardEntity>> = MutableStateFlow(emptyList())
 
     private val forumBoardModel = ForumBoardModel()
 
@@ -39,9 +39,9 @@ object ForumBoardViewModel : ViewModel() {
     )
 
     init {
-        boardLiveData.postValue(forumBoardModel.loadBoardData())
-        bookmarkSizeLiveData.postValue(forumBoardModel.bookmarkBoard.children?.size)
-        bookmarkBoardsLiveData.postValue(forumBoardModel.bookmarkSnapshot())
+        boardLiveData.value = forumBoardModel.loadBoardData()
+        bookmarkSizeLiveData.value = forumBoardModel.bookmarkBoard.children?.size ?: 0
+        bookmarkBoardsLiveData.value = forumBoardModel.bookmarkSnapshot()
         if (forumBoardModel.needsCachedIconPrefix()) {
             viewModelScope.launch {
                 val prefix = withContext(Dispatchers.IO) {
@@ -53,7 +53,7 @@ object ForumBoardViewModel : ViewModel() {
     }
 
     fun getBoardData(index: Int = 0): BoardEntity {
-        return boardLiveData.value!![index]
+        return boardLiveData.value[index]
     }
 
     fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null) {

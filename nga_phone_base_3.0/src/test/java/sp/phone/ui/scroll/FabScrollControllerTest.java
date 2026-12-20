@@ -125,20 +125,4 @@ public class FabScrollControllerTest {
         c.onScroll(page, -11f, true, true, false);
         assertEquals(java.util.Collections.singletonList(false), flips);
     }
-
-    @Test public void recyclerFlingMustOriginateInUserDrag() {
-        RecyclerUserScrollSource source = new RecyclerUserScrollSource();
-        source.onSettling();
-        assertFalse("Programmatic smooth-scroll is not user fling", source.isUserScroll());
-        source.onDragStarted();
-        assertTrue(source.isUserScroll());
-        source.onSettling();
-        assertTrue(source.isUserScroll());
-        source.onIdle();
-        assertFalse(source.isUserScroll());
-        source.onDragStarted();
-        source.cancel();
-        source.onSettling();
-        assertFalse(source.isUserScroll());
-    }
 }

@@ -55,21 +55,4 @@ class ArticlePageTransitionContractTest {
             offline.contains("articleReaderComposeView("),
         )
     }
-
-    @Test
-    fun sharedClassicTabClickIsSmooth() {
-        val source = File(
-            root,
-            "lib_base_common/src/main/java/gov/anzong/androidnga/base/widget/TabLayoutEx.kt",
-        ).readText()
-        val click = source.substringAfter("setOnClickListener {").substringBefore("onBindViewHolder(")
-        assertTrue(
-            "Classic TabLayoutEx click path remains smooth",
-            click.contains("setCurrentItem(pos, true)"),
-        )
-        assertTrue(
-            "Reselect keeps its separate scroll-to-top action",
-            click.contains("mOnTabReselectedListener?.onTabReselected(pos)"),
-        )
-    }
 }

@@ -53,7 +53,7 @@ class TopicHistoryFragment : BaseFragment(), MiuixFragment {
         setTitle(pageTitle)
         configFlow.value = TopicListChromeConfig(
             refreshEnabled = false,
-            // Classic mode is hosted inside LauncherSubActivity's activity_toolbar_template
+            // Classic mode is hosted inside LauncherSubActivity's programmatic toolbar template
             // (which already provides R.id.toolbar + options menu); Miuix mode draws its own bar.
             showTopBar = false,
             title = pageTitle,

@@ -33,8 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,7 +94,7 @@ fun ForumBoardView(
     onPagerInteractionChanged: ((PagerInteractionState?) -> Unit)? = null,
     onFavoriteReorderActiveChanged: (Boolean) -> Unit = {},
 ) {
-    val boardData by forumBoardViewModel.boardLiveData.observeAsState()
+    val boards by forumBoardViewModel.boardLiveData.collectAsState()
     val compactSetting = rememberHomeLayoutCompact()
     val fillsScreen = homeFillsScreen()
     // Tablets only: on phones the home grid keeps the regular full-width code path.
@@ -115,10 +115,10 @@ fun ForumBoardView(
             currentOnFavoriteReorderActiveChanged(false)
         }
     }
-    boardData?.let { boards ->
+    if (boards.isNotEmpty()) {
         val tabs = boards.map { it.name }
         val tabKeys = boards.map { it.id }
-        val initialPage = if (forumBoardViewModel.bookmarkSizeLiveData.value!! > 0) 0 else 1
+        val initialPage = if (forumBoardViewModel.bookmarkSizeLiveData.value > 0) 0 else 1
         val miuix = isMiuixComposition
         val boardSurface = if (miuix) rememberMiuixChromeSurface(captureContent = true) else null
         val boardContent: @Composable (Int) -> Unit = { pageIndex ->
@@ -191,7 +191,7 @@ fun MiuixForumBoardCategories(
     includeSystemBottomInset: Boolean,
     contentBottomPadding: Dp,
 ) {
-    val boards by forumBoardViewModel.boardLiveData.observeAsState(emptyList())
+    val boards by forumBoardViewModel.boardLiveData.collectAsState()
     val indices = MiuixHomeNavigationPolicy.allBoardIndices(boards.map { it.id })
     val categories = indices.map { boards[it] }
     val currentCategories = rememberUpdatedState(categories)
@@ -435,9 +435,7 @@ fun ForumBoardBookmarkContent(
     contentBottomPadding: Dp = 0.dp,
     onReorderActiveChanged: (Boolean) -> Unit = {},
 ) {
-    val bookmarks by forumBoardViewModel.bookmarkBoardsLiveData.observeAsState(
-        bookmark.children?.toList().orEmpty()
-    )
+    val bookmarks by forumBoardViewModel.bookmarkBoardsLiveData.collectAsState()
     val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -584,7 +582,7 @@ fun ForumBoardBookmarkContent(
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
-                                    val boards = forumBoardViewModel.bookmarkBoardsLiveData.value.orEmpty()
+                                    val boards = forumBoardViewModel.bookmarkBoardsLiveData.value
                                     if (dragCandidate !== boards) return@detectDragGesturesAfterLongPress
                                     val source = boards.getOrNull(draggedIndex)
                                     if (source == null || source.fid != child.fid || source.stid != child.stid) {

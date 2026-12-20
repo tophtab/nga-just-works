@@ -41,8 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,8 +107,8 @@ class SearchActivity : BaseComposeActivity() {
 
     @Composable
     fun SearchEditView() {
-        val draft by viewModel.state.observeAsState()
-        val searchText = draft?.text.orEmpty()
+        val draft by viewModel.state.collectAsState()
+        val searchText = draft.text
         val focusRequester = remember { FocusRequester() }
         val fieldBackground = MaterialTheme.colorScheme.surface
         val fieldContent = MaterialTheme.colorScheme.onSurface
@@ -167,8 +167,7 @@ class SearchActivity : BaseComposeActivity() {
     @Composable
     override fun ContentView() {
         val tabData = viewModel.searchData
-        val draft by viewModel.state.observeAsState()
-        val options = draft ?: return
+        val options by viewModel.state.collectAsState()
         val tabIndex = tabData.indexOfFirst { it.second == options.mode }
 
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -192,7 +191,7 @@ class SearchActivity : BaseComposeActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun SearchHistoryView() {
-        val keyList by viewModel.keyList.observeAsState(emptyList())
+        val keyList by viewModel.keyList.collectAsState()
         Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
 
             Row(
@@ -394,7 +393,7 @@ class SearchActivity : BaseComposeActivity() {
 
     @Composable
     private fun SearchBoardOptionView() {
-        val status by viewModel.boardStatus.observeAsState(SearchViewModel.BoardStatus.IDLE)
+        val status by viewModel.boardStatus.collectAsState()
         if (status == SearchViewModel.BoardStatus.IDLE) return
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(status.label)

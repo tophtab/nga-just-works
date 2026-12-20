@@ -1,8 +1,9 @@
 package sp.phone.mvp.viewmodel
 
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.thread.ArticleAnchor
 import sp.phone.mvp.model.thread.ArticleQuery
@@ -21,30 +22,27 @@ open class ArticleShareViewModel : ViewModel() {
     val replyNavigation: ArticleReplyNavigation = ArticleReplyNavigation()
 
     private var mReaderSession: ArticleReaderSession? = null
-    private val mReaderState = MutableLiveData<ArticleReaderState>()
+    private val mReaderState = MutableStateFlow<ArticleReaderState?>(null)
 
-    private val mRefreshPage = MutableLiveData<Int?>()
-    private val mCachePage = MutableLiveData<Int?>()
-    private val mTopicOwner = MutableLiveData<String?>()
-    private val mPrefetchPages = MutableLiveData<List<Int>>()
+    private val mRefreshPage = MutableStateFlow<Int?>(null)
+    private val mCachePage = MutableStateFlow<Int?>(null)
+    private val mTopicOwner = MutableStateFlow<String?>(null)
+    private val mPrefetchPages = MutableStateFlow<List<Int>>(emptyList())
 
     val readerSession: ArticleReaderSession
         get() = checkNotNull(mReaderSession) { "Reader session not initialized" }
 
-    val readerState: LiveData<ArticleReaderState>
-        get() = mReaderState
+    val readerState: StateFlow<ArticleReaderState?> = mReaderState.asStateFlow()
 
-    val refreshPage: MutableLiveData<Int?>
+    val refreshPage: MutableStateFlow<Int?>
         get() = mRefreshPage
 
-    val cachePage: MutableLiveData<Int?>
+    val cachePage: MutableStateFlow<Int?>
         get() = mCachePage
 
-    val topicOwner: LiveData<String?>
-        get() = mTopicOwner
+    val topicOwner: StateFlow<String?> = mTopicOwner.asStateFlow()
 
-    val prefetchPages: LiveData<List<Int>>
-        get() = mPrefetchPages
+    val prefetchPages: StateFlow<List<Int>> = mPrefetchPages.asStateFlow()
 
     fun initializeReader(param: ArticleListParam): ArticleReaderSession {
         val query = ArticleQuery.from(param)

@@ -27,7 +27,7 @@ open class LauncherSubActivity : BaseActivity() {
         } else {
             // Classic fragments get the Miuix top app bar above their content in the Miuix
             // appearance, and the toolbar layout in the classic one.
-            setClassicOrMiuixContentView(R.layout.activity_toolbar_template, R.id.main_content)
+            setClassicOrMiuixContentView(R.id.main_content)
             setupToolbar()
         }
         onBackPressedDispatcher.addCallback(

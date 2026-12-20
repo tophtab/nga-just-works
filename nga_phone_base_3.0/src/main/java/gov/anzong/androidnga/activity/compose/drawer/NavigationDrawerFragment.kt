@@ -31,6 +31,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -109,7 +110,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         val activity = requireActivity()
         val users by UserManager.getUserListLiveData().observeAsState(emptyList())
         val notificationCount by sp.phone.common.NotificationController.getInstance()
-            .unreadReplyCount.observeAsState(0)
+            .unreadReplyCount.collectAsState()
         // Accounts logged in on this device have no avatar until their profile is fetched.
         LaunchedEffect(users.map { it.userId to it.avatarUrl }) { DrawerAvatarLoader.loadMissing() }
         MiuixHomeScreen(
@@ -366,11 +367,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                             iconId = R.drawable.ic_action_warning,
                             onClick = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) })
 
-                        val replyCount = viewModel.replyCount.observeAsState()
-                        var extra: String? = null
-                        if (replyCount.value != null && replyCount.value!! > 0) {
-                            extra = replyCount.value.toString()
-                        }
+                        val replyCount by viewModel.replyCount.collectAsState()
+                        val extra = if (replyCount > 0) replyCount.toString() else null
                         NavigationItem(
                             label = "最近被喷",
                             iconId = R.drawable.ic_action_gun,

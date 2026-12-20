@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.activity.compose.filter
 
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.justwen.androidnga.base.router.AppRouter
@@ -8,6 +7,7 @@ import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ToastUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.internal.toImmutableList
 import sp.phone.common.User
@@ -18,7 +18,7 @@ class FilterState<T>(
     var addAction: ((String) -> Unit)? = null,
     var removeAction: ((Any) -> Unit)? = null,
     var showAction: ((Any) -> Unit)? = null,
-    val filterData: MutableLiveData<List<T>> = MutableLiveData(emptyList())
+    val filterData: MutableStateFlow<List<T>> = MutableStateFlow(emptyList())
 )
 
 class FilterWordViewModel : ViewModel() {
@@ -74,8 +74,8 @@ class FilterWordViewModel : ViewModel() {
                 }
                 val result = job.await()
                 result.getOrNull()?.let {
-                    (filterStateList[2] as FilterState<String>).filterData.postValue(it.first)
-                    (filterStateList[3] as FilterState<String>).filterData.postValue(it.second)
+                    (filterStateList[2] as FilterState<String>).filterData.value = it.first
+                    (filterStateList[3] as FilterState<String>).filterData.value = it.second
                 }
                 result.exceptionOrNull()?.let {
                     ToastUtils.error(it.message)
@@ -100,8 +100,8 @@ class FilterWordViewModel : ViewModel() {
                 }
                 val result = job.await()
                 result.getOrNull()?.let {
-                    (filterStateList[2] as FilterState<String>).filterData.postValue(filterUserList)
-                    (filterStateList[3] as FilterState<String>).filterData.postValue(filterWordList)
+                    (filterStateList[2] as FilterState<String>).filterData.value = filterUserList
+                    (filterStateList[3] as FilterState<String>).filterData.value = filterWordList
                     ToastUtils.success(it)
                 }
                 result.exceptionOrNull()?.let {
@@ -132,9 +132,9 @@ class FilterWordViewModel : ViewModel() {
         }
 
         val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
         val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
         if (filterUserData.contains(data)) {
             return
         }
@@ -144,9 +144,9 @@ class FilterWordViewModel : ViewModel() {
 
     private fun addFilterWord(data: String) {
         val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
         val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
         if (filterWordData.contains(data)) {
             return
         }
@@ -156,18 +156,18 @@ class FilterWordViewModel : ViewModel() {
 
     private fun removeFilterWord(data: String) {
         val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
         val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
         filterWordData.remove(data)
         updateFilterList(filterUserData, filterWordData)
     }
 
     private fun removeFilterUser(data: String) {
         val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
         val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value!!.toMutableList()
+            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
         filterUserData.remove(data)
         updateFilterList(filterUserData, filterWordData)
     }

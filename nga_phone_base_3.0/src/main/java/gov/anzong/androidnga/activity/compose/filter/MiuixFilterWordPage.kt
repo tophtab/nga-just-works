@@ -26,8 +26,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -123,8 +123,8 @@ private fun FilterTab(
     state: FilterState<*>,
     onDelete: (String, () -> Unit) -> Unit,
 ) {
-    val data by state.filterData.observeAsState()
-    val items = data.orEmpty().filterNotNull()
+    val data by state.filterData.collectAsState()
+    val items = data.filterNotNull()
     if (items.isEmpty()) {
         MiuixMessage(text = state.tips ?: "暂无内容")
         return

@@ -56,6 +56,6 @@ object BoardSettingsActions {
         val model = ForumBoardViewModel
         model.removeAllBookmarkBoard()
         val remaining = model.bookmarkSizeLiveData.value
-        return remaining != null && remaining == 0
+        return remaining == 0
     }
 }

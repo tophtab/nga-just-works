@@ -74,9 +74,9 @@ public class MiuixMyProfileEmbeddingContractTest {
         String defaults = text(MAIN.resolve("res/menu/menu_default.xml"));
         assertFalse("Refresh is a new embedded recovery/action, not an inherited legacy menu", defaults.contains("menu_refresh"));
         assertTrue(defaults.contains("android:visible=\"false\""));
-        String base = text(MAIN.resolve("java/gov/anzong/androidnga/activity/BaseActivity.java"));
-        assertTrue(base.contains("case android.R.id.home:"));
-        assertFalse(base.contains("case R.id.menu_refresh:"));
+        String base = text(MAIN.resolve("java/gov/anzong/androidnga/activity/BaseActivity.kt"));
+        assertTrue(base.contains("android.R.id.home ->"));
+        assertFalse(base.contains("R.id.menu_refresh ->"));
     }
 
     @Test public void actionSelectionAndIndependentLeaseHaveClickAndEditorResultFences() throws Exception {

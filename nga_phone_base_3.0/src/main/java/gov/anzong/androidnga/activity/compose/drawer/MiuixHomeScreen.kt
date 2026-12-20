@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -225,7 +224,7 @@ internal fun MiuixHomeScreen(
                     ) { page ->
                         when (ids[page]) {
                             "bookmark" -> MiuixAdaptiveHomePage {
-                                val boards by forumBoardViewModel.boardLiveData.observeAsState(emptyList())
+                                val boards by forumBoardViewModel.boardLiveData.collectAsState()
                                 val bookmark = boards.indexOfFirst { it.id == "bookmark" }
                                 if (bookmark >= 0) ForumBoardContent(bookmark, forumBoardViewModel,
                                     includeSystemBottomInset = persistentRail,

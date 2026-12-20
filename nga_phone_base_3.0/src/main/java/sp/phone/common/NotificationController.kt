@@ -11,8 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.preference.PreferenceManager
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwent.androidnga.bu.UserManager as AccountUserManager
 import gov.anzong.androidnga.R
@@ -20,6 +18,9 @@ import gov.anzong.androidnga.activity.RecentNotificationActivity
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import sp.phone.mvp.model.entity.NotificationInfo
 import sp.phone.mvp.model.entity.RecentReplyInfo
 import sp.phone.task.ForumNotificationTask
@@ -33,7 +34,8 @@ class NotificationController private constructor() {
     private var mLastQueryTime: Long = 0
 
     private val mOwnedBadge = OwnedNotificationBadge()
-    private val mUnreadReplyCount = MutableLiveData(0)
+    private val mUnreadReplyCount = MutableStateFlow(0)
+    val unreadReplyCount: StateFlow<Int> = mUnreadReplyCount.asStateFlow()
 
     private val mHandler = Handler(Looper.getMainLooper()) {
         queryNotification()
@@ -86,9 +88,6 @@ class NotificationController private constructor() {
             mUnreadReplyCount.value = count
         }
     }
-
-    val unreadReplyCount: LiveData<Int>
-        get() = mUnreadReplyCount
 
     /** Local inbox entry only: do not call the server's delete-all endpoint. */
     fun clearBadgeForCurrentAccount() {
