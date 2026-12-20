@@ -219,6 +219,7 @@ class TopicPostViewModel(
 
     private var initializedKey: InitKey? = null
     private var prepareJob: Job? = null
+    private var loadCategoriesJob: Job? = null
 
     fun initialize(
         param: PostParam,
@@ -240,6 +241,7 @@ class TopicPostViewModel(
             return
         }
         initializedKey = key
+        loadCategoriesJob?.cancel()
 
         val resolvedAction = param.postAction?.takeIf { it.isNotBlank() } ?: ACTION_NEW
         val resolvedTitle = initialTitle.ifEmpty { param.postSubject.orEmpty() }
@@ -360,9 +362,43 @@ class TopicPostViewModel(
     }
 
     fun togglePanel(panel: PostEditorPanel) {
+        var shouldLoadCategories = false
         _uiState.update { state ->
             val next = if (state.activePanel == panel) PostEditorPanel.None else panel
+            shouldLoadCategories = next == PostEditorPanel.Category && state.categories.isEmpty()
             state.copy(activePanel = next)
+        }
+        if (shouldLoadCategories) {
+            loadCategories()
+        }
+    }
+
+    fun loadCategories(force: Boolean = false) {
+        val snapshot = _uiState.value
+        if (!force && (snapshot.categories.isNotEmpty() || snapshot.isLoadingCategories)) {
+            return
+        }
+        loadCategoriesJob?.cancel()
+        val targetParam = snapshot.param
+        _uiState.update { it.copy(isLoadingCategories = true) }
+        loadCategoriesJob = coroutineScope.launch {
+            val result = withContext(ioDispatcher) {
+                repository.loadTopicCategories(targetParam)
+            }
+            result.onSuccess { list ->
+                _uiState.update { state ->
+                    state.copy(
+                        categories = list,
+                        isLoadingCategories = false,
+                    )
+                }
+            }.onFailure { error ->
+                val message = error.message?.takeIf { it.isNotBlank() } ?: "加载分类失败"
+                _uiState.update { state ->
+                    state.copy(isLoadingCategories = false)
+                }
+                _events.tryEmit(TopicPostEvent.ShowMessage(message, isError = true))
+            }
         }
     }
 
@@ -470,6 +506,7 @@ class TopicPostViewModel(
     override fun onCleared() {
         super.onCleared()
         prepareJob?.cancel()
+        loadCategoriesJob?.cancel()
         (repository as? DefaultTopicPostRepository)?.detach()
     }
 

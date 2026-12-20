@@ -44,6 +44,8 @@ data class TopicPostUiState(
     val showTitleField: Boolean = true,
     val isMiuixStyle: Boolean = false,
     val statusMessage: String? = null,
+    val categories: List<String> = emptyList(),
+    val isLoadingCategories: Boolean = false,
 )
 
 sealed interface TopicPostEvent {
