@@ -48,9 +48,10 @@ def main():
         cp = os.pathsep.join([out, stdlib, coroutines, jar("junit:junit:4.13.2"), jar("org.hamcrest:hamcrest-core:1.3"),
             jar("com.alibaba.fastjson2:fastjson2:2.0.59.android8")])
         subprocess.run([BIN / "javac", "-encoding", "UTF-8", "-proc:none", "-cp", cp, "-d", out,
-            *sorted(HERE.rglob("*.java")), MAIN / "sp/phone/http/OnSimpleHttpCallBack.java"], check=True)
+            *sorted(HERE.rglob("*.java"))], check=True)
         subprocess.run([BIN / "java", "-cp", compiler, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
             "-jvm-target", "17", "-no-stdlib", "-no-reflect", "-classpath", cp, "-d", out,
+            MAIN / "sp/phone/http/OnSimpleHttpCallBack.kt",
             *sorted(HERE.rglob("*.kt")), COMPOSE / "SearchViewModel.kt", COMPOSE / "SearchModel.kt"], check=True)
         subprocess.run([BIN / "java", "-cp", cp, "org.junit.runner.JUnitCore", "SearchStateBoundaryTest"], check=True)
 

@@ -71,6 +71,8 @@ import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardView
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
+import gov.anzong.androidnga.navigation.NgaAppNavHost
+import gov.anzong.androidnga.navigation.NgaRouteDispatcher
 import kotlinx.coroutines.launch
 import sp.phone.common.User
 
@@ -91,13 +93,20 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         return ComposeView(inflater.context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                if (isMiuixHost(activity)) {
-                    MiuixHome()
-                } else {
-                    AppM3Theme {
-                        NavigationDrawerView()
-                    }
-                }
+                NgaAppNavHost(
+                    onOpenExternalRoute = { route ->
+                        NgaRouteDispatcher.open(inflater.context, route)
+                    },
+                    homeContent = {
+                        if (isMiuixHost(activity)) {
+                            MiuixHome()
+                        } else {
+                            AppM3Theme {
+                                NavigationDrawerView()
+                            }
+                        }
+                    },
+                )
             }
         }
     }

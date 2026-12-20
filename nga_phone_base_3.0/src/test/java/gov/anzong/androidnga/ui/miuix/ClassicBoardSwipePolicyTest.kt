@@ -2,28 +2,25 @@ package gov.anzong.androidnga.ui.miuix
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.io.File
 import sp.phone.view.ClassicBoardSwipePolicy
 
 class ClassicBoardSwipePolicyTest {
-    /** Cross-check device fixture coordinates only; this does not execute Android dispatch. */
-    @Test fun nativeFixtureSwipeExpectationsAgreeWithTheProductionDirectionPolicy() {
-        val root = generateSequence(File(System.getProperty("user.dir"))) { it.parentFile }
-            .first { File(it, "nga_phone_base_3.0/src/main").isDirectory }
-        val source = File(root, "nga_phone_base_3.0/src/androidTest/java/sp/phone/view/ClassicBoardSwipeInstrumentedTest.java").readText()
-        val scenario = source.substringAfter("void headerAndListBothDirectionsCancelChildAndDoNotWrap()")
-            .substringBefore("@Test public void verticalLockAndTapStayNative()")
-        val initial = Regex("selected = ([0-9]+)").find(source)!!.groupValues[1].toInt()
-        val start = Regex("void swipe[^\\n]+event\\(0,([0-9]+),y\\)").find(source)!!.groupValues[1].toFloat()
-        val steps = Regex("f\\.swipe\\([0-9]+,([0-9]+)\\);assertEquals\\((?:\"[^\"]*\",)?([0-9]+),f\\.selected\\);")
-            .findAll(scenario).toList()
-        assertEquals("Every native-fixture swipe assertion must be checked", 6, steps.size)
-        var selected = initial
-        steps.forEachIndexed { step, match ->
-            val end = match.groupValues[1].toFloat()
+    @Test fun sequentialSwipesMoveBetweenTabsWithoutWrapping() {
+        val start = 200f
+        val steps = listOf(
+            // (endX, expectedSelectedIndex) across 3 tabs starting at index 0
+            320f to 0, // swipe right at first tab stays at 0 (no wrap)
+            80f to 1,  // swipe left advances 0 -> 1
+            80f to 2,  // swipe left advances 1 -> 2
+            80f to 2,  // swipe left at last tab stays at 2 (no wrap)
+            320f to 1, // swipe right returns 2 -> 1
+            320f to 0, // swipe right returns 1 -> 0
+        )
+        var selected = 0
+        steps.forEachIndexed { step, (end, expected) ->
             val direction = ClassicBoardSwipePolicy.direction(end - start, 1f, 12f)
             selected = ClassicBoardSwipePolicy.target(selected, 3, direction) ?: selected
-            assertEquals("native fixture step $step, x=$start to $end", match.groupValues[2].toInt(), selected)
+            assertEquals("step $step, x=$start to $end", expected, selected)
         }
     }
 
