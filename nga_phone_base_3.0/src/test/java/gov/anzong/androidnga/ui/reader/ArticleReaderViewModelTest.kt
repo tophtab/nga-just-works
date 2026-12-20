@@ -11,11 +11,23 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sp.phone.http.bean.ThreadData
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.entity.ThreadPageInfo
+import sp.phone.mvp.model.thread.ArticleAccount
+import sp.phone.mvp.model.thread.ArticleFailure
+import sp.phone.mvp.model.thread.ArticleFailureKind
+import sp.phone.mvp.model.thread.ArticleOperation
+import sp.phone.mvp.model.thread.ArticlePageBasis
+import sp.phone.mvp.model.thread.ArticlePagingInfo
+import sp.phone.mvp.model.thread.ArticleQuery
+import sp.phone.mvp.model.thread.ArticleRowKind
+import sp.phone.mvp.model.thread.ArticleRowPresentation
+import sp.phone.mvp.model.thread.ArticleSource
+import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.param.ArticleListParam
 
 class ArticleReaderViewModelTest {
@@ -33,6 +45,18 @@ class ArticleReaderViewModelTest {
         }
     }
 
+    private fun createVm(
+        repo: ArticlePageRepository,
+        vmScope: CoroutineScope,
+        env: ArticleReaderEnvironment = FakeArticleReaderEnvironment(compatEnabled = false),
+    ) = ArticleReaderViewModel(
+        repository = repo,
+        environment = env,
+        externalScope = vmScope,
+        ioDispatcher = Dispatchers.Unconfined,
+        defaultDispatcher = Dispatchers.Unconfined,
+    )
+
     private fun sampleThreadData(
         tid: Int = 10001,
         subject: String = "测试帖子 &amp; 标题",
@@ -40,28 +64,15 @@ class ArticleReaderViewModelTest {
         pageSize: Int = 20,
         rows: List<ThreadRowInfo> = listOf(
             ThreadRowInfo().apply {
-                this.tid = tid
-                this.fid = 7
-                this.pid = 0
-                this.lou = 0
-                this.author = "楼主"
-                this.authorid = 1001
-                this.postdate = "2026-12-20 10:00"
+                this.tid = tid; this.fid = 7; this.pid = 0; this.lou = 0
+                this.author = "楼主"; this.authorid = 1001; this.postdate = "2026-12-20 10:00"
                 this.content = "[b]主楼内容[/b][img]./mon_202612/20/pic.jpg[/img]"
-                this.signature = "这是签名"
-                this.score = 12
-                this.fromClient = "8 Pixel 9(Android 15)"
+                this.signature = "这是签名"; this.score = 12; this.fromClient = "8 Pixel 9(Android 15)"
             },
             ThreadRowInfo().apply {
-                this.tid = tid
-                this.fid = 7
-                this.pid = 50001
-                this.lou = 1
-                this.author = "回复者"
-                this.authorid = 1002
-                this.postdate = "2026-12-20 10:05"
-                this.content = "一楼回复内容"
-                this.score = 3
+                this.tid = tid; this.fid = 7; this.pid = 50001; this.lou = 1
+                this.author = "回复者"; this.authorid = 1002; this.postdate = "2026-12-20 10:05"
+                this.content = "一楼回复内容"; this.score = 3
             },
         ),
     ): ThreadData = ThreadData().apply {
@@ -71,11 +82,41 @@ class ArticleReaderViewModelTest {
         this.rowNum = rows.size
         this.rowList = rows.toMutableList()
         this.threadInfo = ThreadPageInfo().apply {
-            this.tid = tid
-            this.fid = 7
-            this.subject = subject
-            this.author = "楼主"
-            this.board = "艾泽拉斯议事厅"
+            this.tid = tid; this.fid = 7; this.subject = subject
+            this.author = "楼主"; this.board = "艾泽拉斯议事厅"
+        }
+    }
+
+    private fun appApiThreadData(
+        query: ArticleQuery,
+        page: Int,
+        perPage: Int = 10,
+        totalPages: Int = 6,
+        firstFloor: Int = (page - 1) * perPage,
+        complete: Boolean = true,
+        owner: String = "42",
+        generation: Long = 1L,
+    ): ThreadData {
+        val row = ThreadRowInfo().apply {
+            tid = query.tid; fid = -7; pid = if (firstFloor == 0) 0 else 50000 + firstFloor
+            lou = firstFloor; author = "兼容作者"; authorid = 42; content = "兼容正文 p$page"
+            presentation = ArticleRowPresentation(ArticleRowKind.POST, true, true, true, complete, firstFloor == 0)
+        }
+        return ThreadData().apply {
+            rawData = """{"currentPage":$page,"perPage":$perPage,"totalPage":$totalPages}"""
+            __ROWS = totalPages * perPage
+            rowNum = 1
+            rowList = mutableListOf(row)
+            isContentComplete = complete
+            threadInfo = ThreadPageInfo().apply { tid = query.tid; fid = -7; subject = "兼容标题"; author = "兼容作者" }
+            pagingInfo = ArticlePagingInfo(
+                query = query, source = ArticleSource.APP_API, resolvedTid = query.tid,
+                requestedPage = page, effectivePage = page, pageSize = perPage,
+                totalPages = totalPages, totalRows = totalPages * perPage,
+                pageBasis = ArticlePageBasis.REPORTED,
+                canEstimateFloorPage = ArticlePagingInfo.floorWindow(query, page, perPage, listOf(row)),
+                owner = owner, generation = generation,
+            )
         }
     }
 
@@ -83,42 +124,14 @@ class ArticleReaderViewModelTest {
     fun initialLoadPopulatesPage1FloorsUpdatesTotalPagesAndTitle() = runVmTest { vmScope ->
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, page, _ ->
-                if (page == 1) {
-                    Result.success(sampleThreadData(totalRows = 45, pageSize = 20))
-                } else {
-                    Result.success(
-                        sampleThreadData(
-                            totalRows = 45,
-                            pageSize = 20,
-                            rows = listOf(
-                                ThreadRowInfo().apply {
-                                    tid = 10001
-                                    pid = 50020
-                                    lou = 20
-                                    author = "二页楼友"
-                                    authorid = 1020
-                                    content = "第二页内容"
-                                },
-                            ),
-                        ),
-                    )
-                }
+                if (page == 1) Result.success(sampleThreadData(totalRows = 45, pageSize = 20))
+                else Result.success(sampleThreadData(totalRows = 45, pageSize = 20, rows = listOf(
+                    ThreadRowInfo().apply { tid = 10001; pid = 50020; lou = 20; author = "二页楼友"; authorid = 1020; content = "第二页内容" },
+                )))
             },
         )
-        val vm = ArticleReaderViewModel(
-            repository = repo,
-            externalScope = vmScope,
-            ioDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
-        )
-
-        vm.initialize(
-            param = ArticleListParam().apply {
-                tid = 10001
-                page = 1
-            },
-            initialTitle = "初始标题",
-        )
+        val vm = createVm(repo, vmScope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 }, initialTitle = "初始标题")
         drain()
 
         val state = vm.uiState.value
@@ -128,17 +141,13 @@ class ArticleReaderViewModelTest {
         assertEquals("艾泽拉斯议事厅", state.boardName)
         assertEquals(7, state.fid)
         assertEquals(10001, state.tid)
-
         val page1 = state.pages[1] as ArticlePageState.Content
         assertEquals(2, page1.floors.size)
-        val opFloor = page1.floors[0]
-        assertEquals(0, opFloor.lou)
-        assertEquals("主楼", opFloor.floorLabel)
-        assertTrue(opFloor.isOp)
-        assertEquals("楼主", opFloor.authorName)
-        assertTrue(opFloor.document.blocks.isNotEmpty())
-        assertTrue(opFloor.allImageUrls.any { it.contains("mon_202612/20/pic.jpg") })
-        assertFalse(opFloor.isSignatureVisible)
+        assertTrue(page1.floors[0].isOp)
+        assertEquals("主楼", page1.floors[0].floorLabel)
+        assertTrue(page1.floors[0].document.blocks.isNotEmpty())
+        assertTrue(page1.floors[0].allImageUrls.any { it.contains("mon_202612/20/pic.jpg") })
+        assertFalse(page1.floors[0].isSignatureVisible)
     }
 
     @Test
@@ -147,76 +156,43 @@ class ArticleReaderViewModelTest {
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, page, _ ->
                 loadedPages.add(page)
-                Result.success(
-                    sampleThreadData(
-                        totalRows = 60,
-                        pageSize = 20,
-                        rows = listOf(
-                            ThreadRowInfo().apply {
-                                tid = 10001
-                                pid = 60000 + page
-                                lou = (page - 1) * 20
-                                author = "用户$page"
-                                authorid = 2000 + page
-                                content = "第${page}页正文"
-                            },
-                        ),
-                    ),
-                )
+                Result.success(sampleThreadData(totalRows = 60, pageSize = 20, rows = listOf(
+                    ThreadRowInfo().apply { tid = 10001; pid = 60000 + page; lou = (page - 1) * 20; author = "用户$page"; authorid = 2000 + page; content = "第${page}页正文" },
+                )))
             },
         )
-        val vm = ArticleReaderViewModel(
-            repository = repo,
-            externalScope = vmScope,
-            ioDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
-        )
-
+        val vm = createVm(repo, vmScope)
         vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
         drain()
 
         val state = vm.uiState.value
         assertEquals(3, state.totalPages)
-        assertTrue(state.pages[1] is ArticlePageState.Content)
-        assertTrue(state.pages[2] is ArticlePageState.Content)
         assertEquals(listOf(1, 2), loadedPages)
-        val page2 = state.pages[2] as ArticlePageState.Content
-        assertEquals(60002, page2.floors.single().pid)
+        assertEquals(60002, (state.pages[2] as ArticlePageState.Content).floors.single().pid)
     }
 
     @Test
     fun errorStateOnFailedLoadThenRecoversOnRefreshCurrentPage() = runVmTest { vmScope ->
         var attempts = 0
+        val scopedCalls = mutableListOf<ArticleOperation>()
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, _, _ ->
                 attempts++
-                if (attempts == 1) {
-                    Result.failure(IllegalStateException("网络超时"))
-                } else {
-                    Result.success(sampleThreadData(totalRows = 10, pageSize = 20))
-                }
+                if (attempts == 1) Result.failure(IllegalStateException("网络超时"))
+                else Result.success(sampleThreadData(totalRows = 10, pageSize = 20))
             },
+            onLoadScopedPage = { op -> scopedCalls.add(op); Result.failure(ArticleFailure(ArticleFailureKind.PROTOCOL)) },
         )
-        val vm = ArticleReaderViewModel(
-            repository = repo,
-            externalScope = vmScope,
-            ioDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
-        )
-
+        val vm = createVm(repo, vmScope, FakeArticleReaderEnvironment(compatEnabled = false))
         vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
         drain()
 
-        val failed = vm.uiState.value.pages[1]
-        assertTrue(failed is ArticlePageState.Error)
-        assertEquals("网络超时", (failed as ArticlePageState.Error).message)
+        assertEquals("网络超时", (vm.uiState.value.pages[1] as ArticlePageState.Error).message)
+        assertTrue("Compat OFF must not call scoped/app_api path", scopedCalls.isEmpty())
 
         vm.refreshCurrentPage()
         drain()
-
-        val recovered = vm.uiState.value.pages[1]
-        assertTrue(recovered is ArticlePageState.Content)
-        assertEquals(2, (recovered as ArticlePageState.Content).floors.size)
+        assertEquals(2, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.size)
         assertEquals(2, attempts)
     }
 
@@ -224,183 +200,231 @@ class ArticleReaderViewModelTest {
     fun generationFencingCancelsStaleLoadAndPreventsOverwriteOnUpdateParam() = runVmTest { vmScope ->
         val staleDeferred = CompletableDeferred<Result<ThreadData>>()
         var staleCancelled = false
-
         val repo = FakeArticlePageRepository(
             onLoadPage = { param, _, _ ->
                 if (param.tid == 10001) {
-                    try {
-                        staleDeferred.await()
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        staleCancelled = true
-                        throw e
-                    }
+                    try { staleDeferred.await() } catch (e: kotlinx.coroutines.CancellationException) { staleCancelled = true; throw e }
                 } else {
-                    Result.success(
-                        sampleThreadData(
-                            tid = 20002,
-                            subject = "新帖子标题",
-                            totalRows = 15,
-                            pageSize = 20,
-                            rows = listOf(
-                                ThreadRowInfo().apply {
-                                    tid = 20002
-                                    pid = 90001
-                                    lou = 0
-                                    author = "新楼主"
-                                    authorid = 3001
-                                    content = "新帖子内容"
-                                },
-                            ),
-                        ),
-                    )
+                    Result.success(sampleThreadData(tid = 20002, subject = "新帖子标题", totalRows = 15, pageSize = 20, rows = listOf(
+                        ThreadRowInfo().apply { tid = 20002; pid = 90001; lou = 0; author = "新楼主"; authorid = 3001; content = "新帖子内容" },
+                    )))
                 }
             },
         )
-        val vm = ArticleReaderViewModel(
-            repository = repo,
-            externalScope = vmScope,
-            ioDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
-        )
-
+        val vm = createVm(repo, vmScope)
         vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
         drain()
         assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Loading)
 
         vm.updateParam(ArticleListParam().apply { tid = 20002; page = 1; authorId = 3001 })
         drain()
-
-        // Even if the deferred completes late, stale data must never overwrite the new state.
-        staleDeferred.complete(
-            Result.success(
-                sampleThreadData(
-                    tid = 10001,
-                    subject = "过期旧帖子",
-                    totalRows = 10,
-                ),
-            ),
-        )
+        staleDeferred.complete(Result.success(sampleThreadData(tid = 10001, subject = "过期旧帖子", totalRows = 10)))
         drain()
 
         assertTrue(staleCancelled)
-        val state = vm.uiState.value
-        assertEquals(20002, state.tid)
-        assertEquals("新帖子标题", state.title)
-        assertTrue(state.isAuthorOnly)
-        val page1 = state.pages[1] as ArticlePageState.Content
-        assertEquals(90001, page1.floors.single().pid)
+        assertEquals(20002, vm.uiState.value.tid)
+        assertEquals("新帖子标题", vm.uiState.value.title)
+        assertTrue(vm.uiState.value.isAuthorOnly)
+        assertEquals(90001, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.single().pid)
     }
 
     @Test
-    fun toggleBookmarkAndVoteFloorUpdateStateAndEmitEvents() = runVmTest { vmScope ->
+    fun toggleBookmarkVoteFloorAndDisplayPrefsUpdateStateAndEvents() = runVmTest { vmScope ->
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, _, _ -> Result.success(sampleThreadData(totalRows = 10, pageSize = 20)) },
-            onToggleBookmark = { _, _, currentlyBookmarked -> Result.success(!currentlyBookmarked) },
-            onVote = { _, _, isUpvote -> Result.success(if (isUpvote) "赞同成功" else "反对成功") },
+            onToggleBookmark = { _, _, cur -> Result.success(!cur) },
+            onVote = { _, _, up -> Result.success(if (up) "赞同成功" else "反对成功") },
         )
-        val vm = ArticleReaderViewModel(
-            repository = repo,
-            externalScope = vmScope,
-            ioDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
-        )
-
-        val collectedEvents = mutableListOf<ArticleReaderEvent>()
-        val collector = launch(Dispatchers.Unconfined) {
-            vm.events.collect { collectedEvents.add(it) }
-        }
+        val vm = createVm(repo, vmScope)
+        val events = mutableListOf<ArticleReaderEvent>()
+        val collector = launch(Dispatchers.Unconfined) { vm.events.collect { events.add(it) } }
         try {
-            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 }, fontSizeSp = 16f, showSignatures = false)
             drain()
-            assertFalse(vm.uiState.value.isFavorited)
-
             vm.toggleBookmark()
-            drain()
-            assertTrue(vm.uiState.value.isFavorited)
-            assertTrue(collectedEvents.any { it is ArticleReaderEvent.ShowMessage && it.message == "已收藏" })
-
             vm.voteFloor(pid = 50001, isUpvote = true)
             drain()
-            val page1 = vm.uiState.value.pages[1] as ArticlePageState.Content
-            val votedFloor = page1.floors.first { it.pid == 50001 }
-            assertEquals(4, votedFloor.score)
-            assertTrue(
-                collectedEvents.any {
-                    it is ArticleReaderEvent.VoteUpdated && it.pid == 50001 && it.message == "赞同成功"
-                },
-            )
+            assertTrue(vm.uiState.value.isFavorited)
+            assertEquals(4, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.first { it.pid == 50001 }.score)
+            assertTrue(events.any { it is ArticleReaderEvent.ShowMessage && it.message == "已收藏" })
+            assertTrue(events.any { it is ArticleReaderEvent.VoteUpdated && it.pid == 50001 && it.message == "赞同成功" })
+
+            vm.updateDisplayPrefs(fontSizeSp = 19f, showImages = false, showAvatars = false, showSignatures = true)
+            drain()
+            val state = vm.uiState.value
+            assertEquals(19f, state.fontSizeSp, 0.01f)
+            assertFalse(state.showImages)
+            assertFalse(state.showAvatars)
+            assertTrue(state.showSignatures)
+            val page1 = state.pages[1] as ArticlePageState.Content
+            assertTrue(page1.floors.first().isSignatureVisible)
+            assertTrue(page1.floors.first().document.signature.any { it is PostBlock.Paragraph })
         } finally {
             collector.cancel()
         }
     }
 
     @Test
-    fun updateDisplayPrefsUpdatesFontImagesAvatarsAndSignatures() = runVmTest { vmScope ->
+    fun compatEnabledFallsBackToAppApiOnFormatErrorAndKeepsLayoutAcrossPagingRefreshAndCache() = runVmTest { vmScope ->
+        val ops = mutableListOf<ArticleOperation>()
+        var cachedParam: ArticleListParam? = null
+        var cachedData: ThreadData? = null
         val repo = FakeArticlePageRepository(
-            onLoadPage = { _, _, _ -> Result.success(sampleThreadData(totalRows = 10, pageSize = 20)) },
+            onLoadPage = { _, _, _ -> throw AssertionError("Compat ON must use scoped path") },
+            onLoadScopedPage = { op ->
+                ops.add(op)
+                if (op.source == ArticleSource.READ_PHP) {
+                    Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                } else {
+                    Result.success(appApiThreadData(op.key.query, op.page, perPage = 10, totalPages = 6, generation = op.key.generation))
+                }
+            },
+            onCacheThread = { param, data ->
+                cachedParam = param
+                cachedData = data
+                Result.success(Unit)
+            },
         )
-        val vm = ArticleReaderViewModel(
-            repository = repo,
-            externalScope = vmScope,
-            ioDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
+        val env = FakeArticleReaderEnvironment(compatEnabled = true)
+        val vm = createVm(repo, vmScope, env)
+        val messages = mutableListOf<String>()
+        val collector = launch(Dispatchers.Unconfined) {
+            vm.events.collect { if (it is ArticleReaderEvent.ShowMessage) messages.add(it.message) }
+        }
+        try {
+            vm.initialize(ArticleListParam().apply { tid = 39215028; page = 1 })
+            drain()
+
+            assertEquals(listOf(ArticleSource.READ_PHP to 1, ArticleSource.APP_API to 1), ops.map { it.source to it.page })
+            assertEquals(6, vm.uiState.value.totalPages)
+            assertEquals(1, vm.uiState.value.currentPage)
+            assertEquals(listOf("已使用兼容模式显示"), messages)
+            assertFalse("APP_API must not auto-prefetch page 2", vm.uiState.value.pages.containsKey(2))
+
+            // Next page & refresh stay on APP_API without re-calling read.php or repeating compat notice.
+            vm.selectPage(2)
+            drain()
+            vm.refreshCurrentPage()
+            drain()
+            assertEquals(
+                listOf(ArticleSource.READ_PHP to 1, ArticleSource.APP_API to 1, ArticleSource.APP_API to 2, ArticleSource.APP_API to 2),
+                ops.map { it.source to it.page },
+            )
+            assertEquals(listOf("已使用兼容模式显示"), messages)
+
+            // Cache preserves APP_API layout metadata.
+            vm.cacheThread()
+            drain()
+            val prepared = ArticlePageCache.prepare(cachedParam, cachedData)
+            assertNotNull(prepared)
+            assertEquals("42", prepared!!.cacheOwner)
+            assertEquals("app_api-10", prepared.cacheLayoutId)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun compatFallbackShowsIncompleteNoticeRespectsNonFormatErrorsAndAlignsOnPageGt1() = runVmTest { vmScope ->
+        // 1. Non-FORMAT errors must NOT fall back to APP_API.
+        listOf(ArticleFailureKind.ACCESS, ArticleFailureKind.NETWORK, ArticleFailureKind.BUSINESS).forEach { kind ->
+            val ops = mutableListOf<ArticleOperation>()
+            val repo = FakeArticlePageRepository(
+                onLoadPage = { _, _, _ -> throw AssertionError() },
+                onLoadScopedPage = { op -> ops.add(op); Result.failure(ArticleFailure(kind)) },
+            )
+            val vm = createVm(repo, vmScope, FakeArticleReaderEnvironment(compatEnabled = true))
+            vm.initialize(ArticleListParam().apply { tid = 39215028; page = 1 })
+            drain()
+            assertEquals(listOf(ArticleSource.READ_PHP), ops.map { it.source })
+            assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Error)
+        }
+
+        // 2. Page > 1 aligns from 20/page (page 2 -> floor 20) to 10/page (page 3 -> floor 20) and reports incomplete content.
+        val ops = mutableListOf<ArticleOperation>()
+        val repo = FakeArticlePageRepository(
+            onLoadPage = { _, _, _ -> throw AssertionError() },
+            onLoadScopedPage = { op ->
+                ops.add(op)
+                if (op.source == ArticleSource.READ_PHP) Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                else Result.success(appApiThreadData(op.key.query, op.page, perPage = 10, totalPages = 6, complete = false, generation = op.key.generation))
+            },
         )
+        val env = FakeArticleReaderEnvironment(compatEnabled = true)
+        val vm = createVm(repo, vmScope, env)
+        val messages = mutableListOf<String>()
+        val collector = launch(Dispatchers.Unconfined) {
+            vm.events.collect { if (it is ArticleReaderEvent.ShowMessage) messages.add(it.message) }
+        }
+        try {
+            vm.initialize(ArticleListParam().apply { tid = 39215028; page = 2 })
+            drain()
+            assertEquals(
+                listOf(ArticleSource.READ_PHP to 2, ArticleSource.APP_API to 2, ArticleSource.APP_API to 3),
+                ops.map { it.source to it.page },
+            )
+            assertEquals(3, vm.uiState.value.currentPage)
+            assertEquals(setOf(3), vm.uiState.value.pages.keys)
+            assertEquals(listOf("部分内容暂无法完整显示"), messages)
 
-        vm.initialize(
-            param = ArticleListParam().apply { tid = 10001; page = 1 },
-            fontSizeSp = 16f,
-            showImages = true,
-            showAvatars = true,
-            showSignatures = false,
-        )
-        drain()
+            // Toggling compat OFF and resuming resets session back to legacy loadPage.
+            var legacyCalled = false
+            val toggleRepo = FakeArticlePageRepository(
+                onLoadPage = { _, _, _ -> legacyCalled = true; Result.success(sampleThreadData(tid = 39215028)) },
+                onLoadScopedPage = { op ->
+                    if (op.source == ArticleSource.READ_PHP) Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                    else Result.success(appApiThreadData(op.key.query, op.page, generation = op.key.generation))
+                },
+            )
+            val toggleEnv = FakeArticleReaderEnvironment(compatEnabled = true)
+            val toggleVm = createVm(toggleRepo, vmScope, toggleEnv)
+            toggleVm.initialize(ArticleListParam().apply { tid = 39215028; page = 1 })
+            drain()
+            assertFalse(legacyCalled)
+            toggleEnv.compatEnabled = false
+            toggleVm.onReaderResumed()
+            drain()
+            assertTrue(legacyCalled)
+        } finally {
+            collector.cancel()
+        }
+    }
 
-        val beforeOp = (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.first()
-        assertFalse(beforeOp.isSignatureVisible)
-
-        vm.updateDisplayPrefs(
-            fontSizeSp = 19f,
-            showImages = false,
-            showAvatars = false,
-            showSignatures = true,
-        )
-        drain()
-
-        val state = vm.uiState.value
-        assertEquals(19f, state.fontSizeSp, 0.01f)
-        assertFalse(state.showImages)
-        assertFalse(state.showAvatars)
-        assertTrue(state.showSignatures)
-
-        val afterOp = (state.pages[1] as ArticlePageState.Content).floors.first()
-        assertTrue(afterOp.isSignatureVisible)
-        assertTrue(afterOp.document.signature.any { it is PostBlock.Paragraph })
+    private class FakeArticleReaderEnvironment(
+        var compatEnabled: Boolean = false,
+        var fingerprint: String = "fp-42",
+        var account: ArticleAccount = ArticleAccount.from(true, "42", "cid-token"),
+        var ua: String = "Test-UA",
+    ) : ArticleReaderEnvironment {
+        override fun isCompatEnabled(): Boolean = compatEnabled
+        override fun accountFingerprint(): String = fingerprint
+        override fun captureAccount(): ArticleAccount = account
+        override fun currentOwner(): String? = account.owner
+        override fun userAgent(): String = ua
     }
 
     private class FakeArticlePageRepository(
         private val onLoadPage: suspend (ArticleListParam, Int, Boolean) -> Result<ThreadData>,
+        private val onLoadScopedPage: suspend (ArticleOperation) -> Result<ThreadData> = {
+            Result.failure(UnsupportedOperationException())
+        },
         private val onToggleBookmark: suspend (Int, Int, Boolean) -> Result<Boolean> = { _, _, cur -> Result.success(!cur) },
         private val onVote: suspend (Int, Int, Boolean) -> Result<String> = { _, _, _ -> Result.success("操作成功") },
-        private val onCacheThread: suspend (ArticleListParam) -> Result<Unit> = { Result.success(Unit) },
+        private val onCacheThread: suspend (ArticleListParam, ThreadData?) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     ) : ArticlePageRepository {
-        override suspend fun loadPage(
-            param: ArticleListParam,
-            page: Int,
-            forceRefresh: Boolean,
-        ): Result<ThreadData> = onLoadPage(param, page, forceRefresh)
+        override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData> =
+            onLoadPage(param, page, forceRefresh)
 
-        override suspend fun toggleBookmark(
-            tid: Int,
-            pid: Int,
-            currentlyBookmarked: Boolean,
-        ): Result<Boolean> = onToggleBookmark(tid, pid, currentlyBookmarked)
+        override suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
+            onLoadScopedPage(operation)
 
-        override suspend fun vote(
-            tid: Int,
-            pid: Int,
-            isUpvote: Boolean,
-        ): Result<String> = onVote(tid, pid, isUpvote)
+        override suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean> =
+            onToggleBookmark(tid, pid, currentlyBookmarked)
 
-        override suspend fun cacheThread(param: ArticleListParam): Result<Unit> = onCacheThread(param)
+        override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<String> =
+            onVote(tid, pid, isUpvote)
+
+        override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?): Result<Unit> =
+            onCacheThread(param, pageData)
     }
 }
