@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
-import sp.phone.ui.fragment.TopicListFragment
+import sp.phone.ui.fragment.TopicSearchFragment
 
 /**
  * 主题列表Base实现类，提供了列表解析、下拉刷新、上拉加载更多功能
@@ -96,7 +96,7 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
     }
 
     protected open fun onItemClick(info: ThreadPageInfo) {
-        TopicListFragment.handleClickEvent(context, info, mRequestParam)
+        TopicSearchFragment.handleClickEvent(context, info, mRequestParam)
     }
 
     protected open fun deleteConfirmText(info: ThreadPageInfo): String? = null

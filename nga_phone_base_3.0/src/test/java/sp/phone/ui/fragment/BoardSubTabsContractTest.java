@@ -49,14 +49,25 @@ public class BoardSubTabsContractTest {
     }
 
     @Test public void classicAndMiuixHeadersForwardToOneBoardNavigationOwner() throws Exception {
-        String layout = source("res/layout/fragment_topic_list_board.xml");
-        assertTrue(layout.contains("androidx.compose.ui.platform.ComposeView"));
-        assertTrue(layout.contains("@+id/board_sub_tabs"));
-        String fragment = compact(source("java/sp/phone/ui/fragment/TopicListFragment.java"));
-        assertTrue(fragment.contains("BoardSubTabsUi.renderClassic("));
-        assertTrue(fragment.contains("mMiuix.setBoardTabs("));
-        assertTrue(fragment.contains("onMiuixBoardTabSelected(StringownerToken,Stringkey)"));
+        String fragment = compact(source("java/sp/phone/ui/fragment/TopicListFragment.kt"));
+        assertTrue(fragment.contains("overridefunonBoardTabSelected(ownerToken:String,key:String)"));
         assertTrue(fragment.contains("selectBoardTab(key)"));
+        assertTrue(fragment.contains("viewModel.updateSubBoardTabs(tabs,selectedKey,ownerToken)"));
+
+        String searchFragment = compact(source("java/sp/phone/ui/fragment/TopicSearchFragment.kt"));
+        assertTrue(searchFragment.contains("onBoardTabSelected=::onBoardTabSelected"));
+
+        String classic = compact(source("java/gov/anzong/androidnga/ui/topic/ClassicTopicListScreen.kt"));
+        assertTrue(classic.contains("PrimaryScrollableTabRow("));
+        assertTrue(classic.contains("callbacks.onBoardTabSelected(state.boardOwnerToken,tab.key)"));
+        assertTrue(classic.contains("currentOnBoardTabSelected(currentBoardOwnerToken,tabList[targetIdx].key)"));
+
+        String binder = compact(source("java/gov/anzong/androidnga/ui/topic/MiuixTopicListBinder.kt"));
+        assertTrue(binder.contains("miuixState.boardTabs=uiState.subBoardTabs"));
+        assertTrue(binder.contains("miuixState.boardSelectedKey=uiState.selectedTabKey"));
+        assertTrue(binder.contains("miuixState.boardOwnerToken=uiState.boardOwnerToken"));
+        assertTrue(binder.contains("onBoardTabSelected=callbacks.onBoardTabSelected"));
+
         String page = compact(source("java/gov/anzong/androidnga/ui/miuix/MiuixTopicList.kt"));
         assertTrue(page.contains("topBarExtra="));
         assertTrue(page.contains("BoardSubTabsBar("));
@@ -91,15 +102,18 @@ public class BoardSubTabsContractTest {
 
     @Test public void homeOnlyIsRemovedBeforeEitherHeaderCanReserveHeight() throws Exception {
         String source = source("java/gov/anzong/androidnga/ui/miuix/BoardSubTabsView.kt");
-        String classic = kotlinBody(source, "renderClassic");
-        assertTrue("Classic ComposeView itself must be GONE, not merely its text", classic.contains(
-                "view.visibility=if(snapshot.size<=1)View.GONEelseView.VISIBLE") || classic.contains(
+        String classicRender = kotlinBody(source, "renderClassic");
+        assertTrue("Classic ComposeView itself must be GONE, not merely its text", classicRender.contains(
+                "view.visibility=if(snapshot.size<=1)View.GONEelseView.VISIBLE") || classicRender.contains(
                 "view.visibility=if(snapshot.size>1)View.VISIBLEelseView.GONE"));
         String bar = kotlinBody(source, "BoardSubTabsBar");
         int earlyReturn = bar.indexOf("if(tabs.size<=1)return");
         assertTrue("Both appearances must return before building row layout", earlyReturn >= 0);
         assertTrue(earlyReturn < bar.indexOf("SharedMiuixTabRow("));
         assertTrue(earlyReturn < bar.indexOf("ScrollableTabRow("));
+        String classicScreen = compact(source("java/gov/anzong/androidnga/ui/topic/ClassicTopicListScreen.kt"));
+        assertTrue("The Classic Compose screen must not compose a one-item header",
+                classicScreen.contains("if(state.subBoardTabs.size>1){"));
         String page = kotlinBody(source("java/gov/anzong/androidnga/ui/miuix/MiuixTopicList.kt"), "MiuixTopicListPage");
         assertTrue("The Miuix top-bar host must not retain a one-item header", page.contains("if(state.boardTabs.size>1)"));
     }
@@ -109,9 +123,17 @@ public class BoardSubTabsContractTest {
         String bar = compact(source("java/gov/anzong/androidnga/ui/miuix/BoardSubTabsView.kt"));
         assertTrue("The tested pure policy must drive the real board pager", (page + bar).contains("BoardSubTabsPagerState("));
         assertTrue("Use the native pager, not an ACTION_UP detector", (page + bar).contains("HorizontalPager("));
-        String bridge = compact(source("java/gov/anzong/androidnga/ui/miuix/MiuixTopicListBridge.kt"));
-        assertTrue("Publish the immutable projection's owner", bridge.contains("state.boardOwnerToken=ownerToken"));
-        assertTrue("Dispatch the captured owner, not a newly fetched account", bridge.contains("onMiuixBoardTabSelected(ownerToken,key)"));
+        assertTrue("Dispatch the captured owner token, not a newly fetched account",
+                page.contains("currentBoardSelection?.invoke(selected.ownerToken,selected.key)"));
+
+        String binder = compact(source("java/gov/anzong/androidnga/ui/topic/MiuixTopicListBinder.kt"));
+        assertTrue("Publish the immutable projection's owner", binder.contains("miuixState.boardOwnerToken=uiState.boardOwnerToken"));
+        assertTrue("Forward owner-scoped tab callbacks through the binder", binder.contains("onBoardTabSelected=callbacks.onBoardTabSelected"));
+
+        String fragment = compact(source("java/sp/phone/ui/fragment/TopicListFragment.kt"));
+        assertTrue("Verify ownerToken matches the current account session before switching",
+                fragment.contains("!SubBoardSubscriptionOperations.isCurrent(session)")
+                        && fragment.contains("session.resultToken()!=ownerToken"));
     }
 
     @Test public void uncommittedBoardPagesShowProgressInsteadOfAnEmptyPlaceholder() throws Exception {
@@ -121,29 +143,35 @@ public class BoardSubTabsContractTest {
         assertFalse("Do not settle onto a completely blank adjacent board", page.contains("else{Box(Modifier.fillMaxSize())}"));
     }
 
-    @Test public void boardSwitchesRetainTheRootAndUpdateTheActualActivityAndPresenterRoute() throws Exception {
-        String fragment = compact(source("java/sp/phone/ui/fragment/TopicListFragment.java"));
+    @Test public void boardSwitchesRetainTheRootAndUpdateTheActualActivityAndViewModelRoute() throws Exception {
+        String fragment = compact(source("java/sp/phone/ui/fragment/TopicListFragment.kt"));
         assertTrue(fragment.contains("BoardSubTabs.request("));
-        assertTrue(fragment.contains("mPresenter.setRequestParam(mRequestParam)"));
-        assertTrue(fragment.contains("getArguments().putParcelable(ParamKey.KEY_PARAM,mRequestParam)"));
-        assertTrue(fragment.contains("setBoardRequest(mRequestParam)"));
-        assertTrue(fragment.contains("clearData()"));
-        assertTrue(fragment.contains("mPresenter.loadPage(1,mRequestParam)"));
+        assertTrue(fragment.contains("arguments?.putParcelable(ParamKey.KEY_PARAM,nextParam)"));
+        assertTrue(fragment.contains("activity.setBoardRequest(nextParam)"));
+        assertTrue(fragment.contains("viewModel.switchBoard(nextParam)"));
         assertTrue(fragment.contains("mBoardHomeParam"));
         assertTrue(fragment.contains("mBoardHomeSubs"));
         assertTrue(fragment.contains("SubBoardSubscriptionOperations.projectConfirmed"));
-        String navigate = compact(kotlinBody(source("java/sp/phone/ui/fragment/TopicListFragment.java"), "selectBoardTab"));
+
+        String activity = compact(source("java/gov/anzong/androidnga/activity/TopicListActivity.kt"));
+        assertTrue(activity.contains("funsetBoardRequest(param:TopicListParam?)"));
+        assertTrue(activity.contains("intent.putExtra(ParamKey.KEY_PARAM,mRequestParam)"));
+
+        String navigate = kotlinBody(source("java/sp/phone/ui/fragment/TopicListFragment.kt"), "selectBoardTab");
         assertFalse("Navigation must not write subscriptions; the explicit toolbar action has its own owner", navigate.contains("setSubscribed("));
     }
 
-    @Test public void presenterReceiptsHaveAnOptInBoardRouteGenerationAndCurrentAccountFence() throws Exception {
-        String presenter = compact(source("java/sp/phone/mvp/presenter/TopicListPresenter.java"));
-        assertTrue(presenter.contains("setBoardSwitching(booleanenabled)"));
-        assertTrue(presenter.contains("mBoardFence.guard("));
-        assertTrue(presenter.contains("SubBoardSubscriptionOperations.session()"));
-        assertTrue(presenter.contains("SubBoardSubscriptionOperations.isCurrent("));
-        assertTrue(presenter.contains("mBoardFence.invalidate()"));
-        assertTrue(presenter.contains("mFirstTopicList.setValue(null)"));
-        assertTrue(presenter.contains("mNextTopicList.setValue(null)"));
+    @Test public void viewModelReceiptsHaveBoardRouteGenerationAndCurrentAccountFence() throws Exception {
+        String viewModel = compact(source("java/gov/anzong/androidnga/ui/topic/TopicListViewModel.kt"));
+        assertTrue(viewModel.contains("funswitchBoard(param:TopicListParam)"));
+        assertTrue(viewModel.contains("funinvalidateBoardRequests()"));
+        assertTrue(viewModel.contains("valgeneration=++requestGeneration"));
+        assertTrue(viewModel.contains("if(!isRequestCurrent(generation,currentOwner))return@launch"));
+        assertTrue(viewModel.contains("generation==requestGeneration&&Objects.equals(accountOwnerProvider(),expectedAccount)"));
+        assertTrue(viewModel.contains("activeLoadJob?.cancel()"));
+
+        String fragment = compact(source("java/sp/phone/ui/fragment/TopicListFragment.kt"));
+        assertTrue(fragment.contains("SubBoardSubscriptionOperations.session()"));
+        assertTrue(fragment.contains("SubBoardSubscriptionOperations.isCurrent("));
     }
 }
