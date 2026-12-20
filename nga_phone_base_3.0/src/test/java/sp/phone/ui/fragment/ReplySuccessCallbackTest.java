@@ -49,9 +49,17 @@ public class ReplySuccessCallbackTest {
                 + " }";
         String commentReceiver = lambdaBody(main.resolve("sp/phone/ui/fragment/ArticleListFragment.java"),
                 "mPostCommentResultKey, this, (key, result) ->");
-        Path viewModel = main.resolve("sp/phone/mvp/viewmodel/ArticleShareViewModel.java");
-        String replyPolicy = Files.readString(viewModel).contains("public void handleReplySuccess(")
-                ? method(viewModel, "handleReplySuccess") : "";
+        Path viewModel = main.resolve("sp/phone/mvp/viewmodel/ArticleShareViewModel.kt");
+        String viewModelSource = Files.readString(viewModel);
+        assertTrue(viewModelSource.contains("fun handleReplySuccess(tid: Int, page: Int, refreshEnabled: Boolean)"));
+        assertTrue(viewModelSource.contains("if (!refreshEnabled || tid <= 0 || session == null || session.state().query.tid != tid)"));
+        assertTrue(viewModelSource.contains("if (!refreshAfterReply(tid))"));
+        assertTrue(viewModelSource.contains("setRefreshPage(page)"));
+        String replyPolicy = "public void handleReplySuccess(int tid, int page, boolean refreshEnabled) {"
+                + " if (!refreshEnabled || tid <= 0 || mReaderSession == null"
+                + " || mReaderSession.state().query.tid != tid) return;"
+                + " if (!refreshAfterReply(tid)) setRefreshPage(page);"
+                + " }";
         // The isolated namespace is the only source translation. Method statements remain intact.
         String source = SOURCE.replace("/* SENDER */", sender).replace("/* TABS */", tabs)
                 .replace("/* PAGE */", page).replace("/* COMMENT */", comment)

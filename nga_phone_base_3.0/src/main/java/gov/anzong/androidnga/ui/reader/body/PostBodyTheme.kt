@@ -1,0 +1,202 @@
+package gov.anzong.androidnga.ui.reader.body
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import gov.anzong.androidnga.core.ast.AttachmentItem
+import gov.anzong.androidnga.core.ast.LinkKind
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Immutable
+data class PostBodyTokens(
+    val fontSizeSp: Float,
+    val lineHeightMultiplier: Float = 1.55f,
+    val textColor: Color,
+    val secondaryTextColor: Color,
+    val linkColor: Color,
+    val quoteBackground: Color,
+    val quoteBorderColor: Color,
+    val collapseBackground: Color,
+    val collapseBorderColor: Color,
+    val codeBackground: Color,
+    val codeTextColor: Color,
+    val tableHeaderBackground: Color,
+    val tableBorderColor: Color,
+    val dividerColor: Color,
+    val chipBackground: Color,
+    val chipTextColor: Color,
+    val accentColor: Color,
+    val errorColor: Color,
+    val cornerRadiusDp: Float,
+    val blockSpacingDp: Float,
+    val isDark: Boolean,
+    val isMiuix: Boolean,
+)
+
+@Immutable
+data class PostBodyCallbacks(
+    val onLinkClick: (url: String, kind: LinkKind) -> Unit = { _, _ -> },
+    val onImageClick: (fullUrl: String, allImages: List<String>) -> Unit = { _, _ -> },
+    val onQuoteJump: (pid: String?, tid: String?) -> Unit = { _, _ -> },
+    val onUserClick: (uid: String?, username: String?) -> Unit = { _, _ -> },
+    val onVoteSubmit: (voteId: String, selectedOptionIds: List<String>) -> Unit = { _, _ -> },
+    val onAttachmentClick: (AttachmentItem) -> Unit = {},
+    val onAudioClick: (url: String, title: String?) -> Unit = { _, _ -> },
+    val onVideoClick: (url: String, title: String?) -> Unit = { _, _ -> },
+)
+
+@Composable
+fun rememberClassicPostBodyTokens(
+    fontSizeSp: Float,
+    isDark: Boolean,
+): PostBodyTokens {
+    val scheme = MaterialTheme.colorScheme
+    return remember(fontSizeSp, isDark, scheme) {
+        PostBodyTokens(
+            fontSizeSp = fontSizeSp.coerceIn(11f, 30f),
+            textColor = scheme.onSurface,
+            secondaryTextColor = scheme.onSurfaceVariant,
+            linkColor = scheme.primary,
+            quoteBackground = scheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.72f else 0.85f),
+            quoteBorderColor = scheme.primary.copy(alpha = 0.65f),
+            collapseBackground = scheme.surfaceContainerLow,
+            collapseBorderColor = scheme.outlineVariant,
+            codeBackground = scheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.85f else 0.9f),
+            codeTextColor = scheme.onSurface,
+            tableHeaderBackground = scheme.surfaceContainerHigh,
+            tableBorderColor = scheme.outlineVariant,
+            dividerColor = scheme.outlineVariant.copy(alpha = 0.7f),
+            chipBackground = scheme.secondaryContainer,
+            chipTextColor = scheme.onSecondaryContainer,
+            accentColor = scheme.primary,
+            errorColor = scheme.error,
+            cornerRadiusDp = 12f,
+            blockSpacingDp = 8f,
+            isDark = isDark,
+            isMiuix = false,
+        )
+    }
+}
+
+@Composable
+fun rememberMiuixPostBodyTokens(
+    fontSizeSp: Float,
+    isDark: Boolean,
+): PostBodyTokens {
+    val scheme = MiuixTheme.colorScheme
+    return remember(fontSizeSp, isDark, scheme) {
+        val subtleBorder = scheme.onSurfaceVariantSummary.copy(alpha = if (isDark) 0.24f else 0.18f)
+        val containerTint = if (isDark) {
+            scheme.surface.copy(alpha = 0.72f)
+        } else {
+            scheme.secondaryContainer.copy(alpha = 0.55f)
+        }
+        PostBodyTokens(
+            fontSizeSp = fontSizeSp.coerceIn(11f, 30f),
+            textColor = scheme.onSurface,
+            secondaryTextColor = scheme.onSurfaceVariantSummary,
+            linkColor = scheme.primary,
+            quoteBackground = containerTint,
+            quoteBorderColor = scheme.primary.copy(alpha = 0.72f),
+            collapseBackground = containerTint,
+            collapseBorderColor = subtleBorder,
+            codeBackground = scheme.secondaryContainer.copy(alpha = if (isDark) 0.65f else 0.75f),
+            codeTextColor = scheme.onSurface,
+            tableHeaderBackground = scheme.secondaryContainer.copy(alpha = 0.7f),
+            tableBorderColor = subtleBorder,
+            dividerColor = subtleBorder,
+            chipBackground = scheme.secondaryContainer,
+            chipTextColor = scheme.onSurface,
+            accentColor = scheme.primary,
+            errorColor = scheme.error,
+            cornerRadiusDp = 14f,
+            blockSpacingDp = 8f,
+            isDark = isDark,
+            isMiuix = true,
+        )
+    }
+}
+
+object PostColorResolver {
+
+    private val namedColors: Map<String, Long> = mapOf(
+        "skyblue" to 0xFF87CEEB,
+        "royalblue" to 0xFF4169E1,
+        "blue" to 0xFF1565C0,
+        "darkblue" to 0xFF00008B,
+        "orange" to 0xFFFF8C00,
+        "orangered" to 0xFFFF4500,
+        "crimson" to 0xFFDC143C,
+        "red" to 0xFFD32F2F,
+        "firebrick" to 0xFFB22222,
+        "darkred" to 0xFF8B0000,
+        "green" to 0xFF2E7D32,
+        "limegreen" to 0xFF32CD32,
+        "seagreen" to 0xFF2E8B57,
+        "teal" to 0xFF008080,
+        "deeppink" to 0xFFFF1493,
+        "tomato" to 0xFFFF6347,
+        "coral" to 0xFFFF7F50,
+        "purple" to 0xFF800080,
+        "indigo" to 0xFF4B0082,
+        "burlywood" to 0xFFDEB887,
+        "sandybrown" to 0xFFF4A460,
+        "sienna" to 0xFFA0522D,
+        "chocolate" to 0xFFD2691E,
+        "silver" to 0xFFC0C0C0,
+        "gray" to 0xFF808080,
+        "grey" to 0xFF808080,
+        "black" to 0xFF000000,
+        "white" to 0xFFFFFFFF,
+        "yellow" to 0xFFFFD600,
+        "gold" to 0xFFFFB300,
+        "cyan" to 0xFF00ACC1,
+        "magenta" to 0xFFD81B60,
+        "pink" to 0xFFEC407A,
+        "brown" to 0xFF795548,
+    )
+
+    fun resolveNgaColor(raw: String?, isDark: Boolean): Color? {
+        val cleaned = raw?.trim()?.trim('"', '\'')?.lowercase() ?: return null
+        if (cleaned.isEmpty()) return null
+
+        val parsed = namedColors[cleaned]?.let { Color(it) } ?: parseHexColor(cleaned) ?: return null
+        return adjustForContrast(parsed, isDark)
+    }
+
+    private fun parseHexColor(input: String): Color? {
+        if (!input.startsWith("#")) return null
+        val hex = input.substring(1)
+        val argb = when (hex.length) {
+            3 -> {
+                val r = hex[0].digitToIntOrNull(16) ?: return null
+                val g = hex[1].digitToIntOrNull(16) ?: return null
+                val b = hex[2].digitToIntOrNull(16) ?: return null
+                (0xFFL shl 24) or
+                    (((r shl 4) or r).toLong() shl 16) or
+                    (((g shl 4) or g).toLong() shl 8) or
+                    ((b shl 4) or b).toLong()
+            }
+            6 -> {
+                val rgb = hex.toLongOrNull(16) ?: return null
+                0xFF000000L or rgb
+            }
+            8 -> hex.toLongOrNull(16) ?: return null
+            else -> return null
+        }
+        return Color(argb)
+    }
+
+    private fun adjustForContrast(color: Color, isDark: Boolean): Color {
+        val lum = color.luminance()
+        return when {
+            isDark && lum < 0.14f -> lerp(color, Color.White, 0.68f)
+            !isDark && lum > 0.86f -> lerp(color, Color.Black, 0.58f)
+            else -> color
+        }
+    }
+}
