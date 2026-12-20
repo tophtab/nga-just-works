@@ -133,6 +133,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     override fun onResume() {
         super.onResume()
         shareViewModel.replyNavigation.onReaderResumed()
+        readerViewModel.onReaderResumed()
         val prefs = readDisplayPrefs()
         readerViewModel.updateDisplayPrefs(prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures)
     }

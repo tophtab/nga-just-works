@@ -2,9 +2,6 @@ package gov.anzong.androidnga.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
-import gov.anzong.androidnga.Utils
-import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.HtmlData
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,90 +18,37 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import sp.phone.common.UserManagerImpl
 import sp.phone.http.bean.ThreadData
-import sp.phone.mvp.model.ArticleListModel
 import sp.phone.mvp.model.convert.ArticleConvertFactory
+import sp.phone.mvp.model.thread.ArticleAnchor
+import sp.phone.mvp.model.thread.ArticleAttemptPolicy
+import sp.phone.mvp.model.thread.ArticleErrors
+import sp.phone.mvp.model.thread.ArticleFailure
+import sp.phone.mvp.model.thread.ArticleFailureKind
+import sp.phone.mvp.model.thread.ArticleNavigation
+import sp.phone.mvp.model.thread.ArticleOperation
+import sp.phone.mvp.model.thread.ArticleQuery
+import sp.phone.mvp.model.thread.ArticleQueryKind
+import sp.phone.mvp.model.thread.ArticleReaderSession
+import sp.phone.mvp.model.thread.ArticleRequestKey
 import sp.phone.mvp.model.thread.ArticleRowKind
 import sp.phone.mvp.model.thread.ArticleRowPresentation
+import sp.phone.mvp.model.thread.ArticleSource
 import sp.phone.mvp.model.thread.ArticleSourceText
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.mvp.viewmodel.ArticlePagePrefetchPlanner
 import sp.phone.param.ArticleListParam
-import sp.phone.task.LikeTask
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
-import java.util.concurrent.ConcurrentHashMap
-
-interface ArticlePageRepository {
-    suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData>
-    suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean>
-    suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<String>
-    suspend fun cacheThread(param: ArticleListParam): Result<Unit>
-}
-
-class DefaultArticlePageRepository(
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ArticlePageRepository {
-    private val articleListModel by lazy { ArticleListModel(ioDispatcher = ioDispatcher) }
-    private val loadedPages = ConcurrentHashMap<Pair<Int, Int>, ThreadData>()
-
-    override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData> {
-        val pageParam = (param.clone() as ArticleListParam).apply { this.page = page.coerceAtLeast(1) }
-        val result = if (pageParam.loadCache) articleListModel.loadCachePage(pageParam) else articleListModel.loadPage(pageParam)
-        return result.onSuccess { if (pageParam.tid > 0) loadedPages[pageParam.tid to pageParam.page] = it }
-    }
-
-    override suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean> =
-        withContext(ioDispatcher) {
-            suspendRunCatching {
-                val action = if (currentlyBookmarked) "del" else "add"
-                val baseUrl = "${Utils.getNGAHost()}nuke.php?__lib=topic_favor&lite=js&noprefix&__act=topic_favor&action=$action&tid=$tid"
-                val response = RetrofitHelper.getInstance().serviceKt.postUrl(if (pid > 0) "$baseUrl&pid=$pid" else baseUrl)
-                if (response.contains("\"error\"")) {
-                    val msg = StringUtils.getStringBetween(response, 0, "{\"0\":\"", "\"},\"time\"").result?.trim()?.ifEmpty { null }
-                    throw IllegalStateException(msg ?: "收藏操作失败")
-                }
-                !currentlyBookmarked
-            }
-        }
-
-    override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<String> =
-        withContext(ioDispatcher) {
-            suspendRunCatching {
-                val fields = mapOf(
-                    "__lib" to "topic_recommend", "__act" to "add", "raw" to "3", "__output" to "8",
-                    "value" to (if (isUpvote) LikeTask.SUPPORT else LikeTask.OPPOSE).toString(),
-                    "tid" to tid.toString(), "pid" to pid.toString(),
-                )
-                val cookie = UserManagerImpl.getInstance().cookie
-                val headers = if (cookie.isNotBlank()) mapOf("Cookie" to cookie) else emptyMap()
-                val payload = RetrofitHelper.getInstance().serviceKt.postString(headerMap = headers, fieldMap = fields)
-                val delta = LikeTask.decodeDelta(payload)
-                val message = runCatching { LikeTask.decodeResult(payload) }.getOrNull()?.trim()
-                if (delta != null && !message.isNullOrEmpty()) message
-                else throw IllegalStateException(message?.ifEmpty { null } ?: "投票失败")
-            }
-        }
-
-    override suspend fun cacheThread(param: ArticleListParam): Result<Unit> {
-        val pageParam = (param.clone() as ArticleListParam).apply { page = page.coerceAtLeast(1) }
-        if (!ArticlePageCache.isCacheableContext(pageParam)) return Result.failure(IllegalArgumentException("当前页面不支持缓存"))
-        val data = loadedPages[pageParam.tid to pageParam.page]
-            ?: loadPage(pageParam, pageParam.page, forceRefresh = false).getOrElse { return Result.failure(it) }
-        val cacheParam = ArticlePageCache.prepare(pageParam, data)
-            ?: return Result.failure(IllegalStateException("页面数据不完整，无法缓存"))
-        return articleListModel.cachePage(cacheParam, data)
-    }
-}
 
 class ArticleReaderViewModel(
     private val repository: ArticlePageRepository = DefaultArticlePageRepository(),
+    private val environment: ArticleReaderEnvironment = DefaultArticleReaderEnvironment,
     private val externalScope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
-    constructor() : this(DefaultArticlePageRepository())
+    constructor() : this(DefaultArticlePageRepository(), DefaultArticleReaderEnvironment)
 
     private val coroutineScope: CoroutineScope get() = externalScope ?: viewModelScope
     private val _uiState = MutableStateFlow(ArticleReaderUiState())
@@ -113,6 +57,7 @@ class ArticleReaderViewModel(
     val events: SharedFlow<ArticleReaderEvent> = _events.asSharedFlow()
 
     private var generation = 0L
+    private var readerSession: ArticleReaderSession? = null
     private val pageJobs = mutableMapOf<Int, Job>()
     private var topicOwnerName: String? = null
     private var isDarkMode = false
@@ -160,6 +105,7 @@ class ArticleReaderViewModel(
         isMiuixStyle: Boolean,
     ) {
         snapshot.readerGeneration = ++generation
+        readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
         cancelAllPageJobs()
         topicOwnerName = null
         _uiState.value = ArticleReaderUiState(
@@ -183,9 +129,24 @@ class ArticleReaderViewModel(
         selectPage(snapshot.page, forceRefresh = false)
     }
 
+    fun onReaderResumed() {
+        val state = _uiState.value
+        val session = readerSession ?: return
+        if (state.isCacheMode || session.isUnbound()) return
+        val enabled = environment.isCompatEnabled()
+        val fingerprint = environment.accountFingerprint()
+        if (!session.environmentMatches(fingerprint, enabled)) {
+            val owner = if (enabled) environment.currentOwner() else null
+            if (session.ensureEnvironment(fingerprint, enabled, owner, repository.origin(), state.currentPage)) {
+                resetForEnvironmentChange(session)
+            }
+        }
+    }
+
     fun selectPage(page: Int, forceRefresh: Boolean = false) {
         if (page < 1) return
         val expectedGeneration = generation
+        readerSession?.select(page)
         _uiState.update { state ->
             state.copy(
                 requestParam = cloneParam(state.requestParam).apply { this.page = page; readerGeneration = expectedGeneration },
@@ -207,6 +168,7 @@ class ArticleReaderViewModel(
 
     fun updateParam(newParam: ArticleListParam) {
         val snapshot = cloneParam(newParam).apply { page = page.coerceAtLeast(1); readerGeneration = ++generation }
+        readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
         cancelAllPageJobs()
         topicOwnerName = null
         _uiState.update { state ->
@@ -264,8 +226,9 @@ class ArticleReaderViewModel(
             _events.tryEmit(ArticleReaderEvent.ShowMessage("当前页面不支持缓存"))
             return
         }
+        val currentData = (state.pages[state.currentPage] as? ArticlePageState.Content)?.pageData
         coroutineScope.launch {
-            withContext(ioDispatcher) { repository.cacheThread(paramSnapshot) }
+            withContext(ioDispatcher) { repository.cacheThread(paramSnapshot, currentData) }
                 .onSuccess {
                     _uiState.update { it.copy(isCached = true) }
                     _events.tryEmit(ArticleReaderEvent.ShowMessage("缓存成功"))
@@ -368,14 +331,26 @@ class ArticleReaderViewModel(
             ?: data.rowList?.firstOrNull { ArticleRowPresentation.hasFloor(it) && it.lou == 0 && ArticleRowPresentation.hasUser(it) }?.author
 
     private fun launchPageLoad(page: Int, isPrefetch: Boolean, forceRefresh: Boolean, expectedGeneration: Long) {
-        val paramSnapshot = cloneParam(_uiState.value.requestParam).apply { this.page = page; readerGeneration = expectedGeneration }
-        if (!isPrefetch) {
-            _uiState.update { state ->
-                val existing = state.pages[page]
-                val next = if (forceRefresh && existing is ArticlePageState.Content) existing.copy(isRefreshing = true) else ArticlePageState.Loading
-                state.copy(pages = state.pages + (page to next))
+        val state = _uiState.value
+        val session = readerSession
+        if (!state.isCacheMode && session != null) {
+            val enabled = environment.isCompatEnabled()
+            val fingerprint = environment.accountFingerprint()
+            if (enabled) {
+                launchScopedPageLoad(session, page, isPrefetch, forceRefresh, fingerprint)
+                return
+            }
+            if (session.ensureEnvironment(fingerprint, enabled = false, owner = null, modelOrigin = repository.origin(), page = page)) {
+                resetForEnvironmentChange(session)
+                return
             }
         }
+        launchLegacyPageLoad(page, isPrefetch, forceRefresh, expectedGeneration)
+    }
+
+    private fun launchLegacyPageLoad(page: Int, isPrefetch: Boolean, forceRefresh: Boolean, expectedGeneration: Long) {
+        val paramSnapshot = cloneParam(_uiState.value.requestParam).apply { this.page = page; readerGeneration = expectedGeneration }
+        markPageLoading(page, isPrefetch, forceRefresh)
         val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
             val currentJob = coroutineContext[Job]
             try {
@@ -391,15 +366,7 @@ class ArticleReaderViewModel(
                         val resolvedTotal = if (state.isCacheMode && state.pageNumbers.isNotEmpty()) state.pageNumbers.size
                         else resolveTotalPages(data, state.totalPages, page)
                         updatedTotalPages = resolvedTotal
-                        val resolvedTitle = data.threadInfo?.subject?.takeIf { it.isNotBlank() }?.let { StringUtils.unEscapeHtml(it) ?: it } ?: state.title
-                        state.copy(
-                            title = resolvedTitle, totalPages = resolvedTotal,
-                            pages = state.pages + (page to ArticlePageState.Content(page, data, floors, isRefreshing = false)),
-                            boardName = data.threadInfo?.board?.takeIf { it.isNotBlank() } ?: state.boardName,
-                            fid = data.threadInfo?.fid?.takeIf { it != 0 } ?: data.rowList?.firstOrNull { it.fid != 0 }?.fid ?: state.fid,
-                            tid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 } ?: data.threadInfo?.tid?.takeIf { it > 0 }
-                                ?: data.rowList?.firstOrNull { it.tid > 0 }?.tid ?: state.tid,
-                        )
+                        applyPageContent(state, page, page, data, floors, resolvedTotal, retireOtherPages = false)
                     }
                     if (!isPrefetch) schedulePrefetch(page, updatedTotalPages, expectedGeneration)
                 }.onFailure { error ->
@@ -415,10 +382,245 @@ class ArticleReaderViewModel(
         job.start()
     }
 
+    private fun launchScopedPageLoad(
+        session: ArticleReaderSession,
+        page: Int,
+        isPrefetch: Boolean,
+        forceRefresh: Boolean,
+        fingerprint: String,
+    ) {
+        val account = try {
+            environment.captureAccount()
+        } catch (failure: ArticleFailure) {
+            if (session.ensureEnvironment(fingerprint, true, environment.currentOwner(), repository.origin(), page)) {
+                resetForEnvironmentChange(session)
+                return
+            }
+            if (!isPrefetch) {
+                val message = failure.message?.takeIf { it.isNotBlank() } ?: "登录状态已失效，请重新登录"
+                _uiState.update { it.copy(pages = it.pages + (page to ArticlePageState.Error(page, message))) }
+            }
+            return
+        }
+        if (session.ensureEnvironment(fingerprint, true, account.owner, repository.origin(), page)) {
+            resetForEnvironmentChange(session)
+            return
+        }
+        if (!isPrefetch) session.select(page)
+        val key = session.key(page)
+        if (isPrefetch && (!session.state().canPrefetch() || key.source != ArticleSource.READ_PHP)) return
+        val operation = ArticleOperation(key, session.origin() ?: repository.origin(), account, environment.userAgent(), key.source, key.page)
+        val anchor = if (isPrefetch) null else transitionAnchor(session, key)
+
+        markPageLoading(page, isPrefetch, forceRefresh)
+        val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = coroutineContext[Job]
+            try {
+                when (val outcome = executeScopedLoad(operation, isPrefetch, fingerprint, anchor)) {
+                    ScopedLoadOutcome.Stale -> return@launch
+                    is ScopedLoadOutcome.Failure -> {
+                        if (isPrefetch || !isScopedCurrent(key, fingerprint)) return@launch
+                        val message = outcome.failure.message?.takeIf { it.isNotBlank() } ?: "加载失败"
+                        _uiState.update { it.copy(pages = it.pages + (page to ArticlePageState.Error(page, message))) }
+                    }
+                    is ScopedLoadOutcome.Success -> {
+                        if (!isScopedCurrent(key, fingerprint)) return@launch
+                        val data = outcome.data
+                        if (topicOwnerName == null) topicOwnerName = resolveOwnerName(data)
+                        val prefs = _uiState.value
+                        val floors = withContext(defaultDispatcher) { buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode) }
+                        if (!isScopedCurrent(key, fingerprint)) return@launch
+                        if (anchor != null && outcome.layoutChanged && !isPrefetch) {
+                            data.pagingInfo?.effectivePage?.let { effective ->
+                                session.setAnchor(ArticleAnchor(key.generation, effective, anchor.pid, anchor.floor))
+                            }
+                        }
+                        val adoption = session.adopt(key, data, foreground = !isPrefetch)
+                        if (adoption == 0) return@launch
+                        val paging = data.pagingInfo ?: return@launch
+                        val sessionState = session.state()
+                        if (adoption == 2) {
+                            session.takeHandoff(sessionState.generation, paging.effectivePage)
+                            generation = sessionState.generation
+                        }
+                        val sourceOrSizeChanged = key.source != paging.source || key.pageSize != paging.pageSize
+                        if (sourceOrSizeChanged) cancelOtherPageJobs(page, currentJob)
+                        var updatedTotalPages = 1
+                        _uiState.update { state ->
+                            val baseTotal = if (sourceOrSizeChanged) 1 else state.totalPages
+                            val resolvedTotal = resolveTotalPages(data, baseTotal, paging.effectivePage)
+                            updatedTotalPages = resolvedTotal
+                            val next = applyPageContent(
+                                state, page, paging.effectivePage, data, floors, resolvedTotal,
+                                retireOtherPages = sourceOrSizeChanged,
+                            )
+                            next.copy(
+                                currentPage = sessionState.currentPage,
+                                requestParam = cloneParam(next.requestParam).apply {
+                                    this.page = sessionState.currentPage
+                                    readerGeneration = sessionState.generation
+                                },
+                            )
+                        }
+                        if (!isPrefetch) {
+                            compatNotice(key, data, anchor)?.let { _events.tryEmit(ArticleReaderEvent.ShowMessage(it)) }
+                            if (sourceOrSizeChanged && sessionState.currentPage != paging.effectivePage) {
+                                selectPage(sessionState.currentPage, forceRefresh = false)
+                            } else if (sessionState.canPrefetch()) {
+                                schedulePrefetch(sessionState.currentPage, updatedTotalPages, sessionState.generation)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                if (pageJobs[page] === currentJob) pageJobs.remove(page)
+            }
+        }
+        pageJobs[page] = job
+        job.start()
+    }
+
+    private suspend fun executeScopedLoad(
+        initialOperation: ArticleOperation,
+        isPrefetch: Boolean,
+        fingerprint: String,
+        anchor: ArticleAnchor?,
+    ): ScopedLoadOutcome {
+        val policy = ArticleAttemptPolicy()
+        var currentOp = initialOperation
+        var alignmentFallback: ThreadData? = null
+        while (true) {
+            val result = withContext(ioDispatcher) { repository.loadScopedPage(currentOp) }
+            if (!isScopedCurrent(currentOp.key, fingerprint)) return ScopedLoadOutcome.Stale
+            val data = result.getOrNull()
+            if (data != null) {
+                val paging = data.pagingInfo ?: return ScopedLoadOutcome.Failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                val layoutChanged = paging.source != currentOp.key.source ||
+                    paging.pageSize != currentOp.key.pageSize ||
+                    paging.effectivePage != currentOp.key.page
+                val candidate = if (layoutChanged) ArticleNavigation.alignmentPage(anchor, data) else null
+                if (currentOp.source == ArticleSource.APP_API &&
+                    policy.tryAlignment(candidate, foreground = !isPrefetch, current = true)
+                ) {
+                    alignmentFallback = data
+                    currentOp = currentOp.forPage(candidate!!)
+                    continue
+                }
+                return ScopedLoadOutcome.Success(data, layoutChanged)
+            }
+            val failure = ArticleErrors.failure(result.exceptionOrNull() ?: IllegalStateException())
+            if (currentOp.source == ArticleSource.READ_PHP &&
+                policy.tryApp(failure, foreground = !isPrefetch, enabled = environment.isCompatEnabled(), current = true)
+            ) {
+                currentOp = currentOp.forSource(ArticleSource.APP_API)
+                continue
+            }
+            if (alignmentFallback != null && !isPrefetch) {
+                return ScopedLoadOutcome.Success(alignmentFallback, layoutChanged = true)
+            }
+            return ScopedLoadOutcome.Failure(failure)
+        }
+    }
+
+    private fun transitionAnchor(session: ArticleReaderSession, key: ArticleRequestKey): ArticleAnchor? {
+        val pending = session.state().pendingAnchor
+        if (pending != null && pending.generation == key.generation && pending.page == key.page) return pending
+        if (key.query.pid > 0) return ArticleAnchor(key.generation, key.page, key.query.pid, null)
+        val known = session.state().paging
+        if (key.query.kind == ArticleQueryKind.FULL && key.pageSize != null &&
+            (key.source == ArticleSource.READ_PHP || known?.canEstimateFloorPage == true)
+        ) {
+            val floor = (key.page.toLong() - 1) * key.pageSize
+            if (floor in 0..Int.MAX_VALUE) return ArticleAnchor(key.generation, key.page, null, floor.toInt())
+        }
+        return null
+    }
+
+    private fun compatNotice(key: ArticleRequestKey, data: ThreadData, anchor: ArticleAnchor?): String? {
+        val source = data.pagingInfo?.source
+        if (key.source != source && source == ArticleSource.APP_API) {
+            val prefix = if (data.isContentComplete) "已使用兼容模式显示" else "部分内容暂无法完整显示"
+            if (key.page == 1 && key.query.pid == 0) return prefix
+            return ArticleNavigation.handoffNotice(data, anchor)
+        }
+        return if (data.isContentComplete) null else "部分内容暂无法完整显示"
+    }
+
+    private fun isScopedCurrent(key: ArticleRequestKey, fingerprint: String): Boolean {
+        val session = readerSession ?: return false
+        return session.accepts(key) &&
+            session.environmentMatches(fingerprint, true) &&
+            fingerprint == environment.accountFingerprint() &&
+            environment.isCompatEnabled()
+    }
+
+    private fun resetForEnvironmentChange(session: ArticleReaderSession) {
+        cancelAllPageJobs()
+        val sessionState = session.state()
+        generation = sessionState.generation
+        _uiState.update { state ->
+            state.copy(
+                requestParam = cloneParam(state.requestParam).apply {
+                    page = sessionState.currentPage
+                    readerGeneration = sessionState.generation
+                },
+                totalPages = 1,
+                currentPage = sessionState.currentPage,
+                pages = emptyMap(),
+            )
+        }
+        selectPage(sessionState.currentPage, forceRefresh = false)
+    }
+
+    private fun markPageLoading(page: Int, isPrefetch: Boolean, forceRefresh: Boolean) {
+        if (isPrefetch) return
+        _uiState.update { state ->
+            val existing = state.pages[page]
+            val next = if (forceRefresh && existing is ArticlePageState.Content) existing.copy(isRefreshing = true) else ArticlePageState.Loading
+            state.copy(pages = state.pages + (page to next))
+        }
+    }
+
+    private fun applyPageContent(
+        state: ArticleReaderUiState,
+        requestedPage: Int,
+        effectivePage: Int,
+        data: ThreadData,
+        floors: List<ArticleFloorItem>,
+        resolvedTotal: Int,
+        retireOtherPages: Boolean,
+    ): ArticleReaderUiState {
+        val resolvedTitle = data.threadInfo?.subject?.takeIf { it.isNotBlank() }?.let { StringUtils.unEscapeHtml(it) ?: it } ?: state.title
+        val content = ArticlePageState.Content(effectivePage, data, floors, isRefreshing = false)
+        val updatedPages = if (retireOtherPages) {
+            mapOf(effectivePage to content)
+        } else {
+            val base = if (requestedPage != effectivePage &&
+                (requestedPage > resolvedTotal || state.pages[requestedPage] is ArticlePageState.Loading)
+            ) {
+                state.pages - requestedPage
+            } else {
+                state.pages
+            }
+            base + (effectivePage to content)
+        }
+        return state.copy(
+            title = resolvedTitle,
+            totalPages = resolvedTotal,
+            pages = updatedPages,
+            boardName = data.threadInfo?.board?.takeIf { it.isNotBlank() } ?: state.boardName,
+            fid = data.threadInfo?.fid?.takeIf { it != 0 } ?: data.rowList?.firstOrNull { it.fid != 0 }?.fid ?: state.fid,
+            tid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 } ?: data.threadInfo?.tid?.takeIf { it > 0 }
+                ?: data.rowList?.firstOrNull { it.tid > 0 }?.tid ?: state.tid,
+        )
+    }
+
     private fun schedulePrefetch(currentPage: Int, totalPages: Int, expectedGeneration: Long) {
         if (expectedGeneration != generation) return
         val state = _uiState.value
         if (!ArticlePageCache.isCacheableContext(state.requestParam)) return
+        val session = readerSession
+        if (session != null && !session.isUnbound() && environment.isCompatEnabled() && !session.state().canPrefetch()) return
         for (targetPage in ArticlePagePrefetchPlanner.plan(currentPage, totalPages)) {
             val existing = state.pages[targetPage]
             if ((existing != null && existing !is ArticlePageState.Idle) || pageJobs[targetPage]?.isActive == true) continue
@@ -427,11 +629,22 @@ class ArticleReaderViewModel(
     }
 
     private fun resolveTotalPages(data: ThreadData, existingTotalPages: Int, loadedPage: Int): Int {
-        data.pagingInfo?.totalPages?.takeIf { it > 0 }?.let { return maxOf(it, loadedPage) }
+        val paging = data.pagingInfo
+        if (paging != null) {
+            return maxOf(paging.totalPages ?: loadedPage, loadedPage, 1)
+        }
         val pageSize = data.__R__ROWS_PAGE.takeIf { it > 0 } ?: DEFAULT_PAGE_SIZE
         val computed = if (data.__ROWS > 0) ((data.__ROWS.toLong() + pageSize - 1) / pageSize).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
         else existingTotalPages
         return maxOf(computed, loadedPage, 1)
+    }
+
+    private fun cancelOtherPageJobs(keepPage: Int, keepJob: Job?) {
+        val others = pageJobs.entries.filter { (page, job) -> page != keepPage && job !== keepJob }.toList()
+        others.forEach { (page, job) ->
+            pageJobs.remove(page)
+            job.cancel()
+        }
     }
 
     private fun cancelAllPageJobs() {
@@ -442,6 +655,12 @@ class ArticleReaderViewModel(
 
     private fun cloneParam(param: ArticleListParam): ArticleListParam = param.clone() as ArticleListParam
     override fun onCleared() { super.onCleared(); cancelAllPageJobs() }
+
+    private sealed interface ScopedLoadOutcome {
+        data object Stale : ScopedLoadOutcome
+        data class Success(val data: ThreadData, val layoutChanged: Boolean) : ScopedLoadOutcome
+        data class Failure(val failure: ArticleFailure) : ScopedLoadOutcome
+    }
 
     companion object {
         private const val DEFAULT_PAGE_SIZE = 20
