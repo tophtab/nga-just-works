@@ -18,6 +18,7 @@ import gov.anzong.androidnga.ui.reader.ArticlePageState
 import gov.anzong.androidnga.ui.reader.ArticleReaderCallbacks
 import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
+import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import kotlinx.coroutines.Job
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
@@ -93,7 +94,7 @@ class ArticleCacheActivity : BaseActivity() {
         val requestParam = mRequestParam ?: return
         val viewModel = ViewModelProvider(this)[ArticleReaderViewModel::class.java]
         val config = PhoneConfiguration.getInstance()
-        val fontSizeSp = (16f * (config.webViewTextZoom / 100f)).coerceIn(12f, 28f)
+        val fontSizeSp = bodyFontSizeFromZoom(config.webViewTextZoom)
         val showImages = config.isImageLoadEnabled()
         val showAvatars = config.isAvatarLoadEnabled(DeviceUtils.isWifiConnected(this))
         val showSignatures = config.isShowSignature()
@@ -109,6 +110,9 @@ class ArticleCacheActivity : BaseActivity() {
             showSignatures = showSignatures,
             isMiuixStyle = isMiuixPage(),
             isDark = isDark,
+            webViewTextZoom = config.webViewTextZoom,
+            avatarSizePx = config.avatarSize,
+            emoticonSizePx = config.emoticonSize,
         )
 
         val callbacks = ArticleReaderCallbacks(

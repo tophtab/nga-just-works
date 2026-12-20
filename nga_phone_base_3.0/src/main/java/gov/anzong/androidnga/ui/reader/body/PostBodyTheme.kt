@@ -35,6 +35,8 @@ data class PostBodyTokens(
     val blockSpacingDp: Float,
     val isDark: Boolean,
     val isMiuix: Boolean,
+    val emoticonSizeDp: Int = 60,
+    val avatarSizePx: Int = 100,
 )
 
 @Immutable
@@ -53,11 +55,13 @@ data class PostBodyCallbacks(
 fun rememberClassicPostBodyTokens(
     fontSizeSp: Float,
     isDark: Boolean,
+    emoticonSizeDp: Int = 60,
+    avatarSizePx: Int = 100,
 ): PostBodyTokens {
     val scheme = MaterialTheme.colorScheme
-    return remember(fontSizeSp, isDark, scheme) {
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
         PostBodyTokens(
-            fontSizeSp = fontSizeSp.coerceIn(11f, 30f),
+            fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
             textColor = scheme.onSurface,
             secondaryTextColor = scheme.onSurfaceVariant,
             linkColor = scheme.primary,
@@ -78,6 +82,8 @@ fun rememberClassicPostBodyTokens(
             blockSpacingDp = 8f,
             isDark = isDark,
             isMiuix = false,
+            emoticonSizeDp = emoticonSizeDp.coerceAtLeast(1),
+            avatarSizePx = avatarSizePx.coerceAtLeast(1),
         )
     }
 }
@@ -86,9 +92,11 @@ fun rememberClassicPostBodyTokens(
 fun rememberMiuixPostBodyTokens(
     fontSizeSp: Float,
     isDark: Boolean,
+    emoticonSizeDp: Int = 60,
+    avatarSizePx: Int = 100,
 ): PostBodyTokens {
     val scheme = MiuixTheme.colorScheme
-    return remember(fontSizeSp, isDark, scheme) {
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
         val subtleBorder = scheme.onSurfaceVariantSummary.copy(alpha = if (isDark) 0.24f else 0.18f)
         val containerTint = if (isDark) {
             scheme.surface.copy(alpha = 0.72f)
@@ -96,7 +104,7 @@ fun rememberMiuixPostBodyTokens(
             scheme.secondaryContainer.copy(alpha = 0.55f)
         }
         PostBodyTokens(
-            fontSizeSp = fontSizeSp.coerceIn(11f, 30f),
+            fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
             textColor = scheme.onSurface,
             secondaryTextColor = scheme.onSurfaceVariantSummary,
             linkColor = scheme.primary,
@@ -117,6 +125,8 @@ fun rememberMiuixPostBodyTokens(
             blockSpacingDp = 8f,
             isDark = isDark,
             isMiuix = true,
+            emoticonSizeDp = emoticonSizeDp.coerceAtLeast(1),
+            avatarSizePx = avatarSizePx.coerceAtLeast(1),
         )
     }
 }

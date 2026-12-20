@@ -42,6 +42,7 @@ import androidx.fragment.app.DialogFragment
 import gov.anzong.androidnga.R
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
+import sp.phone.param.ParamKey
 
 class SearchDialogFragment : DialogFragment() {
 
@@ -194,9 +195,10 @@ class SearchDialogFragment : DialogFragment() {
         }
         if (targetAuthor.isEmpty()) return
         val intent = Intent(ctx, PhoneConfiguration.getInstance().topicActivityClass).apply {
-            putExtra("fid", args?.getInt("fid", -7) ?: -7)
-            putExtra("author", "$targetAuthor&searchpost=1")
-            putExtra("authorid", args?.getInt("authorid", 0) ?: 0)
+            putExtra(ParamKey.KEY_FID, args?.getInt("fid", -7) ?: -7)
+            putExtra(ParamKey.KEY_AUTHOR, targetAuthor)
+            putExtra(ParamKey.KEY_SEARCH_POST, 1)
+            putExtra(ParamKey.KEY_AUTHOR_ID, args?.getInt("authorid", 0) ?: 0)
         }
         startActivity(intent)
     }

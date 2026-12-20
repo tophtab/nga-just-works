@@ -70,6 +70,9 @@ fun ClassicArticleFloorItem(
     showImages: Boolean,
     showAvatars: Boolean,
     showSignatures: Boolean,
+    webViewTextZoom: Int,
+    avatarSizePx: Int,
+    emoticonSizePx: Int,
     isHighlighted: Boolean,
     isCacheMode: Boolean,
     isCurrentUser: Boolean,
@@ -78,10 +81,13 @@ fun ClassicArticleFloorItem(
 ) {
     val colors = LocalClassicColors.current
     val context = LocalContext.current
-    val config = remember { PhoneConfiguration.getInstance() }
-    val useSolid = config.useSolidColorBackground()
+    val useSolid = PhoneConfiguration.getInstance().useSolidColorBackground()
     val baseBg = if (!useSolid && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
-    val rowBg = if (isHighlighted) colors.accent.copy(alpha = 0.14f).compositeOver(baseBg) else baseBg
+    val rowBg = if (isHighlighted) {
+        if (colors.isDark) colors.accent.copy(alpha = 0.14f).compositeOver(baseBg) else colors.rowAlternate
+    } else {
+        baseBg
+    }
 
     val html = remember(floor.classicHtml, floor.row, isDark, showImages, showSignatures) {
         floor.classicHtml ?: buildFallbackClassicHtml(floor.row, isDark, showImages, showSignatures)
@@ -95,6 +101,7 @@ fun ClassicArticleFloorItem(
         ClassicFloorHeader(
             floor = floor,
             showAvatars = showAvatars,
+            avatarSizePx = avatarSizePx,
             onAuthorClick = {
                 if (floor.isAnonymous) {
                     ToastUtils.showToast("这白痴匿名了,神马都看不到")
@@ -124,8 +131,8 @@ fun ClassicArticleFloorItem(
         ClassicArticleWebView(
             html = html,
             imageUrls = floor.allImageUrls,
-            textZoom = config.webViewTextZoom,
-            emotionSizePx = config.emoticonSize,
+            textZoom = webViewTextZoom,
+            emotionSizePx = emoticonSizePx,
             callbacks = callbacks,
         )
 
@@ -144,6 +151,7 @@ fun ClassicArticleFloorItem(
 private fun ClassicFloorHeader(
     floor: ArticleFloorItem,
     showAvatars: Boolean,
+    avatarSizePx: Int,
     onAuthorClick: () -> Unit,
     onAvatarClick: () -> Unit,
 ) {
@@ -151,9 +159,9 @@ private fun ClassicFloorHeader(
     val context = LocalContext.current
     val density = LocalDensity.current
     val row = floor.row
-    val avatarSizePx = PhoneConfiguration.getInstance().avatarSize.coerceAtLeast(1)
-    val avatarSizeDp = remember(density, avatarSizePx) {
-        with(density) { avatarSizePx.toDp() }
+    val clampedAvatarPx = avatarSizePx.coerceAtLeast(1)
+    val avatarSizeDp = remember(density, clampedAvatarPx) {
+        with(density) { clampedAvatarPx.toDp() }
     }
     val userKnown = ArticleRowPresentation.hasUser(row)
     val hasFloor = ArticleRowPresentation.hasFloor(row)

@@ -14,6 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,12 +26,13 @@ import gov.anzong.androidnga.core.ast.LinkKind
 import java.net.URLDecoder
 
 private val IMAGE_SUFFIXES = arrayOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
+private const val CLASSIC_HTML_BASE_URL = "file:///android_asset/html/"
 
 @SuppressLint("SetJavaScriptEnabled")
 internal class ClassicLocalWebView(context: Context) : WebView(context), DownloadListener {
 
     private var loadedHtml: String? = null
-    private var emotionSizeCss: String = "50px"
+    private var emotionSizeCss: String = "60px"
     private var imageUrls: List<String> = emptyList()
     private var callbacks: ArticleReaderCallbacks = ArticleReaderCallbacks()
 
@@ -49,6 +51,7 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
 
         runCatching {
             settings.javaScriptEnabled = true
+            settings.allowFileAccess = true
             settings.disabledActionModeMenuItems =
                 WebSettings.MENU_ITEM_SHARE or WebSettings.MENU_ITEM_PROCESS_TEXT
             settings.blockNetworkImage = true
@@ -65,6 +68,7 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
 
             override fun onPageFinished(view: WebView, url: String?) {
                 view.settings.blockNetworkImage = false
+                view.evaluateJavascript("if(typeof modifyEmotionSize==='function'){modifyEmotionSize();}", null)
                 super.onPageFinished(view, url)
             }
         }
@@ -79,16 +83,17 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
     ) {
         imageUrls = images
         callbacks = readerCallbacks
-        val nextEmotionCss = "${emotionSizePx}px"
+        val nextEmotionCss = "${emotionSizePx.coerceAtLeast(1)}px"
         val emotionChanged = emotionSizeCss != nextEmotionCss
         emotionSizeCss = nextEmotionCss
-        if (settings.textZoom != textZoom) {
-            settings.textZoom = textZoom
+        val targetZoom = textZoom.coerceAtLeast(1)
+        if (settings.textZoom != targetZoom) {
+            settings.textZoom = targetZoom
         }
         if (loadedHtml != html) {
             loadedHtml = html
             settings.blockNetworkImage = true
-            loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            loadDataWithBaseURL(CLASSIC_HTML_BASE_URL, html, "text/html", "utf-8", null)
         } else if (emotionChanged) {
             evaluateJavascript("if(typeof modifyEmotionSize==='function'){modifyEmotionSize();}", null)
         }
@@ -193,6 +198,7 @@ fun ClassicArticleWebView(
         },
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp)
             .defaultMinSize(minHeight = 48.dp),
     )
 }

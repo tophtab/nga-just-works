@@ -39,6 +39,7 @@ import gov.anzong.androidnga.ui.reader.ArticleReaderCallbacks
 import gov.anzong.androidnga.ui.reader.ArticleReaderEvent
 import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
+import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import kotlinx.coroutines.launch
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
@@ -72,6 +73,9 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     protected val shareViewModel: ArticleShareViewModel
         get() = ViewModelProvider(requireActivity())[ArticleShareViewModel::class.java]
 
+    protected open val isSingleReplyMode: Boolean
+        get() = false
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,13 +89,29 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         val isDark = ThemeManager.getInstance().isNightMode()
         if (readerViewModel.uiState.value.requestParam.readerGeneration == 0L) {
             readerViewModel.initialize(
-                requestParam, requestParam.title.orEmpty(),
-                prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures,
-                isMiuixHost(activity), isDark,
+                param = requestParam,
+                initialTitle = requestParam.title.orEmpty(),
+                fontSizeSp = prefs.fontSizeSp,
+                showImages = prefs.showImages,
+                showAvatars = prefs.showAvatars,
+                showSignatures = prefs.showSignatures,
+                isMiuixStyle = isMiuixHost(activity),
+                isDark = isDark,
+                webViewTextZoom = prefs.webViewTextZoom,
+                avatarSizePx = prefs.avatarSizePx,
+                emoticonSizePx = prefs.emoticonSizePx,
+                isSingleReplyMode = isSingleReplyMode,
             )
         } else {
             readerViewModel.updateDisplayPrefs(
-                prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures, isDark,
+                fontSizeSp = prefs.fontSizeSp,
+                showImages = prefs.showImages,
+                showAvatars = prefs.showAvatars,
+                showSignatures = prefs.showSignatures,
+                isDark = isDark,
+                webViewTextZoom = prefs.webViewTextZoom,
+                avatarSizePx = prefs.avatarSizePx,
+                emoticonSizePx = prefs.emoticonSizePx,
             )
         }
         if (!requestParam.loadCache) {
@@ -142,20 +162,37 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         readerViewModel.onReaderResumed()
         val prefs = readDisplayPrefs()
         readerViewModel.updateDisplayPrefs(
-            prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures,
-            ThemeManager.getInstance().isNightMode(),
+            fontSizeSp = prefs.fontSizeSp,
+            showImages = prefs.showImages,
+            showAvatars = prefs.showAvatars,
+            showSignatures = prefs.showSignatures,
+            isDark = ThemeManager.getInstance().isNightMode(),
+            webViewTextZoom = prefs.webViewTextZoom,
+            avatarSizePx = prefs.avatarSizePx,
+            emoticonSizePx = prefs.emoticonSizePx,
         )
     }
 
-    private data class DisplayPrefs(val fontSizeSp: Float, val showImages: Boolean, val showAvatars: Boolean, val showSignatures: Boolean)
+    private data class DisplayPrefs(
+        val fontSizeSp: Float,
+        val webViewTextZoom: Int,
+        val avatarSizePx: Int,
+        val emoticonSizePx: Int,
+        val showImages: Boolean,
+        val showAvatars: Boolean,
+        val showSignatures: Boolean,
+    )
 
     private fun readDisplayPrefs(): DisplayPrefs {
         val config = PhoneConfiguration.getInstance()
         return DisplayPrefs(
-            (16f * (config.webViewTextZoom / 100f)).coerceIn(12f, 28f),
-            config.isImageLoadEnabled(),
-            config.isAvatarLoadEnabled(DeviceUtils.isWifiConnected(requireContext())),
-            config.isShowSignature(),
+            fontSizeSp = bodyFontSizeFromZoom(config.webViewTextZoom),
+            webViewTextZoom = config.webViewTextZoom,
+            avatarSizePx = config.avatarSize,
+            emoticonSizePx = config.emoticonSize,
+            showImages = config.isImageLoadEnabled(),
+            showAvatars = config.isAvatarLoadEnabled(DeviceUtils.isWifiConnected(requireContext())),
+            showSignatures = config.isShowSignature(),
         )
     }
 

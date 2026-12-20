@@ -233,11 +233,11 @@ private fun ClassicSignPostScreen(
 ) {
     val colors = LocalClassicColors.current
     val commitTitle = stringResource(R.string.commit)
-    ClassicSystemBarsEffect(navigationBarColor = colors.editorBackground)
+    ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.editorBackground),
+            .background(colors.windowBackground),
     ) {
         ClassicTopAppBar(
             title = { Text(text = "更改签名") },
@@ -271,7 +271,7 @@ private fun ClassicSignPostScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(colors.editorBackground)
+                .background(colors.windowBackground)
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),

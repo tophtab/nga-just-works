@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -199,22 +200,25 @@ fun PostInlineText(
         buildPostInlineContent(inlines, tokens, callbacks)
     }
     val context = LocalContext.current
+    val density = LocalDensity.current
     val effectiveSize = fontSizeOverrideSp ?: tokens.fontSizeSp
+    val emoticonSizeSp = remember(density, tokens.emoticonSizeDp) {
+        with(density) { tokens.emoticonSizeDp.coerceAtLeast(1).dp.toSp() }
+    }
 
-    val inlineContent = remember(built.slots, effectiveSize, showImages, allImages, tokens, callbacks) {
+    val inlineContent = remember(built.slots, effectiveSize, emoticonSizeSp, showImages, allImages, tokens, callbacks) {
         buildMap<String, InlineTextContent>(built.slots.size) {
             for (slot in built.slots) {
                 val emo = slot.emoticon
                 val img = slot.inlineImage
                 when {
                     emo != null -> {
-                        val emoSizeSp = (effectiveSize * 1.55f).coerceIn(18f, 44f).sp
                         put(
                             slot.id,
                             InlineTextContent(
                                 placeholder = Placeholder(
-                                    width = emoSizeSp,
-                                    height = emoSizeSp,
+                                    width = emoticonSizeSp,
+                                    height = emoticonSizeSp,
                                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
                                 ),
                             ) {

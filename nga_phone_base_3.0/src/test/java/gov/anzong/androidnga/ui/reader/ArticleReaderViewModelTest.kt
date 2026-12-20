@@ -239,8 +239,21 @@ class ArticleReaderViewModelTest {
         val events = mutableListOf<ArticleReaderEvent>()
         val collector = launch(Dispatchers.Unconfined) { vm.events.collect { events.add(it) } }
         try {
-            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 }, fontSizeSp = 16f, showSignatures = false)
+            vm.initialize(
+                ArticleListParam().apply { tid = 10001; page = 1 },
+                fontSizeSp = bodyFontSizeFromZoom(80),
+                showSignatures = false,
+                webViewTextZoom = 80,
+                avatarSizePx = 100,
+                emoticonSizePx = 60,
+                isSingleReplyMode = true,
+            )
             drain()
+            assertEquals(19.2f, vm.uiState.value.fontSizeSp, 0.01f)
+            assertEquals(80, vm.uiState.value.webViewTextZoom)
+            assertEquals(100, vm.uiState.value.avatarSizePx)
+            assertEquals(60, vm.uiState.value.emoticonSizePx)
+            assertTrue(vm.uiState.value.isSingleReplyMode)
             vm.toggleBookmark()
             vm.voteFloor(pid = 50001, isUpvote = true)
             drain()
@@ -249,10 +262,21 @@ class ArticleReaderViewModelTest {
             assertTrue(events.any { it is ArticleReaderEvent.ShowMessage && it.message == "已收藏" })
             assertTrue(events.any { it is ArticleReaderEvent.VoteUpdated && it.pid == 50001 && it.message == "赞同成功" })
 
-            vm.updateDisplayPrefs(fontSizeSp = 19f, showImages = false, showAvatars = false, showSignatures = true)
+            vm.updateDisplayPrefs(
+                fontSizeSp = bodyFontSizeFromZoom(100),
+                showImages = false,
+                showAvatars = false,
+                showSignatures = true,
+                webViewTextZoom = 100,
+                avatarSizePx = 120,
+                emoticonSizePx = 84,
+            )
             drain()
             val state = vm.uiState.value
-            assertEquals(19f, state.fontSizeSp, 0.01f)
+            assertEquals(24f, state.fontSizeSp, 0.01f)
+            assertEquals(100, state.webViewTextZoom)
+            assertEquals(120, state.avatarSizePx)
+            assertEquals(84, state.emoticonSizePx)
             assertFalse(state.showImages)
             assertFalse(state.showAvatars)
             assertTrue(state.showSignatures)

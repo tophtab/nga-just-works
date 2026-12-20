@@ -1,5 +1,8 @@
 package com.justwen.androidnga.ui.compose.classic
 
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -48,6 +51,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,6 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.WindowCompat
 import com.justwen.androidnga.ui.compose.miuix.findActivity
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
@@ -69,6 +76,17 @@ import kotlinx.coroutines.launch
 
 const val CLASSIC_LONG_PRESS_REPEAT_MS = 5_000L
 val ClassicToolbarHeight = 56.dp
+
+/**
+ * Rasterizes a menu [Drawable] with an opaque white tint so XML drawables tinted with
+ * `?attr/colorControlNormal` (54% alpha in light themes) do not lose opacity when rendered
+ * in Compose [Icon] with a custom tint.
+ */
+fun Drawable.toOpaqueIconBitmap(sizePx: Int): ImageBitmap {
+    val copy = DrawableCompat.wrap(constantState?.newDrawable()?.mutate() ?: mutate())
+    DrawableCompat.setTint(copy, AndroidColor.WHITE)
+    return copy.toBitmap(sizePx, sizePx).asImageBitmap()
+}
 
 @Composable
 fun ClassicSystemBarsEffect(
@@ -84,6 +102,9 @@ fun ClassicSystemBarsEffect(
         window.statusBarColor = statusBarColor.toArgb()
         @Suppress("DEPRECATION")
         window.navigationBarColor = navigationBarColor.toArgb()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = !darkTheme && navigationBarColor.luminance() > 0.5f
