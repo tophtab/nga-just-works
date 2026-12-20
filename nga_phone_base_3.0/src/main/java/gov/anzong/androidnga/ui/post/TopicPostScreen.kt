@@ -76,6 +76,7 @@ import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Send
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopicPostScreen(
     state: TopicPostUiState,
@@ -98,84 +99,91 @@ fun TopicPostScreen(
 ) {
     val screenTitle = remember(state.action) { resolvePostScreenTitle(state.action) }
     var showAccountPicker by remember { mutableStateOf(false) }
+    val currentAccount = state.accounts.getOrNull(state.selectedAccountIndex) ?: state.accounts.firstOrNull()
+
+    val themedContent: @Composable (Boolean, PostEditorPalette) -> Unit = { isDark, palette ->
+        val body: @Composable (Dp) -> Unit = { topPadding ->
+            TopicPostEditorBody(
+                topPadding, state, isDark, palette, onTitleChange, onBodyChange, onTransformBody,
+                onInsertSnippet, onSelectCategory, onRetryCategories, onToggleAnonymous, onToggleHidden,
+                onTogglePreview, onTogglePanel, onClosePanel, onPickImage, onInsertAttachment,
+            )
+        }
+        val accountPill: @Composable () -> Unit = {
+            if (state.accounts.size > 1 && currentAccount != null) {
+                TopBarAccountPill(currentAccount.nickName.ifBlank { currentAccount.userId }, state.isMiuixStyle, palette) {
+                    showAccountPicker = true
+                }
+                Spacer(Modifier.width(4.dp))
+            }
+        }
+        if (state.isMiuixStyle) {
+            MiuixPage(
+                title = screenTitle,
+                largeTitle = false,
+                navIcon = MiuixNavIcon.Back,
+                onNavigationClick = onBack,
+                captureContentForBlur = false,
+                actions = {
+                    accountPill()
+                    if (state.isSending) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 20.dp)
+                        }
+                    } else {
+                        MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                            MiuixIcon(MiuixIcons.Send, "发送", tint = MiuixTheme.colorScheme.onBackground)
+                        }
+                    }
+                },
+            ) { page -> body(page.padding.calculateTopPadding()) }
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    TopAppBar(
+                        title = { Text(screenTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
+                        actions = {
+                            accountPill()
+                            if (state.isSending) {
+                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                                }
+                            } else {
+                                IconButton(onClick = onSubmit) { Icon(Icons.AutoMirrored.Rounded.Send, "发送") }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    )
+                },
+            ) { innerPadding -> body(innerPadding.calculateTopPadding()) }
+        }
+        if (showAccountPicker && state.accounts.size > 1) {
+            PostAccountPickerDialog(
+                accounts = state.accounts,
+                selectedIndex = state.selectedAccountIndex,
+                isMiuixStyle = state.isMiuixStyle,
+                onSelect = { showAccountPicker = false; onSelectAccount(it) },
+                onDismiss = { showAccountPicker = false },
+            )
+        }
+    }
 
     if (state.isMiuixStyle) {
         NgaMiuixTheme {
             val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-            val palette = rememberMiuixEditorPalette(isDark)
-            MiuixTopicPostScaffold(
-                screenTitle = screenTitle,
-                state = state,
-                isDark = isDark,
-                palette = palette,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                onOpenAccountPicker = { showAccountPicker = true },
-                onTitleChange = onTitleChange,
-                onBodyChange = onBodyChange,
-                onTransformBody = onTransformBody,
-                onInsertSnippet = onInsertSnippet,
-                onSelectCategory = onSelectCategory,
-                onRetryCategories = onRetryCategories,
-                onToggleAnonymous = onToggleAnonymous,
-                onToggleHidden = onToggleHidden,
-                onTogglePreview = onTogglePreview,
-                onTogglePanel = onTogglePanel,
-                onClosePanel = onClosePanel,
-                onPickImage = onPickImage,
-                onInsertAttachment = onInsertAttachment,
-            )
-            if (showAccountPicker && state.accounts.size > 1) {
-                PostAccountPickerDialog(
-                    accounts = state.accounts,
-                    selectedIndex = state.selectedAccountIndex,
-                    isMiuixStyle = true,
-                    onSelect = { index ->
-                        showAccountPicker = false
-                        onSelectAccount(index)
-                    },
-                    onDismiss = { showAccountPicker = false },
-                )
-            }
+            themedContent(isDark, rememberEditorPalette(miuix = true, isDark = isDark))
         }
     } else {
         AppM3Theme {
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val palette = rememberClassicEditorPalette(isDark)
-            ClassicTopicPostScaffold(
-                screenTitle = screenTitle,
-                state = state,
-                isDark = isDark,
-                palette = palette,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                onOpenAccountPicker = { showAccountPicker = true },
-                onTitleChange = onTitleChange,
-                onBodyChange = onBodyChange,
-                onTransformBody = onTransformBody,
-                onInsertSnippet = onInsertSnippet,
-                onSelectCategory = onSelectCategory,
-                onRetryCategories = onRetryCategories,
-                onToggleAnonymous = onToggleAnonymous,
-                onToggleHidden = onToggleHidden,
-                onTogglePreview = onTogglePreview,
-                onTogglePanel = onTogglePanel,
-                onClosePanel = onClosePanel,
-                onPickImage = onPickImage,
-                onInsertAttachment = onInsertAttachment,
-            )
-            if (showAccountPicker && state.accounts.size > 1) {
-                PostAccountPickerDialog(
-                    accounts = state.accounts,
-                    selectedIndex = state.selectedAccountIndex,
-                    isMiuixStyle = false,
-                    onSelect = { index ->
-                        showAccountPicker = false
-                        onSelectAccount(index)
-                    },
-                    onDismiss = { showAccountPicker = false },
-                )
-            }
+            themedContent(isDark, rememberEditorPalette(miuix = false, isDark = isDark))
         }
     }
 }
@@ -209,264 +217,40 @@ private data class PostEditorPalette(
 )
 
 @Composable
-private fun rememberMiuixEditorPalette(isDark: Boolean): PostEditorPalette {
-    val scheme = MiuixTheme.colorScheme
-    return remember(scheme, isDark) {
+private fun rememberEditorPalette(miuix: Boolean, isDark: Boolean): PostEditorPalette = if (miuix) {
+    val s = MiuixTheme.colorScheme
+    remember(s, isDark) {
         PostEditorPalette(
-            background = scheme.surface,
-            fieldBackground = scheme.surfaceContainer,
-            panelBackground = scheme.surfaceContainer,
-            toolbarBackground = scheme.surfaceContainer,
-            chipBackground = scheme.secondaryContainer.copy(alpha = 0.72f),
-            chipSelectedBackground = scheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f),
-            chipTextColor = scheme.onSurfaceVariantSummary,
-            chipSelectedTextColor = scheme.primary,
-            textColor = scheme.onSurface,
-            secondaryTextColor = scheme.onSurfaceVariantSummary,
-            placeholderColor = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
-            accentColor = scheme.primary,
-            onAccentColor = scheme.onPrimary,
-            dividerColor = scheme.onSurfaceVariantSummary.copy(alpha = if (isDark) 0.22f else 0.15f),
-            tagColor = scheme.primary.copy(alpha = if (isDark) 0.85f else 0.78f),
-            quoteColor = scheme.onSurfaceVariantSummary,
+            background = s.surface, fieldBackground = s.surfaceContainer, panelBackground = s.surfaceContainer,
+            toolbarBackground = s.surfaceContainer, chipBackground = s.secondaryContainer.copy(alpha = 0.72f),
+            chipSelectedBackground = s.primary.copy(alpha = if (isDark) 0.24f else 0.14f),
+            chipTextColor = s.onSurfaceVariantSummary, chipSelectedTextColor = s.primary,
+            textColor = s.onSurface, secondaryTextColor = s.onSurfaceVariantSummary,
+            placeholderColor = s.onSurfaceVariantSummary.copy(alpha = 0.7f),
+            accentColor = s.primary, onAccentColor = s.onPrimary,
+            dividerColor = s.onSurfaceVariantSummary.copy(alpha = if (isDark) 0.22f else 0.15f),
+            tagColor = s.primary.copy(alpha = if (isDark) 0.85f else 0.78f), quoteColor = s.onSurfaceVariantSummary,
         )
     }
-}
-
-@Composable
-private fun rememberClassicEditorPalette(isDark: Boolean): PostEditorPalette {
-    val scheme = MaterialTheme.colorScheme
-    return remember(scheme, isDark) {
+} else {
+    val s = MaterialTheme.colorScheme
+    remember(s, isDark) {
         PostEditorPalette(
-            background = scheme.background,
-            fieldBackground = scheme.surfaceContainerLow,
-            panelBackground = scheme.surfaceContainerLow,
-            toolbarBackground = scheme.surface,
-            chipBackground = scheme.surfaceContainerHigh,
-            chipSelectedBackground = scheme.primaryContainer,
-            chipTextColor = scheme.onSurfaceVariant,
-            chipSelectedTextColor = scheme.onPrimaryContainer,
-            textColor = scheme.onSurface,
-            secondaryTextColor = scheme.onSurfaceVariant,
-            placeholderColor = scheme.onSurfaceVariant.copy(alpha = 0.68f),
-            accentColor = scheme.primary,
-            onAccentColor = scheme.onPrimary,
-            dividerColor = scheme.outlineVariant.copy(alpha = 0.75f),
-            tagColor = scheme.primary.copy(alpha = if (isDark) 0.88f else 0.8f),
-            quoteColor = scheme.onSurfaceVariant,
+            background = s.background, fieldBackground = s.surfaceContainerLow, panelBackground = s.surfaceContainerLow,
+            toolbarBackground = s.surface, chipBackground = s.surfaceContainerHigh, chipSelectedBackground = s.primaryContainer,
+            chipTextColor = s.onSurfaceVariant, chipSelectedTextColor = s.onPrimaryContainer,
+            textColor = s.onSurface, secondaryTextColor = s.onSurfaceVariant,
+            placeholderColor = s.onSurfaceVariant.copy(alpha = 0.68f),
+            accentColor = s.primary, onAccentColor = s.onPrimary, dividerColor = s.outlineVariant.copy(alpha = 0.75f),
+            tagColor = s.primary.copy(alpha = if (isDark) 0.88f else 0.8f), quoteColor = s.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun MiuixTopicPostScaffold(
-    screenTitle: String,
-    state: TopicPostUiState,
-    isDark: Boolean,
-    palette: PostEditorPalette,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    onOpenAccountPicker: () -> Unit,
-    onTitleChange: (String) -> Unit,
-    onBodyChange: (TextFieldValue) -> Unit,
-    onTransformBody: ((TextFieldValue) -> TextFieldValue) -> Unit,
-    onInsertSnippet: (String) -> Unit,
-    onSelectCategory: (String) -> Unit,
-    onRetryCategories: () -> Unit,
-    onToggleAnonymous: (Boolean) -> Unit,
-    onToggleHidden: (Boolean) -> Unit,
-    onTogglePreview: () -> Unit,
-    onTogglePanel: (PostEditorPanel) -> Unit,
-    onClosePanel: () -> Unit,
-    onPickImage: () -> Unit,
-    onInsertAttachment: (PostAttachmentItem) -> Unit,
-) {
-    val currentAccount = state.accounts.getOrNull(state.selectedAccountIndex)
-        ?: state.accounts.firstOrNull()
-
-    MiuixPage(
-        title = screenTitle,
-        largeTitle = false,
-        navIcon = MiuixNavIcon.Back,
-        onNavigationClick = onBack,
-        captureContentForBlur = false,
-        actions = {
-            if (state.accounts.size > 1 && currentAccount != null) {
-                TopBarAccountPill(
-                    label = currentAccount.nickName.ifBlank { currentAccount.userId },
-                    isMiuixStyle = true,
-                    palette = palette,
-                    onClick = onOpenAccountPicker,
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            if (state.isSending) {
-                Box(
-                    modifier = Modifier.size(44.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    InfiniteProgressIndicator(
-                        color = MiuixTheme.colorScheme.primary,
-                        size = 20.dp,
-                    )
-                }
-            } else {
-                MiuixIconButton(
-                    onClick = onSubmit,
-                    minWidth = 44.dp,
-                    minHeight = 44.dp,
-                ) {
-                    MiuixIcon(
-                        imageVector = MiuixIcons.Send,
-                        contentDescription = "发送",
-                        tint = MiuixTheme.colorScheme.onBackground,
-                    )
-                }
-            }
-        },
-    ) { page ->
-        TopicPostEditorBody(
-            topPadding = page.padding.calculateTopPadding(),
-            state = state,
-            isDark = isDark,
-            palette = palette,
-            onTitleChange = onTitleChange,
-            onBodyChange = onBodyChange,
-            onTransformBody = onTransformBody,
-            onInsertSnippet = onInsertSnippet,
-            onSelectCategory = onSelectCategory,
-            onRetryCategories = onRetryCategories,
-            onToggleAnonymous = onToggleAnonymous,
-            onToggleHidden = onToggleHidden,
-            onTogglePreview = onTogglePreview,
-            onTogglePanel = onTogglePanel,
-            onClosePanel = onClosePanel,
-            onPickImage = onPickImage,
-            onInsertAttachment = onInsertAttachment,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ClassicTopicPostScaffold(
-    screenTitle: String,
-    state: TopicPostUiState,
-    isDark: Boolean,
-    palette: PostEditorPalette,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    onOpenAccountPicker: () -> Unit,
-    onTitleChange: (String) -> Unit,
-    onBodyChange: (TextFieldValue) -> Unit,
-    onTransformBody: ((TextFieldValue) -> TextFieldValue) -> Unit,
-    onInsertSnippet: (String) -> Unit,
-    onSelectCategory: (String) -> Unit,
-    onRetryCategories: () -> Unit,
-    onToggleAnonymous: (Boolean) -> Unit,
-    onToggleHidden: (Boolean) -> Unit,
-    onTogglePreview: () -> Unit,
-    onTogglePanel: (PostEditorPanel) -> Unit,
-    onClosePanel: () -> Unit,
-    onPickImage: () -> Unit,
-    onInsertAttachment: (PostAttachmentItem) -> Unit,
-) {
-    val currentAccount = state.accounts.getOrNull(state.selectedAccountIndex)
-        ?: state.accounts.firstOrNull()
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = screenTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                        )
-                    }
-                },
-                actions = {
-                    if (state.accounts.size > 1 && currentAccount != null) {
-                        TopBarAccountPill(
-                            label = currentAccount.nickName.ifBlank { currentAccount.userId },
-                            isMiuixStyle = false,
-                            palette = palette,
-                            onClick = onOpenAccountPicker,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    if (state.isSending) {
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = onSubmit, enabled = !state.isSending) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "发送",
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            )
-        },
-    ) { innerPadding ->
-        TopicPostEditorBody(
-            topPadding = innerPadding.calculateTopPadding(),
-            state = state,
-            isDark = isDark,
-            palette = palette,
-            onTitleChange = onTitleChange,
-            onBodyChange = onBodyChange,
-            onTransformBody = onTransformBody,
-            onInsertSnippet = onInsertSnippet,
-            onSelectCategory = onSelectCategory,
-            onRetryCategories = onRetryCategories,
-            onToggleAnonymous = onToggleAnonymous,
-            onToggleHidden = onToggleHidden,
-            onTogglePreview = onTogglePreview,
-            onTogglePanel = onTogglePanel,
-            onClosePanel = onClosePanel,
-            onPickImage = onPickImage,
-            onInsertAttachment = onInsertAttachment,
-        )
-    }
-}
-
-@Composable
-private fun TopBarAccountPill(
-    label: String,
-    isMiuixStyle: Boolean,
-    palette: PostEditorPalette,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(16.dp)
+private fun TopBarAccountPill(label: String, isMiuixStyle: Boolean, palette: PostEditorPalette, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(palette.chipBackground)
-            .clickable(onClick = onClick)
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(palette.chipBackground).clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -477,15 +261,7 @@ private fun TopBarAccountPill(
             tint = palette.accentColor,
             modifier = Modifier.size(15.dp),
         )
-        Text(
-            text = label,
-            color = palette.textColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 96.dp),
-        )
+        Text(label, color = palette.textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 96.dp))
     }
 }
 
@@ -513,172 +289,71 @@ private fun TopicPostEditorBody(
     val focusManager = LocalFocusManager.current
     val bodyScrollState = rememberScrollState()
     val visualTransformation = remember(palette.tagColor, palette.quoteColor, isDark) {
-        BbCodeVisualTransformation(
-            tagColor = palette.tagColor,
-            quoteColor = palette.quoteColor,
-            isDark = isDark,
-        )
+        BbCodeVisualTransformation(palette.tagColor, palette.quoteColor, isDark)
     }
 
-    val handleTogglePanel: (PostEditorPanel) -> Unit = { panel ->
-        if (state.activePanel != panel) {
-            keyboardController?.hide()
-            focusManager.clearFocus()
-        }
-        onTogglePanel(panel)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .padding(top = topPadding)
-            .imePadding()
-            .navigationBarsPadding(),
-    ) {
+    Column(Modifier.fillMaxSize().background(palette.background).padding(top = topPadding).imePadding().navigationBarsPadding()) {
         if (state.isPreparing || state.isUploading) {
-            EditorStatusBanner(
-                text = if (state.isUploading) "正在上传图片..." else "正在准备发帖环境...",
-                isMiuixStyle = state.isMiuixStyle,
-                palette = palette,
-            )
+            EditorStatusBanner(if (state.isUploading) "正在上传图片..." else "正在准备发帖环境...", state.isMiuixStyle, palette)
         }
-
         if (state.showTitleField && !state.showPreview) {
-            TitleInputRow(
-                title = state.title,
-                isMiuixStyle = state.isMiuixStyle,
-                palette = palette,
-                onTitleChange = onTitleChange,
-                onFocused = onClosePanel,
-            )
+            TitleInputRow(state.title, state.isMiuixStyle, palette, onTitleChange, onClosePanel)
         }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             if (state.showPreview) {
-                PostLivePreviewPane(
-                    bodyText = state.body.text,
-                    title = state.title,
-                    isMiuixStyle = state.isMiuixStyle,
-                    isDark = isDark,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                PostLivePreviewPane(state.body.text, state.title, state.isMiuixStyle, isDark, Modifier.fillMaxSize())
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    PostQuoteContextBanner(
-                        bodyText = state.body.text,
-                        isMiuixStyle = state.isMiuixStyle,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                Column(Modifier.fillMaxSize()) {
+                    PostQuoteContextBanner(state.body.text, state.isMiuixStyle, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                     BasicTextField(
                         value = state.body,
                         onValueChange = onBodyChange,
-                        textStyle = TextStyle(
-                            color = palette.textColor,
-                            fontSize = 15.sp,
-                            lineHeight = 23.sp,
-                        ),
+                        textStyle = TextStyle(color = palette.textColor, fontSize = 15.sp, lineHeight = 23.sp),
                         cursorBrush = SolidColor(palette.accentColor),
                         visualTransformation = visualTransformation,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(bodyScrollState)
+                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScrollState)
                             .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .onFocusChanged { focusState ->
-                                if (focusState.isFocused) {
-                                    onClosePanel()
-                                }
-                            },
-                        decorationBox = { innerTextField ->
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                if (state.body.text.isEmpty()) {
-                                    Text(
-                                        text = "请输入正文内容...",
-                                        color = palette.placeholderColor,
-                                        fontSize = 15.sp,
-                                        lineHeight = 23.sp,
-                                    )
-                                }
-                                innerTextField()
+                            .onFocusChanged { if (it.isFocused) onClosePanel() },
+                        decorationBox = { inner ->
+                            Box(Modifier.fillMaxWidth()) {
+                                if (state.body.text.isEmpty()) Text("请输入正文内容...", color = palette.placeholderColor, fontSize = 15.sp, lineHeight = 23.sp)
+                                inner()
                             }
                         },
                     )
                 }
             }
         }
-
         HorizontalDivider(thickness = 0.5.dp, color = palette.dividerColor)
-
-        EditorOptionsChipBar(
-            isAnonymous = state.isAnonymous,
-            isHidden = state.isHidden,
-            showPreview = state.showPreview,
-            palette = palette,
-            onToggleAnonymous = { onToggleAnonymous(!state.isAnonymous) },
-            onToggleHidden = { onToggleHidden(!state.isHidden) },
-            onTogglePreview = {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(palette.toolbarBackground).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OptionToggleChip("匿名", state.isAnonymous, palette) { onToggleAnonymous(!state.isAnonymous) }
+            OptionToggleChip("隐藏", state.isHidden, palette) { onToggleHidden(!state.isHidden) }
+            Spacer(Modifier.weight(1f))
+            OptionToggleChip(if (state.showPreview) "返回编辑" else "预览", state.showPreview, palette) {
                 if (!state.showPreview) {
                     keyboardController?.hide()
                     focusManager.clearFocus()
-                    if (state.activePanel != PostEditorPanel.None) {
-                        onClosePanel()
-                    }
+                    if (state.activePanel != PostEditorPanel.None) onClosePanel()
                 }
                 onTogglePreview()
-            },
-        )
-
-        EditorBottomToolbar(
-            activePanel = state.activePanel,
-            showCategoryAction = state.showTitleField,
-            attachmentCount = state.attachments.size,
-            isMiuixStyle = state.isMiuixStyle,
-            palette = palette,
-            onTogglePanel = handleTogglePanel,
-            onClosePanel = onClosePanel,
-        )
-
+            }
+        }
+        EditorBottomToolbar(state.activePanel, state.showTitleField, state.attachments.size, state.isMiuixStyle, palette, { panel ->
+            if (state.activePanel != panel) { keyboardController?.hide(); focusManager.clearFocus() }
+            onTogglePanel(panel)
+        }, onClosePanel)
         if (state.activePanel != PostEditorPanel.None) {
             HorizontalDivider(thickness = 0.5.dp, color = palette.dividerColor)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp)
-                    .background(palette.panelBackground),
-            ) {
+            Box(Modifier.fillMaxWidth().height(260.dp).background(palette.panelBackground)) {
                 when (state.activePanel) {
-                    PostEditorPanel.Emoticon -> PostEmoticonPanel(
-                        isMiuixStyle = state.isMiuixStyle,
-                        onInsertEmoticon = onInsertSnippet,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    PostEditorPanel.Format -> PostFormatPanel(
-                        isMiuixStyle = state.isMiuixStyle,
-                        onTransform = onTransformBody,
-                        onInsertSnippet = onInsertSnippet,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    PostEditorPanel.Category -> PostCategoryPanel(
-                        categories = state.categories,
-                        isLoading = state.isLoadingCategories,
-                        isMiuixStyle = state.isMiuixStyle,
-                        onSelectCategory = onSelectCategory,
-                        onRetry = onRetryCategories,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    PostEditorPanel.Attachment -> PostAttachmentPanel(
-                        attachments = state.attachments,
-                        isUploading = state.isUploading,
-                        isMiuixStyle = state.isMiuixStyle,
-                        onPickImage = onPickImage,
-                        onInsertAttachment = onInsertAttachment,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    PostEditorPanel.Emoticon -> PostEmoticonPanel(state.isMiuixStyle, onInsertSnippet, Modifier.fillMaxSize())
+                    PostEditorPanel.Format -> PostFormatPanel(state.isMiuixStyle, onTransformBody, onInsertSnippet, Modifier.fillMaxSize())
+                    PostEditorPanel.Category -> PostCategoryPanel(state.categories, state.isLoadingCategories, state.isMiuixStyle, onSelectCategory, onRetryCategories, Modifier.fillMaxSize())
+                    PostEditorPanel.Attachment -> PostAttachmentPanel(state.attachments, state.isUploading, state.isMiuixStyle, onPickImage, onInsertAttachment, Modifier.fillMaxSize())
                     PostEditorPanel.None -> Unit
                 }
             }
@@ -687,87 +362,38 @@ private fun TopicPostEditorBody(
 }
 
 @Composable
-private fun EditorStatusBanner(
-    text: String,
-    isMiuixStyle: Boolean,
-    palette: PostEditorPalette,
-) {
+private fun EditorStatusBanner(text: String, isMiuixStyle: Boolean, palette: PostEditorPalette) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.chipBackground)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().background(palette.chipBackground).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (isMiuixStyle) {
-            InfiniteProgressIndicator(
-                color = palette.accentColor,
-                size = 14.dp,
-            )
-        } else {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                strokeWidth = 1.8.dp,
-                color = palette.accentColor,
-            )
-        }
-        Text(
-            text = text,
-            color = palette.secondaryTextColor,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (isMiuixStyle) InfiniteProgressIndicator(color = palette.accentColor, size = 14.dp)
+        else CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.8.dp, color = palette.accentColor)
+        Text(text, color = palette.secondaryTextColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun TitleInputRow(
-    title: String,
-    isMiuixStyle: Boolean,
-    palette: PostEditorPalette,
-    onTitleChange: (String) -> Unit,
-    onFocused: () -> Unit,
-) {
-    val containerShape = RoundedCornerShape(if (isMiuixStyle) 12.dp else 8.dp)
-    Column(modifier = Modifier.fillMaxWidth()) {
+private fun TitleInputRow(title: String, isMiuixStyle: Boolean, palette: PostEditorPalette, onTitleChange: (String) -> Unit, onFocused: () -> Unit) {
+    val shape = RoundedCornerShape(if (isMiuixStyle) 12.dp else 8.dp)
+    Column(Modifier.fillMaxWidth()) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .clip(containerShape)
-                .background(palette.fieldBackground)
-                .border(0.5.dp, palette.dividerColor, containerShape)
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(shape)
+                .background(palette.fieldBackground).border(0.5.dp, palette.dividerColor, shape)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
             BasicTextField(
                 value = title,
                 onValueChange = onTitleChange,
                 singleLine = true,
-                textStyle = TextStyle(
-                    color = palette.textColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                textStyle = TextStyle(color = palette.textColor, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                 cursorBrush = SolidColor(palette.accentColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            onFocused()
-                        }
-                    },
-                decorationBox = { innerTextField ->
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        if (title.isEmpty()) {
-                            Text(
-                                text = "请输入标题",
-                                color = palette.placeholderColor,
-                                fontSize = 16.sp,
-                            )
-                        }
-                        innerTextField()
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocused() },
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxWidth()) {
+                        if (title.isEmpty()) Text("请输入标题", color = palette.placeholderColor, fontSize = 16.sp)
+                        inner()
                     }
                 },
             )
@@ -777,84 +403,23 @@ private fun TitleInputRow(
 }
 
 @Composable
-private fun EditorOptionsChipBar(
-    isAnonymous: Boolean,
-    isHidden: Boolean,
-    showPreview: Boolean,
-    palette: PostEditorPalette,
-    onToggleAnonymous: () -> Unit,
-    onToggleHidden: () -> Unit,
-    onTogglePreview: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.toolbarBackground)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OptionToggleChip(
-            label = "匿名",
-            selected = isAnonymous,
-            palette = palette,
-            onClick = onToggleAnonymous,
-        )
-        OptionToggleChip(
-            label = "隐藏",
-            selected = isHidden,
-            palette = palette,
-            onClick = onToggleHidden,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        OptionToggleChip(
-            label = if (showPreview) "返回编辑" else "预览",
-            selected = showPreview,
-            palette = palette,
-            onClick = onTogglePreview,
-        )
-    }
-}
-
-@Composable
-private fun OptionToggleChip(
-    label: String,
-    selected: Boolean,
-    palette: PostEditorPalette,
-    onClick: () -> Unit,
-) {
+private fun OptionToggleChip(label: String, selected: Boolean, palette: PostEditorPalette, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val bg = if (selected) palette.chipSelectedBackground else palette.chipBackground
     val fg = if (selected) palette.chipSelectedTextColor else palette.chipTextColor
-    val borderColor = if (selected) palette.accentColor.copy(alpha = 0.5f) else Color.Transparent
-
     Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .border(0.75.dp, borderColor, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier = Modifier.clip(shape)
+            .background(if (selected) palette.chipSelectedBackground else palette.chipBackground)
+            .border(0.75.dp, if (selected) palette.accentColor.copy(alpha = 0.5f) else Color.Transparent, shape)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (selected) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(13.dp),
-            )
-        }
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
+        if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
+        Text(label, color = fg, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
     }
 }
+
+private data class ToolbarActionSpec(val panel: PostEditorPanel, val label: String, @DrawableRes val iconRes: Int, val badgeCount: Int = 0)
 
 @Composable
 private fun EditorBottomToolbar(
@@ -866,119 +431,40 @@ private fun EditorBottomToolbar(
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
 ) {
+    val actions = buildList {
+        add(ToolbarActionSpec(PostEditorPanel.Emoticon, "表情", R.drawable.ic_miuix_emoticon))
+        add(ToolbarActionSpec(PostEditorPanel.Format, "格式", R.drawable.ic_miuix_text_format))
+        add(ToolbarActionSpec(PostEditorPanel.Attachment, "附件", R.drawable.ic_miuix_image, attachmentCount))
+        if (showCategoryAction) add(ToolbarActionSpec(PostEditorPanel.Category, "分类", R.drawable.ic_miuix_list))
+    }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.toolbarBackground)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().background(palette.toolbarBackground).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        ToolbarActionButton(
-            label = "表情",
-            iconRes = R.drawable.ic_miuix_emoticon,
-            selected = activePanel == PostEditorPanel.Emoticon,
-            badgeCount = 0,
-            palette = palette,
-            onClick = { onTogglePanel(PostEditorPanel.Emoticon) },
-        )
-        ToolbarActionButton(
-            label = "格式",
-            iconRes = R.drawable.ic_miuix_text_format,
-            selected = activePanel == PostEditorPanel.Format,
-            badgeCount = 0,
-            palette = palette,
-            onClick = { onTogglePanel(PostEditorPanel.Format) },
-        )
-        ToolbarActionButton(
-            label = "附件",
-            iconRes = R.drawable.ic_miuix_image,
-            selected = activePanel == PostEditorPanel.Attachment,
-            badgeCount = attachmentCount,
-            palette = palette,
-            onClick = { onTogglePanel(PostEditorPanel.Attachment) },
-        )
-        if (showCategoryAction) {
-            ToolbarActionButton(
-                label = "分类",
-                iconRes = R.drawable.ic_miuix_list,
-                selected = activePanel == PostEditorPanel.Category,
-                badgeCount = 0,
-                palette = palette,
-                onClick = { onTogglePanel(PostEditorPanel.Category) },
-            )
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        if (activePanel != PostEditorPanel.None) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onClosePanel),
-                contentAlignment = Alignment.Center,
+        actions.forEach { spec ->
+            val selected = activePanel == spec.panel
+            val tint = if (selected) palette.chipSelectedTextColor else palette.textColor
+            Row(
+                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) palette.chipSelectedBackground else Color.Transparent)
+                    .clickable { onTogglePanel(spec.panel) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = if (isMiuixStyle) MiuixIcons.Close else Icons.Rounded.Close,
-                    contentDescription = "收起面板",
-                    tint = palette.secondaryTextColor,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(painterResource(spec.iconRes), spec.label, tint = tint, modifier = Modifier.size(18.dp))
+                Text(spec.label, color = tint, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                if (spec.badgeCount > 0) {
+                    Box(Modifier.clip(CircleShape).background(palette.accentColor).padding(horizontal = 5.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+                        Text(spec.badgeCount.toString(), color = palette.onAccentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun ToolbarActionButton(
-    label: String,
-    @DrawableRes iconRes: Int,
-    selected: Boolean,
-    badgeCount: Int,
-    palette: PostEditorPalette,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    val bg = if (selected) palette.chipSelectedBackground else Color.Transparent
-    val tint = if (selected) palette.chipSelectedTextColor else palette.textColor
-
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
-        if (badgeCount > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(palette.accentColor)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = badgeCount.toString(),
-                    color = palette.onAccentColor,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+        Spacer(Modifier.weight(1f))
+        if (activePanel != PostEditorPanel.None) {
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClosePanel), contentAlignment = Alignment.Center) {
+                Icon(if (isMiuixStyle) MiuixIcons.Close else Icons.Rounded.Close, "收起面板", tint = palette.secondaryTextColor, modifier = Modifier.size(18.dp))
             }
         }
     }

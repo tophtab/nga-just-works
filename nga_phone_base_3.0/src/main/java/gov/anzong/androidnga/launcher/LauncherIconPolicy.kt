@@ -15,12 +15,11 @@ object LauncherIconPolicy {
     }
 
     class Result(
-        @JvmField val status: Status,
-        @JvmField val failure: RuntimeException?,
+        val status: Status,
+        val failure: RuntimeException?,
     )
 
     /** Keep the persisted appearance as the only input; never predict a preference write. */
-    @JvmStatic
     fun sync(miuixStyle: Boolean, atomic: Boolean, components: Components): Result {
         val selected = if (miuixStyle) Alias.MIUIX else Alias.CLASSIC
         return try {

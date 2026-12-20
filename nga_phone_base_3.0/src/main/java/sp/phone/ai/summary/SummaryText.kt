@@ -27,7 +27,6 @@ object SummaryText {
     private val NEWLINE_SPACES = Regex(" *\n *")
     private val MULTI_NEWLINES = Regex("\n{3,}")
 
-    @JvmStatic
     fun plain(source: String?, limit: Int): String {
         var text = limit(source, MAX_SOURCE_CHARS)
         text = HIDDEN_HTML.matcher(text).replaceAll("")
@@ -47,7 +46,6 @@ object SummaryText {
         return limit(text, limit)
     }
 
-    @JvmStatic
     fun limit(value: String?, maximum: Int): String {
         if (value == null) {
             return ""

@@ -118,7 +118,6 @@ class AutoClearCache private constructor(
         private var instance: AutoClearCache? = null
 
         /** Register after preference migration. Installation itself does not open preferences or files. */
-        @JvmStatic
         @Synchronized
         fun install(application: Application) {
             if (instance != null || application.packageName != Application.getProcessName()) return
@@ -128,7 +127,6 @@ class AutoClearCache private constructor(
         }
 
         /** Manual clearing ignores the automatic threshold, but shares its single-flight gate/owners. */
-        @JvmStatic
         fun clearManually(context: Context?, completion: Consumer<AppCacheCoordinator.Result>?) {
             if (!RUN_GATE.tryAcquire()) {
                 reportResult(completion, AppCacheCoordinator.Result.BUSY)

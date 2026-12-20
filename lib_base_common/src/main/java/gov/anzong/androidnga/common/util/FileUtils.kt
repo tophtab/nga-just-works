@@ -16,7 +16,6 @@ import java.util.zip.ZipOutputStream
  */
 object FileUtils {
 
-    @JvmStatic
     fun readAssetToString(path: String): String {
         val assetManager = ContextUtils.getContext().assets
         return try {
@@ -32,7 +31,6 @@ object FileUtils {
         }
     }
 
-    @JvmStatic
     fun zipFiles(scrPath: String, destPath: String): Boolean {
         val destFile = File(destPath)
         destFile.parentFile?.mkdirs()
@@ -81,7 +79,6 @@ object FileUtils {
         }
     }
 
-    @JvmStatic
     fun unzip(scrZip: String, destPath: String) {
         try {
             ZipInputStream(FileInputStream(File(scrZip))).use { zis ->

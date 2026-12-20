@@ -208,10 +208,8 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
             MiuixMenuIcons.registerMenuItem(R.id.menu_share, R.drawable.ic_miuix_share)
         }
 
-        @JvmStatic
         fun isNewVersion(): Boolean = sNewVersion
 
-        @JvmStatic
         fun setNewVersion(newVersion: Boolean) {
             sNewVersion = newVersion
         }

@@ -14,7 +14,7 @@ import sp.phone.mvp.model.entity.ThreadPageInfo
  * GPL-3.0. The original source/author/row mapping is reused with explicit query, paging and
  * completeness checks. Rendering remains the app's existing ArticleConvertFactory seam.
  */
-class AppArticleParser @JvmOverloads constructor(
+class AppArticleParser(
     private val renderer: ArticleRowRenderer = ArticleRowRenderer(ArticleConvertFactory::renderRow),
     private val blacklist: ArticleBlacklist = ArticleBlacklist { UserManagerImpl.getInstance().checkBlackList(it) },
 ) {

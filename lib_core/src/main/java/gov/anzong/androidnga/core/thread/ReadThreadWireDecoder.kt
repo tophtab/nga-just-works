@@ -21,8 +21,6 @@ sealed class ReadThreadDecodeResult {
  * display models, rendering, host selection, account state or cross-call user cache.
  */
 object ReadThreadWireDecoder {
-    @JvmStatic
-    @JvmOverloads
     fun decode(data: JSONObject, mode: ReadDecodeMode, invalidBeanRows: Set<String> = emptySet()): ReadThreadDecodeResult = try {
         ReadThreadDecodeResult.Success(Decode(data, mode, invalidBeanRows).thread())
     } catch (failure: ShapeFailure) {

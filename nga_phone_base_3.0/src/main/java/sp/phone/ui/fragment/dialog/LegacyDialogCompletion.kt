@@ -32,7 +32,6 @@ class LegacyDialogCompletion(private val cancelable: Boolean) {
     }
 
     companion object {
-        @JvmStatic
         fun clampProgress(progress: Int): Int = progress.coerceIn(0, 100)
     }
 }

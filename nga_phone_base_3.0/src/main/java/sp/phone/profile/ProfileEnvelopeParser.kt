@@ -12,7 +12,6 @@ object ProfileEnvelopeParser {
     class NonProfileResponseException internal constructor() :
         IllegalArgumentException("Expected USER.PROFILE envelope")
 
-    @JvmStatic
     fun parse(source: String?): JSONObject? {
         if (source == null) {
             return null

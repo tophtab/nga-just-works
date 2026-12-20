@@ -4,14 +4,12 @@ package sp.phone.ui.fragment.dialog
 object InputDialogPolicy {
 
     /** Preserve the existing UTF-16 length check rather than imposing a new encoding/trim rule. */
-    @JvmStatic
     fun isCommentLengthValid(value: CharSequence?): Boolean {
         val length = value?.length ?: 0
         return length in 6..650
     }
 
     /** Numeric text must obey the old picker bounds; incomplete drafts are never silently clamped. */
-    @JvmStatic
     fun parseJump(draft: CharSequence?, minimum: Int, maximum: Int): Int? {
         if (draft == null || minimum > maximum) return null
         val value = draft.toString().trim { it <= ' ' }

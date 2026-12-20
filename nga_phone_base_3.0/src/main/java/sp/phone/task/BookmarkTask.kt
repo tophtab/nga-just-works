@@ -12,12 +12,10 @@ object BookmarkTask {
     private const val BOOKMARK_PATH =
         "nuke.php?__lib=topic_favor&lite=js&noprefix&__act=topic_favor&action=add&tid="
 
-    @JvmStatic
     fun execute(tid: Int) {
         postBookmark(Utils.getNGAHost() + BOOKMARK_PATH + tid)
     }
 
-    @JvmStatic
     fun execute(tid: String, pid: String) {
         postBookmark(Utils.getNGAHost() + BOOKMARK_PATH + tid + "&pid=" + pid)
     }

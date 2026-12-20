@@ -6,7 +6,6 @@ import com.tencent.bugly.crashreport.CrashReport
 
 object BuglyWrapper {
 
-    @JvmStatic
     fun init(context: Context) {
         if (!BuildConfig.DEBUG) {
             val id = context.resources.getIdentifier("bugly_app_id", "string", context.packageName)

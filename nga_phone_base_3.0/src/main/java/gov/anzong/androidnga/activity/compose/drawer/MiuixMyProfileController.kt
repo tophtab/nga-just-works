@@ -73,6 +73,18 @@ internal data class MiuixMyProfileDetails(
 internal data class MiuixMyProfileAdminForum(val fid: String, val name: String)
 internal data class MiuixMyProfileReputation(val name: String, val value: String)
 
+/** Identifies requested profile data, never viewer credentials. */
+internal data class MiuixMyProfileTarget(val query: String, val uid: String?, val username: String?) {
+    private val explicitUid: String? = query.takeIf { it.startsWith("uid=") }?.removePrefix("uid=")
+
+    fun queryFor(resolvedUid: String?): String = resolvedUid?.let { "uid=$it" } ?: query
+
+    fun accepts(responseUid: String, resolvedUid: String? = null): Boolean =
+        responseUid.toIntOrNull()?.let { it != 0 } == true &&
+            (explicitUid == null || responseUid == explicitUid) &&
+            (resolvedUid == null || responseUid == resolvedUid)
+}
+
 internal data class MiuixMyProfileState(
     val owner: MiuixMyProfileOwner? = null,
     val details: MiuixMyProfileDetails? = null,

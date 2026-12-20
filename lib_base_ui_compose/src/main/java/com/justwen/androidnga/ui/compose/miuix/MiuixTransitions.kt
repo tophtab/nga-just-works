@@ -20,7 +20,6 @@ object MiuixTransitions {
     private var closeExit = 0
 
     /** Called once by the application with its four animation resources. */
-    @JvmStatic
     fun register(openEnter: Int, openExit: Int, closeEnter: Int, closeExit: Int) {
         this.openEnter = openEnter
         this.openExit = openExit
@@ -37,8 +36,6 @@ object MiuixTransitions {
      * opaque (API 30+) so both pages animate; pass false while an in-app swipe back needs the
      * page underneath to stay visible.
      */
-    @JvmStatic
-    @JvmOverloads
     fun apply(activity: Activity, opaqueWindow: Boolean = true) {
         if (opaqueWindow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             activity.setTranslucent(false)
@@ -54,7 +51,6 @@ object MiuixTransitions {
     }
 
     /** Pre-34 back transition; on 34+ the CLOSE override from [apply] already covers it. */
-    @JvmStatic
     fun applyClose(activity: Activity) {
         if (openEnter == 0 || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         @Suppress("DEPRECATION")

@@ -233,22 +233,6 @@ class ForumBoardIconRefreshTest {
         assertTrue(restarted.all { it.iconUrl.startsWith("https://new.cdn.test/") })
     }
 
-    @Test fun viewKeepsLocalPriorityPagerIdentityAndExistingGestureWiring() {
-        val root = generateSequence(java.io.File(requireNotNull(System.getProperty("user.dir")))) {
-            it.parentFile
-        }.first { java.io.File(it, "nga_phone_base_3.0").isDirectory }
-        val source = root.resolve("nga_phone_base_3.0/src/main/java/gov/anzong/androidnga/activity/compose/board/ForumBoardView.kt").readText()
-        assertTrue(source.indexOf("if (resId > 0)") < source.indexOf("val url = child.iconUrl"))
-        assertTrue(source.contains("val imageSize = 48.dp"))
-        assertTrue(source.contains("placeholder = painterResource(id = R.drawable.default_board_icon)"))
-        assertTrue(source.contains("error = painterResource(id = R.drawable.default_board_icon)"))
-        assertTrue(source.contains("remember(boardData.id, revision) { boardRenderSnapshot(boardData) }"))
-        assertFalse(source.contains("key(revision)"))
-        assertTrue(source.contains("forumBoardViewModel.showTopicList(child, sourceActivity)"))
-        assertTrue(source.contains("bookmarkStableKey"))
-        assertTrue(source.contains("customActions"))
-    }
-
     @Test fun dailyGateCoalescesInFlightAndThrottlesSuccessFailureAndCancellation() = runBlocking {
         val day = TimeUnit.DAYS.toMillis(1)
         var now = day

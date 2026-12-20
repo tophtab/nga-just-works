@@ -20,7 +20,6 @@ class SummaryController(
         fun cancel()
 
         companion object {
-            @JvmField
             val NONE: Cancelable = Cancelable { }
         }
     }

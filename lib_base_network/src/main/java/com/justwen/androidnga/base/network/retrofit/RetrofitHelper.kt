@@ -129,12 +129,10 @@ class RetrofitHelper private constructor() {
 
         private var mCookieProvider: CookieProvider? = null
 
-        @JvmStatic
         fun setCookieProvider(cookieProvider: CookieProvider?) {
             mCookieProvider = cookieProvider
         }
 
-        @JvmStatic
         fun getInstance(): RetrofitHelper = SingleTonHolder.sInstance
     }
 }

@@ -7,7 +7,6 @@ import sp.phone.common.UserManagerImpl
 /** Legacy session interoperability stays here; UI and prompt objects never receive Cookies. */
 object AiSummarySources {
 
-    @JvmStatic
     fun floor(input: FloorSummaryInput): SummaryController.InputSource {
         return SummaryController.InputSource { _, callback ->
             if (input.body.isEmpty()) {
@@ -19,7 +18,6 @@ object AiSummarySources {
         }
     }
 
-    @JvmStatic
     fun profile(uid: String?, userName: String?): SummaryController.InputSource {
         // Deferred until SummaryController has checked configuration. Each deliberate retry
         // captures one session for both first-page samples and their paced empty-result retries.

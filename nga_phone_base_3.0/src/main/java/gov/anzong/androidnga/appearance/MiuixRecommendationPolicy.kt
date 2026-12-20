@@ -22,7 +22,6 @@ class MiuixRecommendationPolicy {
         const val KEY_DONT_REMIND = "key_miuix_recommendation_dont_remind"
 
         /** Recheck immediately before showing a sheet deferred by another startup dialog. */
-        @JvmStatic
         fun isEligible(
             miuixStyle: Boolean,
             dontRemind: Boolean,

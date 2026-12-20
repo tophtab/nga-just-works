@@ -9,7 +9,6 @@ object SafeJsonParser {
     private const val MAX_JSON_CHARS = 512 * 1024
     private const val MAX_JSON_DEPTH = 48
 
-    @JvmStatic
     fun parseObject(json: String?): JSONObject {
         checkNesting(json)
         val decoded = try {

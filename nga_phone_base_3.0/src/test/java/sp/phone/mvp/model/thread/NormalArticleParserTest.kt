@@ -4,8 +4,9 @@ import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONWriter
 import org.junit.Assert.*
 import org.junit.Test
+import gov.anzong.androidnga.core.ast.ForumAstParser
+import gov.anzong.androidnga.core.ast.PostBlock
 import gov.anzong.androidnga.core.data.HtmlData
-import gov.anzong.androidnga.core.decode.ForumBasicDecoder
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.util.FunctionUtils
@@ -209,10 +210,12 @@ class NormalArticleParserTest {
 
     @Test fun mediaRenderingUsesPageContextAndPreservesEditableSource() {
         val source = "前[flash]./视频.mp4?x=1&amp;y=2[/flash]后"
+        var parsedVideoUrl: String? = null
         val mediaParser = NormalArticleParser(ArticleRowRenderer { row, prefix ->
             val htmlData = HtmlData.create(ArticleSourceText.renderBody(row), "https://forum.example/")
             htmlData.setAttachmentsPrefix(prefix)
-            row.formattedHtmlData = ForumBasicDecoder().decode(htmlData.rawData, htmlData)
+            val doc = ForumAstParser.buildFromHtmlData(htmlData.rawData, htmlData)
+            parsedVideoUrl = doc.blocks.filterIsInstance<PostBlock.VideoLink>().firstOrNull()?.url
         }, ArticleBlacklist { false })
         for (prefix in listOf("https://first.example/attachments", "http://img9.nga.cn/attachments")) {
             val root = fixture(prefix)
@@ -225,8 +228,7 @@ class NormalArticleParserTest {
             val post = data.rowList!!.single()
             assertEquals(raw, data.rawData)
             assertEquals(source, post.content)
-            assertEquals("前<video src='$prefix/视频.mp4?x=1&amp;y=2' controls='controls'></video>后",
-                post.formattedHtmlData)
+            assertEquals("$prefix/视频.mp4?x=1&y=2", parsedVideoUrl)
         }
     }
 

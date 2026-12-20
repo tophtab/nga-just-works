@@ -43,9 +43,6 @@ open class MainActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
         setComposeEnabled(true)
-        // The home screen has no previous page and already uses a horizontal swipe to open the
-        // navigation drawer, so swipe back stays off here as it did in the original project.
-        setSwipeBackEnable(false)
         enableEdgeToEdge()
         installStartupExitTransition()
         super.onCreate(savedInstanceState)

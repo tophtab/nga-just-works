@@ -25,33 +25,24 @@ object HttpUtil {
     private val TAG: String = HttpUtil::class.java.simpleName
     private val host_arr = emptyArray<String>()
 
-    @JvmField
     var PATH: String = "${AppEnvironment.getExternalStoragePictureDirectory()}/nga_cache"
 
-    @JvmField
     var PATH_AVATAR: String = "$PATH/nga_cache"
 
-    @JvmField
     var Server: String = "https://bbs.nga.cn"
 
-    @JvmField
     var NonameServer: String = "http://ngac.sinaapp.com/nganoname"
 
-    @JvmField
     var HOST: String = ""
 
-    @JvmField
     var HOST_PORT: String = ""
 
     // 软件名/版本 (硬件信息; 操作系统信息)
     // AndroidNga/571 (Xiaomi MI 2S; Android 4.1.1)
-    @JvmField
     var MODEL: String = Build.MODEL.uppercase(Locale.US)
 
-    @JvmField
     var MANUFACTURER: String = Build.MANUFACTURER.uppercase(Locale.US)
 
-    @JvmStatic
     fun selectServer2() {
         for (host in host_arr) {
             var conn: HttpURLConnection? = null
@@ -72,7 +63,6 @@ object HttpUtil {
         }
     }
 
-    @JvmStatic
     fun switchServer() {
         var i = 0
         while (i < servers.size) {
@@ -83,7 +73,6 @@ object HttpUtil {
         Server = servers[i]
     }
 
-    @JvmStatic
     fun downImage(uri: String?, fileName: String?) {
         if (uri == null || fileName == null) return
         try {
@@ -97,7 +86,6 @@ object HttpUtil {
         }
     }
 
-    @JvmStatic
     fun downImage3(bitmap: Bitmap?, fileName: String?) {
         if (bitmap == null || fileName == null) return
         val f = File(fileName)
@@ -126,7 +114,6 @@ object HttpUtil {
     }
 
     @Suppress("DEPRECATION")
-    @JvmStatic
     fun getHtml(uri: String?, cookie: String?): String? {
         if (uri == null) return null
         var inputStream: InputStream? = null
@@ -176,7 +163,6 @@ object HttpUtil {
         return null
     }
 
-    @JvmStatic
     fun getCharset(conn: HttpURLConnection?, defaultValue: String?): String? {
         if (conn == null) return defaultValue
         val contentType = conn.getHeaderField("Content-Type")

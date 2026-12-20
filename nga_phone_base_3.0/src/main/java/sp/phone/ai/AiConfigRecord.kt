@@ -19,7 +19,6 @@ internal object AiConfigRecord {
     private const val NONCE_BYTES = 12
     private const val TAG_BITS = 128
 
-    @JvmStatic
     @Throws(GeneralSecurityException::class, IOException::class)
     fun encrypt(config: AiConfig, key: SecretKey): ByteArray {
         val plaintext = serialize(config)
@@ -46,7 +45,6 @@ internal object AiConfigRecord {
         }
     }
 
-    @JvmStatic
     @Throws(GeneralSecurityException::class, IOException::class)
     fun decrypt(record: ByteArray?, key: SecretKey): AiConfig {
         if (record == null || record.size < HEADER.size + NONCE_BYTES + TAG_BITS / 8

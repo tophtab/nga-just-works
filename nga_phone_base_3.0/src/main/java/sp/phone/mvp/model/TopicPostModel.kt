@@ -10,142 +10,122 @@ import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.logger.Logger
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.NLog
-import gov.anzong.androidnga.http.OnHttpCallBack
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.util.ToastUtils
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.apache.commons.io.IOUtils
+import sp.phone.common.PhoneConfiguration
 import sp.phone.http.bean.TopicPostBean
+import sp.phone.param.HttpPostClient
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
-import sp.phone.task.TopicPostTask
 import sp.phone.util.ImageUtils
 import sp.phone.util.StringUtils
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Coroutines-backed post preflight, topic category, and attachment upload model (replaces RxJava2).
+ * Coroutines-backed post preflight, topic category, submission, and attachment upload model.
  */
-open class TopicPostModel @JvmOverloads constructor(
+class TopicPostModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-) : BaseModel() {
-
-    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
-
+) {
     private val uploadService: RetrofitServiceKt by lazy {
         val builder = RetrofitHelper.getInstance().createOkHttpClientBuilder()
         builder.connectTimeout(5, TimeUnit.MINUTES)
         RetrofitHelper.getInstance().createRetrofit(builder).create(RetrofitServiceKt::class.java)
     }
 
-    override fun detach() {
-        scope.coroutineContext.cancelChildren()
-        super.detach()
-    }
-
-    private fun <T> launchIo(
-        onError: (Exception) -> Unit,
-        onSuccess: (T) -> Unit,
-        block: suspend () -> T,
-    ) {
-        scope.launch {
-            val result = try {
-                withContext(ioDispatcher) { block() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                onError(e)
-                return@launch
+    suspend fun getPostInfo(postParam: PostParam): Result<PostParam> = withContext(ioDispatcher) {
+        suspendRunCatching {
+            val url = buildString {
+                append(Utils.getNGAHost()).append("post.php?")
+                append("fid=").append(postParam.postFid).append("&lite=js")
+                postParam.postAction?.let { append("&action=").append(it) }
+                postParam.postPid?.let { append("&pid=").append(it) }
+                postParam.postTid?.let { append("&tid=").append(it) }
+                postParam.stid?.let { append("&stid=").append(it) }
             }
-            onSuccess(result)
-        }
-    }
-
-    open fun getPostInfo(postParam: PostParam, callBack: OnHttpCallBack<PostParam>) {
-        val url = buildString {
-            append(Utils.getNGAHost()).append("post.php?")
-            append("fid=").append(postParam.postFid).append("&lite=js")
-            postParam.postAction?.let { append("&action=").append(it) }
-            postParam.postPid?.let { append("&pid=").append(it) }
-            postParam.postTid?.let { append("&tid=").append(it) }
-            postParam.stid?.let { append("&stid=").append(it) }
-        }
-        launchIo(
-            onError = { callBack.onError("获取附件验证码失败，将无法上传附件！！") },
-            onSuccess = callBack::onSuccess,
-        ) {
             val raw = uploadService.postUrl(url)
             NLog.d(raw)
             val clean = raw.replace("window.script_muti_get_var_store=", "")
             postParam.authCode = decodePreflight(clean)
             postParam
+        }.recoverCatching {
+            throw IllegalStateException("获取附件验证码失败，将无法上传附件！！", it)
         }
     }
 
-    open fun loadTopicCategory(postParam: PostParam, callBack: OnHttpCallBack<List<String>>) {
-        val query = linkedMapOf(
-            "__lib" to "topic_key",
-            "__act" to "get",
-            ParamKey.KEY_FID to postParam.postFid.toString(),
-            "__output" to "8",
-        )
-        launchIo(
-            onError = { callBack.onError(it.localizedMessage ?: "加载分类失败") },
-            onSuccess = callBack::onSuccess,
-        ) {
+    suspend fun loadTopicCategory(postParam: PostParam): Result<List<String>> = withContext(ioDispatcher) {
+        suspendRunCatching {
+            val query = linkedMapOf(
+                "__lib" to "topic_key",
+                "__act" to "get",
+                ParamKey.KEY_FID to postParam.postFid.toString(),
+                "__output" to "8",
+            )
             decodeTopicCategories(uploadService.getString(query))
         }
     }
 
-    open fun post(postParam: PostParam, callBack: TopicPostTask.CallBack) {
-        TopicPostTask(ContextUtils.getContext(), callBack).execute(postParam.toString())
+    suspend fun post(postParam: PostParam): Result<String> = withContext(ioDispatcher) {
+        suspendRunCatching {
+            val body = postParam.toString()
+            val client = HttpPostClient(Utils.getNGAHost() + "post.php?").apply {
+                cookie = PhoneConfiguration.getInstance().cookie
+            }
+            val conn = client.post_body(body) ?: throw IOException("网络错误")
+            val (resultText, hasHttpError) = try {
+                val code = conn.responseCode
+                val input = when {
+                    code >= 500 -> throw IOException("二哥在用服务器下毛片")
+                    code >= 400 -> conn.errorStream
+                    else -> conn.inputStream
+                } ?: throw IOException("网络错误")
+                val html = input.use { IOUtils.toString(it, "gbk") }
+                extractReplyResult(html) to (code >= 400)
+            } finally {
+                conn.disconnect()
+            }
+            if (hasHttpError) throw IllegalStateException(resultText)
+            val matched = SUCCESS_RESULTS.firstOrNull { resultText.contains(it) }
+                ?: throw IllegalStateException(resultText)
+            matched
+        }
     }
 
-    open fun uploadFile(uri: Uri, postParam: PostParam, callBack: OnHttpCallBack<String>) {
-        uploadFile(uri, postParam, callBack, compress = false)
-    }
+    suspend fun uploadFile(uri: Uri, postParam: PostParam): Result<String> =
+        uploadFileInternal(uri, postParam, compress = false)
 
-    private fun uploadFile(
+    private suspend fun uploadFileInternal(
         uri: Uri,
         postParam: PostParam,
-        callBack: OnHttpCallBack<String>,
         compress: Boolean,
-    ) {
-        launchIo(
-            onError = { callBack.onError(it.message ?: "上传图片失败") },
-            onSuccess = { rawResponse ->
-                val clean = rawResponse.replace("window.script_muti_get_var_store=", "")
-                val response = try {
-                    decodeUploadResponse(clean, compress)
-                } catch (_: Exception) {
-                    Logger.d("exception occur while uploading file $clean")
-                    callBack.onError("上传图片失败，请尝试更换域名后重试")
-                    return@launchIo
-                }
-                if (response.compressRequired) {
-                    ToastUtils.showShortToast("附件过大，无法上传，重新进行压缩并上传")
-                    uploadFile(uri, postParam, callBack, compress = true)
-                    return@launchIo
-                }
-                postParam.appendAttachment(
-                    response.attachments.orEmpty(),
-                    response.attachmentsCheck.orEmpty(),
-                )
-                callBack.onSuccess(response.url.orEmpty())
-            },
-        ) {
+    ): Result<String> = withContext(ioDispatcher) {
+        suspendRunCatching {
             val body = prepareMultipartBody(uri, postParam, compress)
-            uploadService.uploadFile(BASE_URL_ATTACHMENT_SERVER, body).use { it.string() }
+            val rawResponse = uploadService.uploadFile(BASE_URL_ATTACHMENT_SERVER, body).use { it.string() }
+            val clean = rawResponse.replace("window.script_muti_get_var_store=", "")
+            val response = runCatching { decodeUploadResponse(clean, compress) }.getOrElse {
+                Logger.d("exception occur while uploading file $clean")
+                throw IllegalStateException("上传图片失败，请尝试更换域名后重试", it)
+            }
+            if (response.compressRequired) {
+                withContext(Dispatchers.Main.immediate) {
+                    ToastUtils.showShortToast("附件过大，无法上传，重新进行压缩并上传")
+                }
+                return@suspendRunCatching uploadFileInternal(uri, postParam, compress = true).getOrThrow()
+            }
+            postParam.appendAttachment(
+                response.attachments.orEmpty(),
+                response.attachmentsCheck.orEmpty(),
+            )
+            response.url.orEmpty()
         }
     }
 
@@ -195,17 +175,27 @@ open class TopicPostModel @JvmOverloads constructor(
             .addFormDataPart("origin_domain", "bbs.ngacn.cc")
             .build()
 
+    private fun extractReplyResult(html: String): String {
+        val start = html.indexOf(RESULT_START_TAG)
+        if (start == -1) return "发帖失败"
+        val contentStart = start + RESULT_START_TAG.length
+        val end = html.indexOf(RESULT_END_TAG, contentStart)
+        return if (end < 0) "发帖失败" else html.substring(contentStart, end)
+    }
+
     class UploadResponse(
-        @JvmField val compressRequired: Boolean,
-        @JvmField val attachments: String?,
-        @JvmField val attachmentsCheck: String?,
-        @JvmField val url: String?,
+        val compressRequired: Boolean,
+        val attachments: String?,
+        val attachmentsCheck: String?,
+        val url: String?,
     )
 
     companion object {
         private const val BASE_URL_ATTACHMENT_SERVER = "https://img8.nga.cn/attach.php?"
+        private const val RESULT_START_TAG = "<title>"
+        private const val RESULT_END_TAG = "</title>"
+        private val SUCCESS_RESULTS = arrayOf("发贴完毕", "@提醒每24小时不能超过50个")
 
-        @JvmStatic
         fun decodePreflight(payload: String): String? {
             val bean = JSON.parseObject(
                 payload,
@@ -215,7 +205,6 @@ open class TopicPostModel @JvmOverloads constructor(
             return bean.data!!.auth
         }
 
-        @JvmStatic
         fun decodeTopicCategories(payload: String): List<String> {
             val obj = JSON.parseObject(payload).getJSONObject("data").getJSONObject("0")
             val result = ArrayList<String>()
@@ -228,7 +217,6 @@ open class TopicPostModel @JvmOverloads constructor(
         }
 
         /** Pure response selection; the caller still owns compression, mutation and callbacks. */
-        @JvmStatic
         fun decodeUploadResponse(payload: String, compressed: Boolean): UploadResponse {
             val obj = JSON.parseObject(payload, JSONReader.Feature.AllowUnQuotedFieldNames)
             if (obj.containsKey("error_code")) {

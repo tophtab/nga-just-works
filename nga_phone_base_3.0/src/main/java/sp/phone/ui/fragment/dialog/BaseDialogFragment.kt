@@ -52,7 +52,6 @@ abstract class BaseDialogFragment : AppCompatDialogFragment(), View.OnClickListe
     }
 
     companion object {
-        @JvmStatic
         @Suppress("DEPRECATION")
         fun show(fm: FragmentManager, args: Bundle?, target: Class<*>) {
             try {

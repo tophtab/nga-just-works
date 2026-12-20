@@ -12,7 +12,6 @@ import sp.phone.param.ArticleListParam
 /** Eligibility and metadata preparation for saving one full online thread page. */
 object ArticlePageCache {
 
-    @JvmStatic
     fun isCacheableContext(param: ArticleListParam?): Boolean {
         // The parent pager may not have a page yet; only its children are 1-based.
         return param != null &&
@@ -23,7 +22,6 @@ object ArticlePageCache {
             !param.loadCache
     }
 
-    @JvmStatic
     fun prepare(param: ArticleListParam?, data: ThreadData?): ArticleListParam? {
         if (param == null ||
             !isCacheableContext(param) ||

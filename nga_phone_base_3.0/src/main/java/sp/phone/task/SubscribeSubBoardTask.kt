@@ -90,7 +90,6 @@ open class SubscribeSubBoardTask {
             }
         }
 
-        @JvmStatic
         fun setExecutorsForTest(ioExecutor: Executor?, mainExecutor: Executor?) {
             sIoExecutor = ioExecutor
             sMainExecutor = mainExecutor

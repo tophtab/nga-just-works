@@ -10,7 +10,6 @@ object ServiceRegistry {
 
     private val services = ConcurrentHashMap<Class<*>, Any>()
 
-    @JvmStatic
     fun <T : Any> register(serviceClass: Class<T>, implementation: T) {
         services[serviceClass] = implementation
     }
@@ -19,11 +18,9 @@ object ServiceRegistry {
         register(T::class.java, implementation)
     }
 
-    @JvmStatic
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> getOrNull(serviceClass: Class<T>): T? = services[serviceClass] as? T
 
-    @JvmStatic
     fun <T : Any> get(serviceClass: Class<T>): T =
         getOrNull(serviceClass)
             ?: error("Service not registered: ${serviceClass.name}")

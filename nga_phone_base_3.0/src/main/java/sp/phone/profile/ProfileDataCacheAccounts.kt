@@ -195,7 +195,6 @@ class ProfileDataCacheAccounts private constructor() {
     companion object {
         private var instance: ProfileDataCacheAccounts? = null
 
-        @JvmStatic
         fun getInstance(): ProfileDataCacheAccounts =
             instance ?: ProfileDataCacheAccounts().also { instance = it }
 

@@ -8,46 +8,32 @@ import android.os.Parcelable
  */
 open class TopicListParam : Cloneable, Parcelable {
 
-    @JvmField
     var authorId: Int = 0
 
-    @JvmField
     var searchPost: Int = 0
 
-    @JvmField
     var favor: Int = 0
 
-    @JvmField
     var content: Int = 0
 
-    @JvmField
     var fid: Int = 0
 
-    @JvmField
     var key: String? = null
 
-    @JvmField
     var fidGroup: String? = null
 
-    @JvmField
     var author: String? = null
 
-    @JvmField
     var recommend: Int = 0
 
-    @JvmField
     var twentyfour: Int = 0
 
-    @JvmField
     var title: String? = null
 
-    @JvmField
     var stid: Int = 0
 
-    @JvmField
     var loadCache: Boolean = false
 
-    @JvmField
     var boardHead: String? = null
 
     constructor()

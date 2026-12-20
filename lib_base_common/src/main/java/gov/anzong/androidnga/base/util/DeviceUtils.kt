@@ -28,7 +28,6 @@ object DeviceUtils {
      * layout has to be attached during onCreate, long before window insets are dispatched, so
      * an insets based check is not an option here.
      */
-    @JvmStatic
     fun hasNavigationButtons(context: Context): Boolean {
         try {
             val resolver = context.contentResolver
@@ -43,7 +42,6 @@ object DeviceUtils {
         }
     }
 
-    @JvmStatic
     fun isWifiConnected(context: Context): Boolean {
         try {
             val conMan = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

@@ -15,19 +15,14 @@ import gov.anzong.androidnga.common.PreferenceKey
 class PhoneConfiguration private constructor() :
     SharedPreferences.OnSharedPreferenceChangeListener {
 
-    @JvmField
     var topicActivityClass: Class<*> = TopicListActivity::class.java
 
-    @JvmField
     var articleActivityClass: Class<*> = ArticleListActivity::class.java
 
-    @JvmField
     var postActivityClass: Class<*> = PostActivity::class.java
 
-    @JvmField
     var signPostActivityClass: Class<*> = SignPostActivity::class.java
 
-    @JvmField
     var profileActivityClass: Class<*> = ProfileActivity::class.java
 
     private var mNotificationEnabled: Boolean = false
@@ -201,7 +196,6 @@ class PhoneConfiguration private constructor() :
     }
 
     companion object {
-        @JvmStatic
         fun getInstance(): PhoneConfiguration = PhoneConfigurationHolder.sInstance
     }
 }

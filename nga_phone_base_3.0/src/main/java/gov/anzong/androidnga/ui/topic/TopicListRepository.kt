@@ -8,7 +8,7 @@ import com.alibaba.fastjson2.JSONReader
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.ForumUtils
-import kotlinx.coroutines.CancellationException
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,15 +133,9 @@ class TopicListRepository(
 ) {
 
     private inline fun <T> safeCall(
-        onError: (Exception) -> String? = { errorMapper(it) },
+        onError: (Throwable) -> String? = { errorMapper(it) },
         block: () -> TopicRepoResult<T>,
-    ): TopicRepoResult<T> = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        TopicRepoResult.Failure(onError(e))
-    }
+    ): TopicRepoResult<T> = suspendRunCatching(block).getOrElse { TopicRepoResult.Failure(onError(it)) }
 
     suspend fun loadTopicList(page: Int, param: TopicListParam): TopicRepoResult<TopicListInfo> = safeCall {
         val js = getString(buildTopicListUrl(domainProvider(), page, param))
@@ -219,8 +213,6 @@ class TopicListRepository(
 object TopicCacheImporter {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    @JvmStatic
-    @JvmOverloads
     fun importArchive(
         context: Context,
         uri: Uri,
@@ -229,18 +221,13 @@ object TopicCacheImporter {
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) {
         scope.launch {
-            val succeeded = try {
+            val succeeded = suspendRunCatching {
                 withContext(ioDispatcher) {
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         LegacyArticleCacheArchive.importArchive(input, context.filesDir)
                     } ?: throw IOException("Missing archive")
                 }
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                false
-            }
+            }.isSuccess
             if (succeeded) onSuccess.run() else onError.run()
         }
     }

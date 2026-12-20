@@ -35,12 +35,75 @@ import java.util.function.Consumer
 class SettingsFragment : BasePreferenceFragment(),
     ImageDomainDialogFragment.OnImageDomainSavedListener {
 
+    private fun prefSwitch(
+        key: String,
+        title: String,
+        default: Boolean = false,
+        summary: String? = null,
+        enabled: Boolean = true,
+        afterChange: ((Boolean) -> Unit)? = null,
+    ) = SettingsItem.Switch(
+        key = key,
+        title = title,
+        summary = summary,
+        checked = PreferenceUtils.getData(key, default),
+        enabled = enabled,
+        onCheckedChange = { checked ->
+            PreferenceUtils.putData(key, checked)
+            afterChange?.invoke(checked)
+            refreshRows()
+        },
+    )
+
+    private fun prefChoice(
+        key: String,
+        title: String,
+        entries: List<String>,
+        values: List<String>,
+        default: String,
+        dialogTitle: String = title,
+        enabled: Boolean = true,
+        onSelected: ((String) -> Unit)? = null,
+    ) = SettingsItem.Choice(
+        key = key,
+        title = title,
+        dialogTitle = dialogTitle,
+        entries = entries,
+        values = values,
+        selectedValue = PreferenceUtils.getData(key, default),
+        enabled = enabled,
+        onValueSelected = onSelected ?: { value ->
+            PreferenceUtils.putData(key, value)
+            refreshRows()
+        },
+    )
+
+    private fun prefChoiceRes(
+        key: String,
+        titleRes: Int,
+        entriesRes: Int,
+        valuesRes: Int,
+        default: String,
+        enabled: Boolean = true,
+        onSelected: ((String) -> Unit)? = null,
+    ) = prefChoice(
+        key = key,
+        title = getString(titleRes),
+        entries = resources.getStringArray(entriesRes).toList(),
+        values = resources.getStringArray(valuesRes).toList(),
+        default = default,
+        enabled = enabled,
+        onSelected = onSelected,
+    )
+
+    private fun scheduleTabletSplitApply() {
+        ThreadUtils.postOnMainThreadDelay({ TabletSplit.apply(ContextUtils.getContext()) }, 50)
+    }
+
     override fun buildSections(): List<SettingsSection> {
         val themeManager = ThemeManager.getInstance()
-        val nightModeFollowSystem =
-            PreferenceUtils.getData(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, true)
-        val notificationEnabled =
-            PreferenceUtils.getData(PreferenceKey.ENABLE_NOTIFIACTION, true)
+        val nightModeFollowSystem = PreferenceUtils.getData(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, true)
+        val notificationEnabled = PreferenceUtils.getData(PreferenceKey.ENABLE_NOTIFIACTION, true)
         val loadPicKey = getString(gov.anzong.androidnga.common.R.string.pref_load_pic_strategy)
         val loadAvatarKey = getString(gov.anzong.androidnga.common.R.string.pref_load_avatar_strategy)
 
@@ -48,17 +111,12 @@ class SettingsFragment : BasePreferenceFragment(),
             SettingsSection(
                 title = "域名与账号",
                 items = listOf(
-                    SettingsItem.Choice(
-                        key = PreferenceKey.KEY_NGA_DOMAIN,
-                        title = getString(R.string.setting_nga_domain),
-                        dialogTitle = getString(R.string.setting_nga_domain),
-                        entries = resources.getStringArray(gov.anzong.androidnga.common.R.array.nga_domain).toList(),
-                        values = resources.getStringArray(gov.anzong.androidnga.common.R.array.nga_domain_value).toList(),
-                        selectedValue = PreferenceUtils.getData(PreferenceKey.KEY_NGA_DOMAIN, "1"),
-                        onValueSelected = { value ->
-                            PreferenceUtils.putData(PreferenceKey.KEY_NGA_DOMAIN, value)
-                            refreshRows()
-                        },
+                    prefChoiceRes(
+                        PreferenceKey.KEY_NGA_DOMAIN,
+                        R.string.setting_nga_domain,
+                        gov.anzong.androidnga.common.R.array.nga_domain,
+                        gov.anzong.androidnga.common.R.array.nga_domain_value,
+                        "1",
                     ),
                     // 「图片域名」用自绘的选择页，带自定义域名输入框，Miuix 外观下也沿用它。
                     SettingsItem.Choice(
@@ -67,468 +125,165 @@ class SettingsFragment : BasePreferenceFragment(),
                         dialogTitle = getString(R.string.setting_image_domain),
                         entries = resources.getStringArray(gov.anzong.androidnga.common.R.array.image_domain).toList(),
                         values = resources.getStringArray(gov.anzong.androidnga.common.R.array.image_domain_value).toList(),
-                        selectedValue = runCatching {
-                            PreferenceUtils.getData(PreferenceKey.KEY_IMAGE_DOMAIN, "0")
-                        }.getOrDefault("0"),
+                        selectedValue = runCatching { PreferenceUtils.getData(PreferenceKey.KEY_IMAGE_DOMAIN, "0") }.getOrDefault("0"),
                         useCustomDialog = true,
-                        onClick = {
-                            // 用 childFragmentManager，好让对话框能通过 parentFragment 找回本 fragment 回调。
-                            ImageDomainDialogFragment().show(childFragmentManager)
-                        },
+                        onClick = { ImageDomainDialogFragment().show(childFragmentManager) },
                     ),
-                    SettingsItem.Action(
-                        key = "pref_user_compose",
-                        title = getString(R.string.setting_title_user),
-                        showChevron = true,
-                        onClick = {
-                            openComposeFragment("com.justwent.androidnga.bu.user.UserManagerFragment")
-                        },
-                    ),
+                    SettingsItem.Action("pref_user_compose", getString(R.string.setting_title_user), showChevron = true) {
+                        openFragment(TemplateComposeActivity::class.java, "com.justwent.androidnga.bu.user.UserManagerFragment")
+                    },
                 ),
             ),
             SettingsSection(
                 title = "外观设置",
                 items = buildList {
-                    add(
-                        SettingsItem.Choice(
-                            key = PreferenceKey.KEY_UI_STYLE,
-                            title = getString(R.string.setting_title_ui_style),
-                            dialogTitle = getString(R.string.setting_title_ui_style),
-                            entries = resources.getStringArray(R.array.ui_style).toList(),
-                            values = resources.getStringArray(R.array.ui_style_value).toList(),
-                            selectedValue = PreferenceUtils.getData(PreferenceKey.KEY_UI_STYLE, "classic"),
-                            onValueSelected = { value ->
-                                // Persistence triggers the single animated task-exit owner, not recreation.
-                                PreferenceUtils.putData(PreferenceKey.KEY_UI_STYLE, value)
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    if (ThemeManager.getInstance().isMiuixStyle) {
-                        // Only the bar appearance is configurable; the three destinations are fixed.
+                    add(prefChoiceRes(PreferenceKey.KEY_UI_STYLE, R.string.setting_title_ui_style, R.array.ui_style, R.array.ui_style_value, "classic"))
+                    if (themeManager.isMiuixStyle) {
                         add(
-                            SettingsItem.Choice(
-                                key = PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE,
-                                title = "底栏样式",
-                                entries = listOf("常规底栏", "悬浮底栏", "OS4 底栏"),
-                                values = listOf("classic", "floating", "os4"),
-                                selectedValue = PreferenceUtils.getData(
-                                    PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE,
-                                    MiuixHomeNavigationRepository.initialStyle(),
-                                ),
-                                onValueSelected = { value ->
-                                    PreferenceUtils.putData(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE, value)
-                                    refreshRows()
-                                },
+                            prefChoice(
+                                PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE,
+                                "底栏样式",
+                                listOf("常规底栏", "悬浮底栏", "OS4 底栏"),
+                                listOf("classic", "floating", "os4"),
+                                MiuixHomeNavigationRepository.initialStyle(),
                             ),
                         )
                     } else {
-                        // 经典外观的配色方案在 Miuix 外观下不起作用。
                         add(
-                            SettingsItem.Choice(
-                                key = PreferenceKey.MATERIAL_THEME,
-                                title = getString(R.string.setting_title_material_theme),
-                                entries = resources.getStringArray(R.array.material_theme).toList(),
-                                values = resources.getStringArray(R.array.material_theme_value).toList(),
-                                selectedValue = PreferenceUtils.getData(PreferenceKey.MATERIAL_THEME, "2"),
+                            prefChoiceRes(
+                                PreferenceKey.MATERIAL_THEME,
+                                R.string.setting_title_material_theme,
+                                R.array.material_theme,
+                                R.array.material_theme_value,
+                                "2",
                                 enabled = !themeManager.isNightMode(),
-                                onValueSelected = { value ->
-                                    if (value == PreferenceUtils.getData(PreferenceKey.MATERIAL_THEME, "2")) {
-                                        return@Choice
-                                    }
-                                    PreferenceUtils.putData(PreferenceKey.MATERIAL_THEME, value)
-                                    SettingsActivity.sRecreated = true
-                                    ThreadUtils.postOnMainThreadDelay(
-                                        Runnable { TabletSplit.apply(ContextUtils.getContext()) },
-                                        50,
-                                    )
-                                    ThreadUtils.postOnMainThreadDelay(
-                                        Runnable {
-                                            val hostActivity = activity
-                                            if (hostActivity != null && !NgaUiStyle.appearanceExitInProgress) {
-                                                hostActivity.recreate()
-                                            }
-                                        },
-                                        200,
-                                    )
-                                    refreshRows()
-                                },
-                            ),
+                            ) { value ->
+                                if (value == PreferenceUtils.getData(PreferenceKey.MATERIAL_THEME, "2")) return@prefChoiceRes
+                                PreferenceUtils.putData(PreferenceKey.MATERIAL_THEME, value)
+                                SettingsActivity.sRecreated = true
+                                scheduleTabletSplitApply()
+                                ThreadUtils.postOnMainThreadDelay(
+                                    { activity?.takeIf { !NgaUiStyle.appearanceExitInProgress }?.recreate() },
+                                    200,
+                                )
+                                refreshRows()
+                            },
                         )
                     }
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.KEY_USE_SOLID_COLOR_BG,
-                            title = getString(R.string.setting_solid_color_bg_title),
-                            summary = getString(R.string.setting_solid_color_bg_summary),
-                            checked = PreferenceUtils.getData(PreferenceKey.KEY_USE_SOLID_COLOR_BG, true),
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.KEY_USE_SOLID_COLOR_BG, checked)
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.KEY_PREDICTIVE_BACK,
-                            title = getString(R.string.setting_title_predictive_back),
-                            checked = PreferenceUtils.getData(PreferenceKey.KEY_PREDICTIVE_BACK, false),
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.KEY_PREDICTIVE_BACK, checked)
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    // 只在平板类设备上出现的设置项：「平板分栏」和「首页布局」。
+                    add(prefSwitch(PreferenceKey.KEY_USE_SOLID_COLOR_BG, getString(R.string.setting_solid_color_bg_title), true, getString(R.string.setting_solid_color_bg_summary)))
+                    add(prefSwitch(PreferenceKey.KEY_PREDICTIVE_BACK, getString(R.string.setting_title_predictive_back)))
                     if (TabletSplit.isTabletDevice(requireContext())) {
-                        add(
-                            SettingsItem.Switch(
-                                key = PreferenceKey.KEY_TABLET_SPLIT,
-                                title = getString(R.string.setting_title_tablet_split),
-                                checked = PreferenceUtils.getData(PreferenceKey.KEY_TABLET_SPLIT, true),
-                                onCheckedChange = { checked ->
-                                    PreferenceUtils.putData(PreferenceKey.KEY_TABLET_SPLIT, checked)
-                                    ThreadUtils.postOnMainThreadDelay(
-                                        Runnable { TabletSplit.apply(ContextUtils.getContext()) },
-                                        50,
-                                    )
-                                    refreshRows()
-                                },
-                            ),
-                        )
-                        add(
-                            SettingsItem.Choice(
-                                key = PreferenceKey.KEY_HOME_LAYOUT,
-                                title = getString(R.string.setting_title_home_layout),
-                                dialogTitle = getString(R.string.setting_title_home_layout),
-                                entries = resources.getStringArray(R.array.home_layout).toList(),
-                                values = resources.getStringArray(R.array.home_layout_value).toList(),
-                                selectedValue = PreferenceUtils.getData(PreferenceKey.KEY_HOME_LAYOUT, "fill"),
-                                onValueSelected = { value ->
-                                    PreferenceUtils.putData(PreferenceKey.KEY_HOME_LAYOUT, value)
-                                    refreshRows()
-                                },
-                            ),
-                        )
+                        add(prefSwitch(PreferenceKey.KEY_TABLET_SPLIT, getString(R.string.setting_title_tablet_split), true) { scheduleTabletSplitApply() })
+                        add(prefChoiceRes(PreferenceKey.KEY_HOME_LAYOUT, R.string.setting_title_home_layout, R.array.home_layout, R.array.home_layout_value, "fill"))
                     }
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM,
-                            title = "夜间模式跟随系统",
-                            checked = nightModeFollowSystem,
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, checked)
-                                SettingsActivity.sRecreated = true
-                                ThreadUtils.postOnMainThreadDelay(
-                                    Runnable { TabletSplit.apply(ContextUtils.getContext()) },
-                                    50,
-                                )
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.NIGHT_MODE,
-                            title = getString(R.string.nightmode),
-                            checked = PreferenceUtils.getData(PreferenceKey.NIGHT_MODE, false),
-                            enabled = !nightModeFollowSystem,
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.NIGHT_MODE, checked)
-                                SettingsActivity.sRecreated = true
-                                // The split divider takes the page background; refresh it for the new mode.
-                                ThreadUtils.postOnMainThreadDelay(
-                                    Runnable { TabletSplit.apply(ContextUtils.getContext()) },
-                                    50,
-                                )
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    add(
-                        SettingsItem.Action(
-                            key = PreferenceKey.ADJUST_SIZE,
-                            title = getString(R.string.setting_title_size),
-                            showChevron = true,
-                            onClick = { openSubFragment(SettingsSizeFragment::class.java.name) },
-                        ),
-                    )
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.HIDE_POST_REPLY_ON_SCROLL,
-                            title = getString(R.string.setting_title_hide_post_reply_on_scroll),
-                            checked = PreferenceUtils.getData(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false),
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, checked)
-                                refreshRows()
-                            },
-                        ),
-                    )
+                    add(prefSwitch(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, "夜间模式跟随系统", true) {
+                        SettingsActivity.sRecreated = true
+                        scheduleTabletSplitApply()
+                    })
+                    add(prefSwitch(PreferenceKey.NIGHT_MODE, getString(R.string.nightmode), enabled = !nightModeFollowSystem) {
+                        SettingsActivity.sRecreated = true
+                        scheduleTabletSplitApply()
+                    })
+                    add(SettingsItem.Action(PreferenceKey.ADJUST_SIZE, getString(R.string.setting_title_size), showChevron = true) {
+                        openFragment(LauncherSubActivity::class.java, SettingsSizeFragment::class.java.name)
+                    })
+                    add(prefSwitch(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, getString(R.string.setting_title_hide_post_reply_on_scroll)))
                 },
             ),
             SettingsSection(
                 title = "通知设置",
                 items = listOf(
-                    SettingsItem.Switch(
-                        key = PreferenceKey.ENABLE_NOTIFIACTION,
-                        title = getString(R.string.notification_on),
-                        checked = notificationEnabled,
-                        onCheckedChange = { checked ->
-                            PreferenceUtils.putData(PreferenceKey.ENABLE_NOTIFIACTION, checked)
-                            refreshRows()
-                        },
-                    ),
-                    SettingsItem.Switch(
-                        key = PreferenceKey.NOTIFIACTION_SOUND,
-                        title = getString(R.string.notification_sound),
-                        checked = PreferenceUtils.getData(PreferenceKey.NOTIFIACTION_SOUND, false),
-                        enabled = notificationEnabled,
-                        onCheckedChange = { checked ->
-                            PreferenceUtils.putData(PreferenceKey.NOTIFIACTION_SOUND, checked)
-                            refreshRows()
-                        },
-                    ),
+                    prefSwitch(PreferenceKey.ENABLE_NOTIFIACTION, getString(R.string.notification_on), true),
+                    prefSwitch(PreferenceKey.NOTIFIACTION_SOUND, getString(R.string.notification_sound), enabled = notificationEnabled),
                 ),
             ),
             SettingsSection(
                 title = "其他设置",
                 items = listOf(
-                    SettingsItem.Action(
-                        key = "pref_black_list_new",
-                        title = "屏蔽规则",
-                        showChevron = true,
-                        onClick = {
-                            openComposeFragment("gov.anzong.androidnga.activity.compose.filter.FilterWordFragment")
-                        },
-                    ),
-                    SettingsItem.Action(
-                        key = PreferenceKey.KEY_CLEAR_CACHE,
-                        title = "清除缓存",
-                        onClick = { showClearCacheDialog() },
-                    ),
-                    SettingsItem.Choice(
-                        key = AutoClearCachePolicy.PREFERENCE_KEY,
-                        title = getString(R.string.settings_auto_cache_cleanup_title),
-                        entries = resources.getStringArray(R.array.auto_cache_cleanup_entries).toList(),
-                        values = resources.getStringArray(R.array.auto_cache_cleanup_values).toList(),
-                        selectedValue = PreferenceUtils.getData(AutoClearCachePolicy.PREFERENCE_KEY, "0"),
-                        onValueSelected = { value ->
-                            PreferenceUtils.putData(AutoClearCachePolicy.PREFERENCE_KEY, value)
-                            refreshRows()
-                        },
-                    ),
-                    SettingsItem.Action(
-                        key = PreferenceKey.KEY_RESET_EMOTICON_ORDER,
-                        title = "重置表情顺序",
-                        onClick = { showResetEmoticonOrderDialog() },
-                    ),
-                    SettingsItem.Action(
-                        key = "pref_lab_settings",
-                        title = "实验室",
-                        showChevron = true,
-                        onClick = { openSubFragment(SettingsLabFragment::class.java.name) },
-                    ),
-                    SettingsItem.Action(
-                        key = AI_SETTINGS_KEY,
-                        title = getString(R.string.ai_settings_title),
-                        showChevron = true,
-                        onClick = { openSubFragment(AI_SETTINGS_FRAGMENT_CLASS) },
-                    ),
+                    SettingsItem.Action("pref_black_list_new", "屏蔽规则", showChevron = true) {
+                        openFragment(TemplateComposeActivity::class.java, "gov.anzong.androidnga.activity.compose.filter.FilterWordFragment")
+                    },
+                    SettingsItem.Action(PreferenceKey.KEY_CLEAR_CACHE, "清除缓存", onClick = ::showClearCacheDialog),
+                    prefChoiceRes(AutoClearCachePolicy.PREFERENCE_KEY, R.string.settings_auto_cache_cleanup_title, R.array.auto_cache_cleanup_entries, R.array.auto_cache_cleanup_values, "0"),
+                    SettingsItem.Action(PreferenceKey.KEY_RESET_EMOTICON_ORDER, "重置表情顺序", onClick = ::showResetEmoticonOrderDialog),
+                    SettingsItem.Action("pref_lab_settings", "实验室", showChevron = true) {
+                        openFragment(LauncherSubActivity::class.java, SettingsLabFragment::class.java.name)
+                    },
+                    SettingsItem.Action(AI_SETTINGS_KEY, getString(R.string.ai_settings_title), showChevron = true) {
+                        openFragment(LauncherSubActivity::class.java, AI_SETTINGS_FRAGMENT_CLASS)
+                    },
                 ),
             ),
             SettingsSection(
                 title = "主题列表设置",
                 items = buildList {
                     if (isMiuixHost(activity)) {
-                        add(
-                            SettingsItem.Action(
-                                key = BoardSettingsActions.ADD_BY_ID,
-                                title = getString(R.string.settings_board_add_by_id),
-                                onClick = {
-                                    BoardSettingsActions.show(this@SettingsFragment, BoardSettingsActions.ADD_BY_ID)
-                                },
-                            ),
-                        )
-                        add(
-                            SettingsItem.Action(
-                                key = BoardSettingsActions.READ_URL,
-                                title = getString(R.string.settings_board_read_url),
-                                onClick = {
-                                    BoardSettingsActions.show(this@SettingsFragment, BoardSettingsActions.READ_URL)
-                                },
-                            ),
-                        )
-                        add(
-                            SettingsItem.Action(
-                                key = BoardSettingsActions.CLEAR_FAVORITES,
-                                title = getString(R.string.settings_board_clear_favorites),
-                                onClick = {
-                                    BoardSettingsActions.show(
-                                        this@SettingsFragment,
-                                        BoardSettingsActions.CLEAR_FAVORITES,
-                                    )
-                                },
-                            ),
-                        )
+                        listOf(
+                            BoardSettingsActions.ADD_BY_ID to R.string.settings_board_add_by_id,
+                            BoardSettingsActions.READ_URL to R.string.settings_board_read_url,
+                            BoardSettingsActions.CLEAR_FAVORITES to R.string.settings_board_clear_favorites,
+                        ).forEach { (actionKey, titleRes) ->
+                            add(SettingsItem.Action(actionKey, getString(titleRes)) {
+                                BoardSettingsActions.show(this@SettingsFragment, actionKey)
+                            })
+                        }
                     }
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.SORT_BY_POST,
-                            title = getString(R.string.setting_title_sort_by_post),
-                            checked = PreferenceUtils.getData(PreferenceKey.SORT_BY_POST, false),
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.SORT_BY_POST, checked)
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.FILTER_SUB_BOARD,
-                            title = getString(R.string.setting_title_filter_sub_board),
-                            checked = PreferenceUtils.getData(PreferenceKey.FILTER_SUB_BOARD, false),
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.FILTER_SUB_BOARD, checked)
-                                refreshRows()
-                            },
-                        ),
-                    )
-                    add(
-                        SettingsItem.Switch(
-                            key = PreferenceKey.KEY_BOARD_SUB_TABS,
-                            title = getString(R.string.setting_title_board_sub_tabs),
-                            checked = PreferenceUtils.getData(PreferenceKey.KEY_BOARD_SUB_TABS, true),
-                            onCheckedChange = { checked ->
-                                PreferenceUtils.putData(PreferenceKey.KEY_BOARD_SUB_TABS, checked)
-                                refreshRows()
-                            },
-                        ),
-                    )
+                    add(prefSwitch(PreferenceKey.SORT_BY_POST, getString(R.string.setting_title_sort_by_post)))
+                    add(prefSwitch(PreferenceKey.FILTER_SUB_BOARD, getString(R.string.setting_title_filter_sub_board)))
+                    add(prefSwitch(PreferenceKey.KEY_BOARD_SUB_TABS, getString(R.string.setting_title_board_sub_tabs), true))
                 },
             ),
             SettingsSection(
                 title = "主题详情设置",
                 items = listOf(
-                    SettingsItem.Choice(
-                        key = loadPicKey,
-                        title = getString(R.string.setting_image_network_title),
-                        entries = resources.getStringArray(R.array.load_pic_strategy).toList(),
-                        values = resources.getStringArray(R.array.load_pic_strategy_value).toList(),
-                        selectedValue = PreferenceUtils.getData(loadPicKey, "0"),
-                        onValueSelected = { value ->
-                            PreferenceUtils.putData(loadPicKey, value)
-                            refreshRows()
-                        },
-                    ),
-                    SettingsItem.Choice(
-                        key = loadAvatarKey,
-                        title = getString(R.string.setting_avatar_network_title),
-                        entries = resources.getStringArray(R.array.load_pic_strategy).toList(),
-                        values = resources.getStringArray(R.array.load_pic_strategy_value).toList(),
-                        selectedValue = PreferenceUtils.getData(loadAvatarKey, "0"),
-                        onValueSelected = { value ->
-                            PreferenceUtils.putData(loadAvatarKey, value)
-                            refreshRows()
-                        },
-                    ),
-                    SettingsItem.Switch(
-                        key = PreferenceKey.SHOW_SIGNATURE,
-                        title = getString(R.string.showSignature),
-                        checked = PreferenceUtils.getData(PreferenceKey.SHOW_SIGNATURE, false),
-                        onCheckedChange = { checked ->
-                            PreferenceUtils.putData(PreferenceKey.SHOW_SIGNATURE, checked)
-                            refreshRows()
-                        },
-                    ),
+                    prefChoiceRes(loadPicKey, R.string.setting_image_network_title, R.array.load_pic_strategy, R.array.load_pic_strategy_value, "0"),
+                    prefChoiceRes(loadAvatarKey, R.string.setting_avatar_network_title, R.array.load_pic_strategy, R.array.load_pic_strategy_value, "0"),
+                    prefSwitch(PreferenceKey.SHOW_SIGNATURE, getString(R.string.showSignature)),
                 ),
             ),
             SettingsSection(
                 title = "发帖设置",
                 items = listOf(
-                    SettingsItem.Switch(
-                        key = PreferenceKey.SHOW_COLORTXT,
-                        title = getString(R.string.setting_post_color_text_title),
-                        summary = getString(R.string.setting_post_color_text_summary),
-                        checked = PreferenceUtils.getData(PreferenceKey.SHOW_COLORTXT, false),
-                        onCheckedChange = { checked ->
-                            PreferenceUtils.putData(PreferenceKey.SHOW_COLORTXT, checked)
-                            refreshRows()
-                        },
-                    ),
-                    SettingsItem.Switch(
-                        key = PreferenceKey.REFRESH_AFTERPOST_SETTING_MODE,
-                        title = getString(R.string.refresh_after_post_setting_mode),
-                        checked = PreferenceUtils.getData(PreferenceKey.REFRESH_AFTERPOST_SETTING_MODE, true),
-                        onCheckedChange = { checked ->
-                            PreferenceUtils.putData(PreferenceKey.REFRESH_AFTERPOST_SETTING_MODE, checked)
-                            refreshRows()
-                        },
-                    ),
+                    prefSwitch(PreferenceKey.SHOW_COLORTXT, getString(R.string.setting_post_color_text_title), summary = getString(R.string.setting_post_color_text_summary)),
+                    prefSwitch(PreferenceKey.REFRESH_AFTERPOST_SETTING_MODE, getString(R.string.refresh_after_post_setting_mode), true),
                 ),
             ),
             SettingsSection(
                 title = null,
                 items = listOf(
-                    SettingsItem.Switch(
-                        key = PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES,
-                        title = getString(R.string.github_updater_auto_check),
-                        summary = getString(R.string.github_updater_auto_check_summary),
-                        checked = PreferenceUtils.getData(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, true),
-                        onCheckedChange = { checked ->
-                            PreferenceUtils.putData(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, checked)
-                            refreshRows()
-                        },
-                    ),
-                    SettingsItem.Action(
-                        key = PreferenceKey.KEY_GITHUB_CHECK_UPDATES,
-                        title = getString(R.string.github_updater_check),
-                        onClick = { GithubUpdateDialog.checkManually(requireActivity()) },
-                    ),
-                    SettingsItem.Action(
-                        key = PreferenceKey.KEY_ABOUT,
-                        title = getString(R.string.about),
-                        onClick = { startActivity(Intent(requireContext(), AboutActivity::class.java)) },
-                    ),
+                    prefSwitch(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, getString(R.string.github_updater_auto_check), true, getString(R.string.github_updater_auto_check_summary)),
+                    SettingsItem.Action(PreferenceKey.KEY_GITHUB_CHECK_UPDATES, getString(R.string.github_updater_check)) {
+                        GithubUpdateDialog.checkManually(requireActivity())
+                    },
+                    SettingsItem.Action(PreferenceKey.KEY_ABOUT, getString(R.string.about)) {
+                        startActivity(Intent(requireContext(), AboutActivity::class.java))
+                    },
                 ),
             ),
         )
     }
 
-    override fun onImageDomainSaved() {
-        refreshRows()
-    }
+    override fun onImageDomainSaved() = refreshRows()
 
     override fun onResume() {
         activity?.setTitle(R.string.menu_setting)
         super.onResume()
-        // 折叠屏开合会改变设备尺寸，回到设置页时重新决定「平板分栏」是否出现。
         refreshRows()
     }
 
-    private fun openComposeFragment(fragmentName: String) {
-        val intent = Intent(requireContext(), TemplateComposeActivity::class.java)
-        intent.putExtra("fragment", fragmentName)
-        startActivity(intent)
-    }
-
-    private fun openSubFragment(fragmentName: String) {
-        val intent = Intent(requireContext(), LauncherSubActivity::class.java)
-        intent.putExtra("fragment", fragmentName)
-        startActivity(intent)
+    private fun openFragment(activityClass: Class<*>, fragmentName: String) {
+        startActivity(Intent(requireContext(), activityClass).putExtra("fragment", fragmentName))
     }
 
     private fun showResetEmoticonOrderDialog() {
         val host = activity as? BaseActivity ?: return
-        val dialogFragment = AlertDialogFragment.create("确认要重置所有表情的自定义顺序吗？")
-        dialogFragment.setPositiveClickListener(
-            DialogInterface.OnClickListener { _, _ -> resetEmoticonOrder() },
-        )
-        dialogFragment.show(host.supportFragmentManager, "reset_emoticon_order")
-    }
-
-    private fun resetEmoticonOrder() {
-        EmoticonOrderStore.resetAll()
-        ToastUtils.success("表情顺序已重置")
+        AlertDialogFragment.create("确认要重置所有表情的自定义顺序吗？").apply {
+            setPositiveClickListener { _, _ ->
+                EmoticonOrderStore.resetAll()
+                ToastUtils.success("表情顺序已重置")
+            }
+            show(host.supportFragmentManager, "reset_emoticon_order")
+        }
     }
 
     private fun showClearCacheDialog() {
@@ -547,11 +302,10 @@ class SettingsFragment : BasePreferenceFragment(),
             return
         }
         val host = activity as? BaseActivity ?: return
-        val dialogFragment = AlertDialogFragment.create("确认要清除缓存吗？")
-        dialogFragment.setPositiveClickListener(
-            DialogInterface.OnClickListener { _, _ -> clearCache() },
-        )
-        dialogFragment.show(host.supportFragmentManager, "clear_cache")
+        AlertDialogFragment.create("确认要清除缓存吗？").apply {
+            setPositiveClickListener { _, _ -> clearCache() }
+            show(host.supportFragmentManager, "clear_cache")
+        }
     }
 
     private fun clearCache() {

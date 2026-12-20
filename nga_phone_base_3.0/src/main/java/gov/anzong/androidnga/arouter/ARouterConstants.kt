@@ -23,7 +23,6 @@ object ARouterConstants {
 
     const val ACTIVITY_MESSAGE_LIST = com.justwen.androidnga.base.activity.ARouterConstants.ACTIVITY_MESSAGE_LIST
 
-    @JvmField
     val ACTIVITY_NEED_LOGIN: Array<String> = arrayOf(
         ACTIVITY_MESSAGE_LIST,
         ACTIVITY_PROFILE,

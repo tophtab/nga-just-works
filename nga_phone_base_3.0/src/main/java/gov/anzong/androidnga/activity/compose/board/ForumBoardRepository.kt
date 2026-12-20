@@ -11,8 +11,8 @@ import gov.anzong.androidnga.activity.compose.board.data.ForumsListBean
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.utils.Files
 import gov.anzong.androidnga.common.util.LogUtils
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.board.data.BoardEntity
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -287,23 +287,16 @@ object ForumBoardRepository {
         return true
     }
 
-    suspend fun requestRemoteBoardList(context: Context): ForumsListBean? {
-        return try {
-            val url = Utils.getNGAHost() + FORUM_URL
-            val result = RetrofitHelper.getInstance().serviceKt.getString(url)
-            val bean = decodeRemoteBoardList(result)
-            currentCoroutineContext().ensureActive()
-            if (bean != null) {
-                writeRemoteBoardList(context, result)
-            }
-            bean
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Do not log raw network/parser exception messages.
-            null
+    suspend fun requestRemoteBoardList(context: Context): ForumsListBean? = suspendRunCatching {
+        val url = Utils.getNGAHost() + FORUM_URL
+        val result = RetrofitHelper.getInstance().serviceKt.getString(url)
+        val bean = decodeRemoteBoardList(result)
+        currentCoroutineContext().ensureActive()
+        if (bean != null) {
+            writeRemoteBoardList(context, result)
         }
-    }
+        bean
+    }.getOrNull()
 
     fun loadRemoteBoardList(context: Context): ForumsListBean? =
         loadRemoteBoardList(context.filesDir)

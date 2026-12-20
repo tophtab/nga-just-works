@@ -31,7 +31,6 @@ open class ReportTask {
     }
 
     companion object {
-        @JvmStatic
         fun deliverResult(payload: String?, callBack: OnHttpCallBack<String>) {
             val resultBean = JSON.parseObject(payload, ResultBean::class.java)
             if (resultBean == null) {

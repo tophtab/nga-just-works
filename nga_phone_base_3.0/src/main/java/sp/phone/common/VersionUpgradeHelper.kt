@@ -11,7 +11,6 @@ import gov.anzong.androidnga.common.util.NgaImageHost
  */
 object VersionUpgradeHelper {
 
-    @JvmStatic
     fun upgrade() {
         upgradeBookmarkBoards()
         upgradeSettings()
@@ -78,7 +77,6 @@ object VersionUpgradeHelper {
     }
 
     /** 不依赖 Android 的旧编号迁移表，供 JVM 契约测试覆盖首次与重复执行。 */
-    @JvmStatic
     fun migrateImageDomainModeValue(storedValue: String?, migrationComplete: Boolean): String? {
         if (migrationComplete || storedValue == null) {
             return storedValue

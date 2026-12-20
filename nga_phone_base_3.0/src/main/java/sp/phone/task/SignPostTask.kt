@@ -1,8 +1,8 @@
 package sp.phone.task
 
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.http.OnHttpCallBack
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +17,7 @@ import java.nio.charset.Charset
 /**
  * 签名修改任务（协程版，移除 RxJava2）。
  */
-class SignPostTask @JvmOverloads constructor(
+class SignPostTask(
     private val postForm: suspend (Map<String, String>) -> String = { fields ->
         RetrofitHelper.getInstance().serviceKt.post(fieldMap = fields)
     },
@@ -40,11 +40,9 @@ class SignPostTask @JvmOverloads constructor(
         )
         var launchedJob: Job? = null
         launchedJob = scope.launch {
-            val response = try {
+            val response = suspendRunCatching {
                 withContext(ioDispatcher) { postForm(params) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            }.getOrElse { e ->
                 clearIfCurrent(launchedJob)
                 callBack.onError(e.message ?: "修改失败")
                 return@launch

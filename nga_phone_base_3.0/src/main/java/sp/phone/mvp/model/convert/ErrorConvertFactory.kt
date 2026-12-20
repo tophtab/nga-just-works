@@ -11,7 +11,6 @@ import java.net.UnknownHostException
  */
 object ErrorConvertFactory {
 
-    @JvmStatic
     fun getErrorMessage(js: String?): String? {
         return when {
             js.isNullOrEmpty() -> ContextUtils.getString(R.string.network_error)
@@ -29,7 +28,6 @@ object ErrorConvertFactory {
         }
     }
 
-    @JvmStatic
     fun getErrorMessage(throwable: Throwable?): String? {
         return if (throwable is UnknownHostException) {
             ContextUtils.getString(R.string.network_error)

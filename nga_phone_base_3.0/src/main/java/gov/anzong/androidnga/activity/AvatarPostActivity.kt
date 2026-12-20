@@ -31,11 +31,9 @@ class AvatarPostActivity : BaseActivity() {
 
     companion object {
         // Preserve these decoder seams for the existing regression tests only.
-        @JvmStatic
         fun decodeResultData(payload: String, field: String): JSONObject? =
             JSON.parseObject(payload).get(field) as JSONObject?
 
-        @JvmStatic
         fun selectReplyResult(selected: JSONObject?): String? =
             if (selected == null) "发送失败" else selected.getString("0")
     }

@@ -31,7 +31,6 @@ object PredictiveBack {
     const val DEFAULT = false
 
     /** Read from the app's default preferences, where the settings switch stores it. */
-    @JvmStatic
     fun isEnabled(): Boolean = PreferenceUtils.getData(KEY, DEFAULT)
 
     /**
@@ -39,7 +38,6 @@ object PredictiveBack {
      * the bottom of the chain. The callback follows the setting when it changes and on every
      * resume, so turning it on or off applies to pages that are already open.
      */
-    @JvmStatic
     fun install(activity: ComponentActivity) {
         val callback = PageBackCallback(
             enabledInSettings = { isEnabled() },

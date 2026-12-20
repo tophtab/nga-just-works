@@ -4,19 +4,19 @@ import sp.phone.http.bean.ThreadData
 
 /** Activity-local source owner. It never retains an account Cookie or performs I/O/UI effects. */
 data class ArticleReaderState(
-    @JvmField val query: ArticleQuery,
-    @JvmField val generation: Long = 1,
-    @JvmField val source: ArticleSource = ArticleSource.READ_PHP,
-    @JvmField val pageSize: Int? = 20,
-    @JvmField val owner: String? = null,
-    @JvmField val currentPage: Int = 1,
-    @JvmField val paging: ArticlePagingInfo? = null,
-    @JvmField val pendingAnchor: ArticleAnchor? = null,
+    val query: ArticleQuery,
+    val generation: Long = 1,
+    val source: ArticleSource = ArticleSource.READ_PHP,
+    val pageSize: Int? = 20,
+    val owner: String? = null,
+    val currentPage: Int = 1,
+    val paging: ArticlePagingInfo? = null,
+    val pendingAnchor: ArticleAnchor? = null,
 ) {
     fun canPrefetch() = source == ArticleSource.READ_PHP && query.kind == ArticleQueryKind.FULL && paging?.totalPages != null
 }
 
-class ArticleReaderSession @JvmOverloads constructor(query: ArticleQuery, initialPage: Int, initialGeneration: Long = 1) {
+class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGeneration: Long = 1) {
     private var state = ArticleReaderState(query, generation = initialGeneration, currentPage = initialPage.coerceAtLeast(1))
     private var accountFingerprint: String? = null
     private var compatEnabled = false
@@ -126,7 +126,7 @@ class ArticleAttemptPolicy {
         return true
     }
     companion object {
-        @JvmStatic fun retryCookie(accountCount: Int, original: String?, next: java.util.function.Supplier<String?>): String? {
+        fun retryCookie(accountCount: Int, original: String?, next: java.util.function.Supplier<String?>): String? {
             if (accountCount < 2) return null
             return next.get()?.takeIf { it.isNotBlank() && it != original }
         }

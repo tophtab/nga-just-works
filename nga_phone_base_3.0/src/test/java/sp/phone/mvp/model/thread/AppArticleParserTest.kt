@@ -5,10 +5,10 @@ import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import gov.anzong.androidnga.core.ast.ForumAstParser
+import gov.anzong.androidnga.core.ast.PostBlock
 import gov.anzong.androidnga.core.data.HtmlData
-import gov.anzong.androidnga.core.decode.ForumBasicDecoder
 import sp.phone.http.bean.ThreadRowInfo
-import sp.phone.profile.ArticleAuthorIds
 
 /** Synthetic offline source shapes, not captured NGA responses or an availability claim. */
 class AppArticleParserTest {
@@ -94,10 +94,12 @@ class AppArticleParserTest {
 
     @Test fun mediaRenderingUsesPageContextAndPreservesEditableSource() {
         val source = "前[flash]./视频.mp4?x=1&amp;y=2[/flash]后"
+        var parsedVideoUrl: String? = null
         val mediaParser = AppArticleParser(ArticleRowRenderer { row, prefix ->
             val htmlData = HtmlData.create(ArticleSourceText.renderBody(row), "https://forum.example/")
             htmlData.setAttachmentsPrefix(prefix)
-            row.formattedHtmlData = ForumBasicDecoder().decode(htmlData.rawData, htmlData)
+            val doc = ForumAstParser.buildFromHtmlData(htmlData.rawData, htmlData)
+            parsedVideoUrl = doc.blocks.filterIsInstance<PostBlock.VideoLink>().firstOrNull()?.url
         }, ArticleBlacklist { false })
         for (prefix in listOf("https://first.example/attachments", "http://img9.nga.cn/attachments")) {
             val root = fixture()
@@ -108,8 +110,7 @@ class AppArticleParserTest {
             val post = data.rowList!!.single()
             assertEquals(raw, data.rawData)
             assertEquals(source, post.content)
-            assertEquals("前<video src='$prefix/视频.mp4?x=1&amp;y=2' controls='controls'></video>后",
-                post.formattedHtmlData)
+            assertEquals("$prefix/视频.mp4?x=1&y=2", parsedVideoUrl)
         }
     }
 
@@ -262,7 +263,6 @@ class AppArticleParserTest {
         assertFalse(ArticleRowPresentation.hasFloor(nested))
         assertEquals(77, nested.authorid)
         assertFalse(nested.isInBlackList)
-        assertEquals(setOf(42), ArticleAuthorIds.fromPage(data))
         assertSame(nested, rendered.last().first.comments!!.single())
         assertTrue(data.isContentComplete)
         assertNull(parent.hotReplies)
@@ -296,7 +296,6 @@ class AppArticleParserTest {
         rows.getJSONObject(3).getJSONObject("author")["uid"] = 0
         val data = parse(root)
         val parsedRows = data.rowList!!
-        assertEquals(setOf(42), ArticleAuthorIds.fromPage(data))
         assertFalse(ArticleRowPresentation.hasUser(parsedRows[1]))
         assertFalse(ArticleRowPresentation.isThreadAuthor(parsedRows[1], "Synthetic author"))
     }

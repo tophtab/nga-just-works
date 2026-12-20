@@ -136,7 +136,6 @@ class MiuixBoardSettingsDialogFragment : DialogFragment() {
         private const val STATE_STID = "board_settings_stid"
         private const val STATE_URL = "board_settings_url"
 
-        @JvmStatic
         fun newInstance(key: String) = MiuixBoardSettingsDialogFragment().apply {
             arguments = Bundle().apply { putString(ARG_ACTION, key) }
         }

@@ -1,7 +1,6 @@
 package sp.phone.ai.summary
 
 import sp.phone.ai.AiProfilePrompt
-import java.util.Collections
 
 /** Sequential first-page topic/reply samples for one frozen profile UID. */
 class ProfileSummaryLoader(
@@ -11,14 +10,12 @@ class ProfileSummaryLoader(
     enum class Kind { TOPICS, REPLIES }
 
     class Page(
-        @JvmField val uid: String?,
-        @JvmField val kind: Kind?,
+        val uid: String?,
+        val kind: Kind?,
         entries: List<ProfileSummaryInput.Entry>,
     ) {
-        @JvmField
-        val entries: List<ProfileSummaryInput.Entry> = Collections.unmodifiableList(
-            ArrayList(entries.subList(0, minOf(entries.size, ProfileSummaryInput.MAX_ITEMS_PER_PAGE))),
-        )
+        val entries: List<ProfileSummaryInput.Entry> =
+            entries.take(ProfileSummaryInput.MAX_ITEMS_PER_PAGE).toList()
     }
 
     interface PageCallback {
@@ -87,8 +84,8 @@ class ProfileSummaryLoader(
                             accept(attempt, page)
                         }
 
-                        override fun onError(message: String?) {
-                            fail(attempt, message)
+                        override fun onError(safeMessage: String?) {
+                            fail(attempt, safeMessage)
                         }
                     },
                 )
@@ -121,13 +118,13 @@ class ProfileSummaryLoader(
                 // Retire the exact attempt before accepting another callback of the same kind.
                 current = null
                 invalid = page == null || uid != page.uid || attempt.kind != page.kind
-                retry = !invalid && page!!.entries.isEmpty() && attempt.emptyRetries < MAX_EMPTY_RETRIES
+                retry = !invalid && page.entries.isEmpty() && attempt.emptyRetries < MAX_EMPTY_RETRIES
                 selectedTopics = topics
                 if (invalid || (!retry && attempt.kind == Kind.REPLIES)) {
                     stopped = true
                     topics = null
                 } else if (!retry) {
-                    topics = page!!.entries
+                    topics = page.entries
                 }
             }
             if (invalid) {

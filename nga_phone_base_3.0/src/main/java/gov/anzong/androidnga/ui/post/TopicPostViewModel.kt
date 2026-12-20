@@ -6,7 +6,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import gov.anzong.androidnga.http.OnHttpCallBack
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,13 +18,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import sp.phone.mvp.model.TopicPostModel
 import sp.phone.param.PostParam
-import sp.phone.task.TopicPostTask
 import sp.phone.util.FunctionUtils
-import kotlin.coroutines.resume
 
 interface TopicPostRepository {
     suspend fun preparePost(param: PostParam): Result<PostParam>
@@ -38,157 +34,28 @@ class DefaultTopicPostRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : TopicPostRepository {
 
-    @Volatile
-    private var topicPostModelInstance: TopicPostModel? = null
-
-    private val topicPostModel: TopicPostModel
-        get() = topicPostModelInstance ?: synchronized(this) {
-            topicPostModelInstance ?: TopicPostModel(
-                ioDispatcher = ioDispatcher,
-                mainDispatcher = ioDispatcher,
-            ).also { topicPostModelInstance = it }
-        }
+    private val topicPostModel: TopicPostModel by lazy { TopicPostModel(ioDispatcher) }
 
     override suspend fun preparePost(param: PostParam): Result<PostParam> =
-        suspendCancellableCoroutine { continuation ->
-            topicPostModel.getPostInfo(
-                param,
-                object : OnHttpCallBack<PostParam> {
-                    override fun onSuccess(data: PostParam) {
-                        if (continuation.isActive) {
-                            continuation.resume(Result.success(data))
-                        }
-                    }
-
-                    override fun onError(text: String?) {
-                        if (continuation.isActive) {
-                            continuation.resume(
-                                Result.failure(IllegalStateException(text ?: DEFAULT_PREPARE_ERROR)),
-                            )
-                        }
-                    }
-
-                    override fun onError(msg: String?, t: Throwable?) {
-                        if (continuation.isActive) {
-                            val error = t ?: IllegalStateException(msg ?: DEFAULT_PREPARE_ERROR)
-                            val wrapped = if (!msg.isNullOrBlank() && error.message != msg) {
-                                IllegalStateException(msg, error)
-                            } else {
-                                error
-                            }
-                            continuation.resume(Result.failure(wrapped))
-                        }
-                    }
-                },
-            )
-        }
+        topicPostModel.getPostInfo(param)
 
     override suspend fun submitPost(param: PostParam): Result<String> =
-        suspendCancellableCoroutine { continuation ->
-            topicPostModel.post(
-                param,
-                object : TopicPostTask.CallBack {
-                    override fun onArticlePostFinished(isSuccess: Boolean, result: String?) {
-                        if (!continuation.isActive) return
-                        val message = result?.trim().orEmpty()
-                        if (isSuccess) {
-                            continuation.resume(Result.success(message.ifEmpty { DEFAULT_POST_SUCCESS }))
-                        } else {
-                            continuation.resume(
-                                Result.failure(IllegalStateException(message.ifEmpty { DEFAULT_POST_ERROR })),
-                            )
-                        }
-                    }
-                },
-            )
-        }
+        topicPostModel.post(param).map { it.trim().ifEmpty { DEFAULT_POST_SUCCESS } }
 
     override suspend fun uploadImage(
         context: Context,
         uri: Uri,
         param: PostParam,
     ): Result<PostAttachmentItem> =
-        suspendCancellableCoroutine { continuation ->
-            topicPostModel.uploadFile(
-                uri,
-                param,
-                object : OnHttpCallBack<String> {
-                    override fun onSuccess(data: String) {
-                        if (continuation.isActive) {
-                            // TopicPostModel.uploadFile already appends attachment & check codes to param.
-                            continuation.resume(
-                                Result.success(
-                                    PostAttachmentItem(
-                                        url = data,
-                                        localUri = uri.toString(),
-                                    ),
-                                ),
-                            )
-                        }
-                    }
-
-                    override fun onError(text: String?) {
-                        if (continuation.isActive) {
-                            continuation.resume(
-                                Result.failure(IllegalStateException(text ?: DEFAULT_UPLOAD_ERROR)),
-                            )
-                        }
-                    }
-
-                    override fun onError(msg: String?, t: Throwable?) {
-                        if (continuation.isActive) {
-                            val error = t ?: IllegalStateException(msg ?: DEFAULT_UPLOAD_ERROR)
-                            val wrapped = if (!msg.isNullOrBlank() && error.message != msg) {
-                                IllegalStateException(msg, error)
-                            } else {
-                                error
-                            }
-                            continuation.resume(Result.failure(wrapped))
-                        }
-                    }
-                },
-            )
+        topicPostModel.uploadFile(uri, param).map { url ->
+            PostAttachmentItem(url = url, localUri = uri.toString())
         }
 
     override suspend fun loadTopicCategories(param: PostParam): Result<List<String>> =
-        suspendCancellableCoroutine { continuation ->
-            topicPostModel.loadTopicCategory(
-                param,
-                object : OnHttpCallBack<List<String>> {
-                    override fun onSuccess(data: List<String>) {
-                        if (continuation.isActive) {
-                            continuation.resume(Result.success(data))
-                        }
-                    }
-
-                    override fun onError(text: String?) {
-                        if (continuation.isActive) {
-                            continuation.resume(
-                                Result.failure(IllegalStateException(text ?: DEFAULT_CATEGORY_ERROR)),
-                            )
-                        }
-                    }
-
-                    override fun onError(msg: String?, t: Throwable?) {
-                        if (continuation.isActive) {
-                            val error = t ?: IllegalStateException(msg ?: DEFAULT_CATEGORY_ERROR)
-                            continuation.resume(Result.failure(error))
-                        }
-                    }
-                },
-            )
-        }
-
-    fun detach() {
-        topicPostModelInstance?.detach()
-    }
+        topicPostModel.loadTopicCategory(param)
 
     private companion object {
-        const val DEFAULT_PREPARE_ERROR = "获取附件验证码失败，将无法上传附件！！"
         const val DEFAULT_POST_SUCCESS = "发贴完毕"
-        const val DEFAULT_POST_ERROR = "发帖失败"
-        const val DEFAULT_UPLOAD_ERROR = "上传图片失败"
-        const val DEFAULT_CATEGORY_ERROR = "加载分类失败"
     }
 }
 
@@ -507,7 +374,6 @@ class TopicPostViewModel(
         super.onCleared()
         prepareJob?.cancel()
         loadCategoriesJob?.cancel()
-        (repository as? DefaultTopicPostRepository)?.detach()
     }
 
     companion object {

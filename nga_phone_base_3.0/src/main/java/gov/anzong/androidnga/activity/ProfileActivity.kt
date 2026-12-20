@@ -34,7 +34,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileScreen
-import gov.anzong.androidnga.activity.compose.drawer.MiuixOtherProfileView
+import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTarget
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.http.OnHttpCallBack
@@ -58,74 +58,62 @@ import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
 
-class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
+class ProfileActivity : BaseActivity() {
 
-    private var mProfileData: ProfileData? = null
+    private var profileData: ProfileData? = null
+    private val profileCache = ProfileDataCache.getInstance()
+    private val profileHandler = Handler(Looper.getMainLooper())
+    private val accountChangedListener = Runnable { onProfileAccountChanged() }
+    private val reloadRunnable = Runnable { refresh(false) }
 
-    private val mProfileDataCache = ProfileDataCache.getInstance()
-    private val mProfileHandler = Handler(Looper.getMainLooper())
-    private val mProfileAccountChanged = Runnable { onProfileAccountChanged() }
-    private val mProfileReload = Runnable { refresh(false) }
-    private var mProfileAccounts: ProfileDataCacheAccounts? = null
-    private var mProfileRequest: ProfileDataCache.Request? = null
-    private var mProfileDataGeneration = -1L
-    private var mRenderedProfileVersion = 0L
-    private var mSignatureEditGeneration = -1L
-    private var mProfileHostBound = false
-    private var mProfileHostActive = false
-    private var mForceProfileRefresh = false
+    private var profileAccounts: ProfileDataCacheAccounts? = null
+    private var activeRequest: ProfileDataCache.Request? = null
+    private var dataGeneration = -1L
+    private var renderedProfileVersion = 0L
+    private var signatureEditGeneration = -1L
+    private var hostBound = false
+    private var hostActive = false
+    private var forceRefresh = false
 
-    private var mAiSummaryDialog: AiSummaryDialog? = null
+    private var aiSummaryDialog: AiSummaryDialog? = null
+    private var params: String? = null
+    private var profileOwner: ProfileActionOwner? = null
+    private var blacklistTarget: String? = null
+    private var blacklistWasBlocked = false
 
-    private var mParams: String? = null
+    private var loadTask: JsonProfileLoadTask? = null
+    private var ownedTask: ProfileOwnedTask? = null
+    private var uiState by mutableStateOf(ClassicProfileUiState())
 
-    private var mProfileOwner: ProfileActionOwner? = null
-    private var mBlacklistTarget: String? = null
-    private var mBlacklistWasBlocked = false
-
-    private var mProfileLoadTask: JsonProfileLoadTask? = null
-    private var mProfileOwnedTask: ProfileOwnedTask? = null
-
-    private var mUiState by mutableStateOf(ClassicProfileUiState())
+    private val isAlive: Boolean get() = !isFinishing && !isDestroyed
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
         setComposeEnabled(true)
         super.onCreate(savedInstanceState)
-        mProfileAccounts = ProfileDataCacheAccounts.getInstance()
-        if (savedInstanceState != null &&
-            mProfileDataCache.processInstanceId == savedInstanceState.getString(STATE_CACHE_INSTANCE)
-        ) {
-            mSignatureEditGeneration = savedInstanceState.getLong(STATE_SIGNATURE_EDIT, -1L)
+        profileAccounts = ProfileDataCacheAccounts.getInstance()
+        if (savedInstanceState != null && profileCache.processInstanceId == savedInstanceState.getString(STATE_CACHE_INSTANCE)) {
+            signatureEditGeneration = savedInstanceState.getLong(STATE_SIGNATURE_EDIT, -1L)
         }
 
-        val intent = intent
-        if (intent.hasExtra("uid")) {
-            val uid = intent.getStringExtra("uid")
-            mParams = "uid=$uid"
-        } else if (intent.hasExtra("username")) {
-            val userName = intent.getStringExtra("username")
-            if (userName != null && userName.startsWith("UID")) {
-                mParams = "uid=${userName.substring(3)}"
-            } else if (userName != null) {
-                mParams = "username=${StringUtils.encodeUrl(userName, "gbk")}"
-            }
-        }
-
-        if (isMiuixPage() && mParams != null && mParams!!.isNotEmpty() && !isCurrentUserTarget(intent)) {
-            setContentView(MiuixOtherProfileView.create(this, mParams!!, intent))
-            return
-        }
+        params = resolveQuery(intent)
 
         if (isMiuixPage()) {
+            val query = params
+            val isOther = !query.isNullOrEmpty() && !ProfileDataCacheAccounts.getInstance().isSelfTargetForRouting(query)
             setContent {
                 NgaMiuixTheme {
-                    MiuixSelfProfilePage(
-                        onBack = { onBackPressedDispatcher.onBackPressed() },
-                        onLogin = {
-                            AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(this)
-                        },
-                    )
+                    if (isOther) {
+                        MiuixMyProfileScreen(
+                            onLogin = {},
+                            profileTarget = MiuixMyProfileTarget(query, intent.getStringExtra("uid"), intent.getStringExtra("username")),
+                        )
+                    } else {
+                        MiuixSelfProfilePage(
+                            onBack = { onBackPressedDispatcher.onBackPressed() },
+                            onLogin = { AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(this) },
+                        )
+                    }
                 }
             }
             return
@@ -133,12 +121,9 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
 
         setContent {
             AppM3Theme {
-                val state = mUiState
+                val state = uiState
                 M3ScaffoldApp(topAppBarData = buildTopAppBarData(state)) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         ClassicProfileScreen(
                             uiState = state,
                             callbacks = ClassicProfileCallbacks(
@@ -154,85 +139,28 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
             }
         }
 
-        mProfileHostBound = true
-        mProfileHostActive = true
-        mProfileAccounts?.addListener(mProfileAccountChanged)
+        hostBound = true
+        hostActive = true
+        profileAccounts?.addListener(accountChangedListener)
         refresh(false)
     }
 
     private fun buildTopAppBarData(state: ClassicProfileUiState): TopAppBarData {
-        val barTitle = state.profile?.userName?.takeIf { it.isNotBlank() }
-            ?: intent?.getStringExtra("username")?.takeIf { it.isNotBlank() }
+        val barTitle = state.profile?.userName?.takeIf(String::isNotBlank)
+            ?: intent?.getStringExtra("username")?.takeIf(String::isNotBlank)
             ?: "个人资料"
         val options = buildList {
-            if (state.canSendMessage) {
-                add(
-                    OptionMenuData(
-                        title = getString(R.string.menu_send_msg),
-                        icon = R.drawable.btn_ic_mail,
-                        type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
-                        action = ::sendShortMessage,
-                    ),
-                )
-            }
+            if (state.canSendMessage) add(OptionMenuData(getString(R.string.menu_send_msg), icon = R.drawable.btn_ic_mail, type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW, action = ::sendShortMessage))
+            if (state.isLoaded) add(OptionMenuData(getString(R.string.ai_summary_profile_title), action = ::showAiSummary))
+            if (state.canToggleBlacklist) add(OptionMenuData(getString(if (state.isBlacklisted) R.string.cancel_ban_thisone else R.string.ban_thisone), action = ::banThisSB))
             if (state.isLoaded) {
-                add(
-                    OptionMenuData(
-                        title = getString(R.string.ai_summary_profile_title),
-                        action = ::showAiSummary,
-                    ),
-                )
+                add(OptionMenuData(getString(R.string.menu_search_post), action = { searchAuthorTopics(false) }))
+                add(OptionMenuData(getString(R.string.menu_search_reply), action = { searchAuthorTopics(true) }))
             }
-            if (state.canToggleBlacklist) {
-                add(
-                    OptionMenuData(
-                        title = getString(
-                            if (state.isBlacklisted) R.string.cancel_ban_thisone else R.string.ban_thisone,
-                        ),
-                        action = ::banThisSB,
-                    ),
-                )
-            }
-            if (state.isLoaded) {
-                add(
-                    OptionMenuData(
-                        title = getString(R.string.menu_search_post),
-                        action = ::searchPost,
-                    ),
-                )
-                add(
-                    OptionMenuData(
-                        title = getString(R.string.menu_search_reply),
-                        action = ::searchReply,
-                    ),
-                )
-            }
-            if (state.canModifyAvatar) {
-                add(
-                    OptionMenuData(
-                        title = "修改头像",
-                        action = ::startModifyAvatar,
-                    ),
-                )
-            }
-            add(
-                OptionMenuData(
-                    title = getString(R.string.menu_open_by_browser),
-                    action = { FunctionUtils.openUrlByDefaultBrowser(this@ProfileActivity, getUrl()) },
-                ),
-            )
-            add(
-                OptionMenuData(
-                    title = getString(R.string.menu_copy_url),
-                    action = { FunctionUtils.copyToClipboard(this@ProfileActivity, getUrl()) },
-                ),
-            )
-            add(
-                OptionMenuData(
-                    title = getString(R.string.refresh),
-                    action = { refresh() },
-                ),
-            )
+            if (state.canModifyAvatar) add(OptionMenuData("修改头像", action = ::startModifyAvatar))
+            add(OptionMenuData(getString(R.string.menu_open_by_browser), action = { FunctionUtils.openUrlByDefaultBrowser(this@ProfileActivity, getUrl()) }))
+            add(OptionMenuData(getString(R.string.menu_copy_url), action = { FunctionUtils.copyToClipboard(this@ProfileActivity, getUrl()) }))
+            add(OptionMenuData(getString(R.string.refresh), action = { refresh() }))
         }
         return TopAppBarData(title = barTitle).apply {
             navigationIcon = TopAppBarNavigationIcon.Back
@@ -243,16 +171,14 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     }
 
     private fun refresh(force: Boolean = true) {
-        if (!mProfileHostBound || isFinishing || isDestroyed) return
-        mProfileHandler.removeCallbacks(mProfileReload)
-        mForceProfileRefresh = mForceProfileRefresh || force
-        if (!mProfileHostActive) return
-        val accounts = mProfileAccounts ?: return
-        if (!mForceProfileRefresh && mRenderedProfileVersion != 0L && hasCurrentProfile()) {
-            val uid = accounts.getOwnedUid(mParams)
-            if (uid != null && uid == mProfileData?.uid &&
-                mRenderedProfileVersion == mProfileDataCache.ownedVersion(uid, accounts.getOwnedIdentity(uid))
-            ) {
+        if (!hostBound || !isAlive) return
+        profileHandler.removeCallbacks(reloadRunnable)
+        forceRefresh = forceRefresh || force
+        if (!hostActive) return
+        val accounts = profileAccounts ?: return
+        if (!forceRefresh && renderedProfileVersion != 0L && hasCurrentProfile()) {
+            val uid = accounts.getOwnedUid(params)
+            if (uid != null && uid == profileData?.uid && renderedProfileVersion == profileCache.ownedVersion(uid, accounts.getOwnedIdentity(uid))) {
                 syncProfileMenuState()
                 return
             }
@@ -261,46 +187,32 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
         retireProfileRequest()
         clearProfileData()
         if (!accounts.isReady) return
-        val owner = mProfileDataCache.login
-        val self = accounts.isSelfTarget(mParams)
-        val refreshRequested = mForceProfileRefresh
-        if (refreshRequested && self) mProfileDataCache.invalidate(owner)
-        mForceProfileRefresh = false
-        mProfileOwner = ProfileActionOwner.capture(accounts.currentUser)
-        mProfileDataGeneration = mProfileDataCache.generation()
-        val ownedUid = accounts.getOwnedUid(mParams)
+
+        val owner = profileCache.login
+        val self = accounts.isSelfTarget(params)
+        val refreshRequested = forceRefresh
+        if (refreshRequested && self) profileCache.invalidate(owner)
+        forceRefresh = false
+        profileOwner = ProfileActionOwner.capture(accounts.currentUser)
+        dataGeneration = profileCache.generation()
+
+        val ownedUid = accounts.getOwnedUid(params)
         val ownedIdentity = accounts.getOwnedIdentity(ownedUid)
         if (ownedUid != null) {
-            if (refreshRequested && !self) mProfileDataCache.invalidateOwned(ownedUid, ownedIdentity)
-            val cached = if (self && owner != null) {
-                mProfileDataCache.get(owner, owner.uid)
-            } else {
-                mProfileDataCache.getOwned(ownedUid, ownedIdentity)
-            }
-            if (cached != null) {
-                applyProfileData(cached)
-                return
-            }
+            if (refreshRequested && !self) profileCache.invalidateOwned(ownedUid, ownedIdentity)
+            val cached = if (self && owner != null) profileCache.get(owner, owner.uid) else profileCache.getOwned(ownedUid, ownedIdentity)
+            if (cached != null) { applyProfileData(cached); return }
         }
-        if (mParams.isNullOrEmpty()) return
-        val request = if (ownedUid != null && !self) {
-            mProfileDataCache.beginOwnedRequest(mParams, ownedUid, ownedIdentity)
-        } else {
-            mProfileDataCache.beginRequest(mParams, self)
-        }
-        mProfileRequest = request
+        if (params.isNullOrEmpty()) return
+        val request = if (ownedUid != null && !self) profileCache.beginOwnedRequest(params, ownedUid, ownedIdentity) else profileCache.beginRequest(params, self)
+        activeRequest = request
         if (ownedUid != null && !refreshRequested) {
-            mUiState = mUiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, errorMessage = null)
             accounts.restorePersistent(ownedUid, ownedIdentity) { _ ->
                 if (!isCurrentProfileRequest(request)) return@restorePersistent
-                // A newer write can win between the disk callback and the main thread.
-                val latest = mProfileDataCache.getOwned(ownedUid, ownedIdentity)
-                if (latest != null) {
-                    finishProfileRequest(request)
-                    applyProfileData(latest)
-                } else {
-                    startProfileNetworkRequest(request)
-                }
+                val latest = profileCache.getOwned(ownedUid, ownedIdentity)
+                if (latest != null) { finishProfileRequest(request); applyProfileData(latest) }
+                else startProfileNetworkRequest(request)
             }
         } else {
             startProfileNetworkRequest(request)
@@ -309,84 +221,52 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
 
     private fun startProfileNetworkRequest(request: ProfileDataCache.Request) {
         if (!isCurrentProfileRequest(request)) return
-        mUiState = mUiState.copy(isLoading = true, errorMessage = null)
+        uiState = uiState.copy(isLoading = true, errorMessage = null)
         val callback = object : OnHttpCallBack<ProfileData> {
-            override fun onSuccess(data: ProfileData) {
-                onProfileLoaded(request, data)
-            }
-
-            override fun onError(text: String?) {
-                onProfileLoadError(request, text)
-            }
-
-            override fun onError(msg: String?, t: Throwable?) {
-                onProfileLoadError(request, msg)
-            }
+            override fun onSuccess(data: ProfileData) = onProfileLoaded(request, data)
+            override fun onError(text: String?) = onProfileLoadError(request, text)
+            override fun onError(msg: String?, t: Throwable?) = onProfileLoadError(request, msg)
         }
         if (request.isSelfRequest && request.login == null) {
-            val held = mProfileAccounts?.getHeldUser(request.targetUid)
-            if (held == null) {
-                onProfileLoadError(request, getString(R.string.network_error))
-                return
-            }
-            mProfileOwnedTask = ProfileOwnedTask(callback).also {
-                it.execute(Utils.getNGAHost(), held.userId, held.cid)
-            }
+            val held = profileAccounts?.getHeldUser(request.targetUid)
+            if (held == null) { onProfileLoadError(request, getString(R.string.network_error)); return }
+            ownedTask = ProfileOwnedTask(callback).also { it.execute(Utils.getNGAHost(), held.userId, held.cid) }
         } else {
-            mProfileLoadTask = JsonProfileLoadTask(callback, true).also {
-                it.execute(mParams)
-            }
+            loadTask = JsonProfileLoadTask(callback, true).also { it.execute(params) }
         }
     }
 
     private fun retireProfileRequest() {
-        val request = mProfileRequest
-        mProfileRequest = null // Retire before cancel(), which may synchronously call back.
-        mProfileDataCache.retire(request)
-        if (mProfileLoadTask != null) {
-            val task = mProfileLoadTask
-            mProfileLoadTask = null
-            task?.cancel()
-        }
-        if (mProfileOwnedTask != null) {
-            val task = mProfileOwnedTask
-            mProfileOwnedTask = null
-            task?.cancel()
-        }
-        if (mUiState.isLoading) {
-            mUiState = mUiState.copy(isLoading = false)
-        }
+        val request = activeRequest
+        activeRequest = null
+        profileCache.retire(request)
+        loadTask?.also { loadTask = null; it.cancel() }
+        ownedTask?.also { ownedTask = null; it.cancel() }
+        if (uiState.isLoading) uiState = uiState.copy(isLoading = false)
     }
 
     private fun clearProfileData() {
-        mProfileData = null
-        mProfileOwner = null
-        mProfileDataGeneration = -1L
-        mRenderedProfileVersion = 0L
-        mBlacklistTarget = null
-        mUiState = ClassicProfileUiState()
+        profileData = null; profileOwner = null; dataGeneration = -1L; renderedProfileVersion = 0L; blacklistTarget = null
+        uiState = ClassicProfileUiState()
         syncProfileMenuState()
     }
 
     private fun syncProfileMenuState() {
         val loaded = hasCurrentProfile()
         val self = isCurrentProfile()
-        mBlacklistTarget = null
+        blacklistTarget = null
         var banVisible = false
         var isBanned = false
-        val profile = mProfileData
+        val profile = profileData
         if (loaded && profile != null) {
             val um = UserManagerImpl.getInstance()
             val ban = um.checkBlackList(profile.uid)
             val visible = BlacklistPolicy.canToggle(profile.uid, um.userId, ban)
-            if (visible) {
-                mBlacklistTarget = profile.uid
-                mBlacklistWasBlocked = ban
-            }
+            if (visible) { blacklistTarget = profile.uid; blacklistWasBlocked = ban }
             banVisible = visible
             isBanned = ban
         }
-        mUiState = mUiState.copy(
+        uiState = uiState.copy(
             isLoaded = loaded,
             isSelf = self,
             canSendMessage = loaded && !self,
@@ -397,78 +277,58 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     }
 
     private fun onProfileAccountChanged() {
-        if (!mProfileHostBound || isDestroyed) return
-        mProfileHandler.removeCallbacks(mProfileReload)
+        if (!hostBound || isDestroyed) return
+        profileHandler.removeCallbacks(reloadRunnable)
         dismissAiSummary()
         retireProfileRequest()
-        clearProfileData() // Do not leave an old account's private fields visible while settling.
-        if (mProfileHostActive) mProfileHandler.post(mProfileReload)
+        clearProfileData()
+        if (hostActive) profileHandler.post(reloadRunnable)
     }
 
     override fun onStart() {
         super.onStart()
-        if (mProfileHostBound && !mProfileHostActive) {
-            mProfileHostActive = true
-            refresh(false)
-        }
+        if (hostBound && !hostActive) { hostActive = true; refresh(false) }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (mProfileHostBound) {
-            syncProfileMenuState()
-        }
-    }
-
-    override fun onPause() {
-        dismissAiSummary()
-        super.onPause()
-    }
+    override fun onResume() { super.onResume(); if (hostBound) syncProfileMenuState() }
+    override fun onPause() { dismissAiSummary(); super.onPause() }
 
     override fun onStop() {
-        mProfileHostActive = false
-        mProfileHandler.removeCallbacks(mProfileReload)
+        hostActive = false
+        profileHandler.removeCallbacks(reloadRunnable)
         retireProfileRequest()
         super.onStop()
     }
 
     override fun onDestroy() {
         dismissAiSummary()
-        mProfileHostActive = false
-        mProfileHandler.removeCallbacks(mProfileReload)
+        hostActive = false
+        profileHandler.removeCallbacks(reloadRunnable)
         retireProfileRequest()
-        mProfileAccounts?.removeListener(mProfileAccountChanged)
-        mProfileHostBound = false
+        profileAccounts?.removeListener(accountChangedListener)
+        hostBound = false
         super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        // No profile DTO or credentials enter saved state. A process marker prevents generation
-        // collisions if Android recreates the parent of an editor after process death.
-        outState.putString(STATE_CACHE_INSTANCE, mProfileDataCache.processInstanceId)
-        outState.putLong(STATE_SIGNATURE_EDIT, mSignatureEditGeneration)
+        outState.putString(STATE_CACHE_INSTANCE, profileCache.processInstanceId)
+        outState.putLong(STATE_SIGNATURE_EDIT, signatureEditGeneration)
         super.onSaveInstanceState(outState)
     }
 
-    protected fun getUrl(): String {
-        val query = mParams ?: mProfileData?.uid?.let { "uid=$it" }.orEmpty()
-        return "http://bbs.ngacn.cc/nuke.php?func=ucp&$query"
-    }
+    protected fun getUrl(): String =
+        "http://bbs.ngacn.cc/nuke.php?func=ucp&${params ?: profileData?.uid?.let { "uid=$it" }.orEmpty()}"
 
     fun startChangeSignActivity() {
         if (!isCurrentProfile()) return
-        val profile = mProfileData ?: return
-        val intent = Intent().apply {
-            putExtra("prefix", profile.sign)
-            setClass(this@ProfileActivity, PhoneConfiguration.getInstance().signPostActivityClass)
-        }
+        val profile = profileData ?: return
+        val intent = Intent(this, PhoneConfiguration.getInstance().signPostActivityClass).putExtra("prefix", profile.sign)
         @Suppress("DEPRECATION")
         startActivityForResult(intent, REQUEST_CODE_CHANGE_SIGN)
     }
 
     private fun openAvatarDialog() {
-        if (!hasCurrentProfile()) return
-        val profile = mProfileData ?: return
+        val profile = currentProfileOrNull() ?: return
         val bundle = Bundle().apply {
             putString("name", profile.userName)
             putString("url", FunctionUtils.parseAvatarUrl(profile.avatarUrl))
@@ -477,23 +337,21 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     }
 
     private fun openAdminForum(fid: String) {
-        if (!hasCurrentProfile() || fid.isBlank()) return
-        val intent = Intent(this, TopicListActivity::class.java)
-            .setData(Uri.parse("http://nga.178.com/thread.php?fid=$fid"))
-        startActivity(intent)
+        if (hasCurrentProfile() && fid.isNotBlank()) {
+            startActivity(Intent(this, TopicListActivity::class.java).setData(Uri.parse("http://nga.178.com/thread.php?fid=$fid")))
+        }
     }
 
     fun banThisSB() {
-        if (!hasCurrentProfile()) return
-        val profile = mProfileData ?: return
+        val profile = currentProfileOrNull() ?: return
         val um = UserManagerImpl.getInstance()
-        val uid = mBlacklistTarget
-        mBlacklistTarget = null
-        if (uid == null || uid != profile.uid || um.checkBlackList(uid) != mBlacklistWasBlocked) {
+        val uid = blacklistTarget
+        blacklistTarget = null
+        if (uid == null || uid != profile.uid || um.checkBlackList(uid) != blacklistWasBlocked) {
             syncProfileMenuState()
             return
         }
-        if (mBlacklistWasBlocked) {
+        if (blacklistWasBlocked) {
             um.removeFromBlackList(uid)
             if (!um.checkBlackList(uid)) ToastUtils.success(R.string.remove_from_blacklist_success)
         } else if (BlacklistPolicy.canAdd(uid, um.userId)) {
@@ -503,80 +361,58 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
         syncProfileMenuState()
     }
 
+    private fun currentProfileOrNull(): ProfileData? = profileData?.takeIf { hasCurrentProfile() }
+
     private fun hasCurrentProfile(): Boolean {
-        val accounts = mProfileAccounts
-        return mProfileData != null && mProfileOwner != null && !isFinishing && !isDestroyed &&
-            accounts != null && accounts.isReady &&
-            mProfileDataGeneration == mProfileDataCache.generation() &&
-            mProfileOwner!!.sameSession(accounts.currentUser)
+        val accounts = profileAccounts ?: return false
+        return profileData != null && profileOwner != null && isAlive && accounts.isReady &&
+            dataGeneration == profileCache.generation() && profileOwner!!.sameSession(accounts.currentUser)
     }
 
     private fun isCurrentProfile(): Boolean =
-        hasCurrentProfile() && BlacklistPolicy.isSelf(
-            mProfileData?.uid,
-            UserManagerImpl.getInstance().userId,
-        )
+        hasCurrentProfile() && BlacklistPolicy.isSelf(profileData?.uid, UserManagerImpl.getInstance().userId)
 
     private fun startModifyAvatar() {
-        if (!isCurrentProfile()) return
-        AvatarChangeFlow.start(this, profileDataRefreshAfterEdit())
+        if (isCurrentProfile()) AvatarChangeFlow.start(this, profileDataRefreshAfterEdit())
     }
 
     private fun sendShortMessage() {
-        if (!hasCurrentProfile() || isCurrentProfile()) return
-        val profile = mProfileData ?: return
-        AppRouter
-            .build(ARouterConstants.ACTIVITY_MESSAGE_POST)
+        if (isCurrentProfile()) return
+        val profile = currentProfileOrNull() ?: return
+        AppRouter.build(ARouterConstants.ACTIVITY_MESSAGE_POST)
             .withString("to", profile.userName)
             .withString(ParamKey.KEY_ACTION, "new")
             .withString("messagemode", "yes")
             .navigation(this)
     }
 
-    private fun searchPost() {
-        if (!hasCurrentProfile()) return
-        val profile = mProfileData ?: return
+    private fun searchAuthorTopics(searchReply: Boolean) {
+        val profile = currentProfileOrNull() ?: return
         val authorId = profile.uid?.toIntOrNull() ?: return
-        val intent = Intent(this, PhoneConfiguration.getInstance().topicActivityClass).apply {
+        startActivity(Intent(this, PhoneConfiguration.getInstance().topicActivityClass).apply {
             putExtra(ParamKey.KEY_AUTHOR_ID, authorId)
             putExtra(ParamKey.KEY_AUTHOR, profile.userName)
-        }
-        startActivity(intent)
-    }
-
-    private fun searchReply() {
-        if (!hasCurrentProfile()) return
-        val profile = mProfileData ?: return
-        val authorId = profile.uid?.toIntOrNull() ?: return
-        val intent = Intent(this, PhoneConfiguration.getInstance().topicActivityClass).apply {
-            putExtra(ParamKey.KEY_AUTHOR_ID, authorId)
-            putExtra(ParamKey.KEY_SEARCH_POST, 1)
-            putExtra(ParamKey.KEY_AUTHOR, profile.userName)
-        }
-        startActivity(intent)
+            if (searchReply) putExtra(ParamKey.KEY_SEARCH_POST, 1)
+        })
     }
 
     private fun showAiSummary() {
-        val profile = mProfileData
-        if (profile == null || isFinishing || isDestroyed) return
+        val profile = profileData ?: return
+        if (!isAlive) return
         dismissAiSummary()
-        val uid = profile.uid
-        val userName = profile.userName
-        mAiSummaryDialog = AiSummaryDialog.showProfile(this, uid, userName) {
-            if (mProfileData == null || isFinishing || isDestroyed) null else "profile:${mProfileData?.uid}"
+        aiSummaryDialog = AiSummaryDialog.showProfile(this, profile.uid, profile.userName) {
+            if (profileData == null || !isAlive) null else "profile:${profileData?.uid}"
         }
     }
 
-    private fun dismissAiSummary() {
-        mAiSummaryDialog?.dismiss()
-        mAiSummaryDialog = null
-    }
+    private fun dismissAiSummary() { aiSummaryDialog?.dismiss(); aiSummaryDialog = null }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun startActivityForResult(intent: Intent, requestCode: Int) {
-        val generation = if (isCurrentProfile()) mProfileDataGeneration else -1L
-        if (requestCode == REQUEST_CODE_CHANGE_SIGN) mSignatureEditGeneration = generation
+        if (requestCode == REQUEST_CODE_CHANGE_SIGN) {
+            signatureEditGeneration = if (isCurrentProfile()) dataGeneration else -1L
+        }
         super.startActivityForResult(intent, requestCode)
     }
 
@@ -584,8 +420,8 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQUEST_CODE_CHANGE_SIGN) {
-            val editGeneration = mSignatureEditGeneration
-            mSignatureEditGeneration = -1L
+            val editGeneration = signatureEditGeneration
+            signatureEditGeneration = -1L
             if (resultCode == Activity.RESULT_OK && isSameLoginGeneration(editGeneration)) {
                 invalidateProfileDataAndRefresh()
             }
@@ -594,72 +430,47 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     }
 
     private fun isSameLoginGeneration(generation: Long): Boolean {
-        val accounts = mProfileAccounts
-        return accounts != null && accounts.isReady &&
-            mProfileDataCache.isSameLoginGeneration(generation) &&
-            accounts.isSelfTarget(mParams)
+        val accounts = profileAccounts ?: return false
+        return accounts.isReady && profileCache.isSameLoginGeneration(generation) && accounts.isSelfTarget(params)
     }
 
-    /** The system picker may stop and restart this Activity, replacing its request owner. */
     internal fun profileDataRefreshAfterEdit(): Runnable {
-        val generation = if (isCurrentProfile()) mProfileDataGeneration else -1L
-        val owner = mProfileOwner
-        return object : Runnable {
-            private var completed = false
-
-            override fun run() {
-                if (completed) return
-                completed = true
-                val accounts = mProfileAccounts
-                if (owner != null && accounts != null && isSameLoginGeneration(generation) &&
-                    owner.sameSession(accounts.currentUser)
-                ) {
-                    invalidateProfileDataAndRefresh()
-                }
+        val generation = if (isCurrentProfile()) dataGeneration else -1L
+        val owner = profileOwner
+        var completed = false
+        return Runnable {
+            if (completed) return@Runnable
+            completed = true
+            val accounts = profileAccounts
+            if (owner != null && accounts != null && isSameLoginGeneration(generation) && owner.sameSession(accounts.currentUser)) {
+                invalidateProfileDataAndRefresh()
             }
         }
     }
 
-    /** Success-only edit invalidation; a stopped parent fetches on its next START. */
     fun invalidateProfileDataAndRefresh() {
-        val accounts = mProfileAccounts
-        if (!mProfileHostBound || isFinishing || isDestroyed ||
-            accounts == null || !accounts.isSelfTarget(mParams)
-        ) {
-            return
-        }
-        val owner = mProfileDataCache.login
-        mProfileDataCache.invalidate(owner)
+        val accounts = profileAccounts ?: return
+        if (!hostBound || !isAlive || !accounts.isSelfTarget(params)) return
+        profileCache.invalidate(profileCache.login)
         retireProfileRequest()
         clearProfileData()
         refresh(false)
     }
 
-    override fun onError(text: String?) {
-        onProfileLoadError(mProfileRequest, text)
-    }
-
-    override fun onSuccess(data: ProfileData) {
-        onProfileLoaded(mProfileRequest, data)
-    }
-
     private fun isCurrentProfileRequest(request: ProfileDataCache.Request?): Boolean {
-        val accounts = mProfileAccounts
-        return request != null && request === mProfileRequest && mProfileHostActive &&
-            !isFinishing && !isDestroyed && accounts != null &&
-            accounts.isReady && mProfileDataCache.isCurrent(request)
+        val accounts = profileAccounts ?: return false
+        return request != null && request === activeRequest && hostActive && isAlive &&
+            accounts.isReady && profileCache.isCurrent(request)
     }
 
     private fun onProfileLoaded(request: ProfileDataCache.Request?, data: ProfileData?) {
         if (!isCurrentProfileRequest(request) || request == null) return
-        if (data == null || !mProfileDataCache.accepts(request, data.uid) ||
-            data.userName.isNullOrBlank()
-        ) {
+        if (data == null || !profileCache.accepts(request, data.uid) || data.userName.isNullOrBlank()) {
             onProfileLoadError(request, getString(R.string.network_error))
             return
         }
-        if (request.isSelfRequest && !mProfileDataCache.put(request, data)) {
-            val newest = mProfileDataCache.getOwned(request.targetUid, request.identity)
+        if (request.isSelfRequest && !profileCache.put(request, data)) {
+            val newest = profileCache.getOwned(request.targetUid, request.identity)
             finishProfileRequest(request)
             applyProfileData(newest ?: data)
             return
@@ -671,51 +482,35 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     private fun onProfileLoadError(request: ProfileDataCache.Request?, text: String?) {
         if (!isCurrentProfileRequest(request)) return
         finishProfileRequest(request)
-        val message = text?.takeIf { it.isNotBlank() } ?: getString(R.string.network_error)
-        mUiState = mUiState.copy(isLoading = false, errorMessage = message)
+        val message = text?.takeIf(String::isNotBlank) ?: getString(R.string.network_error)
+        uiState = uiState.copy(isLoading = false, errorMessage = message)
         ActivityUtils.showToast(message)
     }
 
     private fun finishProfileRequest(request: ProfileDataCache.Request?) {
-        if (request !== mProfileRequest) return
-        mProfileRequest = null
-        mProfileLoadTask = null
-        mProfileOwnedTask = null
-        mProfileDataCache.retire(request)
-        if (mUiState.isLoading) {
-            mUiState = mUiState.copy(isLoading = false)
-        }
+        if (request !== activeRequest) return
+        activeRequest = null; loadTask = null; ownedTask = null
+        profileCache.retire(request)
+        if (uiState.isLoading) uiState = uiState.copy(isLoading = false)
     }
 
     private fun applyProfileData(data: ProfileData?) {
-        val accounts = mProfileAccounts ?: return
-        if (data == null || !mProfileHostBound || !mProfileHostActive || isFinishing || isDestroyed ||
-            !accounts.isReady || mProfileDataGeneration != mProfileDataCache.generation()
-        ) {
-            return
-        }
-        if (mProfileData == null || data.uid != mProfileData?.uid) {
-            dismissAiSummary()
-        }
-        val uid = accounts.getOwnedUid(mParams)
-        mRenderedProfileVersion = if (uid != null && uid == data.uid) {
-            mProfileDataCache.ownedVersion(uid, accounts.getOwnedIdentity(uid))
-        } else {
-            0L
-        }
+        val accounts = profileAccounts ?: return
+        if (data == null || !hostBound || !hostActive || !isAlive || !accounts.isReady || dataGeneration != profileCache.generation()) return
+        if (profileData == null || data.uid != profileData?.uid) dismissAiSummary()
+        val uid = accounts.getOwnedUid(params)
+        renderedProfileVersion = if (uid != null && uid == data.uid) profileCache.ownedVersion(uid, accounts.getOwnedIdentity(uid)) else 0L
         val copied = ProfileDataCache.copy(data) ?: return
-        mProfileData = copied
+        profileData = copied
         val avatarUrl = FunctionUtils.parseAvatarUrl(copied.avatarUrl)
-        val profileUid = copied.uid
-        if (!profileUid.isNullOrEmpty() && !avatarUrl.isNullOrEmpty()) {
-            AccountUserManager.setAvatarUrl(profileUid, avatarUrl)
-        }
-        mUiState = mUiState.copy(
+        val copiedUid = copied.uid
+        if (!copiedUid.isNullOrEmpty() && !avatarUrl.isNullOrEmpty()) AccountUserManager.setAvatarUrl(copiedUid, avatarUrl)
+        uiState = uiState.copy(
             profile = copied,
             avatarUrl = avatarUrl,
             isLoading = false,
             errorMessage = null,
-            contentVersion = mUiState.contentVersion + 1L,
+            contentVersion = uiState.contentVersion + 1L,
         )
         syncProfileMenuState()
     }
@@ -723,54 +518,27 @@ class ProfileActivity : BaseActivity(), OnHttpCallBack<ProfileData> {
     override fun isMiuixPage(): Boolean = isMiuixStyle
 
     companion object {
-        private const val TAG = "ProfileActivity"
         private const val STATE_CACHE_INSTANCE = "profile.data.cache.instance"
         private const val STATE_SIGNATURE_EDIT = "profile.data.signature.edit"
         private const val REQUEST_CODE_CHANGE_SIGN = 321
 
-        private fun isCurrentUserTarget(intent: Intent?): Boolean {
-            if (intent == null) return false
-            if (intent.hasExtra("uid")) {
-                val targetUid = intent.getStringExtra("uid")
-                return targetUid != null && ProfileDataCacheAccounts.getInstance()
-                    .isSelfTargetForRouting("uid=$targetUid")
-            }
-            val target = intent.getStringExtra("username")
-            if (target.isNullOrEmpty()) return false
-            val query = if (target.startsWith("UID")) {
-                "uid=${target.substring(3)}"
-            } else {
-                "username=${StringUtils.encodeUrl(target, "gbk")}"
-            }
-            return ProfileDataCacheAccounts.getInstance().isSelfTargetForRouting(query)
+        private fun resolveQuery(intent: Intent?): String? {
+            if (intent == null) return null
+            if (intent.hasExtra("uid")) return "uid=${intent.getStringExtra("uid")}"
+            val userName = intent.getStringExtra("username") ?: return null
+            return if (userName.startsWith("UID")) "uid=${userName.substring(3)}" else "username=${StringUtils.encodeUrl(userName, "gbk")}"
         }
     }
 }
 
 @Composable
-private fun MiuixSelfProfilePage(
-    onBack: () -> Unit,
-    onLogin: () -> Unit,
-) {
+private fun MiuixSelfProfilePage(onBack: () -> Unit, onLogin: () -> Unit) {
     val accountState by AccountUserManager.accountState.collectAsState()
-    val activeUser = accountState.activeUser
-    val pageTitle = activeUser?.nickName?.takeIf { it.isNotBlank() } ?: "个人资料"
-    MiuixPage(
-        title = pageTitle,
-        navIcon = MiuixNavIcon.Back,
-        onNavigationClick = onBack,
-        captureContentForBlur = false,
-    ) { page ->
-        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val bottomPadding = maxOf(page.padding.calculateBottomPadding(), navBottom)
+    val pageTitle = accountState.activeUser?.nickName?.takeIf(String::isNotBlank) ?: "个人资料"
+    MiuixPage(title = pageTitle, navIcon = MiuixNavIcon.Back, onNavigationClick = onBack, captureContentForBlur = false) { page ->
+        val bottomPadding = maxOf(page.padding.calculateBottomPadding(), WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
         CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides page.padding.calculateTopPadding()) {
-            MiuixMyProfileScreen(
-                modifier = page.scrollModifier,
-                onLogin = onLogin,
-                active = true,
-                contentBottomPadding = bottomPadding,
-                profileTarget = null,
-            )
+            MiuixMyProfileScreen(modifier = page.scrollModifier, onLogin = onLogin, active = true, contentBottomPadding = bottomPadding, profileTarget = null)
         }
     }
 }

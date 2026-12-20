@@ -118,13 +118,4 @@ class NgaDeepLinkParserTest {
         assertNull(NgaDeepLinkParser.parse("https://bbs.nga.cn/index.php"))
         assertNull(NgaDeepLinkParser.parse("https://bbs.nga.cn/read.php"))
     }
-
-    @Test
-    fun adaptiveSplitPolicyEnforcesExactWidthAndShortSideBoundaries() {
-        assertTrue(AdaptiveSplitPolicy.isTwoPaneEligible(widthDp = 840, heightDp = 600))
-        assertFalse(AdaptiveSplitPolicy.isTwoPaneEligible(widthDp = 839, heightDp = 600))
-        assertFalse(AdaptiveSplitPolicy.isTwoPaneEligible(widthDp = 840, heightDp = 599))
-        assertTrue(AdaptiveSplitPolicy.isTwoPaneEligible(widthDp = 1280, heightDp = 800))
-        assertFalse(AdaptiveSplitPolicy.isTwoPaneEligible(widthDp = 600, heightDp = 840))
-    }
 }

@@ -204,7 +204,6 @@ class AiSummaryDialog private constructor(
     }
 
     companion object {
-        @JvmStatic
         fun showFloor(
             context: Context,
             input: FloorSummaryInput,
@@ -233,7 +232,6 @@ class AiSummaryDialog private constructor(
             currentTarget: () -> String?,
         ): AiSummaryDialog = showFloor(context, input, Supplier { currentTarget() })
 
-        @JvmStatic
         fun showProfile(
             context: Context,
             uid: String?,

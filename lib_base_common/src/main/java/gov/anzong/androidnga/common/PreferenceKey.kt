@@ -19,7 +19,6 @@ object PreferenceKey {
 
     @Deprecated("")
     @Suppress("DEPRECATION")
-    @JvmField
     val PERFERENCE: String = PreferenceManager.getDefaultSharedPreferencesName(ContextUtils.getContext())
 
     const val DOWNLOAD_IMG_QUALITY_NO_WIFI = "download_img_quality_without_wifi"

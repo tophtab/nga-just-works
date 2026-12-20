@@ -154,7 +154,6 @@ object TopicTitleHelper {
         }
     }
 
-    @JvmStatic
     fun handleTitleFormat(entry: ThreadPageInfo): CharSequence {
         val title = StringUtils.removeBrTag(StringUtils.unEscapeHtml(entry.subject.orEmpty()).orEmpty()).orEmpty()
         val builder = SpannableStringBuilder(title)

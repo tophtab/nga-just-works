@@ -257,7 +257,6 @@ class NotificationController private constructor() {
         private const val NOTIFICATION_NAME = "NGA_CLIENT"
         private const val DELAY_TIME = 30 * 1000
 
-        @JvmStatic
         fun getInstance(): NotificationController = SingleTonHolder.sInstance
     }
 }

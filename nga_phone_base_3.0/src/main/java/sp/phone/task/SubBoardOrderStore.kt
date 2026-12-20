@@ -28,9 +28,9 @@ class SubBoardOrderStore(
     }
 
     class Scope(
-        @JvmField val uid: String?,
-        @JvmField val parentFid: Int,
-        @JvmField val parentStid: Int,
+        val uid: String?,
+        val parentFid: Int,
+        val parentStid: Int,
     ) {
         fun isValid(): Boolean = !uid.isNullOrEmpty() && (parentFid != 0 || parentStid != 0)
 
@@ -155,7 +155,6 @@ class SubBoardOrderStore(
     }
 
     companion object {
-        @JvmStatic
         fun getInstance(): SubBoardOrderStore = Holder.INSTANCE
     }
 }

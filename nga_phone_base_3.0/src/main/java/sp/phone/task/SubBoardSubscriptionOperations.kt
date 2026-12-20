@@ -75,10 +75,8 @@ object SubBoardSubscriptionOperations {
     private var observingAccounts = false
     private var reconciliationPosted = false
 
-    @JvmStatic
     fun session(): Session = captureSession()
 
-    @JvmStatic
     fun isCurrent(session: Session?): Boolean = session != null && captureSession() === session
 
     private fun sameAccount(session: Session?, user: User?, selected: Boolean): Boolean =
@@ -136,13 +134,11 @@ object SubBoardSubscriptionOperations {
         }
     }
 
-    @JvmStatic
     fun observe(session: Session?, parent: Int, observer: Observer?) {
         unobserve(observer)
         observers.add(Registration(session, parent, observer))
     }
 
-    @JvmStatic
     fun unobserve(observer: Observer?) {
         observers.removeAll { it.observer.get() == null || it.observer.get() === observer }
     }
@@ -157,7 +153,6 @@ object SubBoardSubscriptionOperations {
         observers.removeAll { it.observer.get() == null }
     }
 
-    @JvmStatic
     fun begin(session: Session?, parent: Int, board: SubBoard): SubBoardSubscriptionState.Change? {
         if (!isCurrent(session)) return null
         val key = Key(session, parent, board)
@@ -174,13 +169,11 @@ object SubBoardSubscriptionOperations {
         return change
     }
 
-    @JvmStatic
     fun pending(session: Session?, parent: Int, board: SubBoard): Boolean {
         val entry = entries[Key(session, parent, board)]
         return entry != null && entry.token != null
     }
 
-    @JvmStatic
     fun hasPending(session: Session?, parent: Int): Boolean {
         if (!isCurrent(session)) return false
         for ((key, value) in entries) {
@@ -189,7 +182,6 @@ object SubBoardSubscriptionOperations {
         return false
     }
 
-    @JvmStatic
     fun checked(session: Session?, parent: Int, board: SubBoard): Boolean {
         if (!isCurrent(session)) return board.isChecked
         val entry = entries[Key(session, parent, board)] ?: return board.isChecked
@@ -197,7 +189,6 @@ object SubBoardSubscriptionOperations {
         return if (entry.token == null) entry.confirmed else entry.target
     }
 
-    @JvmStatic
     fun projectConfirmed(session: Session?, parent: Int, boards: List<SubBoard?>?) {
         if (boards == null || !isCurrent(session)) return
         for (board in boards) {
@@ -208,7 +199,6 @@ object SubBoardSubscriptionOperations {
     }
 
     /** Navigation may project targets in fresh real Parcelables; RESULT_OK only gets confirmed. */
-    @JvmStatic
     fun snapshot(
         session: Session?,
         parent: Int,
@@ -240,7 +230,6 @@ object SubBoardSubscriptionOperations {
         return copies
     }
 
-    @JvmStatic
     fun callback(
         session: Session?,
         parent: Int,
@@ -260,7 +249,6 @@ object SubBoardSubscriptionOperations {
         }
     }
 
-    @JvmStatic
     fun complete(
         session: Session?,
         parent: Int,

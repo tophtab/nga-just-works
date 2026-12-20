@@ -22,13 +22,10 @@ import sp.phone.util.ActivityUtils
  */
 abstract class BaseFragment : Fragment() {
 
-    @JvmField
     protected var mActivity: BaseActivity? = null
 
-    @JvmField
     protected var mToast: Toast? = null
 
-    @JvmField
     protected var mConfig: PhoneConfiguration = PhoneConfiguration.getInstance()
 
     private var mTitleId: Int = 0

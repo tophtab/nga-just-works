@@ -18,7 +18,6 @@ object EmoticonOrderStore {
 
     private const val PREF_KEY_PREFIX = "key_emoticon_order_"
 
-    @JvmStatic
     fun prefKey(categoryId: String): String {
         return PREF_KEY_PREFIX + categoryId
     }
@@ -29,7 +28,6 @@ object EmoticonOrderStore {
      * @return 对 `EMOTICON_URL[categoryIndex]` 的下标排列；
      *         无自定义数据或数据损坏时返回内置顺序；分类下标越界时返回空数组
      */
-    @JvmStatic
     fun loadOrder(categoryIndex: Int): IntArray {
         val defaultFileNames = EmoticonUtils.getFileNames(categoryIndex)
         if (defaultFileNames.isEmpty()) {
@@ -48,7 +46,6 @@ object EmoticonOrderStore {
     /**
      * 保存某分类的展示顺序。顺序等于内置顺序时删除该项，保持「未自定义不落盘」。
      */
-    @JvmStatic
     fun saveOrder(categoryIndex: Int, order: IntArray?) {
         val defaultFileNames = EmoticonUtils.getFileNames(categoryIndex)
         if (defaultFileNames.isEmpty() || order == null) {
@@ -65,7 +62,6 @@ object EmoticonOrderStore {
     /**
      * 清除所有分类的自定义顺序，恢复内置顺序。
      */
-    @JvmStatic
     fun resetAll() {
         val editor = PreferenceUtils.edit()
         for (label in EmoticonUtils.EMOTICON_LABEL) {

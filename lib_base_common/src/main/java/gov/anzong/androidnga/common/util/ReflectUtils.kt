@@ -2,7 +2,6 @@ package gov.anzong.androidnga.common.util
 
 object ReflectUtils {
 
-    @JvmStatic
     fun invokeMethod(
         clz: Class<*>,
         obj: Any?,
@@ -28,12 +27,10 @@ object ReflectUtils {
         return null
     }
 
-    @JvmStatic
     fun invokeMethod(clz: Class<*>, obj: Any?, methodName: String): Any? {
         return invokeMethod(clz, obj, methodName, null, null)
     }
 
-    @JvmStatic
     fun invokeMethod(clz: Class<*>, methodName: String): Any? {
         return invokeMethod(clz, null, methodName, null, null)
     }

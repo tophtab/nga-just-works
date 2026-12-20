@@ -28,7 +28,6 @@ import androidx.compose.ui.viewinterop.AndroidView
  * compiles a `@Composable` lambda parameter as Function0 while this library exports the
  * transformed Function2(Composer, Int), which fails at runtime with NoSuchMethodError.
  */
-@JvmOverloads
 fun miuixViewShell(
     activity: Activity,
     classicRoot: View,

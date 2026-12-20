@@ -21,12 +21,10 @@ object ContextUtils {
 
     private var sResumedActivity: Activity? = null
 
-    @JvmStatic
     fun getContext(): Context {
         return sResumedActivity ?: sApplication!!
     }
 
-    @JvmStatic
     fun setApplication(application: Application) {
         sApplication = application
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
@@ -61,44 +59,36 @@ object ContextUtils {
         })
     }
 
-    @JvmStatic
     fun getApplication(): Application? {
         return sApplication
     }
 
-    @JvmStatic
     fun getDrawable(@DrawableRes id: Int): Drawable? {
         return ContextCompat.getDrawable(getContext(), id)
     }
 
-    @JvmStatic
     @ColorInt
     fun getColor(@ColorRes id: Int): Int {
         return ContextCompat.getColor(getContext(), id)
     }
 
-    @JvmStatic
     fun getString(@StringRes id: Int): String {
         return getContext().getString(id)
     }
 
-    @JvmStatic
     fun getDimension(@DimenRes id: Int): Int {
         return getContext().resources.getDimensionPixelSize(id)
     }
 
-    @JvmStatic
     fun getResources(): Resources {
         return getContext().resources
     }
 
     @Suppress("DEPRECATION")
-    @JvmStatic
     fun getDefaultSharedPreferences(): SharedPreferences {
         return PreferenceManager.getDefaultSharedPreferences(getContext())
     }
 
-    @JvmStatic
     fun getSharedPreferences(name: String): SharedPreferences {
         return getContext().getSharedPreferences(name, Context.MODE_PRIVATE)
     }

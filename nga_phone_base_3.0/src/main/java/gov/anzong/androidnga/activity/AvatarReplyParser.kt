@@ -7,7 +7,6 @@ import com.alibaba.fastjson2.JSONObject
 object AvatarReplyParser {
     const val SUCCESS: String = "操作成功 你可能需要重新登录以显示新的头像"
 
-    @JvmStatic
     fun isSuccess(body: String?): Boolean {
         if (body == null) return false
         var payload = body.replace("/*\$js\$*/", "").trim()

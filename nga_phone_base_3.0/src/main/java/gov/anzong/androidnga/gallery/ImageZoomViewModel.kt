@@ -2,7 +2,7 @@ package gov.anzong.androidnga.gallery
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CancellationException
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,16 +114,8 @@ class ImageZoomViewModel(
         scope.launch {
             try {
                 val savedResults = withContext(workDispatcher) {
-                    buildList {
-                        urls.forEachIndexed { index, url ->
-                            try {
-                                add(dataSource.saveImage(url, index))
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                // Continue remaining items in batch; reported below.
-                            }
-                        }
+                    urls.mapIndexedNotNull { index, url ->
+                        suspendRunCatching { dataSource.saveImage(url, index) }.getOrNull()
                     }
                 }
                 savedResults.forEach { downloadedImages[it.url] = it }

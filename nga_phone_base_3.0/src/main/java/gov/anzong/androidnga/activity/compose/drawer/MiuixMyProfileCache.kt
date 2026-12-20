@@ -1,7 +1,12 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
-import java.util.Collections
+import android.os.Handler
+import android.os.Looper
+import com.justwent.androidnga.bu.UserManager
+import sp.phone.http.bean.ProfileData
 import sp.phone.profile.ProfileCacheStore
+import sp.phone.profile.ProfileDataCache
+import sp.phone.profile.ProfileDataCacheAccounts
 
 /**
  * Bounded UI snapshots for authenticated owned profiles; only explicit refresh/edit/logout/clear
@@ -89,8 +94,8 @@ internal class MiuixMyProfileCache(
         if (!isCurrent(lease) || details == null || details.uid != lease!!.uid) return null
         val snapshot = details.copy(
             email = "暂无资料", phone = "暂无资料", ipLocation = null,
-            adminForums = Collections.unmodifiableList(details.adminForums.toList()),
-            reputations = Collections.unmodifiableList(details.reputations.toList()),
+            adminForums = details.adminForums.toList(),
+            reputations = details.reputations.toList(),
         )
         slots[key(lease)]?.snapshot = Snapshot(snapshot, monotonicClock())
         return snapshot
@@ -105,5 +110,70 @@ internal class MiuixMyProfileCache(
         slot.snapshot = null
         onInvalidated(key.uid)
         return lease(key, slot)
+    }
+}
+
+/** App-only bridge; both appearances share stable whitelisted summaries and login-generation fences. */
+internal object MiuixMyProfileAccountCache {
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val cache = MiuixMyProfileCache(
+        onInvalidated = { uid ->
+            val bridge = ProfileDataCacheAccounts.getInstance()
+            ProfileDataCache.getInstance().invalidateOwned(uid, bridge.getOwnedIdentity(uid))
+        },
+        readOrigin = { ProfileDataCache.normalizeOrigin(gov.anzong.androidnga.Utils.getNGAHost()) },
+    )
+    private var observing = false
+    private val clearMemory = Runnable { cache.clearSnapshots() }
+    private val invalidateSnapshots = Runnable { main.post(clearMemory) }
+
+    fun shared(): MiuixMyProfileCache {
+        if (!observing) {
+            observing = true
+            ProfileDataCache.getInstance().addInvalidationListener(invalidateSnapshots)
+            ProfileCacheStore.registerMemoryClearer(clearMemory)
+            UserManager.observeUserList { sync() }
+            UserManager.observeActiveIndex { sync() }
+            sync()
+        }
+        return cache
+    }
+
+    fun currentOwner(): MiuixMyProfileOwner? = MiuixMyProfileOwner.selected(
+        UserManager.getUserList(), UserManager.getActiveIndex(),
+    )?.toMiuixProfileOwner()
+
+    fun memoryOwned(owner: MiuixMyProfileOwner): ProfileData? {
+        if (!owner.sameSession(currentOwner()) || !ProfileDataCacheAccounts.getInstance().isReady) return null
+        val profiles = ProfileDataCache.getInstance()
+        return profiles.get(profiles.login, owner.uid)
+    }
+
+    fun restorePersistent(owner: MiuixMyProfileOwner, callback: (ProfileData?) -> Unit): MiuixMyProfileCancel {
+        val bridge = ProfileDataCacheAccounts.getInstance()
+        if (!bridge.isReady || !owner.sameSession(currentOwner())) {
+            callback(null)
+            return MiuixMyProfileCancel {}
+        }
+        var cancelled = false
+        bridge.restorePersistent(owner.uid, bridge.getOwnedIdentity(owner.uid)) { data ->
+            if (!cancelled) callback(data?.takeIf { owner.sameSession(currentOwner()) && bridge.isReady })
+        }
+        return MiuixMyProfileCancel { cancelled = true }
+    }
+
+    fun persistRequest(): ProfileDataCache.Request? {
+        val login = ProfileDataCache.getInstance().login ?: return null
+        return if (ProfileDataCacheAccounts.getInstance().isReady) {
+            ProfileDataCache.getInstance().beginRequest("uid=${login.uid}", true)
+        } else null
+    }
+
+    fun persist(request: ProfileDataCache.Request?, data: ProfileData): Boolean =
+        request != null && ProfileDataCache.getInstance().put(request, data)
+
+    private fun sync() {
+        cache.retainAccounts(UserManager.getUserList().mapNotNull { it.toMiuixProfileOwner() })
+        cache.select(currentOwner())
     }
 }

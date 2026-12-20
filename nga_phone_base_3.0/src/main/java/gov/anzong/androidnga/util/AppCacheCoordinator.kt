@@ -18,7 +18,6 @@ object AppCacheCoordinator {
         fun clearAvatarUrls(): Boolean
     }
 
-    @JvmStatic
     fun clear(
         cacheRoot: File?,
         filesDirectory: File?,

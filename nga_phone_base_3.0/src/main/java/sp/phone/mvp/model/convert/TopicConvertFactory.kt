@@ -314,7 +314,6 @@ open class TopicConvertFactory {
         }
 
         /** Decode only; wrapper handling and display/filter policy remain with the caller. */
-        @JvmStatic
         fun decodeTopicList(payload: String?): TopicListBean? {
             val tree = JSON.parseObject(payload, JSONReader.Feature.DisableReferenceDetect)
             return tree?.toJavaObject(

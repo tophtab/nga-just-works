@@ -2,195 +2,90 @@ package sp.phone.mvp.model
 
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
+import gov.anzong.androidnga.common.util.ForumUtils
 import gov.anzong.androidnga.common.util.NLog
-import gov.anzong.androidnga.http.OnHttpCallBack
-import kotlinx.coroutines.CancellationException
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.CoroutineContext
 import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.convert.ErrorConvertFactory
-import sp.phone.mvp.model.thread.AppArticleParser
 import sp.phone.mvp.model.thread.ArticleAccounts
-import sp.phone.mvp.model.thread.ArticleByteClient
 import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheReplay
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleCacheWrite
 import sp.phone.mvp.model.thread.ArticleErrors
-import sp.phone.mvp.model.thread.ArticleOperation
-import sp.phone.mvp.model.thread.ArticleSource
-import sp.phone.mvp.model.thread.NormalArticleParser
 import sp.phone.param.ArticleListParam
 import java.io.IOException
 
 /**
- * Coroutines-backed article page loader and cache store replacing RxJava2 + RxLifecycle2.
+ * Coroutines-backed article page loader and cache store.
  */
-open class ArticleListModel @JvmOverloads constructor(
-    private val byteClient: ArticleByteClient = ArticleByteClient(),
+open class ArticleListModel(
     private val getStringWithHeaders: suspend (String, Map<String, String>) -> String = { url, headers ->
         RetrofitHelper.getInstance().serviceKt.getString(url, headers)
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    mainDispatcher: CoroutineContext = Dispatchers.Main.immediate,
-) : BaseModel() {
+) {
+    @Volatile
+    private var cachedDomain: String? = null
 
-    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+    protected open fun getAvailableDomain(): String =
+        cachedDomain ?: ForumUtils.getAvailableDomain().also { cachedDomain = it }
 
-    override fun detach() {
-        scope.coroutineContext.cancelChildren()
-        super.detach()
+    open fun getUrl(param: ArticleListParam): String = buildString {
+        append(getAvailableDomain())
+        append("/read.php?&page=").append(param.page)
+        append("&__output=8&noprefix&v2")
+        if (param.tid != 0) append("&tid=").append(param.tid)
+        if (param.pid != 0) append("&pid=").append(param.pid)
+        if (param.authorId != 0) append("&authorid=").append(param.authorId)
     }
 
-    internal fun <T> launchIo(
-        onError: (Exception) -> Unit,
-        onSuccess: (T) -> Unit,
-        block: suspend () -> T,
-    ) {
-        scope.launch {
-            val result = try {
-                withContext(ioDispatcher) { block() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                onError(e)
-                return@launch
-            }
-            onSuccess(result)
-        }
-    }
-
-    open fun getOrigin(): String = getAvailableDomain()
-
-    /** Ordinary prefetch keeps the loadPage entry; only the enabled scoped chain uses byte I/O. */
-    open fun loadPage(
+    suspend fun loadPage(
         param: ArticleListParam,
-        operation: ArticleOperation,
-        callback: OnHttpCallBack<ThreadData>,
-    ) {
-        if (operation.source != ArticleSource.READ_PHP) {
-            throw IllegalArgumentException("Ordinary source required")
-        }
-        loadScopedPage(operation, callback)
-    }
-
-    open fun loadScopedPage(
-        operation: ArticleOperation,
-        callback: OnHttpCallBack<ThreadData>,
-    ) {
-        launchIo(
-            onError = { error ->
-                val failure = ArticleErrors.failure(error)
-                callback.onError(failure.message, failure)
-            },
-            onSuccess = callback::onSuccess,
-        ) {
-            val raw = byteClient.read(operation)
-            val parsed = if (operation.source == ArticleSource.APP_API) {
-                AppArticleParser().parse(raw, operation.key.query, operation.page)
-            } else {
-                NormalArticleParser().parse(raw, operation.key.query, operation.page)
-            }
-            parsed.pagingInfo = parsed.pagingInfo?.withRequest(operation.key.owner, operation.key.generation)
-            parsed
-        }
-    }
-
-    open fun getUrl(param: ArticleListParam): String {
-        val url = StringBuilder(getAvailableDomain())
-            .append("/read.php?&page=").append(param.page)
-            .append("&__output=8&noprefix&v2")
-        if (param.tid != 0) url.append("&tid=").append(param.tid)
-        if (param.pid != 0) url.append("&pid=").append(param.pid)
-        if (param.authorId != 0) url.append("&authorid=").append(param.authorId)
-        return url.toString()
-    }
-
-    open fun loadPage(param: ArticleListParam, callBack: OnHttpCallBack<ThreadData>) {
-        loadPage(param, null, callBack)
-    }
-
-    open fun loadPage(
-        param: ArticleListParam,
-        header: Map<String, String>?,
-        callBack: OnHttpCallBack<ThreadData>,
-    ) {
-        val url = getUrl(param)
-        val requestHeaders = header.orEmpty()
-        launchIo(
-            onError = { error ->
-                callBack.onError(
-                    ArticleErrors.legacyMessage(error, ErrorConvertFactory.getErrorMessage(error)),
-                    error,
-                )
-            },
-            onSuccess = callBack::onSuccess,
-        ) {
-            val raw = getStringWithHeaders(url, requestHeaders)
+        header: Map<String, String> = emptyMap(),
+    ): Result<ThreadData> = withContext(ioDispatcher) {
+        suspendRunCatching {
+            val raw = getStringWithHeaders(getUrl(param), header)
             val start = System.currentTimeMillis()
             val parsed = ArticleConvertFactory.getArticleInfo(raw)
-            NLog.e(TAG, "time = " + (System.currentTimeMillis() - start))
-            if (parsed == null) {
-                val errorMsg = ErrorConvertFactory.getErrorMessage(raw)
-                if (errorMsg != null) {
-                    throw Exception(errorMsg)
-                } else {
-                    throw ServerException("NGA后台抽风了，请尝试右上角菜单中的使用内置浏览器打开")
-                }
-            }
-            parsed
+            NLog.e(TAG, "time = ${System.currentTimeMillis() - start}")
+            parsed ?: throw ErrorConvertFactory.getErrorMessage(raw)?.let(::Exception)
+                ?: ServerException("NGA后台抽风了，请尝试右上角菜单中的使用内置浏览器打开")
+        }.recoverCatching { error ->
+            val msg = ArticleErrors.legacyMessage(error, ErrorConvertFactory.getErrorMessage(error))
+            throw if (!msg.isNullOrBlank() && error.message != msg) IllegalStateException(msg, error) else error
         }
     }
 
-    open fun cachePage(
-        param: ArticleListParam,
-        data: ThreadData,
-        callback: OnHttpCallBack<String>,
-    ) {
-        val snapshot = try {
-            ArticleCacheWrite(
+    suspend fun cachePage(param: ArticleListParam, data: ThreadData): Result<Unit> = withContext(ioDispatcher) {
+        suspendRunCatching {
+            val snapshot = ArticleCacheWrite(
                 ArticleCacheEntry.from(param),
                 param.page,
                 param.topicInfo.orEmpty(),
                 data.rawData.orEmpty(),
                 data.pagingInfo,
             )
-        } catch (_: RuntimeException) {
-            callback.onError("缓存失败！")
-            return
-        }
-        val fingerprint = ArticleAccounts.fingerprint()
-        launchIo(
-            onError = {
-                if (fingerprint == ArticleAccounts.fingerprint()) callback.onError("缓存失败！")
-            },
-            onSuccess = { message ->
-                if (fingerprint == ArticleAccounts.fingerprint()) callback.onSuccess(message)
-            },
-        ) {
+            val fingerprint = ArticleAccounts.fingerprint()
             ArticleCacheStore(ContextUtils.getContext().filesDir).write(snapshot) {
                 if (fingerprint != ArticleAccounts.fingerprint()) {
                     throw IllegalStateException("Account changed")
                 }
                 ArticleAccounts.currentOwner()
             }
-            "缓存成功！"
+            Unit
+        }.recoverCatching {
+            throw IllegalStateException("缓存失败！", it)
         }
     }
 
-    open fun loadCachePage(param: ArticleListParam, callback: OnHttpCallBack<ThreadData>) {
-        val snapshot = param.clone() as ArticleListParam
-        launchIo(
-            onError = { callback.onError("读取缓存失败！") },
-            onSuccess = callback::onSuccess,
-        ) {
+    suspend fun loadCachePage(param: ArticleListParam): Result<ThreadData> = withContext(ioDispatcher) {
+        suspendRunCatching {
+            val snapshot = param.clone() as ArticleListParam
             val entry = ArticleCacheEntry.from(snapshot)
             val stored = ArticleCacheStore(ContextUtils.getContext().filesDir)
                 .read(entry, snapshot.page, ArticleAccounts.currentOwner())
@@ -199,6 +94,8 @@ open class ArticleListModel @JvmOverloads constructor(
                 throw IOException("Cache account changed")
             }
             parsed
+        }.recoverCatching {
+            throw IllegalStateException("读取缓存失败！", it)
         }
     }
 

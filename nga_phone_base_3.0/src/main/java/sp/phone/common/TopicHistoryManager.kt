@@ -73,7 +73,6 @@ class TopicHistoryManager private constructor() {
     companion object {
         private const val MAX_HISTORY_TOPIC_COUNT = 40
 
-        @JvmStatic
         fun getInstance(): TopicHistoryManager = SingleTonHolder.sInstance
     }
 }

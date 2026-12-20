@@ -21,12 +21,10 @@ object StartupTiming {
         fun isReady(): Boolean
     }
 
-    @JvmStatic
     fun begin() {
         if (BuildConfig.DEBUG) started = SystemClock.elapsedRealtimeNanos()
     }
 
-    @JvmStatic
     fun stage(label: String, work: Runnable) {
         if (!BuildConfig.DEBUG) {
             work.run()
@@ -42,14 +40,12 @@ object StartupTiming {
         }
     }
 
-    @JvmStatic
     fun applicationReady() {
         if (!BuildConfig.DEBUG) return
         applicationReady = SystemClock.elapsedRealtimeNanos()
         Log.i("NGA_STARTUP", "applicationReadyNs=${applicationReady - started}")
     }
 
-    @JvmStatic
     fun observeFirstMainDraw(activity: Activity) {
         if (!BuildConfig.DEBUG || firstFrame || started == 0L) return
         val view: View = activity.window.decorView
@@ -80,7 +76,6 @@ object StartupTiming {
      * Observes a resumed, focused, non-modal root; this is not proof of input handling,
      * completed Compose content, splash dismissal, or fully presented pixels.
      */
-    @JvmStatic
     fun observeMainInteractiveReady(activity: Activity, gate: InteractiveReadinessGate) {
         if (!BuildConfig.DEBUG || interactiveReady || started == 0L) return
         val decor = activity.window.decorView

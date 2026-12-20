@@ -6,7 +6,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
-open class HttpPostClient @JvmOverloads constructor(
+open class HttpPostClient(
     private val urlString: String?,
     var cookie: String? = null,
 ) {

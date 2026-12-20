@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.reader
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,10 +87,7 @@ data class ArticleReaderCallbacks(
     val onVideoClick: (url: String, title: String?) -> Unit = { _, _ -> },
 )
 
-private data class FloorOverflowAction(
-    val label: String,
-    val onClick: () -> Unit,
-)
+private data class FloorOverflowAction(val label: String, val onClick: () -> Unit)
 
 @Composable
 fun ArticleFloorCard(
@@ -117,139 +115,54 @@ fun ArticleFloorCard(
         )
     }
 
+    val content: @Composable () -> Unit = {
+        FloorHeaderRow(floor, tokens, showAvatars, callbacks.onAuthorClick)
+        Spacer(Modifier.height(10.dp))
+        PostDocumentRenderer(
+            document = floor.document,
+            tokens = tokens,
+            showImages = showImages,
+            showSignature = showSignature && floor.isSignatureVisible,
+            callbacks = bodyCallbacks,
+        )
+        if (floor.hasAlterInfo) {
+            val alterText = floor.row.alterinfo?.trim().orEmpty()
+            if (alterText.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(alterText, color = tokens.secondaryTextColor, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+        }
+        FloorActionRow(floor, tokens, isCacheMode, isCurrentUser, callbacks)
+    }
+
     if (tokens.isMiuix) {
         val cardShape = RoundedCornerShape(16.dp)
-        val baseContainer = MiuixTheme.colorScheme.surfaceContainer
+        val base = MiuixTheme.colorScheme.surfaceContainer
         val primary = MiuixTheme.colorScheme.primary
-        val containerColor = if (isHighlighted) {
-            lerp(baseContainer, primary, if (tokens.isDark) 0.14f else 0.08f)
-        } else {
-            baseContainer
-        }
-        val borderModifier = if (isHighlighted) {
-            Modifier.border(width = 1.5.dp, color = primary.copy(alpha = 0.75f), shape = cardShape)
-        } else {
-            Modifier
-        }
-
+        val bg = if (isHighlighted) lerp(base, primary, if (tokens.isDark) 0.14f else 0.08f) else base
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .clip(cardShape)
-                .background(containerColor)
-                .then(borderModifier)
+                .background(bg)
+                .then(if (isHighlighted) Modifier.border(1.5.dp, primary.copy(alpha = 0.75f), cardShape) else Modifier)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            ArticleFloorContent(
-                floor = floor,
-                tokens = tokens,
-                showImages = showImages,
-                showAvatars = showAvatars,
-                showSignature = showSignature,
-                isCacheMode = isCacheMode,
-                isCurrentUser = isCurrentUser,
-                callbacks = callbacks,
-                bodyCallbacks = bodyCallbacks,
-            )
-        }
+        ) { content() }
     } else {
-        val colorScheme = MaterialTheme.colorScheme
-        val containerColor = if (isHighlighted) {
-            colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.28f else 0.35f)
-        } else {
-            colorScheme.surface
-        }
+        val scheme = MaterialTheme.colorScheme
+        val bg = if (isHighlighted) scheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.28f else 0.35f) else scheme.surface
         val highlightModifier = if (isHighlighted) {
-            Modifier
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(containerColor)
-                .border(
-                    width = 1.5.dp,
-                    color = colorScheme.primary.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(10.dp),
-                )
+            val shape = RoundedCornerShape(10.dp)
+            Modifier.padding(horizontal = 6.dp, vertical = 2.dp).clip(shape).background(bg).border(1.5.dp, scheme.primary.copy(alpha = 0.7f), shape)
         } else {
-            Modifier.background(containerColor)
+            Modifier.background(bg)
         }
-
         Column(modifier = modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(highlightModifier)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                ArticleFloorContent(
-                    floor = floor,
-                    tokens = tokens,
-                    showImages = showImages,
-                    showAvatars = showAvatars,
-                    showSignature = showSignature,
-                    isCacheMode = isCacheMode,
-                    isCurrentUser = isCurrentUser,
-                    callbacks = callbacks,
-                    bodyCallbacks = bodyCallbacks,
-                )
-            }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = colorScheme.outlineVariant.copy(alpha = 0.6f),
-            )
+            Column(Modifier.fillMaxWidth().then(highlightModifier).padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
+            HorizontalDivider(thickness = 0.5.dp, color = scheme.outlineVariant.copy(alpha = 0.6f))
         }
     }
-}
-
-@Composable
-private fun ArticleFloorContent(
-    floor: ArticleFloorItem,
-    tokens: PostBodyTokens,
-    showImages: Boolean,
-    showAvatars: Boolean,
-    showSignature: Boolean,
-    isCacheMode: Boolean,
-    isCurrentUser: Boolean,
-    callbacks: ArticleReaderCallbacks,
-    bodyCallbacks: PostBodyCallbacks,
-) {
-    FloorHeaderRow(
-        floor = floor,
-        tokens = tokens,
-        showAvatars = showAvatars,
-        onAuthorClick = callbacks.onAuthorClick,
-    )
-
-    Spacer(modifier = Modifier.height(10.dp))
-
-    PostDocumentRenderer(
-        document = floor.document,
-        tokens = tokens,
-        showImages = showImages,
-        showSignature = showSignature && floor.isSignatureVisible,
-        callbacks = bodyCallbacks,
-    )
-
-    if (floor.hasAlterInfo) {
-        val alterText = floor.row.alterinfo?.trim().orEmpty()
-        if (alterText.isNotBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = alterText,
-                color = tokens.secondaryTextColor,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-            )
-        }
-    }
-
-    FloorActionRow(
-        floor = floor,
-        tokens = tokens,
-        isCacheMode = isCacheMode,
-        isCurrentUser = isCurrentUser,
-        callbacks = callbacks,
-    )
 }
 
 @Composable
@@ -261,27 +174,15 @@ private fun FloorHeaderRow(
 ) {
     val canClickAuthor = !floor.isAnonymous
     val authorUid = floor.authorId.takeIf { it.isNotBlank() && !floor.isAnonymous }
-    val authorName = floor.authorName.takeIf { it.isNotBlank() }
+    val authorName = floor.authorName.takeIf(String::isNotBlank)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (showAvatars) {
-            FloorAvatar(
-                avatarUrl = floor.avatarUrl,
-                tokens = tokens,
-                clickable = canClickAuthor,
-                onClick = { onAuthorClick(authorUid, authorName) },
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+            FloorAvatar(floor.avatarUrl, tokens, canClickAuthor) { onAuthorClick(authorUid, authorName) }
+            Spacer(Modifier.width(10.dp))
         }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = authorName ?: "匿名用户",
                     color = tokens.accentColor,
@@ -291,68 +192,30 @@ private fun FloorHeaderRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clickable(
-                            enabled = canClickAuthor,
-                            onClick = { onAuthorClick(authorUid, authorName) },
-                        ),
+                        .clickable(enabled = canClickAuthor) { onAuthorClick(authorUid, authorName) },
                 )
-
-                if (floor.isOp) {
-                    FloorBadgeChip(
-                        text = "楼主",
-                        backgroundColor = tokens.accentColor.copy(alpha = 0.14f),
-                        textColor = tokens.accentColor,
-                    )
-                }
-
-                if (floor.isPinned) {
-                    FloorBadgeChip(
-                        text = "置顶",
-                        backgroundColor = tokens.chipBackground,
-                        textColor = tokens.chipTextColor,
-                    )
-                }
+                if (floor.isOp) FloorBadgeChip("楼主", tokens.accentColor.copy(alpha = 0.14f), tokens.accentColor)
+                if (floor.isPinned) FloorBadgeChip("置顶", tokens.chipBackground, tokens.chipTextColor)
             }
-
             val subtitle = remember(floor.postDate, floor.deviceSummary) {
-                listOf(floor.postDate, floor.deviceSummary)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
+                listOf(floor.postDate, floor.deviceSummary).filter(String::isNotBlank).joinToString(" · ")
             }
             if (subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = tokens.secondaryTextColor,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = tokens.secondaryTextColor, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-
         if (floor.floorLabel.isNotBlank()) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = floor.floorLabel,
-                color = tokens.secondaryTextColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Spacer(Modifier.width(8.dp))
+            Text(floor.floorLabel, color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun FloorAvatar(
-    avatarUrl: String?,
-    tokens: PostBodyTokens,
-    clickable: Boolean,
-    onClick: () -> Unit,
-) {
+private fun FloorAvatar(avatarUrl: String?, tokens: PostBodyTokens, clickable: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
-    val avatarModifier = Modifier
+    val modifier = Modifier
         .size(36.dp)
         .clip(CircleShape)
         .background(tokens.chipBackground)
@@ -360,10 +223,7 @@ private fun FloorAvatar(
 
     if (!avatarUrl.isNullOrBlank()) {
         val request = remember(context, avatarUrl) {
-            ImageRequest.Builder(context)
-                .data(avatarUrl)
-                .crossfade(true)
-                .build()
+            ImageRequest.Builder(context).data(avatarUrl).crossfade(true).build()
         }
         AsyncImage(
             model = request,
@@ -371,43 +231,22 @@ private fun FloorAvatar(
             placeholder = painterResource(R.drawable.ic_person),
             error = painterResource(R.drawable.ic_person),
             contentScale = ContentScale.Crop,
-            modifier = avatarModifier,
+            modifier = modifier,
         )
     } else {
-        Box(
-            modifier = avatarModifier,
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_person),
-                contentDescription = "用户头像",
-                tint = tokens.secondaryTextColor,
-                modifier = Modifier.size(20.dp),
-            )
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_person), contentDescription = "用户头像", tint = tokens.secondaryTextColor, modifier = Modifier.size(20.dp))
         }
     }
 }
 
 @Composable
-private fun FloorBadgeChip(
-    text: String,
-    backgroundColor: Color,
-    textColor: Color,
-) {
+private fun FloorBadgeChip(text: String, backgroundColor: Color, textColor: Color) {
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(backgroundColor)
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(backgroundColor).padding(horizontal = 5.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = 10.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
+        Text(text, color = textColor, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -432,121 +271,73 @@ private fun FloorActionRow(
             add(FloorOverflowAction("分享楼层") { callbacks.onShareFloor(floor) })
             if (!isCacheMode) {
                 add(FloorOverflowAction("收藏楼层") { callbacks.onBookmarkFloor(floor) })
-                if (isCurrentUser) {
-                    add(FloorOverflowAction("编辑") { callbacks.onEditFloor(floor) })
-                }
+                if (isCurrentUser) add(FloorOverflowAction("编辑") { callbacks.onEditFloor(floor) })
                 add(FloorOverflowAction("举报") { callbacks.onReportFloor(floor) })
             }
         }
     }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.End,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!isCacheMode) {
-            val upvoteColor = if (isUpvoted) tokens.accentColor else tokens.secondaryTextColor
-            val downvoteColor = if (isDownvoted) tokens.accentColor else tokens.secondaryTextColor
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClick = { callbacks.onVoteFloor(floor.pid, true) },
-                    )
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                val upvoteIconRes = if (tokens.isMiuix) {
-                    if (isUpvoted) R.drawable.ic_miuix_like_fill else R.drawable.ic_miuix_like
-                } else {
-                    R.drawable.ic_baseline_thumb_up_24
-                }
-                Icon(
-                    painter = painterResource(upvoteIconRes),
-                    contentDescription = "赞同",
-                    tint = upvoteColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                if (floor.score != 0) {
-                    Text(
-                        text = floor.score.toString(),
-                        color = upvoteColor,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            val downvoteIconRes = if (tokens.isMiuix) {
-                if (isDownvoted) R.drawable.ic_miuix_dislike_fill else R.drawable.ic_miuix_dislike
-            } else {
-                R.drawable.ic_baseline_thumb_down_24
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClick = { callbacks.onVoteFloor(floor.pid, false) },
-                    )
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(downvoteIconRes),
-                    contentDescription = "反对",
-                    tint = downvoteColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            val replyIconRes = if (tokens.isMiuix) {
-                R.drawable.ic_miuix_reply
-            } else {
-                R.drawable.ic_reply_24dp
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClick = { callbacks.onReplyFloor(floor) },
-                    )
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(replyIconRes),
-                    contentDescription = "回复",
-                    tint = tokens.secondaryTextColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
+            FloorIconAction(
+                iconRes = when {
+                    !tokens.isMiuix -> R.drawable.ic_baseline_thumb_up_24
+                    isUpvoted -> R.drawable.ic_miuix_like_fill
+                    else -> R.drawable.ic_miuix_like
+                },
+                contentDescription = "赞同",
+                tint = if (isUpvoted) tokens.accentColor else tokens.secondaryTextColor,
+                label = floor.score.takeIf { it != 0 }?.toString(),
+                onClick = { callbacks.onVoteFloor(floor.pid, true) },
+            )
+            FloorIconAction(
+                iconRes = when {
+                    !tokens.isMiuix -> R.drawable.ic_baseline_thumb_down_24
+                    isDownvoted -> R.drawable.ic_miuix_dislike_fill
+                    else -> R.drawable.ic_miuix_dislike
+                },
+                contentDescription = "反对",
+                tint = if (isDownvoted) tokens.accentColor else tokens.secondaryTextColor,
+                onClick = { callbacks.onVoteFloor(floor.pid, false) },
+            )
+            FloorIconAction(
+                iconRes = if (tokens.isMiuix) R.drawable.ic_miuix_reply else R.drawable.ic_reply_24dp,
+                contentDescription = "回复",
+                tint = tokens.secondaryTextColor,
+                onClick = { callbacks.onReplyFloor(floor) },
+            )
         }
-
-        FloorOverflowButton(
-            tokens = tokens,
-            actions = overflowActions,
-        )
+        FloorOverflowButton(tokens, overflowActions)
     }
 }
 
 @Composable
-private fun FloorOverflowButton(
-    tokens: PostBodyTokens,
-    actions: List<FloorOverflowAction>,
+private fun FloorIconAction(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    tint: Color,
+    label: String? = null,
+    onClick: () -> Unit,
 ) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(painterResource(iconRes), contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+        if (label != null) Text(label, color = tint, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverflowAction>) {
     if (actions.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
 
@@ -554,30 +345,16 @@ private fun FloorOverflowButton(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(
-                    role = Role.Button,
-                    onClick = { expanded = true },
-                )
+                .clickable(role = Role.Button) { expanded = true }
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (tokens.isMiuix) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_miuix_more),
-                    contentDescription = "更多操作",
-                    tint = tokens.secondaryTextColor,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(painterResource(R.drawable.ic_miuix_more), contentDescription = "更多操作", tint = tokens.secondaryTextColor, modifier = Modifier.size(18.dp))
             } else {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "更多操作",
-                    tint = tokens.secondaryTextColor,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作", tint = tokens.secondaryTextColor, modifier = Modifier.size(18.dp))
             }
         }
-
         if (tokens.isMiuix) {
             WindowListPopup(
                 show = expanded,
@@ -594,28 +371,16 @@ private fun FloorOverflowButton(
                                 optionSize = actions.size,
                                 isSelected = false,
                                 index = index,
-                                onSelectedIndexChange = {
-                                    dismiss?.invoke()
-                                    action.onClick()
-                                },
+                                onSelectedIndexChange = { dismiss?.invoke(); action.onClick() },
                             )
                         }
                     }
                 }
             }
         } else {
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 actions.forEach { action ->
-                    DropdownMenuItem(
-                        text = { Text(text = action.label) },
-                        onClick = {
-                            expanded = false
-                            action.onClick()
-                        },
-                    )
+                    DropdownMenuItem(text = { Text(action.label) }, onClick = { expanded = false; action.onClick() })
                 }
             }
         }

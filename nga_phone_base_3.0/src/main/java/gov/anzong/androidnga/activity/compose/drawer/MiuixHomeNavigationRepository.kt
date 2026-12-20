@@ -19,6 +19,5 @@ internal object MiuixHomeNavigationRepository {
     }
     init { preferences.registerOnSharedPreferenceChangeListener(listener) }
 
-    @JvmStatic
     fun initialStyle(): String = readStyle()
 }

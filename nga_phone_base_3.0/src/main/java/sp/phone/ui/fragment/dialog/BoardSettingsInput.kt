@@ -4,7 +4,6 @@ package sp.phone.ui.fragment.dialog
 object BoardSettingsInput {
     data class Value(val name: String, val fid: Int, val stid: Int)
 
-    @JvmStatic
     fun parse(name: String, fid: String, stid: String): Value? {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return null

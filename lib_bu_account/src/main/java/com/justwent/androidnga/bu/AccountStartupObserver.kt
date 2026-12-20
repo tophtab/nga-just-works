@@ -11,7 +11,6 @@ object AccountStartupObserver {
     private var databaseFirstUseStarted = 0L
     private var databaseOpenReported = false
 
-    @JvmStatic
     @Synchronized
     fun begin(isEnabled: Boolean) {
         enabled = isEnabled
@@ -21,7 +20,6 @@ object AccountStartupObserver {
     }
 
     /** Natural first use through Room onOpen; unknown opening start is reported as -1. */
-    @JvmStatic
     @Synchronized
     fun firstDatabaseOpened() {
         if (!enabled || databaseOpenReported) return
@@ -32,7 +30,6 @@ object AccountStartupObserver {
         Log.i(TAG, "firstDatabaseOpenNs=$openedIn afterStartupNs=$afterStartup")
     }
 
-    @JvmStatic
     @Synchronized
     fun firstDatabaseUseStarted() {
         if (enabled && !databaseOpenReported && databaseFirstUseStarted == 0L) {
@@ -40,13 +37,11 @@ object AccountStartupObserver {
         }
     }
 
-    @JvmStatic
     @Synchronized
     fun accountInitializationStarted(): Long {
         return if (enabled) SystemClock.elapsedRealtimeNanos() else 0L
     }
 
-    @JvmStatic
     @Synchronized
     fun accountInitializationFinished(started: Long) {
         if (enabled && started != 0L) {
@@ -54,13 +49,11 @@ object AccountStartupObserver {
         }
     }
 
-    @JvmStatic
     @Synchronized
     fun accountReadStarted(): Long {
         return if (enabled) SystemClock.elapsedRealtimeNanos() else 0L
     }
 
-    @JvmStatic
     @Synchronized
     fun accountReadFinished(started: Long) {
         if (enabled && started != 0L) {

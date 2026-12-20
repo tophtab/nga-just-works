@@ -19,13 +19,11 @@ object PermissionUtils {
         fun onResult(granted: Boolean)
     }
 
-    @JvmStatic
     fun hasPermission(context: Context?, permission: String?): Boolean {
         return context != null && permission != null &&
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
-    @JvmStatic
     fun request(activity: FragmentActivity?, callback: Callback?, permission: String?) {
         if (activity == null || activity.isFinishing || activity.isDestroyed || permission == null) {
             deliver(callback, false)
@@ -38,7 +36,6 @@ object PermissionUtils {
         dispatch(activity.supportFragmentManager, permission, callback)
     }
 
-    @JvmStatic
     fun request(fragment: Fragment?, callback: Callback?, permission: String?) {
         if (fragment == null || !fragment.isAdded || permission == null) {
             deliver(callback, false)
@@ -56,7 +53,6 @@ object PermissionUtils {
         dispatch(fragment.childFragmentManager, permission, callback)
     }
 
-    @JvmStatic
     fun requestAsync(fragment: Fragment?, callback: Callback?, permission: String?) {
         request(fragment, callback, permission)
     }

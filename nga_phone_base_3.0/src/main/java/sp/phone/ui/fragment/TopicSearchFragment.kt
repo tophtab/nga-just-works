@@ -275,7 +275,6 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
     companion object {
         const val REQUEST_IMPORT_CACHE = 0
 
-        @JvmStatic
         fun handleClickEvent(context: Context?, info: ThreadPageInfo?, requestParam: TopicListParam?) {
             if (context == null || info == null) return
             if (info.isMirrorBoard) {

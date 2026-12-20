@@ -273,7 +273,6 @@ object StringHelper {
      * @return unescaped String.
      * @since ostermillerutils 1.00.00
      */
-    @JvmStatic
     fun unescapeHTML(s: String?): String? {
         if (s == null) return null
         val result = StringBuffer(s.length)

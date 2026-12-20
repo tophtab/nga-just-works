@@ -23,14 +23,12 @@ object LauncherIconManager {
     private const val MIUIX_MAIN_ACTIVITY = "gov.anzong.androidnga.activity.MiuixMainActivity"
 
     /** Call after ThemeManager has read the stored preference, including on a cold start. */
-    @JvmStatic
     @Synchronized
     fun sync(context: Context, miuixStyle: Boolean) {
         syncVerified(context, miuixStyle)
     }
 
     /** True only when PackageManager readback selected the requested alias, not fallback. */
-    @JvmStatic
     @Synchronized
     fun syncVerified(context: Context, miuixStyle: Boolean): Boolean {
         return try {

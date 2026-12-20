@@ -36,7 +36,6 @@ import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
 
 /** Java entry point for the classic fragment's existing ComposeView header. */
 object BoardSubTabsUi {
-    @JvmStatic
     fun renderClassic(
         view: ComposeView,
         tabs: List<BoardSubTabs.Tab>,

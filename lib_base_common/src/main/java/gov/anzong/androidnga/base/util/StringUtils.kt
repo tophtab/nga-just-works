@@ -16,17 +16,14 @@ object StringUtils {
 
     private val sPatternMap: MutableMap<String, Pattern> = HashMap()
 
-    @JvmStatic
     fun replaceAll(content: String, regex: String, replacement: String): String {
         return getPattern(regex).matcher(content).replaceAll(replacement)
     }
 
-    @JvmStatic
     fun getPattern(regex: String): Pattern {
         return sPatternMap.getOrPut(regex) { Pattern.compile(regex) }
     }
 
-    @JvmStatic
     fun requestBody2String(request: RequestBody?): String {
         try {
             val buffer = Buffer()
@@ -40,22 +37,18 @@ object StringUtils {
         return ""
     }
 
-    @JvmStatic
     fun isEmpty(content: String?): Boolean {
         return Strings.isNullOrEmpty(content)
     }
 
-    @JvmStatic
     fun timeStamp2Date1(timeStamp: String?): String {
         return timeStamp2Date(timeStamp, "yyyy-MM-dd HH:mm:ss")
     }
 
-    @JvmStatic
     fun timeStamp2Date2(timeStamp: String?): String {
         return timeStamp2Date(timeStamp, "MM-dd HH:mm")
     }
 
-    @JvmStatic
     fun timeStamp2Date(timeStamp: String?, format: String): String {
         val calendar = Calendar.getInstance()
         calendar.timeInMillis = timeStamp.orEmpty().toLong() * 1000
