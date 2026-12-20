@@ -115,7 +115,10 @@ object ReadThreadWireDecoder {
             val aurvrc = beanInteger(projected, "aurvrc").checked("$path.aurvrc")
             val muted = beanBoolean(projected, "muted", "mMuted").checked("$path.muted")
             val reputation = beanFloat(projected, "reputation", "mReputation").checked("$path.reputation")
-            val attachments = beanField(projected, arrayOf("attachs")) { projected[it] as JSONObject }.checked("$path.attachs")
+            val attachments = beanField(projected, arrayOf("attachs")) {
+                val value = projected[it]
+                if (value is String && value.isBlank()) null else value as JSONObject
+            }.checked("$path.attachs")
             val decodedAttachments = attachments.value?.mapValuesTo(linkedMapOf()) { (_, value) ->
                 if (value == null) ReadField(ReadValueKind.NULL, null)
                 else if (value is JSONObject || value is JSONArray) {
