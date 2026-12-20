@@ -1,10 +1,9 @@
 package gov.anzong.androidnga.ui.profile
 
+import android.content.ActivityNotFoundException
 import android.content.Context
-import android.graphics.Canvas
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,17 +40,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,21 +59,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
+import gov.anzong.androidnga.activity.ArticleListActivity
+import gov.anzong.androidnga.activity.TopicListActivity
+import gov.anzong.androidnga.arouter.ARouterConstants
+import gov.anzong.androidnga.core.ast.ForumAstParser
+import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.core.data.HtmlData
-import gov.anzong.androidnga.core.decode.ForumDecoder
-import gov.anzong.androidnga.ui.miuix.MiuixSignatureHtml
+import gov.anzong.androidnga.gallery.ImageZoomActivity
+import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
+import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
+import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
+import sp.phone.common.PhoneConfiguration
 import sp.phone.http.bean.AdminForumsData
 import sp.phone.http.bean.ProfileData
-import sp.phone.view.webview.WebViewClientEx
-import sp.phone.view.webview.WebViewEx
 import java.math.BigInteger
-import kotlin.math.ceil
 
 data class ClassicProfileUiState(
     val profile: ProfileData? = null,
@@ -649,127 +651,196 @@ private fun ClassicProfileSignature(
     signature: String,
     canNavigate: () -> Boolean,
 ) {
-    val fgArgb = MaterialTheme.colorScheme.onSurface.toArgb()
-    val bgArgb = MaterialTheme.colorScheme.surfaceVariant.toArgb()
-    val fgHex = fgArgb.toRgbHex()
-    val bgHex = bgArgb.toRgbHex()
-    val html = remember(signature, fgHex, bgHex) {
-        val displaySignature = signature.takeIf { it.isNotBlank() && it != "N/A" } ?: "无签名"
-        val decoded = ForumDecoder.decode(
-            displaySignature,
-            HtmlData.create(displaySignature, Utils.getNGAHost()),
-        )
-        MiuixSignatureHtml.wrap(decoded, fgHex, bgHex, false, null).replace(
-            "<HEAD>",
-            "<HEAD><meta name='viewport' content='width=device-width,initial-scale=1'>" +
-                "<style>html,body{margin:0;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>",
-        )
+    val displaySignature = remember(signature) {
+        signature.takeIf { it.isNotBlank() && it != "N/A" } ?: "无签名"
     }
-    key(html) {
-        val density = LocalDensity.current
-        var contentHeight by remember { mutableIntStateOf(1) }
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(with(density) { contentHeight.toDp() }.coerceAtLeast(1.dp)),
-            factory = { context ->
-                ClassicProfileSignatureView(context).apply {
-                    setBackgroundColor(bgArgb)
-                }
-            },
-            update = { view ->
-                view.setBackgroundColor(bgArgb)
-                view.canNavigate = canNavigate
-                view.onHeight = { contentHeight = it }
-                view.show(html)
-            },
-            onRelease = { it.release() },
+    val document = remember(displaySignature) {
+        val htmlData = runCatching { HtmlData.create(displaySignature, Utils.getNGAHost()) }.getOrNull()
+        ForumAstParser.parse(displaySignature, htmlData = htmlData)
+    }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val tokens = rememberClassicPostBodyTokens(fontSizeSp = 14f, isDark = isDark)
+    val showImages = remember {
+        runCatching { PhoneConfiguration.getInstance().isImageLoadEnabled() }.getOrDefault(true)
+    }
+    val callbacks = rememberProfileSignatureCallbacks(canNavigate)
+
+    key(displaySignature) {
+        PostDocumentRenderer(
+            document = document,
+            tokens = tokens,
+            showImages = showImages,
+            callbacks = callbacks,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
-private class ClassicProfileSignatureView(context: Context) : WebViewEx(context) {
-    var canNavigate: () -> Boolean = { false }
-    var onHeight: ((Int) -> Unit)? = null
-    private var html: String? = null
-    private var released = false
-    private var latestHeight = 0
-    private var deliveredHeight = 0
-    private var heightQueued = false
-    private val heightUpdater = Runnable {
-        heightQueued = false
-        if (released || deliveredHeight == latestHeight) return@Runnable
-        deliveredHeight = latestHeight
-        onHeight?.invoke(latestHeight)
-    }
+private val SIGNATURE_IMAGE_SUFFIXES = listOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
 
-    init {
-        setLocalMode()
-        isVerticalScrollBarEnabled = false
-        isHorizontalScrollBarEnabled = false
-        overScrollMode = OVER_SCROLL_NEVER
-        webViewClient = object : WebViewClientEx() {
-            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
-                if (released || !canNavigate()) true else super.shouldOverrideUrlLoading(view, url)
-
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                shouldOverrideUrlLoading(view, request.url.toString())
-
-            override fun onPageFinished(view: WebView, url: String) {
-                if (!released) {
-                    super.onPageFinished(view, url)
-                    invalidate()
+@Composable
+internal fun rememberProfileSignatureCallbacks(
+    canNavigate: () -> Boolean,
+): PostBodyCallbacks {
+    val context = LocalContext.current
+    val currentCanNavigate by rememberUpdatedState(canNavigate)
+    return remember(context) {
+        PostBodyCallbacks(
+            onLinkClick = { url, kind ->
+                if (currentCanNavigate()) {
+                    openSignatureUrl(context, url, kind)
                 }
-            }
-        }
+            },
+            onImageClick = { fullUrl, allImages ->
+                if (currentCanNavigate()) {
+                    openSignatureImage(context, fullUrl, allImages)
+                }
+            },
+            onUserClick = { uid, username ->
+                if (currentCanNavigate()) {
+                    openSignatureUser(context, uid, username)
+                }
+            },
+            onQuoteJump = { pid, tid ->
+                if (currentCanNavigate()) {
+                    openSignatureQuote(context, pid, tid)
+                }
+            },
+            onAudioClick = { url, _ ->
+                if (currentCanNavigate()) {
+                    openExternalSignatureUrl(context, url)
+                }
+            },
+            onVideoClick = { url, _ ->
+                if (currentCanNavigate()) {
+                    openExternalSignatureUrl(context, url)
+                }
+            },
+        )
     }
+}
 
-    override fun onDownloadStart(
-        url: String,
-        userAgent: String,
-        contentDisposition: String,
-        mimeType: String,
-        contentLength: Long,
+private fun normalizeSignatureUrl(rawUrl: String): String {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return trimmed
+    return if (!trimmed.startsWith("http", ignoreCase = true) &&
+        !trimmed.startsWith("market", ignoreCase = true)
     ) {
-        if (!released && canNavigate()) {
-            super.onDownloadStart(url, userAgent, contentDisposition, mimeType, contentLength)
-        }
-    }
-
-    fun show(value: String) {
-        if (released || html == value) return
-        html = value
-        loadDataWithBaseURL(null, value, "text/html", "utf-8", null)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (released) return
-        @Suppress("DEPRECATION")
-        val height = ceil(contentHeight.toDouble() * scale).toInt().coerceAtLeast(1)
-        latestHeight = height
-        if (!heightQueued && latestHeight != deliveredHeight) {
-            heightQueued = post(heightUpdater)
-        }
-    }
-
-    fun release() {
-        if (released) return
-        released = true
-        removeCallbacks(heightUpdater)
-        heightQueued = false
-        canNavigate = { false }
-        onHeight = null
-        stopLoading()
-        webViewClient = WebViewClient()
-        webChromeClient = null
-        setDownloadListener(null)
-        removeAllViews()
-        destroy()
+        "http://$trimmed"
+    } else {
+        trimmed
     }
 }
 
-private fun Int.toRgbHex(): String = (this and 0xFFFFFF).toString(16).padStart(6, '0')
+private fun openSignatureUrl(context: Context, rawUrl: String, kind: LinkKind) {
+    val url = normalizeSignatureUrl(rawUrl)
+    if (url.isEmpty()) return
+
+    val domains = runCatching {
+        context.resources.getStringArray(gov.anzong.androidnga.common.R.array.nga_domain_no_http)
+    }.getOrDefault(emptyArray())
+
+    val isReadUrl = kind == LinkKind.Topic || kind == LinkKind.Post || domains.any { domain ->
+        val prefix = "$domain/read.php?"
+        url.startsWith(prefix, startIndex = "http://".length) ||
+            url.startsWith(prefix, startIndex = "https://".length)
+    }
+    if (isReadUrl) {
+        val intent = Intent(context, ArticleListActivity::class.java).apply {
+            data = Uri.parse(url)
+            putExtra("fromreplyactivity", 1)
+        }
+        runCatching { context.startActivity(intent) }
+        return
+    }
+
+    val isThreadUrl = domains.any { domain ->
+        val prefix = "$domain/thread.php?"
+        url.startsWith(prefix, startIndex = "http://".length) ||
+            url.startsWith(prefix, startIndex = "https://".length)
+    }
+    if (isThreadUrl) {
+        val intent = Intent(context, TopicListActivity::class.java).apply {
+            data = Uri.parse(url)
+        }
+        runCatching { context.startActivity(intent) }
+        return
+    }
+
+    val isProfileUrl = kind == LinkKind.User || domains.any { domain ->
+        url.contains("$domain/nuke.php?func=ucp&")
+    }
+    if (isProfileUrl) {
+        val uri = Uri.parse(url)
+        val uid = uri.getQueryParameter("uid")?.takeIf { it.isNotBlank() }
+        val username = uri.getQueryParameter("username")?.takeIf { it.isNotBlank() }
+        if (uid != null || username != null) {
+            openSignatureUser(context, uid, username)
+            return
+        }
+    }
+
+    val lowerPath = runCatching { Uri.parse(url).path?.lowercase() }.getOrNull() ?: url.lowercase()
+    if (SIGNATURE_IMAGE_SUFFIXES.any { lowerPath.endsWith(it) }) {
+        openSignatureImage(context, url, listOf(url))
+        return
+    }
+
+    openExternalSignatureUrl(context, url)
+}
+
+private fun openSignatureImage(context: Context, fullUrl: String, allImages: List<String>) {
+    val urls = (allImages.ifEmpty { listOf(fullUrl) }).toTypedArray()
+    val intent = Intent(context, ImageZoomActivity::class.java).apply {
+        putExtra(ImageZoomActivity.KEY_GALLERY_URLS, urls)
+        putExtra(ImageZoomActivity.KEY_GALLERY_CUR_URL, fullUrl)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+private fun openSignatureUser(context: Context, uid: String?, username: String?) {
+    val cleanUid = uid?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanUsername = username?.trim()?.takeIf { it.isNotEmpty() }
+    when {
+        cleanUid != null -> AppRouter
+            .build(ARouterConstants.ACTIVITY_PROFILE)
+            .withString("mode", "uid")
+            .withString("uid", cleanUid)
+            .navigation(context)
+        cleanUsername != null -> AppRouter
+            .build(ARouterConstants.ACTIVITY_PROFILE)
+            .withString("mode", "username")
+            .withString("username", cleanUsername)
+            .navigation(context)
+    }
+}
+
+private fun openSignatureQuote(context: Context, pid: String?, tid: String?) {
+    val host = runCatching { Utils.getNGAHost().trimEnd('/') }.getOrDefault("https://bbs.nga.cn")
+    val query = buildString {
+        if (!pid.isNullOrBlank()) append("pid=$pid")
+        if (!tid.isNullOrBlank()) {
+            if (isNotEmpty()) append('&')
+            append("tid=$tid")
+        }
+    }
+    if (query.isEmpty()) return
+    val intent = Intent(context, ArticleListActivity::class.java).apply {
+        data = Uri.parse("$host/read.php?$query")
+        putExtra("fromreplyactivity", 1)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+private fun openExternalSignatureUrl(context: Context, rawUrl: String) {
+    val url = normalizeSignatureUrl(rawUrl)
+    if (url.isEmpty()) return
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+    }
+}
 
 private fun String?.readable(fallback: String = "暂无资料"): String =
     this?.takeIf { it.isNotBlank() && it != "N/A" } ?: fallback

@@ -43,7 +43,7 @@ class MiuixProfileScrollOwnerContractTest {
         assertTrue(screen.contains("key(state.ownerKey)"))
         assertTrue(screen.contains("valscrollState=rememberLazyListState()"))
         assertTrue(screen.contains("MiuixMyProfileActionGrid(inlineEntries)"))
-        assertTrue(compact(source("MiuixMyProfileSignature.kt")).contains("key(html)"))
+        assertTrue(compact(source("MiuixMyProfileSignature.kt")).contains("key(displaySignature)"))
         val session = compact(source("MiuixMyProfileSession.kt"))
         assertTrue(session.contains("controller.deactivate()"))
         assertTrue(session.contains("controller.stop()"))
