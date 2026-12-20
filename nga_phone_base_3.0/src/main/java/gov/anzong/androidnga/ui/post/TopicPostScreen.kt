@@ -1,5 +1,7 @@
 package gov.anzong.androidnga.ui.post
 
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,14 +48,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -236,14 +243,39 @@ private fun ClassicTopicPostScreen(
     onInsertAttachment: (PostAttachmentItem) -> Unit,
 ) {
     val colors = LocalClassicColors.current
-    ClassicSystemBarsEffect()
+    ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
     val keyboardController = LocalSoftwareKeyboardController.current
     var isVisualMode by remember { mutableStateOf(true) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var editTextRef by remember { mutableStateOf<ClassicInlineMediaEditText?>(null) }
+    var hasAutoFocused by remember { mutableStateOf(false) }
+
+    val hideClassicKeyboard: () -> Unit = {
+        keyboardController?.hide()
+        editTextRef?.let { target ->
+            val imm = target.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(target.windowToken, 0)
+        }
+    }
+
+    LaunchedEffect(editTextRef) {
+        val target = editTextRef ?: return@LaunchedEffect
+        if (!hasAutoFocused) {
+            hasAutoFocused = true
+            withFrameNanos { }
+            target.post {
+                if (target.isAttachedToWindow) {
+                    target.requestFocus()
+                    val imm = target.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
+    }
 
     Scaffold(
-        containerColor = colors.editorBackground,
+        containerColor = colors.windowBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             ClassicTopAppBar(
                 title = {
@@ -321,7 +353,7 @@ private fun ClassicTopicPostScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.editorBackground)
+                .background(colors.windowBackground)
                 .padding(innerPadding)
                 .imePadding()
                 .navigationBarsPadding(),
@@ -439,7 +471,7 @@ private fun ClassicTopicPostScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     if (state.activePanel != PostEditorPanel.Category) {
-                        keyboardController?.hide()
+                        hideClassicKeyboard()
                     }
                     onTogglePanel(PostEditorPanel.Category)
                 }
@@ -449,7 +481,7 @@ private fun ClassicTopicPostScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     if (state.activePanel != PostEditorPanel.Format) {
-                        keyboardController?.hide()
+                        hideClassicKeyboard()
                     }
                     onTogglePanel(PostEditorPanel.Format)
                 }
@@ -472,7 +504,7 @@ private fun ClassicTopicPostScreen(
                         .height(48.dp)
                         .clickable {
                             if (state.activePanel != PostEditorPanel.Attachment) {
-                                keyboardController?.hide()
+                                hideClassicKeyboard()
                             }
                             onTogglePanel(PostEditorPanel.Attachment)
                         },
@@ -503,7 +535,7 @@ private fun ClassicTopicPostScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     if (state.activePanel != PostEditorPanel.Emoticon) {
-                        keyboardController?.hide()
+                        hideClassicKeyboard()
                     }
                     onTogglePanel(PostEditorPanel.Emoticon)
                 }
@@ -514,7 +546,7 @@ private fun ClassicTopicPostScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(260.dp)
-                        .background(colors.rowPrimary),
+                        .background(colors.windowBackground),
                 ) {
                     when (state.activePanel) {
                         PostEditorPanel.Emoticon -> PostEmoticonPanel(false, onInsertSnippet, Modifier.fillMaxSize())
@@ -659,6 +691,12 @@ private fun TopicPostEditorBody(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val bodyScrollState = rememberScrollState()
+    val bodyFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        bodyFocusRequester.requestFocus()
+        keyboardController?.show()
+    }
     val visualTransformation = remember(palette.tagColor, palette.quoteColor, isDark) {
         BbCodeVisualTransformation(palette.tagColor, palette.quoteColor, isDark)
     }
@@ -684,6 +722,7 @@ private fun TopicPostEditorBody(
                         visualTransformation = visualTransformation,
                         modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScrollState)
                             .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .focusRequester(bodyFocusRequester)
                             .onFocusChanged { if (it.isFocused) onClosePanel() },
                         decorationBox = { inner ->
                             Box(Modifier.fillMaxWidth()) {

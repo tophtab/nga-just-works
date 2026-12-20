@@ -1,9 +1,17 @@
 package gov.anzong.androidnga.ui.reader
 
 import gov.anzong.androidnga.core.ast.PostDocument
+import sp.phone.common.Constants
 import sp.phone.http.bean.ThreadData
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.param.ArticleListParam
+
+/**
+ * Shared 6.5.1 body font-size mapping: Classic `style.css` sets `body { font-size: 24px }`
+ * scaled by WebView `textZoom` (`24 * textZoom / 100`), which equals 19.2dp/sp at default 80.
+ */
+fun bodyFontSizeFromZoom(webViewTextZoom: Int): Float =
+    (24f * (webViewTextZoom.coerceAtLeast(1) / 100f)).coerceIn(12f, 32f)
 
 data class ArticleFloorItem(
     val row: ThreadRowInfo,
@@ -58,7 +66,11 @@ data class ArticleReaderUiState(
     val isAuthorOnly: Boolean = false,
     val targetPid: Int = 0,
     val highlightPid: Int = 0,
-    val fontSizeSp: Float = 16f,
+    val isSingleReplyMode: Boolean = false,
+    val fontSizeSp: Float = bodyFontSizeFromZoom(Constants.WEBVIEW_DEFAULT_TEXT_ZOOM),
+    val webViewTextZoom: Int = Constants.WEBVIEW_DEFAULT_TEXT_ZOOM,
+    val avatarSizePx: Int = Constants.AVATAR_SIZE_DEFAULT,
+    val emoticonSizePx: Int = Constants.EMOTICON_SIZE_DEFAULT,
     val showImages: Boolean = true,
     val showAvatars: Boolean = true,
     val showSignatures: Boolean = false,

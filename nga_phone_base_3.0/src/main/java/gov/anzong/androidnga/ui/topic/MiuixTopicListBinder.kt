@@ -3,6 +3,8 @@ package gov.anzong.androidnga.ui.topic
 import android.app.Activity
 import android.view.View
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import gov.anzong.androidnga.ui.miuix.MiuixTopicListCallbacks
@@ -96,6 +98,13 @@ fun miuixTopicListFromState(
         }
     }
     scope.launch { fabVisibleFlow.collect { miuixState.fabVisible = it } }
+    lifecycleOwner.lifecycle.addObserver(
+        LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                miuixState.titleSizeSp = MiuixTopicRows.titleSize()
+            }
+        },
+    )
 
     return miuixTopicListView(
         classicView = null,

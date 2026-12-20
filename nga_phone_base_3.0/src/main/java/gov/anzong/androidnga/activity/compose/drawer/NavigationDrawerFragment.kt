@@ -311,7 +311,6 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 color = if (iconId == null) colors.textSecondary else colors.textPrimary,
                 fontWeight = FontWeight.Medium,
                 fontSize = if (iconId == null) 14.sp else 15.sp,
-                modifier = Modifier.alignByBaseline(),
             )
             if (extra != null) {
                 Text(
@@ -319,9 +318,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                     color = Color.Red,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
-                    modifier = Modifier
-                        .alignByBaseline()
-                        .padding(start = 8.dp),
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }

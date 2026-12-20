@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sp.phone.common.Constants
 import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.thread.ArticleAnchor
@@ -66,17 +67,22 @@ class ArticleReaderViewModel(
     fun initialize(
         param: ArticleListParam,
         initialTitle: String = "",
-        fontSizeSp: Float = 16f,
+        fontSizeSp: Float = bodyFontSizeFromZoom(Constants.WEBVIEW_DEFAULT_TEXT_ZOOM),
         showImages: Boolean = true,
         showAvatars: Boolean = true,
         showSignatures: Boolean = false,
         isMiuixStyle: Boolean = false,
         isDark: Boolean = false,
+        webViewTextZoom: Int = Constants.WEBVIEW_DEFAULT_TEXT_ZOOM,
+        avatarSizePx: Int = Constants.AVATAR_SIZE_DEFAULT,
+        emoticonSizePx: Int = Constants.EMOTICON_SIZE_DEFAULT,
+        isSingleReplyMode: Boolean = false,
     ) {
         isDarkMode = isDark
         resetSession(
             cloneParam(param).apply { page = page.coerceAtLeast(1) },
             emptyList(), 1, initialTitle, fontSizeSp, showImages, showAvatars, showSignatures, isMiuixStyle,
+            webViewTextZoom, avatarSizePx, emoticonSizePx, isSingleReplyMode,
         )
     }
 
@@ -84,12 +90,15 @@ class ArticleReaderViewModel(
         param: ArticleListParam,
         pages: List<Int>,
         initialTitle: String = "",
-        fontSizeSp: Float = 16f,
+        fontSizeSp: Float = bodyFontSizeFromZoom(Constants.WEBVIEW_DEFAULT_TEXT_ZOOM),
         showImages: Boolean = true,
         showAvatars: Boolean = true,
         showSignatures: Boolean = false,
         isMiuixStyle: Boolean = false,
         isDark: Boolean = false,
+        webViewTextZoom: Int = Constants.WEBVIEW_DEFAULT_TEXT_ZOOM,
+        avatarSizePx: Int = Constants.AVATAR_SIZE_DEFAULT,
+        emoticonSizePx: Int = Constants.EMOTICON_SIZE_DEFAULT,
     ) {
         isDarkMode = isDark
         val resolvedPages = pages.filter { it >= 1 }.distinct().ifEmpty { listOf(1) }
@@ -97,7 +106,10 @@ class ArticleReaderViewModel(
             page = if (resolvedPages.contains(param.page)) param.page else resolvedPages.first()
             loadCache = true
         }
-        resetSession(snapshot, resolvedPages, resolvedPages.size, initialTitle, fontSizeSp, showImages, showAvatars, showSignatures, isMiuixStyle)
+        resetSession(
+            snapshot, resolvedPages, resolvedPages.size, initialTitle, fontSizeSp, showImages, showAvatars,
+            showSignatures, isMiuixStyle, webViewTextZoom, avatarSizePx, emoticonSizePx, isSingleReplyMode = false,
+        )
     }
 
     private fun resetSession(
@@ -110,6 +122,10 @@ class ArticleReaderViewModel(
         showAvatars: Boolean,
         showSignatures: Boolean,
         isMiuixStyle: Boolean,
+        webViewTextZoom: Int,
+        avatarSizePx: Int,
+        emoticonSizePx: Int,
+        isSingleReplyMode: Boolean,
     ) {
         snapshot.readerGeneration = ++generation
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
@@ -126,7 +142,11 @@ class ArticleReaderViewModel(
             isAuthorOnly = snapshot.authorId != 0,
             targetPid = snapshot.pid,
             highlightPid = snapshot.pid,
+            isSingleReplyMode = isSingleReplyMode,
             fontSizeSp = fontSizeSp,
+            webViewTextZoom = webViewTextZoom,
+            avatarSizePx = avatarSizePx,
+            emoticonSizePx = emoticonSizePx,
             showImages = showImages,
             showAvatars = showAvatars,
             showSignatures = showSignatures,
@@ -254,6 +274,9 @@ class ArticleReaderViewModel(
         showAvatars: Boolean? = null,
         showSignatures: Boolean? = null,
         isDark: Boolean? = null,
+        webViewTextZoom: Int? = null,
+        avatarSizePx: Int? = null,
+        emoticonSizePx: Int? = null,
     ) {
         val before = _uiState.value
         val nextShowImages = showImages ?: before.showImages
@@ -265,6 +288,9 @@ class ArticleReaderViewModel(
         _uiState.update {
             it.copy(
                 fontSizeSp = fontSizeSp ?: it.fontSizeSp,
+                webViewTextZoom = webViewTextZoom ?: it.webViewTextZoom,
+                avatarSizePx = avatarSizePx ?: it.avatarSizePx,
+                emoticonSizePx = emoticonSizePx ?: it.emoticonSizePx,
                 showImages = nextShowImages,
                 showAvatars = showAvatars ?: it.showAvatars,
                 showSignatures = nextShowSignatures,

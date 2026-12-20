@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -215,8 +216,12 @@ private fun FloorHeaderRow(
 @Composable
 private fun FloorAvatar(avatarUrl: String?, tokens: PostBodyTokens, clickable: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val avatarSizeDp = remember(density, tokens.avatarSizePx) {
+        with(density) { tokens.avatarSizePx.coerceAtLeast(1).toDp() }
+    }
     val modifier = Modifier
-        .size(36.dp)
+        .size(avatarSizeDp)
         .clip(CircleShape)
         .background(tokens.chipBackground)
         .clickable(enabled = clickable, role = Role.Image, onClick = onClick)

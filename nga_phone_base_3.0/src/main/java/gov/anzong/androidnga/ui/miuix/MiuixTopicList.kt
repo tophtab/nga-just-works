@@ -52,6 +52,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -510,13 +511,14 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
     val colors = MiuixTheme.colorScheme
     val summaryColor = colors.onSurfaceVariantSummary
     val title = row.styledTitle(summaryColor, colors.primary)
+    val titleFontSize = with(LocalDensity.current) { titleSizeSp.dp.toSp() }
     var titleLayout by remember(title, titleSizeSp) { mutableStateOf<TextLayoutResult?>(null) }
     Column(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.body1.copy(fontSize = titleSizeSp.sp),
+            style = MiuixTheme.textStyles.body1.copy(fontSize = titleFontSize, lineHeight = titleFontSize * 1.32f),
             color = colors.onSurfaceContainer,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,

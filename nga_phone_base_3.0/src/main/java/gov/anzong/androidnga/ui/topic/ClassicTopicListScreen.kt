@@ -47,9 +47,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,7 +60,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -72,7 +73,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
@@ -83,6 +86,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
@@ -137,11 +141,21 @@ fun ClassicTopicListScreen(
         darkTheme = colors.isDark,
     )
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val listState = rememberLazyListState()
     val rowCache = remember(config.isReplyList) { MiuixTopicRows.RowCache(config.isReplyList) }
     val rows = remember(rowCache, state.items) { rowCache.rebuild(state.items, reuseRows = true) }
-    val titleSizeDp = MiuixTopicRows.titleSize()
-    val useSolidBg = PhoneConfiguration.getInstance().useSolidColorBackground()
+    val titleSizeDp = remember(resumeTick) { MiuixTopicRows.titleSize() }
+    val useSolidBg = remember(resumeTick) { PhoneConfiguration.getInstance().useSolidColorBackground() }
     var pendingDelete by remember { mutableStateOf<Pair<ThreadPageInfo, String>?>(null) }
 
     LaunchedEffect(state.scrollToTopSignal) { if (state.scrollToTopSignal > 0) listState.scrollToItem(0) }
@@ -422,7 +436,7 @@ private fun ClassicTopicTopAppBar(
 private fun ClassicHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Unit) {
     val iconSizePx = with(LocalDensity.current) { 24.dp.toPx().roundToInt().coerceAtLeast(1) }
     val bitmap = remember(entry.icon, iconSizePx) {
-        entry.icon?.let { (it.constantState?.newDrawable()?.mutate() ?: it).toBitmap(iconSizePx, iconSizePx).asImageBitmap() }
+        entry.icon?.toOpaqueIconBitmap(iconSizePx)
     }
     IconButton(onClick = onClick, enabled = entry.enabled) {
         if (bitmap != null) Icon(bitmap, contentDescription = entry.title, modifier = Modifier.size(24.dp), tint = Color.White)

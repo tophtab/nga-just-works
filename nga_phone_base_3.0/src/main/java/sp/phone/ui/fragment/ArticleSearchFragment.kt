@@ -11,6 +11,9 @@ import gov.anzong.androidnga.R
  */
 class ArticleSearchFragment : ArticleTabFragment() {
 
+    override val isSingleReplyMode: Boolean
+        get() = true
+
     @Suppress("DEPRECATION")
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.article_list_option_menu_reply, menu)

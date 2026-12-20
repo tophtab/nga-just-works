@@ -62,7 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -80,7 +79,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
@@ -91,6 +89,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
@@ -168,7 +167,12 @@ fun ArticleReaderScreen(
     if (uiState.isMiuixStyle) {
         NgaMiuixTheme {
             val menu = rememberHostOptionsMenu(activity)
-            val tokens = rememberMiuixPostBodyTokens(uiState.fontSizeSp, isDark)
+            val tokens = rememberMiuixPostBodyTokens(
+                fontSizeSp = uiState.fontSizeSp,
+                isDark = isDark,
+                emoticonSizeDp = uiState.emoticonSizePx,
+                avatarSizePx = uiState.avatarSizePx,
+            )
             val pageLabels = remember(pageNumbers) { pageNumbers.map(Int::toString) }
             var pagination by remember { mutableStateOf(ReaderPaginationSelection()) }
             LaunchedEffect(pageLabels) { pagination = pagination.withPages(pageLabels) }
@@ -180,7 +184,7 @@ fun ArticleReaderScreen(
                 actions = { MiuixHostMenuActions(activity, menu) },
                 onTitleClick = callbacks.onTitleClick, captureContentForBlur = true,
                 topBarExtra = {
-                    if (pageCount > 1) {
+                    if (!uiState.isSingleReplyMode && pageCount > 1) {
                         MiuixReaderPageTabs(
                             selection = pagination,
                             onTabSelected = { index ->
@@ -194,7 +198,7 @@ fun ArticleReaderScreen(
                     }
                 },
                 floatingActionButton = {
-                    if (!uiState.isCacheMode) {
+                    if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
                         MiuixSlidingFabVisibility(fabVisible) {
                             MiuixReaderReplyFab(callbacks.onReplyTopic) { callbacks.onRefreshPage(uiState.currentPage) }
                         }
@@ -208,7 +212,12 @@ fun ArticleReaderScreen(
         ClassicTheme(darkTheme = isDark) {
             val colors = LocalClassicColors.current
             ClassicSystemBarsEffect()
-            val tokens = rememberClassicPostBodyTokens(uiState.fontSizeSp, isDark)
+            val tokens = rememberClassicPostBodyTokens(
+                fontSizeSp = uiState.fontSizeSp,
+                isDark = isDark,
+                emoticonSizeDp = uiState.emoticonSizePx,
+                avatarSizePx = uiState.avatarSizePx,
+            )
             val topBarHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
             var topBarOffsetPx by remember { mutableFloatStateOf(0f) }
             LaunchedEffect(uiState.currentPage) { topBarOffsetPx = 0f }
@@ -258,23 +267,25 @@ fun ArticleReaderScreen(
                             ) {
                                 ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
                             }
-                            ClassicTabBar(
-                                tabs = pageTabTitles,
-                                selectedIndex = selectedIndex,
-                                onSelectTab = { index ->
-                                    val pageNum = pageNumbers.getOrElse(index) { index + 1 }
-                                    if (index == selectedIndex) scrollToTopTrigger++ else callbacks.onPageSelected(pageNum)
-                                },
-                                onSelectedTabLongPressRepeat = {
-                                    callbacks.onRefreshPage(uiState.currentPage)
-                                },
-                                height = 40.dp,
-                            )
+                            if (!uiState.isSingleReplyMode) {
+                                ClassicTabBar(
+                                    tabs = pageTabTitles,
+                                    selectedIndex = selectedIndex,
+                                    onSelectTab = { index ->
+                                        val pageNum = pageNumbers.getOrElse(index) { index + 1 }
+                                        if (index == selectedIndex) scrollToTopTrigger++ else callbacks.onPageSelected(pageNum)
+                                    },
+                                    onSelectedTabLongPressRepeat = {
+                                        callbacks.onRefreshPage(uiState.currentPage)
+                                    },
+                                    height = 40.dp,
+                                )
+                            }
                         }
                     }
                 },
                 floatingActionButton = {
-                    if (!uiState.isCacheMode) {
+                    if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
                         AnimatedVisibility(
                             visible = fabVisible,
                             enter = fadeIn() + scaleIn(),
@@ -406,7 +417,7 @@ private fun ArticleReaderPageBody(
         }
 
         is ArticlePageState.Content -> {
-            val bottomClearance = if (uiState.isCacheMode) 16.dp else 80.dp
+            val bottomClearance = if (uiState.isCacheMode || uiState.isSingleReplyMode) 16.dp else 80.dp
             val listContent: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
                 LazyColumn(state = listState, modifier = listModifier, contentPadding = padding) {
                     if (pageState.floors.isEmpty()) {
@@ -419,7 +430,7 @@ private fun ArticleReaderPageBody(
                             ArticleFloorCard(
                                 floor = floor, tokens = tokens, showImages = uiState.showImages,
                                 showAvatars = uiState.showAvatars, showSignature = uiState.showSignatures,
-                                isHighlighted = uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
+                                isHighlighted = !uiState.isSingleReplyMode && uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
                                 isCacheMode = uiState.isCacheMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
@@ -434,7 +445,10 @@ private fun ArticleReaderPageBody(
                                 showImages = uiState.showImages,
                                 showAvatars = uiState.showAvatars,
                                 showSignatures = uiState.showSignatures,
-                                isHighlighted = uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
+                                webViewTextZoom = uiState.webViewTextZoom,
+                                avatarSizePx = uiState.avatarSizePx,
+                                emoticonSizePx = uiState.emoticonSizePx,
+                                isHighlighted = !uiState.isSingleReplyMode && uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
                                 isCacheMode = uiState.isCacheMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
@@ -521,10 +535,10 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
 private fun ClassicReaderHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Unit) {
     val iconSizePx = with(LocalDensity.current) { 24.dp.toPx().roundToInt().coerceAtLeast(1) }
     val bitmap = remember(entry.icon, iconSizePx) {
-        entry.icon?.let { (it.constantState?.newDrawable()?.mutate() ?: it).toBitmap(iconSizePx, iconSizePx).asImageBitmap() }
+        entry.icon?.toOpaqueIconBitmap(iconSizePx)
     }
     IconButton(onClick = onClick, enabled = entry.enabled) {
-        if (bitmap != null) Icon(bitmap, entry.title, Modifier.size(24.dp))
+        if (bitmap != null) Icon(bitmap, entry.title, Modifier.size(24.dp), tint = Color.White)
     }
 }
 

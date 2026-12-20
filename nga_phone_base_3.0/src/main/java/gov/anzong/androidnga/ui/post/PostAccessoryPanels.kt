@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 @Composable
 fun PostCategoryPanel(
@@ -62,7 +66,17 @@ fun PostCategoryPanel(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = rememberPostPanelColors(isMiuixStyle)
+    if (!isMiuixStyle) {
+        ClassicPostCategoryPanel(
+            categories = categories,
+            isLoading = isLoading,
+            onSelectCategory = onSelectCategory,
+            onRetry = onRetry,
+            modifier = modifier,
+        )
+        return
+    }
+    val colors = rememberPostPanelColors(true)
     Column(modifier = modifier.fillMaxWidth().height(220.dp).background(colors.panelBg)) {
         HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
         when {
@@ -111,6 +125,75 @@ fun PostCategoryPanel(
 }
 
 @Composable
+private fun ClassicPostCategoryPanel(
+    categories: List<String>,
+    isLoading: Boolean,
+    onSelectCategory: (String) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val classic = LocalClassicColors.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(260.dp)
+            .background(classic.windowBackground),
+    ) {
+        ClassicDivider()
+        when {
+            isLoading -> Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(36.dp),
+                    strokeWidth = 3.dp,
+                    color = classic.accent,
+                )
+            }
+            categories.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clickable(onClick = onRetry),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "加载失败，请点击重试！",
+                    color = classic.textPrimary,
+                    fontSize = 15.sp,
+                )
+            }
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) {
+                itemsIndexed(categories, key = { index, item -> "${index}_$item" }) { index, category ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { onSelectCategory(category) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = category,
+                            color = classic.textPrimary,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (index < categories.lastIndex) {
+                        ClassicDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PostAttachmentPanel(
     attachments: List<PostAttachmentItem>,
     isUploading: Boolean,
@@ -121,17 +204,36 @@ fun PostAttachmentPanel(
 ) {
     val colors = rememberPostPanelColors(isMiuixStyle)
     val context = LocalContext.current
-    Column(modifier = modifier.fillMaxWidth().height(228.dp).background(colors.panelBg)) {
-        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+    val buttonShape = RoundedCornerShape(if (isMiuixStyle) 20.dp else 2.dp)
+    val thumbShape = RoundedCornerShape(if (isMiuixStyle) 10.dp else 2.dp)
+    val gridColumns = if (isMiuixStyle) GridCells.Adaptive(minSize = 84.dp) else GridCells.Fixed(4)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(if (isMiuixStyle) 228.dp else 260.dp)
+            .background(colors.panelBg),
+    ) {
+        if (isMiuixStyle) {
+            HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+        } else {
+            ClassicDivider()
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("附件 (${attachments.size})", color = colors.secondaryText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = "附件 (${attachments.size})",
+                color = colors.secondaryText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
             Button(
                 onClick = onPickImage,
                 enabled = !isUploading,
+                shape = buttonShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primary,
                     contentColor = colors.onPrimary,
@@ -157,7 +259,7 @@ fun PostAttachmentPanel(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 84.dp),
+                columns = gridColumns,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -173,9 +275,9 @@ fun PostAttachmentPanel(
                     Box(
                         modifier = Modifier
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(thumbShape)
                             .background(colors.chipBg)
-                            .border(0.5.dp, colors.chipBorder, RoundedCornerShape(10.dp))
+                            .border(0.5.dp, colors.chipBorder, thumbShape)
                             .clickable { onInsertAttachment(item) },
                     ) {
                         AsyncImage(

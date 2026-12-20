@@ -49,8 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,10 +71,11 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Classic Material 2 TabLayout bar matching TabLayoutEx:
+ * Classic Material 2 TabLayout bar matching 6.5.1 TabLayoutEx:
  * - Equal-width when [tabs].size <= [fixedMaxCount] (default 5), scrollable otherwise
  * - 40dp height for article/sub-board bars, 48dp for primary bars
- * - 2dp white bottom indicator
+ * - 2dp bottom indicator defaulting to `?attr/colorAccent` (`colors.accent`), which blends
+ *   into `colors.primary` on light themes and highlights in teal on night mode
  * - Optional 5-second hold-to-refresh on the currently selected tab
  */
 @Composable
@@ -84,7 +87,7 @@ fun ClassicTabBar(
     height: Dp = 40.dp,
     fixedMaxCount: Int = 5,
     containerColor: Color = LocalClassicColors.current.primary,
-    indicatorColor: Color = if (LocalClassicColors.current.isDark) LocalClassicColors.current.accent else Color.White,
+    indicatorColor: Color = LocalClassicColors.current.accent,
     onSelectedTabLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
@@ -212,6 +215,16 @@ private fun ClassicTabItem(
     Box(
         modifier = modifier
             .then(clickModifier)
+            .drawBehind {
+                if (selected && indicatorColor.alpha > 0f) {
+                    val indicatorHeight = 2.dp.toPx()
+                    drawRect(
+                        color = indicatorColor,
+                        topLeft = Offset(0f, size.height - indicatorHeight),
+                        size = Size(size.width, indicatorHeight),
+                    )
+                }
+            }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -223,15 +236,6 @@ private fun ClassicTabItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(indicatorColor),
-            )
-        }
     }
 }
 

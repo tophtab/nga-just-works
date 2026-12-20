@@ -194,6 +194,7 @@ private fun ClassicAdjustSizeWebPreview(
                 setBackgroundColor(AndroidColor.TRANSPARENT)
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
+                settings.allowFileAccess = true
                 settings.textZoom = textZoom.coerceAtLeast(1)
                 tag = html
                 loadDataWithBaseURL("file:///android_asset/html/", html, "text/html", "utf-8", null)
