@@ -13,7 +13,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.http.bean.ThreadData
-import sp.phone.mvp.contract.ArticleListContract
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.convert.ErrorConvertFactory
 import sp.phone.mvp.model.thread.AppArticleParser
@@ -40,7 +39,7 @@ open class ArticleListModel @JvmOverloads constructor(
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-) : BaseModel(), ArticleListContract.Model {
+) : BaseModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
@@ -99,11 +98,11 @@ open class ArticleListModel @JvmOverloads constructor(
         return url.toString()
     }
 
-    override fun loadPage(param: ArticleListParam, callBack: OnHttpCallBack<ThreadData>) {
+    open fun loadPage(param: ArticleListParam, callBack: OnHttpCallBack<ThreadData>) {
         loadPage(param, null, callBack)
     }
 
-    override fun loadPage(
+    open fun loadPage(
         param: ArticleListParam,
         header: Map<String, String>?,
         callBack: OnHttpCallBack<ThreadData>,
@@ -139,7 +138,7 @@ open class ArticleListModel @JvmOverloads constructor(
         }
     }
 
-    override fun cachePage(
+    open fun cachePage(
         param: ArticleListParam,
         data: ThreadData,
         callback: OnHttpCallBack<String>,
@@ -181,7 +180,7 @@ open class ArticleListModel @JvmOverloads constructor(
         }
     }
 
-    override fun loadCachePage(param: ArticleListParam, callback: OnHttpCallBack<ThreadData>) {
+    open fun loadCachePage(param: ArticleListParam, callback: OnHttpCallBack<ThreadData>) {
         val snapshot = param.clone() as ArticleListParam
         scope.launch {
             try {

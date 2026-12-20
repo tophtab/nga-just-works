@@ -184,8 +184,9 @@ private fun ClassicArticleReaderScreen(
     AppM3Theme(darkTheme = isDark) {
         val activity = LocalArticleHostActivity.current ?: LocalContext.current.findActivityOrNull()
         val tokens = rememberClassicPostBodyTokens(fontSizeSp = uiState.fontSizeSp, isDark = isDark)
-        val pageCount = uiState.totalPages.coerceAtLeast(1)
-        val selectedIndex = (uiState.currentPage - 1).coerceIn(0, pageCount - 1)
+        val pageNumbers = uiState.resolvedPageNumbers
+        val pageCount = pageNumbers.size.coerceAtLeast(1)
+        val selectedIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
         var scrollToTopTrigger by remember { mutableIntStateOf(0) }
         var fabVisible by remember { mutableStateOf(true) }
 
@@ -242,18 +243,19 @@ private fun ClassicArticleReaderScreen(
                         contentColor = MaterialTheme.colorScheme.primary,
                     ) {
                         for (index in 0 until pageCount) {
+                            val pageNum = pageNumbers.getOrElse(index) { index + 1 }
                             Tab(
                                 selected = index == selectedIndex,
                                 onClick = {
                                     if (index == selectedIndex) {
                                         scrollToTopTrigger++
                                     } else {
-                                        callbacks.onPageSelected(index + 1)
+                                        callbacks.onPageSelected(pageNum)
                                     }
                                 },
                                 text = {
                                     Text(
-                                        text = "第 ${index + 1} 页",
+                                        text = "第 ${pageNum} 页",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -292,9 +294,10 @@ private fun MiuixArticleReaderScreen(
         val activity = LocalArticleHostActivity.current ?: LocalContext.current.findActivityOrNull()
         val menu = rememberHostOptionsMenu(activity)
         val tokens = rememberMiuixPostBodyTokens(fontSizeSp = uiState.fontSizeSp, isDark = isDark)
-        val pageCount = uiState.totalPages.coerceAtLeast(1)
-        val activePageIndex = (uiState.currentPage - 1).coerceIn(0, pageCount - 1)
-        val pageLabels = remember(pageCount) { List(pageCount) { index -> "第 ${index + 1} 页" } }
+        val pageNumbers = uiState.resolvedPageNumbers
+        val pageCount = pageNumbers.size.coerceAtLeast(1)
+        val activePageIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
+        val pageLabels = remember(pageNumbers) { pageNumbers.map { it.toString() } }
 
         var pagination by remember { mutableStateOf(ReaderPaginationSelection()) }
         var scrollToTopTrigger by remember { mutableIntStateOf(0) }
@@ -331,7 +334,7 @@ private fun MiuixArticleReaderScreen(
                                     scrollToTopTrigger++
                                 } else {
                                     pagination = pagination.selectFromUser(index)
-                                    callbacks.onPageSelected(index + 1)
+                                    callbacks.onPageSelected(pageNumbers[index])
                                 }
                             }
                         },
@@ -377,13 +380,14 @@ private fun ArticleReaderPagerContent(
     miuixPage: MiuixPageContent?,
     modifier: Modifier = Modifier,
 ) {
-    val pageCount = uiState.totalPages.coerceAtLeast(1)
-    val initialIndex = (uiState.currentPage - 1).coerceIn(0, pageCount - 1)
+    val pageNumbers = uiState.resolvedPageNumbers
+    val pageCount = pageNumbers.size.coerceAtLeast(1)
+    val initialIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
     val pagerState = rememberPagerState(initialPage = initialIndex) { pageCount }
 
     // Programmatic page jumps (tab tap, jump-to-page, quote jump).
-    LaunchedEffect(uiState.currentPage, pageCount) {
-        val targetIndex = (uiState.currentPage - 1).coerceIn(0, pageCount - 1)
+    LaunchedEffect(uiState.currentPage, pageNumbers) {
+        val targetIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
         if (pagerState.currentPage != targetIndex) {
             if (abs(pagerState.currentPage - targetIndex) <= 2) {
                 pagerState.animateScrollToPage(targetIndex)
@@ -395,6 +399,7 @@ private fun ArticleReaderPagerContent(
 
     // User swipe synchronization back to ViewModel.
     val currentUiPage by rememberUpdatedState(uiState.currentPage)
+    val currentPageNumbers by rememberUpdatedState(pageNumbers)
     val currentOnPageSelected by rememberUpdatedState(callbacks.onPageSelected)
     LaunchedEffect(pagerState) {
         var previousSettled = pagerState.settledPage
@@ -403,7 +408,7 @@ private fun ArticleReaderPagerContent(
             .collect { settled ->
                 if (settled != previousSettled) {
                     previousSettled = settled
-                    val pageNumber = settled + 1
+                    val pageNumber = currentPageNumbers.getOrNull(settled) ?: return@collect
                     if (pageNumber != currentUiPage) {
                         currentOnPageSelected(pageNumber)
                     }
@@ -414,13 +419,13 @@ private fun ArticleReaderPagerContent(
     HorizontalPager(
         state = pagerState,
         modifier = modifier,
-        key = { index -> index + 1 },
+        key = { index -> pageNumbers.getOrElse(index) { index + 1 } },
     ) { pageIndex ->
-        val pageNumber = pageIndex + 1
-        val pageState = uiState.pages[pageNumber] ?: ArticlePageState.Idle
+        val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
+        val pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle
         ArticleReaderPageBody(
-            pageNumber = pageNumber,
-            isActivePage = pageNumber == uiState.currentPage,
+            pageNumber = pageNum,
+            isActivePage = pageNum == uiState.currentPage,
             pageState = pageState,
             uiState = uiState,
             tokens = tokens,

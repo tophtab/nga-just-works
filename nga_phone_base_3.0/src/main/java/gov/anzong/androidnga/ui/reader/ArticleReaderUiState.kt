@@ -47,6 +47,7 @@ sealed interface ArticlePageState {
 data class ArticleReaderUiState(
     val requestParam: ArticleListParam = ArticleListParam(),
     val title: String = "",
+    val pageNumbers: List<Int> = emptyList(),
     val totalPages: Int = 1,
     val currentPage: Int = 1,
     val pages: Map<Int, ArticlePageState> = emptyMap(),
@@ -64,7 +65,10 @@ data class ArticleReaderUiState(
     val boardName: String = "",
     val fid: Int = 0,
     val tid: Int = 0,
-)
+) {
+    val resolvedPageNumbers: List<Int>
+        get() = if (pageNumbers.isNotEmpty()) pageNumbers else (1..totalPages.coerceAtLeast(1)).toList()
+}
 
 sealed interface ArticleReaderEvent {
     data class ShowMessage(val message: String) : ArticleReaderEvent

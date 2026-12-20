@@ -272,6 +272,53 @@ class ArticleReaderViewModel(
         selectPage(snapshot.page, forceRefresh = false)
     }
 
+    fun initializeCached(
+        param: ArticleListParam,
+        pages: List<Int>,
+        initialTitle: String = "",
+        fontSizeSp: Float = 16f,
+        showImages: Boolean = true,
+        showAvatars: Boolean = true,
+        showSignatures: Boolean = false,
+        isMiuixStyle: Boolean = false,
+    ) {
+        val resolvedPages = pages.filter { it >= 1 }.distinct().ifEmpty { listOf(1) }
+        val initialPage = if (resolvedPages.contains(param.page)) param.page else resolvedPages.first()
+        val snapshot = cloneParam(param).apply {
+            page = initialPage
+            loadCache = true
+        }
+        val nextGeneration = ++generation
+        snapshot.readerGeneration = nextGeneration
+        cancelAllPageJobs()
+        topicOwnerName = null
+
+        _uiState.value = ArticleReaderUiState(
+            requestParam = snapshot,
+            title = initialTitle.ifBlank { snapshot.title.orEmpty() },
+            pageNumbers = resolvedPages,
+            totalPages = resolvedPages.size,
+            currentPage = initialPage,
+            pages = emptyMap(),
+            isFavorited = false,
+            isCached = true,
+            isCacheMode = true,
+            isAuthorOnly = snapshot.authorId != 0,
+            targetPid = snapshot.pid,
+            highlightPid = snapshot.pid,
+            fontSizeSp = fontSizeSp,
+            showImages = showImages,
+            showAvatars = showAvatars,
+            showSignatures = showSignatures,
+            isMiuixStyle = isMiuixStyle,
+            boardName = "",
+            fid = 0,
+            tid = snapshot.tid,
+        )
+
+        selectPage(initialPage, forceRefresh = false)
+    }
+
     fun selectPage(page: Int, forceRefresh: Boolean = false) {
         if (page < 1) return
 
@@ -323,6 +370,7 @@ class ArticleReaderViewModel(
             state.copy(
                 requestParam = snapshot,
                 title = snapshot.title?.takeIf { it.isNotBlank() } ?: state.title,
+                pageNumbers = emptyList(),
                 totalPages = 1,
                 currentPage = snapshot.page,
                 pages = emptyMap(),
@@ -626,7 +674,12 @@ class ArticleReaderViewModel(
 
                     var updatedTotalPages = 1
                     _uiState.update { state ->
-                        val resolvedTotalPages = resolveTotalPages(data, state.totalPages, page)
+                        val preserveSparseCache = state.isCacheMode && state.pageNumbers.isNotEmpty()
+                        val resolvedTotalPages = if (preserveSparseCache) {
+                            state.pageNumbers.size
+                        } else {
+                            resolveTotalPages(data, state.totalPages, page)
+                        }
                         updatedTotalPages = resolvedTotalPages
                         val resolvedTitle = data.threadInfo?.subject
                             ?.takeIf { it.isNotBlank() }
