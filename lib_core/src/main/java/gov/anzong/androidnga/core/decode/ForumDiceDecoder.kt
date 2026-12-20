@@ -27,14 +27,14 @@ class ForumDiceDecoder : IForumDecoder {
 
 
     private fun buildDiceData(htmlData: HtmlData): DiceData? {
-        if (htmlData.uid == null || htmlData.pid == null || htmlData.tid == null) {
-            return null
-        }
+        val uid = htmlData.uid ?: return null
+        val pid = htmlData.pid ?: return null
+        val tid = htmlData.tid ?: return null
         val arg = DiceData()
         arg.seed = 2110032.0
-        arg.authorId = htmlData.uid.toIntOrNull() ?: 0
-        arg.pid = htmlData.pid.toIntOrNull() ?: 0
-        arg.tid = htmlData.tid.toIntOrNull() ?: 0
+        arg.authorId = uid.toIntOrNull() ?: 0
+        arg.pid = pid.toIntOrNull() ?: 0
+        arg.tid = tid.toIntOrNull() ?: 0
         arg.id = "postcontent0"
         val argsId =
             if (arg.id != null) {
