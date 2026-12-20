@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.rememberAsyncImagePainter
 import com.justwent.androidnga.bu.UserManager
@@ -115,8 +114,6 @@ private fun MiuixMyProfileSelfScreen(
     MiuixProfileActionEffects(stateHolder.value, active, started.value, actions::publish, actions::cacheAvatar)
     DisposableEffect(lifecycleOwner, session, actions) {
         fence.onRevoked = actions::revoke
-        val users = UserManager.getUserListLiveData()
-        val activeIndex = UserManager.getActiveIndexLiveData()
         fun accountsChanged() {
             val previousOwnerKey = stateHolder.value.ownerKey
             fence.revoke() // Invalidate old guarded entries before selection/cancellation.
@@ -124,8 +121,11 @@ private fun MiuixMyProfileSelfScreen(
             if (stateHolder.value.ownerKey !== previousOwnerKey) inlineEntries = emptyList()
             actions.publish()
         }
-        val userObserver = Observer<List<User>> { accountsChanged() }
-        val indexObserver = Observer<Int> { accountsChanged() }
+        val accountSubscription = UserManager.observeAccountChanges(
+            owner = lifecycleOwner,
+            onActiveIndexChanged = { accountsChanged() },
+            onUserListChanged = { accountsChanged() },
+        )
         fun start() {
             started.value = true
             fence.setHost(currentActive, true)
@@ -146,15 +146,12 @@ private fun MiuixMyProfileSelfScreen(
                 else -> Unit
             }
         }
-        users.observe(lifecycleOwner, userObserver)
-        activeIndex.observe(lifecycleOwner, indexObserver)
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
         onDispose {
             fence.dispose()
             actions.dispose()
-            users.removeObserver(userObserver)
-            activeIndex.removeObserver(indexObserver)
+            accountSubscription.close()
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             session.dispose()
             signTicket[0] = null
@@ -270,9 +267,7 @@ private fun MiuixMyProfileSelfScreen(
 }
 
 /** Take the selected entry exactly; never modulo/clamp or read legacy activeUser. */
-private fun currentProfileUser(): User? {
-    val index = UserManager.getActiveIndexLiveData().value ?: return null
-    return MiuixMyProfileOwner.selected(UserManager.getUserListLiveData().value.orEmpty(), index)
-}
+private fun currentProfileUser(): User? =
+    MiuixMyProfileOwner.selected(UserManager.getUserList(), UserManager.getActiveIndex())
 
 private fun currentProfileOwner(): MiuixMyProfileOwner? = currentProfileUser()?.toMiuixProfileOwner()

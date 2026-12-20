@@ -13,7 +13,7 @@ ANDROID = '{http://schemas.android.com/apk/res/android}'
 class PreviewIntegration(unittest.TestCase):
     def test_avatar_upload_uses_nga_attachment_protocol_after_confirmation(self):
         picker = (APP / 'activity/AvatarChangePickerFragment.java').read_text()
-        task = (PHONE / 'task/AvatarFileUploadTask.java').read_text()
+        task = (PHONE / 'task/AvatarFileUploadTask.kt').read_text()
         self.assertNotIn('myauth.us', task)
         self.assertIn('AvatarAttachmentUpload', task)
         self.assertLess(picker.index('session.confirm()'), picker.index('new AvatarFileUploadTask('))

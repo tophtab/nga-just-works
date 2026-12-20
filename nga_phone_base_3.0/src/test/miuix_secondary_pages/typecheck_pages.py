@@ -136,7 +136,7 @@ data class AboutItem(val id: String, val title: String, val subtitle: String? = 
     state_file = (ROOT / (APP + "gov/anzong/androidnga/activity/compose/filter/FilterWordViewModel.kt")).read_text(encoding="utf-8")
     filter_state = state_file.split("class FilterState<T>(", 1)[1].split("class FilterWordViewModel", 1)[0]
     kt.append(write_fixture(fixtures, "FilterModel.kt", '''package gov.anzong.androidnga.activity.compose.filter
-import androidx.lifecycle.MutableLiveData
+import kotlinx.coroutines.flow.MutableStateFlow
 class FilterState<T>(''' + filter_state + '''
 class FilterWordViewModel { val filterStateList: List<FilterState<Any>> = emptyList() }
 class FilterKeyword(val keyword: String)
@@ -145,17 +145,17 @@ class FilterKeyword(val keyword: String)
 class User(val userId: String, val nickName: String)
 '''))
     kt.append(write_fixture(fixtures, "SearchModel.kt", '''package gov.anzong.androidnga.activity.compose
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 class SearchViewModel {
     data class SearchState(val text: String, val mode: Int, val topicMode: String, val userMode: String, val withContent: Boolean)
-    val state: LiveData<SearchState> = MutableLiveData()
-    val keyList: LiveData<List<String>> = MutableLiveData()
+    val state: StateFlow<SearchState> = MutableStateFlow(SearchState("", 0, "", "", false))
+    val keyList: StateFlow<List<String>> = MutableStateFlow(emptyList())
     val searchData: List<Pair<String, Int>> = emptyList()
     val searchTopicData: List<Pair<String, String>> = emptyList()
     val searchUserData: List<Pair<String, String>> = emptyList()
     enum class BoardStatus(val label: String) { IDLE(""), LOADING(""), EMPTY(""), FAILURE("") }
-    val boardStatus: LiveData<BoardStatus> = MutableLiveData()
+    val boardStatus: StateFlow<BoardStatus> = MutableStateFlow(BoardStatus.IDLE)
     fun edit(text: String) {}
     fun selectMode(mode: Int) {}
     fun selectTopicMode(mode: String) {}

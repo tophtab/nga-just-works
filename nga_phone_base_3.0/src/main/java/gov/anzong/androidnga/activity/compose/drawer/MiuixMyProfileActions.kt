@@ -236,11 +236,10 @@ internal class MiuixMyProfileActions(
         val lease = fence.capture() ?: return
         val state = fence.current(lease)?.takeUnless { it.loading } ?: return
         val url = FunctionUtils.parseAvatarUrl(state.details?.avatarUrl)?.takeIf(String::isNotBlank) ?: return
-        val users = UserManager.getUserListLiveData().value.orEmpty()
-        val user = MiuixMyProfileOwner.selected(users, UserManager.getActiveIndexLiveData().value) ?: return
+        val users = UserManager.getUserList()
+        val user = MiuixMyProfileOwner.selected(users, UserManager.getActiveIndex()) ?: return
         if (!lease.owner.sameSession(user.toMiuixProfileOwner()) || user.avatarUrl == url) return
         UserManager.setAvatarUrl(lease.owner.uid, url)
-        UserManager.getUserListLiveData().value = UserManager.getUserList().toList()
     }
 }
 

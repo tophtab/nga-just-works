@@ -5,9 +5,9 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.darkColors
-import androidx.compose.material.lightColors
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,7 +146,7 @@ class BoardSubTabsInstrumentedTest {
 
         @Composable
         private fun controlledContent() {
-            MaterialTheme(colors = if (dark) darkColors() else lightColors()) {
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 if (miuix) {
                     val controller = remember(dark) {
                         ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)

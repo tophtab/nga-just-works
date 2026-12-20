@@ -7,7 +7,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-/** Runs the real decorator against explicit host-only Android/Glide seams. */
+/** Runs the real decorator against explicit host-only Android/Coil seams. */
 public class InlineMediaDecoratorBoundaryTest {
     @Test public void ordinaryInputDoesNotSnapshotWholeLongReply() {
         String original = "正文".repeat(15000);

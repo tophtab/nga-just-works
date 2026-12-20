@@ -245,17 +245,12 @@ class AppearanceStatisticsDefaultReportingTest {
     }
 
     @Test fun settingsHaveNoStatisticsSwitchEntryOrExplanatoryStrings() {
+        val settingsSource = moduleRoot()
+            .resolve("src/main/java/sp/phone/ui/fragment/SettingsFragment.kt")
+            .readText()
+        assertFalse("Statistics settings entry in SettingsFragment.kt", settingsSource.contains("appearance_statistics"))
+        assertFalse("Statistics settings reference in SettingsFragment.kt", settingsSource.contains("AppearanceStatistics"))
         val resourceRoot = moduleRoot().resolve("src/main/res")
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(resourceRoot.resolve("xml/settings.xml"))
-        val elements = document.getElementsByTagName("*")
-        for (index in 0 until elements.length) {
-            val attributes = elements.item(index).attributes
-            for (attribute in 0 until attributes.length) {
-                val value = attributes.item(attribute).nodeValue
-                assertFalse("Statistics settings entry: $value", value.contains("appearance_statistics"))
-            }
-        }
         val strings = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(resourceRoot.resolve("values/strings.xml")).getElementsByTagName("string")
         for (index in 0 until strings.length) {
@@ -266,7 +261,7 @@ class AppearanceStatisticsDefaultReportingTest {
 
     private fun moduleRoot(): File = generateSequence(File(System.getProperty("user.dir"))) { it.parentFile }
         .flatMap { sequenceOf(it, it.resolve("nga_phone_base_3.0")) }
-        .first { it.resolve("src/main/res/xml/settings.xml").isFile }
+        .first { it.resolve("src/main/java/sp/phone/ui/fragment/SettingsFragment.kt").isFile }
 
     private fun legacyDisabled(withdrawal: Boolean = false) = AppearanceStatisticsState(
         ID, 7, false, null, NOW - 100, NOW,

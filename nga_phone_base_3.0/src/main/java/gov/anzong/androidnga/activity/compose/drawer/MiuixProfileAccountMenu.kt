@@ -3,8 +3,8 @@ package gov.anzong.androidnga.activity.compose.drawer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,8 +34,9 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
 @Composable
 internal fun MiuixProfileAccountMenu(onLogin: () -> Unit, enabled: Boolean) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    val users by UserManager.getUserListLiveData().observeAsState(emptyList())
-    val activeIndex by UserManager.getActiveIndexLiveData().observeAsState(0)
+    val accountState by UserManager.accountState.collectAsState()
+    val users = accountState.users
+    val activeIndex = accountState.activeIndex
     // A retained popup click must not apply its old index to a replaced account list.
     fun current() = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             && UserManager.getUserList() == users && UserManager.getActiveIndex() == activeIndex

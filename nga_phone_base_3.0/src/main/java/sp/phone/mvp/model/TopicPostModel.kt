@@ -13,6 +13,7 @@ import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.http.OnHttpCallBack
 import gov.anzong.androidnga.util.ToastUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,6 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.apache.commons.io.IOUtils
 import sp.phone.http.bean.TopicPostBean
-import sp.phone.mvp.contract.TopicPostContract
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
 import sp.phone.task.TopicPostTask
@@ -35,9 +35,12 @@ import java.util.concurrent.TimeUnit
 /**
  * Coroutines-backed post preflight, topic category, and attachment upload model (replaces RxJava2).
  */
-class TopicPostModel : BaseModel(), TopicPostContract.Model {
+open class TopicPostModel @JvmOverloads constructor(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+) : BaseModel() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
     private val uploadService: RetrofitServiceKt by lazy {
         val builder = RetrofitHelper.getInstance().createOkHttpClientBuilder()
@@ -57,7 +60,7 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
     ) {
         scope.launch {
             val result = try {
-                withContext(Dispatchers.IO) { block() }
+                withContext(ioDispatcher) { block() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -68,7 +71,7 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
         }
     }
 
-    override fun getPostInfo(postParam: PostParam, callBack: OnHttpCallBack<PostParam>) {
+    open fun getPostInfo(postParam: PostParam, callBack: OnHttpCallBack<PostParam>) {
         val url = buildString {
             append(Utils.getNGAHost()).append("post.php?")
             append("fid=").append(postParam.postFid).append("&lite=js")
@@ -89,7 +92,7 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
         }
     }
 
-    override fun loadTopicCategory(postParam: PostParam, callBack: OnHttpCallBack<List<String>>) {
+    open fun loadTopicCategory(postParam: PostParam, callBack: OnHttpCallBack<List<String>>) {
         val query = linkedMapOf(
             "__lib" to "topic_key",
             "__act" to "get",
@@ -104,11 +107,11 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
         }
     }
 
-    override fun post(postParam: PostParam, callBack: TopicPostTask.CallBack) {
+    open fun post(postParam: PostParam, callBack: TopicPostTask.CallBack) {
         TopicPostTask(ContextUtils.getContext(), callBack).execute(postParam.toString())
     }
 
-    override fun uploadFile(uri: Uri, postParam: PostParam, callBack: OnHttpCallBack<String>) {
+    open fun uploadFile(uri: Uri, postParam: PostParam, callBack: OnHttpCallBack<String>) {
         uploadFile(uri, postParam, callBack, compress = false)
     }
 
@@ -134,8 +137,11 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
                     uploadFile(uri, postParam, callBack, compress = true)
                     return@launchIo
                 }
-                postParam.appendAttachment(response.attachments, response.attachmentsCheck)
-                callBack.onSuccess(response.url)
+                postParam.appendAttachment(
+                    response.attachments.orEmpty(),
+                    response.attachmentsCheck.orEmpty(),
+                )
+                callBack.onSuccess(response.url.orEmpty())
             },
         ) {
             val body = prepareMultipartBody(uri, postParam, compress)
@@ -163,7 +169,7 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
                 IOUtils.toByteArray(input)
             }
         }
-        return buildMultipartBody(fileName, img, postParam)
+        return buildMultipartBody(fileName, img ?: ByteArray(0), postParam)
     }
 
     private fun buildMultipartBody(fileName: String, bytes: ByteArray, postParam: PostParam): MultipartBody =
@@ -206,7 +212,7 @@ class TopicPostModel : BaseModel(), TopicPostContract.Model {
                 TopicPostBean::class.java,
                 JSONReader.Feature.SupportSmartMatch,
             )
-            return bean.data.auth
+            return bean.data!!.auth
         }
 
         @JvmStatic

@@ -41,8 +41,8 @@ class NotificationViewModelTest {
 
     private fun reply(pid: String, unread: Boolean = false) =
         RecentReplyInfo(ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_REPLY, "User$pid", "Topic $pid", pid, "100").apply {
-            setTimeStamp("1700000000")
-            setUnread(unread)
+            timeStamp = "1700000000"
+            isUnread = unread
         }
 
     private fun withVm(

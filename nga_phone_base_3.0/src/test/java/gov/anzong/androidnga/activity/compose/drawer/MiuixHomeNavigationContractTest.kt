@@ -112,13 +112,21 @@ class MiuixHomeNavigationContractTest {
     }
 
     @Test fun styleOnlySettingIsMiuixGatedAndRetiredEditorHasNoActiveControls() {
-        val java = source(base + "sp/phone/ui/fragment/SettingsFragment.java")
-        val gate = java.substringAfter("private void addMiuixBottomBarStylePreference()").substringBefore("private void updateTabletOnlyPreferences()")
-        assertTrue(gate.contains("if (!ThemeManager.getInstance().isMiuixStyle())"))
-        assertTrue(gate.contains("ListPreference navigation"))
+        val settings = source(base + "sp/phone/ui/fragment/SettingsFragment.kt")
+        val appearance = settings.substringAfter("title = \"外观设置\"").substringBefore("SettingsSection(")
+        assertTrue(appearance.contains("if (ThemeManager.getInstance().isMiuixStyle)"))
+        val gate = appearance
+            .substringAfter("if (ThemeManager.getInstance().isMiuixStyle)")
+            .substringBefore("} else {")
+        assertTrue(gate.contains("SettingsItem.Choice("))
+        assertTrue(gate.contains("PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE"))
+        assertTrue(gate.contains("\"底栏样式\""))
         assertTrue(gate.contains("\"OS4 底栏\""))
-        assertFalse(gate.contains("setFragment"))
+        assertFalse(gate.contains("openSubFragment"))
+        assertFalse(gate.contains("openComposeFragment"))
+        assertFalse(gate.contains("MiuixHomeNavigationFragment"))
         assertFalse(gate.contains("首页分类导航"))
+        assertFalse(settings.contains("首页分类导航"))
         val retired = source(drawer + "MiuixHomeNavigationFragment.kt")
         assertFalse(retired.contains("MiuixHomeNavigationRepository"))
         assertFalse(retired.contains("Move("))

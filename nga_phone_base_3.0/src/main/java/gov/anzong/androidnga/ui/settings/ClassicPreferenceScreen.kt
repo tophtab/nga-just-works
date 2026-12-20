@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,22 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.preference.ListPreference
-import androidx.preference.Preference
-import androidx.preference.PreferenceGroup
-import androidx.preference.TwoStatePreference
-import gov.anzong.androidnga.ui.miuix.hasCustomSettingsDialog
-import gov.anzong.androidnga.ui.miuix.preferenceSections
 
-private data class ClassicListChoiceDialogState(
-    val preference: ListPreference,
-    val title: String,
-    val entries: List<String>,
-    val values: List<String>,
-    val selectedIndex: Int,
-)
+private sealed interface ClassicPreferenceDialog {
+    data class ListChoice(val item: SettingsItem.Choice) : ClassicPreferenceDialog
 
-private fun CharSequence?.nonEmpty(): String? = this?.toString()?.takeIf(String::isNotEmpty)
+    data class TextEdit(val item: SettingsItem.TextInput) : ClassicPreferenceDialog
+}
 
 @Composable
 internal fun ClassicSettingsSection(
@@ -89,42 +80,46 @@ internal fun ClassicSettingsSection(
 }
 
 /**
- * Material 3 Compose renderer for Classic settings screens backed by [PreferenceGroup], sharing
- * the exact same section grouping and preference objects as [gov.anzong.androidnga.ui.miuix.MiuixPreferenceScreen].
+ * Material 3 Compose renderer for Classic settings screens backed by [SettingsSection], sharing
+ * the same pure settings schema as [gov.anzong.androidnga.ui.miuix.MiuixPreferenceScreen].
  */
 @Composable
-internal fun ClassicPreferenceScreen(
-    screen: PreferenceGroup?,
-    revision: Int,
-    onClick: (Preference) -> Unit,
-) {
-    val sections = remember(screen, revision) {
-        if (screen == null) emptyList() else preferenceSections(screen)
-    }
-    var listDialog by remember { mutableStateOf<ClassicListChoiceDialogState?>(null) }
+internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
+    val visibleSections = sections.filter { it.items.isNotEmpty() }
+    var activeDialog by remember { mutableStateOf<ClassicPreferenceDialog?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) listDialog = null
+            if (event == Lifecycle.Event.ON_STOP) activeDialog = null
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    listDialog?.let { dialog ->
-        ClassicListChoiceDialog(
-            dialog = dialog,
-            onDismiss = { listDialog = null },
-            onSelect = { index ->
-                val pref = dialog.preference
-                val newValue = dialog.values[index]
-                if (pref.isEnabled && pref.isSelectable && newValue != pref.value && pref.callChangeListener(newValue)) {
-                    pref.value = newValue
-                }
-                listDialog = null
-            },
-        )
+    activeDialog?.let { dialog ->
+        when (dialog) {
+            is ClassicPreferenceDialog.ListChoice -> ClassicListChoiceDialog(
+                item = dialog.item,
+                onDismiss = { activeDialog = null },
+                onSelect = { index ->
+                    val newValue = dialog.item.values[index]
+                    if (dialog.item.enabled && newValue != dialog.item.selectedValue) {
+                        dialog.item.onValueSelected(newValue)
+                    }
+                    activeDialog = null
+                },
+            )
+
+            is ClassicPreferenceDialog.TextEdit -> ClassicTextEditDialog(
+                item = dialog.item,
+                onDismiss = { activeDialog = null },
+                onConfirm = { newText ->
+                    dialog.item.onValueCommitted(newText)
+                    activeDialog = null
+                },
+            )
+        }
     }
 
     LazyColumn(
@@ -132,14 +127,14 @@ internal fun ClassicPreferenceScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     ) {
         itemsIndexed(
-            items = sections,
+            items = visibleSections,
             key = { index, section -> "section:$index:${section.title.orEmpty()}" },
         ) { _, section ->
             ClassicSettingsSection(
                 title = section.title,
                 modifier = Modifier.padding(bottom = 14.dp),
             ) {
-                section.rows.forEachIndexed { index, preference ->
+                section.items.forEachIndexed { index, item ->
                     if (index > 0) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -147,9 +142,8 @@ internal fun ClassicPreferenceScreen(
                         )
                     }
                     ClassicPreferenceRow(
-                        preference = preference,
-                        onClick = onClick,
-                        onOpenListDialog = { listDialog = it },
+                        item = item,
+                        onOpenDialog = { activeDialog = it },
                     )
                 }
             }
@@ -162,79 +156,84 @@ internal fun ClassicPreferenceScreen(
 
 @Composable
 private fun ClassicPreferenceRow(
-    preference: Preference,
-    onClick: (Preference) -> Unit,
-    onOpenListDialog: (ClassicListChoiceDialogState) -> Unit,
+    item: SettingsItem,
+    onOpenDialog: (ClassicPreferenceDialog) -> Unit,
 ) {
-    val title = preference.title?.toString().orEmpty()
-    val enabled = preference.isEnabled
-    val interactive = enabled && preference.isSelectable
-
-    when (preference) {
-        is TwoStatePreference -> {
-            val checked = preference.isChecked
+    when (item) {
+        is SettingsItem.Switch -> {
+            val summary = item.summary?.takeIf(String::isNotEmpty)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .toggleable(
-                        value = checked,
-                        enabled = interactive,
+                        value = item.checked,
+                        enabled = item.enabled,
                         role = Role.Switch,
-                        onValueChange = { newChecked ->
-                            if (preference.callChangeListener(newChecked)) {
-                                preference.isChecked = newChecked
-                            }
-                        },
+                        onValueChange = item.onCheckedChange,
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .alpha(if (enabled) 1f else 0.45f),
+                    .alpha(if (item.enabled) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ClassicRowText(title = title, summary = preference.summary.nonEmpty(), modifier = Modifier.weight(1f))
+                ClassicRowText(
+                    title = item.title,
+                    summary = summary,
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Switch(
-                    checked = checked,
-                    enabled = interactive,
+                    checked = item.checked,
+                    enabled = item.enabled,
                     onCheckedChange = null,
                 )
             }
         }
 
-        is ListPreference -> {
-            val entries = preference.entries?.map(CharSequence::toString).orEmpty()
-            val values = preference.entryValues?.map(CharSequence::toString).orEmpty()
+        is SettingsItem.Choice -> {
+            val summary = item.summary?.takeIf(String::isNotEmpty)
+                ?: item.selectedEntry?.takeIf(String::isNotEmpty)
             ClassicClickableRow(
-                title = title,
-                summary = preference.entry.nonEmpty() ?: preference.summary.nonEmpty(),
-                enabled = enabled,
-                selectable = preference.isSelectable,
+                title = item.title,
+                summary = summary,
+                enabled = item.enabled,
                 showChevron = false,
                 onClick = {
-                    if (entries.isEmpty() || entries.size != values.size || preference.hasCustomSettingsDialog()) {
-                        onClick(preference)
+                    if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
+                        item.onClick?.invoke()
                     } else {
-                        onOpenListDialog(
-                            ClassicListChoiceDialogState(
-                                preference = preference,
-                                title = preference.dialogTitle.nonEmpty() ?: title,
-                                entries = entries,
-                                values = values,
-                                selectedIndex = preference.findIndexOfValue(preference.value),
-                            ),
-                        )
+                        onOpenDialog(ClassicPreferenceDialog.ListChoice(item))
                     }
                 },
             )
         }
 
-        else -> ClassicClickableRow(
-            title = title,
-            summary = preference.summary.nonEmpty(),
-            enabled = enabled,
-            selectable = preference.isSelectable,
-            showChevron = preference.fragment != null,
-            onClick = { onClick(preference) },
-        )
+        is SettingsItem.TextInput -> {
+            val summary = item.summary?.takeIf(String::isNotEmpty)
+            ClassicClickableRow(
+                title = item.title,
+                summary = summary,
+                enabled = item.enabled,
+                showChevron = false,
+                onClick = {
+                    if (item.useCustomDialog) {
+                        item.onClick?.invoke()
+                    } else {
+                        onOpenDialog(ClassicPreferenceDialog.TextEdit(item))
+                    }
+                },
+            )
+        }
+
+        is SettingsItem.Action -> {
+            val summary = item.summary?.takeIf(String::isNotEmpty)
+            ClassicClickableRow(
+                title = item.title,
+                summary = summary,
+                enabled = item.enabled,
+                showChevron = item.showChevron,
+                onClick = item.onClick,
+            )
+        }
     }
 }
 
@@ -266,19 +265,13 @@ private fun ClassicClickableRow(
     title: String,
     summary: String?,
     enabled: Boolean,
-    selectable: Boolean,
     showChevron: Boolean,
     onClick: () -> Unit,
 ) {
-    val rowModifier = if (selectable) {
-        Modifier.clickable(enabled = enabled, onClick = onClick)
-    } else {
-        Modifier
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(rowModifier)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
@@ -297,21 +290,21 @@ private fun ClassicClickableRow(
 
 @Composable
 private fun ClassicListChoiceDialog(
-    dialog: ClassicListChoiceDialogState,
+    item: SettingsItem.Choice,
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = dialog.title) },
+        title = { Text(text = item.dialogTitle.ifEmpty { item.title }) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                dialog.entries.forEachIndexed { index, entry ->
+                item.entries.forEachIndexed { index, entry ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .selectable(
-                                selected = index == dialog.selectedIndex,
+                                selected = index == item.selectedIndex,
                                 role = Role.RadioButton,
                                 onClick = { onSelect(index) },
                             )
@@ -319,7 +312,7 @@ private fun ClassicListChoiceDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
-                            selected = index == dialog.selectedIndex,
+                            selected = index == item.selectedIndex,
                             onClick = null,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -329,6 +322,47 @@ private fun ClassicListChoiceDialog(
             }
         },
         confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(android.R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ClassicTextEditDialog(
+    item: SettingsItem.TextInput,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var draft by remember(item) { mutableStateOf(item.currentValue) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = item.dialogTitle.ifEmpty { item.title }) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (!item.dialogMessage.isNullOrEmpty()) {
+                    Text(
+                        text = item.dialogMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = false,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(draft) }) {
+                Text(text = stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(text = stringResource(android.R.string.cancel))
             }

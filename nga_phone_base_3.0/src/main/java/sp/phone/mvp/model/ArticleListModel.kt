@@ -14,7 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import sp.phone.http.bean.ThreadData
-import sp.phone.mvp.contract.ArticleListContract
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.convert.ErrorConvertFactory
 import sp.phone.mvp.model.thread.AppArticleParser
@@ -41,7 +40,7 @@ open class ArticleListModel @JvmOverloads constructor(
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     mainDispatcher: CoroutineContext = Dispatchers.Main.immediate,
-) : BaseModel(), ArticleListContract.Model {
+) : BaseModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
@@ -68,7 +67,7 @@ open class ArticleListModel @JvmOverloads constructor(
         }
     }
 
-    open fun getOrigin(): String = availableDomain
+    open fun getOrigin(): String = getAvailableDomain()
 
     /** Ordinary prefetch keeps the loadPage entry; only the enabled scoped chain uses byte I/O. */
     open fun loadPage(
@@ -99,15 +98,13 @@ open class ArticleListModel @JvmOverloads constructor(
             } else {
                 NormalArticleParser().parse(raw, operation.key.query, operation.page)
             }
-            parsed.setPagingInfo(
-                parsed.pagingInfo.withRequest(operation.key.owner, operation.key.generation),
-            )
+            parsed.pagingInfo = parsed.pagingInfo?.withRequest(operation.key.owner, operation.key.generation)
             parsed
         }
     }
 
     open fun getUrl(param: ArticleListParam): String {
-        val url = StringBuilder(availableDomain)
+        val url = StringBuilder(getAvailableDomain())
             .append("/read.php?&page=").append(param.page)
             .append("&__output=8&noprefix&v2")
         if (param.tid != 0) url.append("&tid=").append(param.tid)
@@ -116,11 +113,11 @@ open class ArticleListModel @JvmOverloads constructor(
         return url.toString()
     }
 
-    override fun loadPage(param: ArticleListParam, callBack: OnHttpCallBack<ThreadData>) {
+    open fun loadPage(param: ArticleListParam, callBack: OnHttpCallBack<ThreadData>) {
         loadPage(param, null, callBack)
     }
 
-    override fun loadPage(
+    open fun loadPage(
         param: ArticleListParam,
         header: Map<String, String>?,
         callBack: OnHttpCallBack<ThreadData>,
@@ -152,7 +149,7 @@ open class ArticleListModel @JvmOverloads constructor(
         }
     }
 
-    override fun cachePage(
+    open fun cachePage(
         param: ArticleListParam,
         data: ThreadData,
         callback: OnHttpCallBack<String>,
@@ -161,8 +158,8 @@ open class ArticleListModel @JvmOverloads constructor(
             ArticleCacheWrite(
                 ArticleCacheEntry.from(param),
                 param.page,
-                param.topicInfo,
-                data.rawData,
+                param.topicInfo.orEmpty(),
+                data.rawData.orEmpty(),
                 data.pagingInfo,
             )
         } catch (_: RuntimeException) {
@@ -188,7 +185,7 @@ open class ArticleListModel @JvmOverloads constructor(
         }
     }
 
-    override fun loadCachePage(param: ArticleListParam, callback: OnHttpCallBack<ThreadData>) {
+    open fun loadCachePage(param: ArticleListParam, callback: OnHttpCallBack<ThreadData>) {
         val snapshot = param.clone() as ArticleListParam
         launchIo(
             onError = { callback.onError("读取缓存失败！") },

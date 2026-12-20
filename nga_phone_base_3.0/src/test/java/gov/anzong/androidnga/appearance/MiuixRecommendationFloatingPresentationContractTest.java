@@ -85,7 +85,7 @@ public class MiuixRecommendationFloatingPresentationContractTest {
     @Test
     public void officialDialogDoesNotAddAnAppOwnedDragOrWindowGeometryAdapter() throws Exception {
         String ui = (ui() + "\n" + Files.readString(module().resolve(
-                "src/main/java/gov/anzong/androidnga/appearance/MiuixRecommendationDialog.java")))
+                "src/main/java/gov/anzong/androidnga/appearance/MiuixRecommendationDialog.kt")))
                 .replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//[^\\n]*", "");
         for (String forbidden : new String[]{"androidx.compose.foundation.gestures",
                 "androidx.compose.ui.input.pointer", "androidx.compose.ui.input.nestedscroll",
@@ -117,21 +117,21 @@ public class MiuixRecommendationFloatingPresentationContractTest {
     @Test
     public void fragmentOwnersPrecedeTheSingleDecorAttachmentAndOwnOnlyTheirCleanup() throws Exception {
         String host = Files.readString(module().resolve(
-                "src/main/java/gov/anzong/androidnga/appearance/MiuixRecommendationDialog.java"));
-        assertTrue(host.contains("setShowsDialog(false)"));
+                "src/main/java/gov/anzong/androidnga/appearance/MiuixRecommendationDialog.kt"));
+        assertTrue(host.contains("showsDialog = false"));
         assertFalse(host.contains("onCreateDialog("));
         assertFalse(host.contains("com.google.android.material"));
-        String create = methodBody(host, "public View onCreateView");
+        String create = methodBody(host, "override fun onCreateView");
         assertFalse("Do not attach before Fragment view owners have been installed", create.contains("addView("));
-        String start = methodBody(host, "public void onStart()");
+        String start = methodBody(host, "override fun onStart()");
         int owners = start.indexOf("initializeViewTreeOwners()");
         int attachment = start.indexOf("addView(");
         assertTrue("Install activity owners before attaching the lifecycle-owned Compose host",
                 owners >= 0 && attachment > owners);
-        assertTrue(start.contains("getWindow().getDecorView()"));
-        String destroy = methodBody(host, "public void onDestroyView()");
-        assertTrue(destroy.contains("host.getParent() == mHostParent"));
-        assertTrue(destroy.contains("mHostParent.removeView(host)"));
+        assertTrue(start.contains(".window.decorView"));
+        String destroy = methodBody(host, "override fun onDestroyView()");
+        assertTrue(destroy.contains("host.parent === parent"));
+        assertTrue(destroy.contains("parent.removeView(host)"));
         assertTrue(destroy.contains("mHostParent = null"));
         String ui = ui();
         assertTrue(ui.contains("DisposeOnViewTreeLifecycleDestroyed"));

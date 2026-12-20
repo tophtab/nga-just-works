@@ -17,15 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.RadioButton
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -53,15 +54,15 @@ class UserManagerFragment : BaseComposeFragment() {
 
     @Composable
     override fun ContentView() {
-        val userListState = UserManager.getUserListLiveData().observeAsState(emptyList())
+        val accountState by UserManager.accountState.collectAsState()
+        val userList = accountState.users
         Column(
             modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AddAccountItem()
             LazyColumn(Modifier.selectableGroup()) {
-                val userList = userListState.value
                 items(userList.size) { index ->
-                    AccountItem(userList[index], index)
+                    AccountItem(userList[index], index, accountState.activeIndex)
                 }
             }
         }
@@ -101,9 +102,8 @@ class UserManagerFragment : BaseComposeFragment() {
 
 
     @Composable
-    private fun AccountItem(user: User, index: Int) {
-        val activeIndex = UserManager.getActiveIndexLiveData().observeAsState()
-        val selected = activeIndex.value == index
+    private fun AccountItem(user: User, index: Int, activeIndex: Int) {
+        val selected = activeIndex == index
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
@@ -111,7 +111,7 @@ class UserManagerFragment : BaseComposeFragment() {
             Row(verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .selectable(selected = selected, role = Role.RadioButton) {
-                        if (activeIndex.value != index && UserManager.getUserListLiveData().value?.getOrNull(index) === user) {
+                        if (activeIndex != index && UserManager.getUserList().getOrNull(index) === user) {
                             UserManager.setActiveIndex(index)
                         }
                     }

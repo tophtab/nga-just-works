@@ -1,0 +1,391 @@
+package gov.anzong.androidnga.core.ast
+
+import gov.anzong.androidnga.common.util.EmoticonUtils
+import gov.anzong.androidnga.core.data.AttachmentData
+import gov.anzong.androidnga.core.data.CommentData
+import gov.anzong.androidnga.core.data.HtmlData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ForumAstParserTest {
+
+    private val testImageBase = "https://img.nga.cn/attachments"
+
+    @Test
+    fun parsesInlineStylesAndHtmlEntities() {
+        val raw =
+            "[B]Bold[/b] [i]Italic[/i] [u]Under[/u] [del]Del[/del] [s]Strike[/s] " +
+                "[color=#ff0000]Red[/color] [size=120%]Big[/size] [sup]2[/sup] [sub]n[/sub] " +
+                "[font=monospace]Mono[/font]<br/>&lt;a&gt; &amp; &quot;hi&quot; &#39;ok&#39;&nbsp;&#x4E2D;"
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        assertEquals(1, doc.blocks.size)
+        val paragraph = doc.blocks[0] as PostBlock.Paragraph
+
+        val styled = paragraph.inlines.filterIsInstance<PostInline.Styled>()
+        assertEquals(10, styled.size)
+        assertTrue(styled[0].style.bold)
+        assertTrue(styled[1].style.italic)
+        assertTrue(styled[2].style.underline)
+        assertTrue(styled[3].style.deleted)
+        assertTrue(styled[4].style.strike)
+        assertEquals("#ff0000", styled[5].style.color)
+        assertEquals(120, styled[6].style.sizePercent)
+        assertTrue(styled[7].style.superscript)
+        assertTrue(styled[8].style.subscript)
+        assertEquals("monospace", styled[9].style.font)
+
+        assertTrue(paragraph.inlines.any { it is PostInline.LineBreak })
+        val decodedText = paragraph.inlines.filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertTrue(decodedText.contains("<a> & \"hi\" 'ok' 中"))
+    }
+
+    @Test
+    fun parsesEmoticonsAndPreservesUnknownEmoticonAsText() {
+        val knownAsset = EmoticonUtils.resolveAssetPath("ac", "blink")
+        val raw = "Hi [s:ac:blink] and [s:unknown:missing]!"
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        val paragraph = doc.blocks.single() as PostBlock.Paragraph
+
+        if (knownAsset != null) {
+            val emoticon = paragraph.inlines.filterIsInstance<PostInline.Emoticon>().single()
+            assertEquals("[s:ac:blink]", emoticon.code)
+            assertEquals(knownAsset, emoticon.assetPath)
+            assertEquals("ac", emoticon.group)
+        }
+        val plain = paragraph.inlines.filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertTrue(plain.contains("[s:unknown:missing]"))
+    }
+
+    @Test
+    fun parsesLinksNgaRefsAtUsersAndBareUrls() {
+        val raw =
+            "[url]https://example.com[/url] " +
+                "[url=https://example.com/docs]Docs[/url] " +
+                "[tid=12345]My Topic[/tid] " +
+                "[pid=678,12345,1]My Post[/pid] " +
+                "[uid=42]Alice[/uid] " +
+                "[@Bob] " +
+                "Visit https://nga.178.com/test."
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        val paragraph = doc.blocks.single() as PostBlock.Paragraph
+
+        val links = paragraph.inlines.filterIsInstance<PostInline.Link>()
+        assertEquals(6, links.size)
+
+        assertEquals("https://example.com", links[0].url)
+        assertEquals(LinkKind.Web, links[0].kind)
+
+        assertEquals("https://example.com/docs", links[1].url)
+        assertEquals(listOf(PostInline.Text("Docs")), links[1].label)
+
+        assertEquals(LinkKind.Topic, links[2].kind)
+        assertTrue(links[2].url.contains("tid=12345"))
+
+        assertEquals(LinkKind.Post, links[3].kind)
+        assertTrue(links[3].url.contains("pid=678"))
+
+        assertEquals(LinkKind.User, links[4].kind)
+        assertTrue(links[4].url.contains("uid=42"))
+
+        assertEquals("https://nga.178.com/test", links[5].url)
+        assertEquals(LinkKind.Web, links[5].kind)
+
+        val atUser = paragraph.inlines.filterIsInstance<PostInline.AtUser>().single()
+        assertEquals("Bob", atUser.username)
+        assertNull(atUser.uid)
+    }
+
+    @Test
+    fun extractsQuoteHeaderAndNestedQuotes() {
+        val raw = """
+            [quote][b]Reply to [pid=1001,2002,1]Reply[/pid] Post by [uid=42]Alice[/uid] (2025-01-02 12:34)[/b]
+            [quote][b]Reply to [tid=2002]Topic[/tid] Post by [uid=7]Bob[/uid] (2025-01-01 09:00)[/b]
+            Original message[/quote]
+            Alice reply[/quote]
+            My response
+        """.trimIndent()
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        assertEquals(2, doc.blocks.size)
+
+        val outerQuote = doc.blocks[0] as PostBlock.Quote
+        val outerHeader = outerQuote.header
+        assertNotNull(outerHeader)
+        assertEquals("Alice", outerHeader?.author)
+        assertEquals("42", outerHeader?.uid)
+        assertEquals("1001", outerHeader?.pid)
+        assertEquals("2002", outerHeader?.tid)
+        assertEquals("2025-01-02 12:34", outerHeader?.timestamp)
+        assertNotNull(outerHeader?.rawSummary)
+
+        assertEquals(2, outerQuote.children.size)
+        val innerQuote = outerQuote.children[0] as PostBlock.Quote
+        assertEquals("Bob", innerQuote.header?.author)
+        assertEquals("7", innerQuote.header?.uid)
+        assertNull(innerQuote.header?.pid)
+        assertEquals("2002", innerQuote.header?.tid)
+        assertEquals("2025-01-01 09:00", innerQuote.header?.timestamp)
+        val innerParagraph = innerQuote.children.single() as PostBlock.Paragraph
+        assertEquals(listOf(PostInline.Text("Original message")), innerParagraph.inlines)
+
+        val outerReply = outerQuote.children[1] as PostBlock.Paragraph
+        assertEquals(listOf(PostInline.Text("Alice reply")), outerReply.inlines)
+
+        val response = doc.blocks[1] as PostBlock.Paragraph
+        assertEquals(listOf(PostInline.Text("My response")), response.inlines)
+    }
+
+    @Test
+    fun parsesCollapsesHeadingsDividersAndAlign() {
+        val raw = """
+            ===Section Title===
+            ----
+            [h]BBCode Heading[/h]
+            [hr]
+            [collapse=Spoiler]Hidden [b]secret[/b][/collapse]
+            [collapse]Untitled[/collapse]
+            [align=center]Centered[/align]
+            [l]Left text[/l]
+            [r]Right text[/r]
+        """.trimIndent()
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+
+        assertTrue(doc.blocks[0] is PostBlock.Heading)
+        assertEquals(listOf(PostInline.Text("Section Title")), (doc.blocks[0] as PostBlock.Heading).title)
+        assertEquals(PostBlock.Divider, doc.blocks[1])
+        assertEquals(listOf(PostInline.Text("BBCode Heading")), (doc.blocks[2] as PostBlock.Heading).title)
+        assertEquals(PostBlock.Divider, doc.blocks[3])
+
+        val collapse1 = doc.blocks[4] as PostBlock.Collapse
+        assertEquals("Spoiler", collapse1.title)
+        assertEquals(1, collapse1.children.size)
+
+        val collapse2 = doc.blocks[5] as PostBlock.Collapse
+        assertNull(collapse2.title)
+
+        val center = doc.blocks[6] as PostBlock.Align
+        assertEquals(TextAlignMode.Center, center.alignment)
+        val left = doc.blocks[7] as PostBlock.Align
+        assertEquals(TextAlignMode.Left, left.alignment)
+        val right = doc.blocks[8] as PostBlock.Align
+        assertEquals(TextAlignMode.Right, right.alignment)
+    }
+
+    @Test
+    fun parsesCodeBlockAsLiteralText() {
+        val raw = """
+            [code=kotlin]
+            val s = "[b]not parsed[/b]"
+            println(s)
+            [/code]
+        """.trimIndent()
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        val codeBlock = doc.blocks.single() as PostBlock.CodeBlock
+        assertEquals("kotlin", codeBlock.language)
+        assertEquals("val s = \"[b]not parsed[/b]\"\nprintln(s)", codeBlock.code)
+    }
+
+    @Test
+    fun parsesListsAndTables() {
+        val raw = """
+            [list=1]
+            [*]First
+            [*]Second[list][*]Nested[/list]
+            [/list]
+            [table]
+            [tr][td=50]Cell A[/td][td colspan=2 rowspan=3]Cell B[/td][/tr]
+            [/table]
+        """.trimIndent()
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        assertEquals(2, doc.blocks.size)
+
+        val listBlock = doc.blocks[0] as PostBlock.ListBlock
+        assertTrue(listBlock.ordered)
+        assertEquals(2, listBlock.items.size)
+        assertTrue(listBlock.items[1].any { it is PostBlock.ListBlock && !it.ordered })
+
+        val table = doc.blocks[1] as PostBlock.Table
+        assertEquals(1, table.rows.size)
+        val row = table.rows[0]
+        assertEquals(2, row.cells.size)
+        assertEquals(50, row.cells[0].widthPercent)
+        assertEquals(1, row.cells[0].colSpan)
+        assertEquals(2, row.cells[1].colSpan)
+        assertEquals(3, row.cells[1].rowSpan)
+    }
+
+    @Test
+    fun parsesImagesRelativeUrlsInlineImagesAndAlbums() {
+        val raw = """
+            [img]./mon_202501/01/pic.jpg.thumb.jpg[/img]
+            Inline [img]https://example.com/icon.png[/img] here
+            [album=Vacation]
+            [img]./mon_202501/01/a.png.medium.jpg[/img]
+            ./mon_202501/01/b.jpg
+            [/album]
+        """.trimIndent()
+
+        val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+        assertEquals(3, doc.blocks.size)
+
+        val standalone = doc.blocks[0] as PostBlock.ImageBlock
+        assertEquals("$testImageBase/mon_202501/01/pic.jpg.thumb.jpg", standalone.url)
+        assertEquals("$testImageBase/mon_202501/01/pic.jpg", standalone.fullUrl)
+
+        val para = doc.blocks[1] as PostBlock.Paragraph
+        val inlineImg = para.inlines.filterIsInstance<PostInline.InlineImage>().single()
+        assertEquals("https://example.com/icon.png", inlineImg.url)
+
+        val album = doc.blocks[2] as PostBlock.Album
+        assertEquals("Vacation", album.title)
+        assertEquals(2, album.images.size)
+        assertEquals("$testImageBase/mon_202501/01/a.png", album.images[0].fullUrl)
+        assertEquals("$testImageBase/mon_202501/01/b.jpg", album.images[1].fullUrl)
+
+        assertEquals(
+            listOf(
+                "$testImageBase/mon_202501/01/pic.jpg",
+                "https://example.com/icon.png",
+                "$testImageBase/mon_202501/01/a.png",
+                "$testImageBase/mon_202501/01/b.jpg",
+            ),
+            doc.imageUrls,
+        )
+    }
+
+    @Test
+    fun parsesDeterministicDiceAndAudioVideoBlocks() {
+        val htmlData = HtmlData(null).apply {
+            uid = "100"
+            tid = "200"
+            pid = "300"
+        }
+        val raw = """
+            [dice]2d6+3[/dice]
+            [flash=audio]./mon_202501/01/voice.mp3[/flash]
+            [audio=BGM]https://example.com/bgm.mp3[/audio]
+            [flash=video]https://www.bilibili.com/video/BV1xx411c7mD[/flash]
+            [video=Clip]https://youtu.be/dQw4w9WgXcQ[/video]
+        """.trimIndent()
+
+        val doc1 = ForumAstParser.parse(raw, imageBaseUrl = testImageBase, htmlData = htmlData)
+        val doc2 = ForumAstParser.parse(raw, imageBaseUrl = testImageBase, htmlData = htmlData)
+
+        assertEquals(5, doc1.blocks.size)
+        val dice1 = doc1.blocks[0] as PostBlock.Dice
+        val dice2 = doc2.blocks[0] as PostBlock.Dice
+        assertEquals("2d6+3", dice1.expression)
+        assertEquals(2, dice1.rolls.size)
+        assertTrue(dice1.rolls.all { it in 1..6 })
+        assertEquals(dice1.rolls.sum() + 3, dice1.total)
+        assertEquals(dice1, dice2)
+        assertTrue(dice1.rawText.startsWith("ROLL:2d6+3="))
+
+        val audio1 = doc1.blocks[1] as PostBlock.Audio
+        assertEquals("$testImageBase/mon_202501/01/voice.mp3", audio1.url)
+        val audio2 = doc1.blocks[2] as PostBlock.Audio
+        assertEquals("BGM", audio2.title)
+
+        val video1 = doc1.blocks[3] as PostBlock.VideoLink
+        assertEquals("bilibili", video1.provider)
+        val video2 = doc1.blocks[4] as PostBlock.VideoLink
+        assertEquals("Clip", video2.title)
+        assertEquals("youtube", video2.provider)
+    }
+
+    @Test
+    fun buildsFullDocumentFromHtmlData() {
+        val htmlData = HtmlData("Body [b]text[/b]").apply {
+            pid = "999"
+            tid = "888"
+            attachmentsPrefix = testImageBase
+            vote = "1~Option A~2~Option B~_1~12~_2~8~max_select~2~type~1"
+            signature = "My [i]signature[/i]"
+            attachmentList = listOf(
+                AttachmentData().apply {
+                    attachUrl = "./mon_202501/01/photo.png.thumb.jpg"
+                    thumb = "1"
+                },
+                AttachmentData().apply {
+                    attachUrl = "./mon_202501/01/archive.zip"
+                },
+            )
+            commentList = listOf(
+                CommentData().apply {
+                    author = "Reviewer"
+                    avatarUrl = "https://example.com/avatar.png"
+                    postTime = "2025-01-02 15:00"
+                    content = "Nice [b]post[/b]!"
+                },
+            )
+        }
+
+        val doc = ForumAstParser.buildFromHtmlData(
+            rawContent = null,
+            htmlData = htmlData,
+            fromClient = "Android NGA",
+        )
+
+        assertEquals(2, doc.blocks.size)
+        assertTrue(doc.blocks[0] is PostBlock.Paragraph)
+
+        val vote = doc.blocks[1] as PostBlock.Vote
+        assertEquals("999", vote.voteId)
+        assertTrue(vote.isMultiSelect)
+        assertEquals(20, vote.totalVotes)
+        assertEquals(2, vote.options.size)
+        assertEquals("Option A", vote.options[0].label)
+        assertEquals(12, vote.options[0].count)
+        assertEquals("Option B", vote.options[1].label)
+        assertEquals(8, vote.options[1].count)
+
+        assertEquals(2, doc.attachments.size)
+        assertTrue(doc.attachments[0].isImage)
+        assertEquals("$testImageBase/mon_202501/01/photo.png", doc.attachments[0].fullUrl)
+        assertFalse(doc.attachments[1].isImage)
+        assertEquals("archive.zip", doc.attachments[1].name)
+
+        assertEquals(1, doc.comments.size)
+        assertEquals("Reviewer", doc.comments[0].author)
+        assertEquals("https://example.com/avatar.png", doc.comments[0].avatarUrl)
+        assertEquals("2025-01-02 15:00", doc.comments[0].postTime)
+        assertEquals(1, doc.comments[0].blocks.size)
+
+        assertEquals(1, doc.signature.size)
+        assertEquals("Android NGA", doc.clientTail)
+    }
+
+    @Test
+    fun handlesMalformedUnclosedCrossNestedAndDeeplyNestedInputsSafely() {
+        // Null and blank
+        assertTrue(ForumAstParser.parse(null, imageBaseUrl = testImageBase).blocks.isEmpty())
+        assertTrue(ForumAstParser.parse("   ", imageBaseUrl = testImageBase).blocks.isEmpty())
+
+        // Unclosed tags + stray closing tags
+        val unclosed = "[quote][b]Hello [i]world[/b]![/i][/table][/collapse][code]unclosed code"
+        val unclosedDoc = ForumAstParser.parse(unclosed, imageBaseUrl = testImageBase)
+        assertTrue(unclosedDoc.blocks.isNotEmpty())
+
+        // Cross-nested inline tags preserve text without throwing
+        val crossNested = "[b]hello [i]world[/b]![/i]"
+        val crossDoc = ForumAstParser.parse(crossNested, imageBaseUrl = testImageBase)
+        val crossPara = crossDoc.blocks.single() as PostBlock.Paragraph
+        assertTrue(crossPara.inlines.isNotEmpty())
+
+        // Deeply nested beyond MAX_DEPTH (24) never overflows stack
+        val depth = 40
+        val deeplyNested = "[quote]".repeat(depth) + "deep text" + "[/quote]".repeat(depth)
+        val deepDoc = ForumAstParser.parse(deeplyNested, imageBaseUrl = testImageBase)
+        assertEquals(1, deepDoc.blocks.size)
+        assertTrue(deepDoc.blocks[0] is PostBlock.Quote)
+    }
+}

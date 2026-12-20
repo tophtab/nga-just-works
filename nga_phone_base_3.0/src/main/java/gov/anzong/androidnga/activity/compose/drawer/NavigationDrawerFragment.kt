@@ -22,22 +22,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -64,9 +62,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Community
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Info
-import com.justwen.androidnga.ui.compose.theme.AppTheme
+import com.justwen.androidnga.ui.compose.theme.AppM3Theme
+import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
-import com.justwen.androidnga.ui.compose.widget.ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import com.justwent.androidnga.bu.UserManager
@@ -96,7 +94,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 if (isMiuixHost(activity)) {
                     MiuixHome()
                 } else {
-                    AppTheme {
+                    AppM3Theme {
                         NavigationDrawerView()
                     }
                 }
@@ -107,9 +105,10 @@ class NavigationDrawerFragment : BaseComposeFragment() {
     @Composable
     private fun MiuixHome() {
         val activity = requireActivity()
-        val users by UserManager.getUserListLiveData().observeAsState(emptyList())
+        val accountState by UserManager.accountState.collectAsState()
+        val users = accountState.users
         val notificationCount by sp.phone.common.NotificationController.getInstance()
-            .unreadReplyCount.observeAsState(0)
+            .unreadReplyCount.collectAsState()
         // Accounts logged in on this device have no avatar until their profile is fetched.
         LaunchedEffect(users.map { it.userId to it.avatarUrl }) { DrawerAvatarLoader.loadMissing() }
         MiuixHomeScreen(
@@ -225,12 +224,10 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
     @Composable
     fun UserHeaderView(isPersistent: Boolean = false) {
-        var activeIndex by remember { mutableIntStateOf(0) }
-        UserManager.getActiveIndexLiveData().observe(requireActivity()) {
-            activeIndex = it
-        }
-        val userList = UserManager.getUserListLiveData().observeAsState(emptyList())
-        val userCount = userList.value.size
+        val accountState by UserManager.accountState.collectAsState()
+        val activeIndex = accountState.activeIndex
+        val userList = accountState.users
+        val userCount = userList.size
 
         ClassicUserHeaderFrame(isPersistent = isPersistent) {
             AnimatedContent(
@@ -242,7 +239,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 Box(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp)) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (userCount > 0) {
-                            val user = userList.value[index % userCount]
+                            val user = userList[index % userCount]
                             UserAvatarView(user, userCount)
                         } else {
                             UserAvatarView()
@@ -257,7 +254,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         modifier = Modifier
                             .padding(end = 16.dp),
                         onClick = {
-                            activeIndex = UserManager.toggleUser(true)
+                            UserManager.toggleUser(true)
                         }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_action_next_item),
@@ -283,7 +280,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = label,
-                        color = MaterialTheme.colors.onBackground,
+                        color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Medium,
                         fontSize = 16.sp,
                         modifier = Modifier.alignByBaseline()
@@ -309,7 +306,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         Icon(
                             modifier = Modifier.size(26.dp),
                             painter = painterResource(iconId),
-                            tint = MaterialTheme.colors.onBackground,
+                            tint = MaterialTheme.colorScheme.onBackground,
                             contentDescription = ""
                         )
                     }
@@ -341,7 +338,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 ) {
                     Column(
                         modifier = Modifier
-                            .background(MaterialTheme.colors.background)
+                            .background(MaterialTheme.colorScheme.background)
                             .fillMaxHeight()
                     ) {
                         UserHeaderView(isPersistent = isPersistent)
@@ -366,11 +363,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                             iconId = R.drawable.ic_action_warning,
                             onClick = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) })
 
-                        val replyCount = viewModel.replyCount.observeAsState()
-                        var extra: String? = null
-                        if (replyCount.value != null && replyCount.value!! > 0) {
-                            extra = replyCount.value.toString()
-                        }
+                        val replyCount by viewModel.replyCount.collectAsState()
+                        val extra = if (replyCount > 0) replyCount.toString() else null
                         NavigationItem(
                             label = "最近被喷",
                             iconId = R.drawable.ic_action_gun,
@@ -383,7 +377,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 }
             },
         ) { drawerState, isPersistent ->
-            ScaffoldApp(getTopAppBarData(navigationIconAction = {
+            M3ScaffoldApp(getTopAppBarData(navigationIconAction = {
                 scope.launch {
                     drawerState.open()
                 }
@@ -424,7 +418,7 @@ internal fun ClassicUserHeaderFrame(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colors.primary)
+            .background(MaterialTheme.colorScheme.primary)
             .then(if (isPersistent) Modifier.statusBarsPadding() else Modifier)
             .height(160.dp)
     ) {

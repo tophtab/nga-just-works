@@ -2,9 +2,7 @@ package gov.anzong.androidnga.activity.compose.drawer
 
 import android.os.Handler
 import android.os.Looper
-import androidx.lifecycle.Observer
 import com.justwent.androidnga.bu.UserManager
-import sp.phone.common.User
 import sp.phone.http.bean.ProfileData
 import sp.phone.profile.ProfileCacheStore
 import sp.phone.profile.ProfileDataCache
@@ -21,8 +19,6 @@ internal object MiuixMyProfileAccountCache {
         readOrigin = { ProfileDataCache.normalizeOrigin(gov.anzong.androidnga.Utils.getNGAHost()) },
     )
     private var observing = false
-    private val userObserver = Observer<List<User>> { sync() }
-    private val indexObserver = Observer<Int> { sync() }
     private val clearMemory = Runnable { cache.clearSnapshots() }
     private val invalidateSnapshots = Runnable { main.post(clearMemory) }
 
@@ -32,15 +28,15 @@ internal object MiuixMyProfileAccountCache {
             val bridge = ProfileDataCacheAccounts.getInstance()
             ProfileDataCache.getInstance().addInvalidationListener(invalidateSnapshots)
             ProfileCacheStore.registerMemoryClearer(clearMemory)
-            UserManager.getUserListLiveData().observeForever(userObserver)
-            UserManager.getActiveIndexLiveData().observeForever(indexObserver)
+            UserManager.observeUserList { sync() }
+            UserManager.observeActiveIndex { sync() }
             sync()
         }
         return cache
     }
 
     fun currentOwner(): MiuixMyProfileOwner? = MiuixMyProfileOwner.selected(
-        UserManager.getUserListLiveData().value.orEmpty(), UserManager.getActiveIndexLiveData().value,
+        UserManager.getUserList(), UserManager.getActiveIndex(),
     )?.toMiuixProfileOwner()
 
     fun memoryOwned(owner: MiuixMyProfileOwner): ProfileData? {
@@ -74,7 +70,7 @@ internal object MiuixMyProfileAccountCache {
         request != null && ProfileDataCache.getInstance().put(request, data)
 
     private fun sync() {
-        cache.retainAccounts(UserManager.getUserListLiveData().value.orEmpty().mapNotNull { it.toMiuixProfileOwner() })
+        cache.retainAccounts(UserManager.getUserList().mapNotNull { it.toMiuixProfileOwner() })
         cache.select(currentOwner())
     }
 }

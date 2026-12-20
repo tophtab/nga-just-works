@@ -10,7 +10,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.Callable
 
 /**
  * Shared Coroutines transport helpers for Java and fire-and-forget tasks (replaces RxJava2).
@@ -33,6 +32,15 @@ object TaskCoroutineBridge {
 
     fun interface ErrorCallback {
         fun onError(error: Throwable)
+    }
+
+    fun interface BackgroundWork<T> {
+        @Throws(Exception::class)
+        fun run(): T
+    }
+
+    fun interface ResultCallback<T> {
+        fun onResult(result: T)
     }
 
     private fun <T> launchIo(
@@ -68,12 +76,12 @@ object TaskCoroutineBridge {
     @JvmStatic
     @JvmOverloads
     fun <T> runAsync(
-        callable: Callable<T>,
-        onSuccess: ValueCallback<T>,
+        work: BackgroundWork<T>,
+        onResult: ResultCallback<T>,
         onError: ErrorCallback? = null,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = launchIo(ioDispatcher, onError, onSuccess::onSuccess) {
-        callable.call()
+    ): Job = launchIo(ioDispatcher, onError, onResult::onResult) {
+        work.run()
     }
 
     @JvmStatic

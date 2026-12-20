@@ -1,12 +1,13 @@
 package gov.anzong.androidnga.activity.compose
 
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.arouter.ARouterConstants
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import sp.phone.param.ParamKey
 import sp.phone.task.SearchBoardTask
 
@@ -50,7 +51,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         val withContent: Boolean,
     )
 
-    private val draft = MutableLiveData(SearchState(
+    private val draft = MutableStateFlow(SearchState(
         text = saved.get<String>("search.text").orEmpty(),
         mode = saved.get<Int>("search.mode")?.takeIf { mode -> searchData.any { it.second == mode } }
             ?: SEARCH_MODE_TOPIC,
@@ -60,17 +61,17 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
             ?: SEARCH_MODE_USER_NAME,
         withContent = saved.get<Boolean>("search.content") ?: false,
     ))
-    private val current get() = requireNotNull(draft.value)
-    val state: LiveData<SearchState> = draft
+    private val current get() = draft.value
+    val state: StateFlow<SearchState> = draft.asStateFlow()
     private val searchModel = SearchModel()
-    private val history = MutableLiveData(searchModel.getSearchHistory(current.mode))
-    val keyList: LiveData<List<String>> = history
+    private val history = MutableStateFlow(searchModel.getSearchHistory(current.mode))
+    val keyList: StateFlow<List<String>> = history.asStateFlow()
 
     enum class BoardStatus(val label: String) {
         IDLE(""), LOADING("正在搜索板块…"), EMPTY("未找到相关板块"), FAILURE("板块搜索失败")
     }
-    private val status = MutableLiveData(BoardStatus.IDLE)
-    val boardStatus: LiveData<BoardStatus> = status
+    private val status = MutableStateFlow(BoardStatus.IDLE)
+    val boardStatus: StateFlow<BoardStatus> = status.asStateFlow()
     private var boardRequest: Job? = null
     private var generation = 0L
 

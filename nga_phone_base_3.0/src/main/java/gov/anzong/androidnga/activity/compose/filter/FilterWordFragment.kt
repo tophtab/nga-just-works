@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.Icon
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,7 +63,7 @@ class FilterWordFragment : BaseComposeFragment() {
     @Preview
     @Composable
     fun FilterView(filterState: FilterState<*> = FilterState<String>(title = "屏蔽词")) {
-        val userFilters = filterState.filterData.observeAsState()
+        val userFilters = filterState.filterData.collectAsState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -98,7 +98,7 @@ class FilterWordFragment : BaseComposeFragment() {
                 }
             }
             LazyColumn {
-                userFilters.value?.let { it ->
+                userFilters.value.let { it ->
                     items(it.size) { index ->
                         FilterItemView(filterState, it[index]!!, index)
                     }
@@ -112,7 +112,7 @@ class FilterWordFragment : BaseComposeFragment() {
     fun FilterItemView(filterState: FilterState<*>, data: Any, index: Int) {
         val dataStr = when (data) {
             is User -> data.userId + "/" + data.nickName
-            is FilterKeyword -> data.keyword
+            is FilterKeyword -> data.keyword.orEmpty()
             else -> data.toString()
         }
         Box(

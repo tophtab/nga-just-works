@@ -46,8 +46,7 @@ class MiuixMyProfilePersistenceBoundaryTest {
         val cache = ProfileDataCache.getInstance()
         ProfileDataCache::class.java.getDeclaredField("store").apply { isAccessible = true }.set(cache, null)
         cache.onAccountChanged(null, null)
-        UserManager.getUserListLiveData().value = emptyList()
-        UserManager.getActiveIndexLiveData().value = 0
+        UserManager.clearUsersInMemory()
         UserManager.addUserAndSelect("101", "persistent-session-a", "Account A")
         UserManager.addUserAndSelect("202", "persistent-session-b", "Account B")
         UserManager.setActiveIndex(0)
@@ -90,7 +89,6 @@ class MiuixMyProfilePersistenceBoundaryTest {
         val key = current.state.ownerKey
         frames.clear()
         UserManager.setAvatarUrl("101", "https://example.invalid/default.png")
-        UserManager.getUserListLiveData().value = UserManager.getUserList().toList()
         session.accountsChanged(); drain()
         repeat(8) {
             session.setActive(false); session.stop(); session.start(); session.setActive(true); drain()

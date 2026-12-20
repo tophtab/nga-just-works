@@ -50,7 +50,7 @@ class ArticleListModelTest {
             ArticleListParam().apply { page = 1; tid = 100 },
             mapOf("Cookie" to "test"),
             object : OnHttpCallBack<ThreadData> {
-                override fun onError(text: String) {
+                override fun onError(text: String?) {
                     called = true
                 }
 

@@ -5,27 +5,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.preference.PreferenceFragmentCompat
+import androidx.fragment.app.Fragment
 import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import gov.anzong.androidnga.ui.miuix.ComposePreferenceHost
 
 /**
  * Classic Material 3 Compose counterpart of [gov.anzong.androidnga.ui.miuix.MiuixPreferenceHost].
+ * Renders [SettingsSection] models directly with Material 3 Compose components.
  */
-class ClassicPreferenceHost(fragment: PreferenceFragmentCompat) : ComposePreferenceHost(fragment) {
+class ClassicPreferenceHost(
+    fragment: Fragment,
+    buildSections: () -> List<SettingsSection>,
+) : ComposePreferenceHost(fragment, buildSections) {
 
     @Composable
-    override fun Content() {
+    override fun Content(sections: List<SettingsSection>) {
         AppM3Theme {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
             ) {
-                ClassicPreferenceScreen(
-                    screen = fragment.preferenceScreen,
-                    revision = revision,
-                    onClick = ::clickPreference,
-                )
+                ClassicPreferenceScreen(sections = sections)
             }
         }
     }

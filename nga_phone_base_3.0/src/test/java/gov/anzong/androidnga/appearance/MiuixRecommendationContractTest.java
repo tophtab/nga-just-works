@@ -20,46 +20,50 @@ public class MiuixRecommendationContractTest {
 
     @Test
     public void mainUsesOneProcessGateAndOnlyResumedUnblockedHostShowsSheet() throws Exception {
-        String main = source("activity/MainActivity.java");
-        assertTrue(main.contains("static final MiuixRecommendationPolicy"));
+        String main = source("activity/MainActivity.kt");
+        assertTrue(main.contains("companion object"));
+        assertTrue(main.contains("private val MIUIX_RECOMMENDATION_POLICY = MiuixRecommendationPolicy()"));
+        assertTrue(main.indexOf("private val MIUIX_RECOMMENDATION_POLICY") > main.indexOf("companion object"));
         assertTrue(main.contains(".onMainCreated("));
         assertTrue(main.contains("savedInstanceState != null"));
         assertTrue(main.contains("Lifecycle.State.RESUMED"));
-        assertTrue(main.contains("isStateSaved()"));
-        assertTrue(main.contains("isFinishing()"));
-        assertTrue(main.contains("isDestroyed()"));
-        assertTrue(main.contains("instanceof DialogFragment"));
-        assertTrue(main.contains("hasBlockingDialog(fragment.getChildFragmentManager())"));
+        assertTrue(main.contains("isStateSaved"));
+        assertTrue(main.contains("isFinishing"));
+        assertTrue(main.contains("isDestroyed"));
+        assertTrue(main.contains("is DialogFragment"));
+        assertTrue(main.contains("hasBlockingDialog(fragment.childFragmentManager)"));
         assertTrue(main.contains("registerFragmentLifecycleCallbacks"));
         assertTrue(main.contains("mStartupDialogCallbacks, true"));
         assertTrue(main.contains("unregisterFragmentLifecycleCallbacks"));
         assertTrue(main.contains("MiuixRecommendationPolicy.isEligible("));
-        assertTrue(main.contains("NgaUiStyle.getAppearanceExitInProgress()"));
-        assertTrue(main.indexOf("mMiuixRecommendationPending = false;",
-                main.indexOf("private void maybeShowMiuixRecommendation"))
-                < main.indexOf(".showNow(", main.indexOf("private void maybeShowMiuixRecommendation")));
+        assertTrue(main.contains("NgaUiStyle.appearanceExitInProgress"));
+        int showFn = main.indexOf("private fun maybeShowMiuixRecommendation");
+        assertTrue(showFn >= 0);
+        int clearPending = main.indexOf("mMiuixRecommendationPending = false", showFn);
+        int showNow = main.indexOf(".showNow(", showFn);
+        assertTrue(clearPending >= 0 && clearPending < showNow);
     }
 
     @Test
     public void postResumeQueuesRecommendationAfterActivityLifecycleResumes() throws Exception {
-        String main = source("activity/MainActivity.java");
-        int start = main.indexOf("protected void onPostResume()");
-        int end = main.indexOf("private void maybeShowMiuixRecommendation", start);
+        String main = source("activity/MainActivity.kt");
+        int start = main.indexOf("override fun onPostResume()");
+        int end = main.indexOf("private fun maybeShowMiuixRecommendation", start);
         assertTrue(start >= 0 && end > start);
         String callback = main.substring(start, end);
         assertTrue("API 29+ publishes Activity ON_RESUME after onPostResume returns",
-                callback.contains("getWindow().getDecorView().post(mShowMiuixRecommendation)"));
+                callback.contains("window.decorView.post(mShowMiuixRecommendation)"));
         assertFalse("A synchronous check still sees STARTED on the cold-launch path",
-                callback.contains("maybeShowMiuixRecommendation();"));
+                callback.contains("maybeShowMiuixRecommendation()"));
         assertTrue(main.contains("removeCallbacks(mShowMiuixRecommendation)"));
     }
 
     @Test
     public void recommendationNeverRestoresAndOnlyWritesExistingAppearancePreference() throws Exception {
-        String dialog = source("appearance/MiuixRecommendationDialog.java");
-        assertTrue(dialog.contains("extends DialogFragment"));
+        String dialog = source("appearance/MiuixRecommendationDialog.kt");
+        assertTrue(dialog.contains(": DialogFragment()"));
         assertTrue(dialog.contains("savedInstanceState != null"));
-        assertTrue(dialog.contains("setShowsDialog(false)"));
+        assertTrue(dialog.contains("showsDialog = false"));
         assertTrue(dialog.contains("dismissAllowingStateLoss()"));
         assertTrue(dialog.contains("MiuixRecommendationPolicy.isEligible("));
         assertTrue(dialog.contains("ThemeManager.getInstance().isMiuixStyle()"));
@@ -101,16 +105,16 @@ public class MiuixRecommendationContractTest {
 
     @Test
     public void singlePopupWindowHasLifecycleOwnedHostAndNoLegacyLayout() throws Exception {
-        String dialog = source("appearance/MiuixRecommendationDialog.java");
+        String dialog = source("appearance/MiuixRecommendationDialog.kt");
         assertFalse(dialog.contains("com.google.android.material"));
         assertFalse(dialog.contains("onCreateDialog("));
         assertFalse(dialog.contains("R.layout.dialog_miuix_recommendation"));
-        assertTrue(dialog.contains("setShowsDialog(false)"));
+        assertTrue(dialog.contains("showsDialog = false"));
         assertTrue(dialog.contains("onStart()"));
         assertTrue(dialog.contains("initializeViewTreeOwners()"));
         assertTrue(dialog.contains("onDestroyView()"));
         assertTrue(dialog.contains("removeView("));
-        assertTrue(dialog.contains("mSheetState.getShow()"));
+        assertTrue(dialog.contains("mSheetState.show"));
         assertFalse("Retire the replaced recommendation-only Material layout",
                 Files.exists(root().resolve("src/main/res/layout/dialog_miuix_recommendation.xml")));
     }

@@ -43,6 +43,8 @@ dependencies {
 
     implementation project(':lib_base_ui_compose')
 
+    api libs.kotlinx.coroutines.core
+
     // database
     api "androidx.room:room-runtime:$room_version"
     ksp "androidx.room:room-compiler:$room_version"

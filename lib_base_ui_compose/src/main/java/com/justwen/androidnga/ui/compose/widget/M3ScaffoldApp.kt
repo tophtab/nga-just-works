@@ -39,6 +39,31 @@ import androidx.core.view.WindowCompat
 import com.justwen.androidnga.ui.compose.miuix.findActivity
 import com.justwen.androidnga.ui.compose.theme.PrimaryNight
 
+data class TopAppBarData(val title: String) {
+    var navigationIconAction: (() -> Unit)? = null
+    var navigationIcon: TopAppBarNavigationIcon = TopAppBarNavigationIcon.Back
+    var showNavigationIcon: Boolean = true
+    var optionMenuData: List<OptionMenuData>? = null
+    var customTopBar: @Composable (() -> Unit)? = null
+}
+
+enum class TopAppBarNavigationIcon(val contentDescription: String) {
+    Back("返回"),
+    Menu("打开侧边栏"),
+}
+
+data class OptionMenuData(
+    val title: String? = null,
+    val icon: Int? = null,
+    val action: (() -> Unit),
+    val type: Int = OPTION_MENU_TYPE_HIDDEN
+) {
+    companion object {
+        const val OPTION_MENU_TYPE_HIDDEN = 1
+        const val OPTION_MENU_TYPE_ALWAYS_SHOW = 2
+    }
+}
+
 @Composable
 private fun M3OptionActionMenu(optionActions: List<OptionMenuData>? = null) {
     if (optionActions.isNullOrEmpty()) return

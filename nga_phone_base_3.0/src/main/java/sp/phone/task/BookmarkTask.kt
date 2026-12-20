@@ -29,7 +29,7 @@ object BookmarkTask {
             }
             val msg = StringUtils.getStringBetween(result, 0, "{\"0\":\"", "\"},\"time\"").result
             if (!StringUtils.isEmpty(msg)) {
-                ToastUtils.showShortToast(msg.trim())
+                ToastUtils.showShortToast(msg!!.trim())
             }
         }
     }

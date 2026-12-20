@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.update
 
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -8,33 +9,64 @@ import android.text.format.DateFormat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.ImageButton
-import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.core.view.doOnLayout
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentOnAttachListener
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import sp.phone.ui.fragment.dialog.ClassicComposeDialogHost
+import sp.phone.ui.fragment.dialog.ClassicM3DialogCard
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -258,22 +290,15 @@ private class AndroidUpdateHost(private val activity: FragmentActivity) : Github
     }
 }
 
-class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
+class GithubUpdateSheetFragment : DialogFragment() {
     private lateinit var presentation: GithubUpdatePresentation
     private var miuixHostParent: ViewGroup? = null
     private var miuixDismissed = false
     private var miuixSheetState = GithubUpdateSheetState()
     private var release: GithubRelease? = null
-    private var popupMenu: androidx.appcompat.widget.PopupMenu? = null
-    private var sheetSurface: View? = null
-    private var sheetContainer: View? = null
-    private val sheetLayoutListener = View.OnLayoutChangeListener { parent, _, _, _, _, _, _, _, _ ->
-        sizeSheetToWindow(parent)
-    }
     private var dismissListener: (() -> Unit)? = null
     internal fun visibleTag(): String? = arguments?.getString(ARG_TAG)
     internal fun setOnDismissListener(listener: () -> Unit) { dismissListener = listener }
-    override fun getTheme(): Int = R.style.Theme_GithubUpdater_BottomSheet
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -282,7 +307,7 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
                 savedInstanceState.getBoolean(STATE_MIUIX)
             } else NgaUiStyle.isMiuix(),
         )
-        // The official sheet owns the only sheet window; never nest it in Material's dialog.
+        // The official sheet owns the only sheet window; never nest it in a second dialog window.
         setShowsDialog(presentation.showsDialog)
         if (presentation.usesMiuix) {
             miuixSheetState = GithubUpdateSheetState(savedInstanceState?.getBoolean(STATE_PENDING_DISMISS, false) == true)
@@ -299,8 +324,36 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         if (presentation.usesMiuix) outState.putBoolean(STATE_PENDING_DISMISS, miuixSheetState.pendingDismiss)
     }
 
-    override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View {
-        if (!presentation.usesMiuix) return inflater.inflate(R.layout.dialog_github_update, parent, false)
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val current = release ?: return super.onCreateDialog(savedInstanceState)
+        val activity = requireActivity()
+        val publishedDate = DateFormat.getMediumDateFormat(activity).format(Date.from(current.publishedAt))
+        return ClassicComposeDialogHost.createDialog(
+            context = activity,
+            cancelable = true,
+            onDismiss = { markDismissed() },
+        ) { dismiss ->
+            ClassicGithubUpdateDialogContent(
+                release = current,
+                publishedDate = publishedDate,
+                onUpdate = { open(current.apkUrl, dismiss) },
+                onOpenReleasePage = { open(current.releasePageUrl, dismiss) },
+                onSkip = {
+                    if (skipRelease(current)) {
+                        markDismissed()
+                        dismiss()
+                    }
+                },
+                onCancel = {
+                    markDismissed()
+                    dismiss()
+                },
+            )
+        }
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View? {
+        if (!presentation.usesMiuix) return null
         miuixDismissed = false
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -314,11 +367,7 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
                         state = miuixSheetState,
                         publishedDate = DateFormat.getMediumDateFormat(context).format(Date.from(current.publishedAt)),
                         onOpen = { openExternal(it) },
-                        onSkip = {
-                            val saved = ViewModelProvider(requireActivity()).get(GithubUpdateViewModel::class.java).controller.skip(current.version.tag)
-                            if (!saved) Toast.makeText(context, R.string.github_updater_skip_failed, Toast.LENGTH_SHORT).show()
-                            saved
-                        },
+                        onSkip = { skipRelease(current) },
                         onDismissFinished = ::finishMiuixDismiss,
                     )
                 }
@@ -326,43 +375,13 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         }
     }
 
-    override fun onViewCreated(view: View, state: Bundle?) {
-        super.onViewCreated(view, state)
-        if (presentation.usesMiuix) return
-        val current = release ?: return
-        view.findViewById<TextView>(R.id.updater_title).text = getString(R.string.github_updater_title, current.version.tag)
-        view.findViewById<TextView>(R.id.updater_version).text = getString(R.string.github_updater_version, current.version.tag)
-        view.findViewById<TextView>(R.id.updater_date).text = getString(R.string.github_updater_date, DateFormat.getMediumDateFormat(requireContext()).format(Date.from(current.publishedAt)))
-        view.findViewById<TextView>(R.id.updater_notes).setGithubReleaseNotes(current.notes.ifBlank { getString(R.string.github_updater_empty_notes) })
-        GithubClassicUpdateStyle.apply(requireActivity(), view)
-        view.findViewById<ImageButton>(R.id.updater_more).setOnClickListener { showMoreActions(current) }
-        view.findViewById<Button>(R.id.updater_cancel).setOnClickListener { markDismissed(); dismiss() }
-        view.findViewById<Button>(R.id.updater_update).setOnClickListener { open(current.apkUrl) }
-    }
-
-    private fun showMoreActions(current: GithubRelease) {
-        popupMenu?.dismiss()
-        val menu = androidx.appcompat.widget.PopupMenu(requireActivity(), requireView().findViewById(R.id.updater_more))
-        popupMenu = menu
-        menu.menu.add(0, MENU_RELEASE, 0, R.string.github_updater_view_release)
-        menu.menu.add(0, MENU_SKIP, 1, R.string.github_updater_skip)
-        menu.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                MENU_RELEASE -> open(current.releasePageUrl)
-                MENU_SKIP -> {
-                    val saved = ViewModelProvider(requireActivity()).get(GithubUpdateViewModel::class.java).controller.skip(current.version.tag)
-                    if (!saved) {
-                        Toast.makeText(requireContext(), R.string.github_updater_skip_failed, Toast.LENGTH_SHORT).show()
-                        return@setOnMenuItemClickListener false
-                    }
-                    markDismissed()
-                    dismiss()
-                    true
-                }
-                else -> false
-            }
+    private fun skipRelease(current: GithubRelease): Boolean {
+        val saved = ViewModelProvider(requireActivity()).get(GithubUpdateViewModel::class.java)
+            .controller.skip(current.version.tag)
+        if (!saved) {
+            Toast.makeText(requireContext(), R.string.github_updater_skip_failed, Toast.LENGTH_SHORT).show()
         }
-        menu.show()
+        return saved
     }
 
     override fun onDestroyView() {
@@ -374,12 +393,6 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         if (this::presentation.isInitialized && presentation.usesMiuix &&
             (isRemoving || activity?.isFinishing == true)
         ) markMiuixDismissed()
-        popupMenu?.setOnMenuItemClickListener(null)
-        popupMenu?.dismiss()
-        popupMenu = null
-        sheetContainer?.removeOnLayoutChangeListener(sheetLayoutListener)
-        sheetContainer = null
-        sheetSurface = null
         super.onDestroyView()
     }
 
@@ -408,10 +421,10 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         super.onDismiss(dialog)
     }
 
-    private fun open(url: String): Boolean {
+    private fun open(url: String, onDismissAction: () -> Unit): Boolean {
         if (!openExternal(url)) return false
         markDismissed()
-        dismiss()
+        onDismissAction()
         return true
     }
 
@@ -432,50 +445,20 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        if (presentation.usesMiuix) {
-            if (miuixSheetState.pendingDismiss && miuixHostParent == null) {
-                // A recreated view has no popup/animation; a still-mounted normal exit keeps waiting.
-                finishMiuixDismiss()
-                return
-            }
-            // Fragment has installed lifecycle/saved-state/ViewModel owners by onStart.
-            // NgaMiuixTheme supplies NavigationEventDispatcherOwner to the official popup.
-            val host = requireView()
-            if (host.parent == null) {
-                requireActivity().initializeViewTreeOwners()
-                val decor = requireActivity().window.decorView as ViewGroup
-                decor.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                miuixHostParent = decor
-            }
+        if (!presentation.usesMiuix) return
+        if (miuixSheetState.pendingDismiss && miuixHostParent == null) {
+            // A recreated view has no popup/animation; a still-mounted normal exit keeps waiting.
+            finishMiuixDismiss()
             return
         }
-        dialog?.window?.let { window ->
-            window.setBackgroundDrawableResource(android.R.color.transparent)
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            val sheet = window.decorView.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return@let
-            val parent = sheet.parent as? View ?: return@let
-            sheetContainer?.removeOnLayoutChangeListener(sheetLayoutListener)
-            sheetSurface = sheet
-            sheetContainer = parent
-            // Material owns the surface and its interpolation; do not replace its drawable.
-            BottomSheetBehavior.from(sheet).apply {
-                setShouldRemoveExpandedCorners(false)
-                state = BottomSheetBehavior.STATE_EXPANDED
-                skipCollapsed = true
-            }
-            parent.addOnLayoutChangeListener(sheetLayoutListener)
-            parent.doOnLayout { sizeSheetToWindow(it) }
-        }
-    }
-
-    private fun sizeSheetToWindow(parent: View) {
-        val sheet = sheetSurface ?: return
-        if (parent.height <= 0) return
-        // The laid-out Coordinator is the actual dialog viewport, including multi-window resize.
-        val maxHeight = (parent.height - (24 * parent.resources.displayMetrics.density).toInt()).coerceAtLeast(1)
-        val height = minOf((parent.height * 0.86f).toInt(), maxHeight)
-        if (sheet.layoutParams.height != height) {
-            sheet.layoutParams = sheet.layoutParams.apply { this.height = height }
+        // Fragment has installed lifecycle/saved-state/ViewModel owners by onStart.
+        // NgaMiuixTheme supplies NavigationEventDispatcherOwner to the official popup.
+        val host = requireView()
+        if (host.parent == null) {
+            requireActivity().initializeViewTreeOwners()
+            val decor = requireActivity().window.decorView as ViewGroup
+            decor.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            miuixHostParent = decor
         }
     }
 
@@ -487,8 +470,6 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
         private const val ARG_JSON = "github_update_json"
         private const val ARG_VISIBLE_TAG = "github_update_visible_tag"
         internal fun visibleTagKey() = ARG_VISIBLE_TAG
-        private const val MENU_RELEASE = 1
-        private const val MENU_SKIP = 2
         fun newInstance(release: GithubRelease) = GithubUpdateSheetFragment().apply {
             arguments = Bundle().apply {
                 putString(ARG_TAG, release.version.tag)
@@ -496,5 +477,134 @@ class GithubUpdateSheetFragment : BottomSheetDialogFragment() {
                 putString(ARG_JSON, GithubReleaseSavedJson.serialize(release))
             }
         }
+    }
+}
+
+@Composable
+private fun ClassicGithubUpdateDialogContent(
+    release: GithubRelease,
+    publishedDate: String,
+    onUpdate: () -> Unit,
+    onOpenReleasePage: () -> Unit,
+    onSkip: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var moreExpanded by remember { mutableStateOf(false) }
+    val emptyNotes = stringResource(R.string.github_updater_empty_notes)
+    val lines = remember(release.notes, emptyNotes) {
+        GithubReleaseNotes.parse(release.notes.ifBlank { emptyNotes })
+    }
+
+    ClassicM3DialogCard(
+        confirmText = stringResource(R.string.github_updater_update),
+        dismissText = stringResource(R.string.github_updater_cancel),
+        scrollableBody = false,
+        onConfirm = onUpdate,
+        onDismiss = onCancel,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.github_updater_title, release.version.tag),
+                style = MaterialTheme.typography.headlineSmall,
+                color = AlertDialogDefaults.titleContentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
+            Box {
+                IconButton(
+                    onClick = { moreExpanded = true },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_github_updater_more),
+                        contentDescription = stringResource(R.string.github_updater_more_actions),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                DropdownMenu(
+                    expanded = moreExpanded,
+                    onDismissRequest = { moreExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.github_updater_view_release)) },
+                        onClick = {
+                            moreExpanded = false
+                            onOpenReleasePage()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.github_updater_skip)) },
+                        onClick = {
+                            moreExpanded = false
+                            onSkip()
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.github_updater_date, publishedDate),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.github_updater_notes_heading),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            lines.forEach { line ->
+                when (line.kind) {
+                    GithubReleaseNoteKind.HEADING -> Text(
+                        text = line.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .padding(vertical = 4.dp)
+                            .semantics { heading() },
+                    )
+                    GithubReleaseNoteKind.BULLET -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = line.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    GithubReleaseNoteKind.TEXT -> Text(
+                        text = line.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(top = 12.dp))
     }
 }

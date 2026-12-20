@@ -5,6 +5,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.*
 import org.junit.Test
 import org.w3c.dom.Element
+import sp.phone.ui.fragment.SettingsFragment
 
 /** Resource and Android wiring contracts; does not claim device/rendering coverage. */
 class GithubUpdateSettingsContractTest {
@@ -13,38 +14,86 @@ class GithubUpdateSettingsContractTest {
 
     private fun xml(path: String) = DocumentBuilderFactory.newInstance().newDocumentBuilder()
         .parse(File(root, "nga_phone_base_3.0/src/main/res/$path"))
-    private fun children(parent: Element) = (0 until parent.childNodes.length)
-        .mapNotNull { parent.childNodes.item(it) as? Element }
-    private fun findKey(document: org.w3c.dom.Document, key: String) =
-        (0 until document.getElementsByTagName("*").length)
-            .map { document.getElementsByTagName("*").item(it) as Element }
-            .firstOrNull { it.getAttribute("android:key") == key }
+
+    private fun settingsSource(): String =
+        File(root, "nga_phone_base_3.0/src/main/java/sp/phone/ui/fragment/SettingsFragment.kt").readText()
+
+    private fun bottomSectionBlock(): String {
+        val buildSections = settingsSource()
+            .substringAfter("override fun buildSections(): List<SettingsSection>")
+            .substringBefore("override fun onImageDomainSaved()")
+        val lastIndex = buildSections.lastIndexOf("SettingsSection(")
+        assertTrue("SettingsFragment.buildSections() must define SettingsSection entries", lastIndex >= 0)
+        return buildSections.substring(lastIndex)
+    }
+
+    private fun extractSettingsItems(sectionBlock: String): List<Pair<String, String>> {
+        val pattern = Regex("""SettingsItem\.(\w+)\s*\(""")
+        val result = mutableListOf<Pair<String, String>>()
+        var searchStart = 0
+        while (true) {
+            val match = pattern.find(sectionBlock, searchStart) ?: break
+            val type = match.groupValues[1]
+            var depth = 1
+            var index = match.range.last + 1
+            while (index < sectionBlock.length && depth > 0) {
+                when (sectionBlock[index]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                index++
+            }
+            assertEquals("Unbalanced parentheses in SettingsItem.$type", 0, depth)
+            result += type to sectionBlock.substring(match.range.first, index)
+            searchStart = index
+        }
+        return result
+    }
 
     @Test fun bottomGroupContainsAutoThenManualThenAbout() {
-        val document = xml("xml/settings.xml")
-        val topLevel = children(document.documentElement)
-        val lastGroup = topLevel.last()
-        assertEquals("PreferenceCategory", lastGroup.tagName)
-        assertFalse(lastGroup.hasAttribute("android:title"))
-        assertEquals(listOf("github_auto_check_updates", "github_check_updates", "about"),
-            children(lastGroup).map { it.getAttribute("android:key") })
-
+        assertEquals(
+            listOf("github_auto_check_updates", "github_check_updates", "about"),
+            SettingsFragment.BOTTOM_GROUP_KEYS,
+        )
+        val lastGroup = bottomSectionBlock()
+        assertTrue(
+            "Bottom section must be untitled",
+            Regex("""title\s*=\s*null\b""").containsMatchIn(lastGroup.substringBefore("items")),
+        )
+        val keyExprs = extractSettingsItems(lastGroup).map { (_, block) ->
+            Regex("""key\s*=\s*([^,\n]+)""").find(block)?.groupValues?.get(1)?.trim()
+        }
+        assertEquals(
+            listOf(
+                "PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES",
+                "PreferenceKey.KEY_GITHUB_CHECK_UPDATES",
+                "PreferenceKey.KEY_ABOUT",
+            ),
+            keyExprs,
+        )
     }
 
     @Test fun automaticToggleDefaultsOnAndManualRemainsIndependent() {
-        val auto = requireNotNull(findKey(xml("xml/settings.xml"), "github_auto_check_updates"))
-        val manual = requireNotNull(findKey(xml("xml/settings.xml"), "github_check_updates"))
-        assertEquals("SwitchPreference", auto.tagName)
-        assertEquals("true", auto.getAttribute("android:defaultValue"))
-        assertEquals("@string/github_updater_auto_check", auto.getAttribute("android:title"))
-        assertEquals("@string/github_updater_auto_check_summary", auto.getAttribute("android:summary"))
-        assertFalse("Update rows have no leading icon", auto.hasAttribute("android:icon"))
-        assertEquals("Preference", manual.tagName)
-        assertEquals("@string/github_updater_check", manual.getAttribute("android:title"))
-        assertFalse("Update rows have no leading icon", manual.hasAttribute("android:icon"))
-        assertFalse(manual.hasAttribute("android:dependency"))
-        assertFalse(manual.hasAttribute("android:fragment"))
-        assertFalse(manual.hasAttribute("android:summary"))
+        val items = extractSettingsItems(bottomSectionBlock())
+        val (autoType, auto) = items.first { (_, block) ->
+            block.contains("PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES")
+        }
+        val (manualType, manual) = items.first { (_, block) ->
+            block.contains("PreferenceKey.KEY_GITHUB_CHECK_UPDATES")
+        }
+        assertEquals("Switch", autoType)
+        assertTrue(auto.contains("PreferenceUtils.getData(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, true)"))
+        assertTrue(auto.contains("title = getString(R.string.github_updater_auto_check)"))
+        assertTrue(auto.contains("summary = getString(R.string.github_updater_auto_check_summary)"))
+        assertFalse("Update rows have no leading icon", auto.contains("icon"))
+        assertEquals("Action", manualType)
+        assertTrue(manual.contains("title = getString(R.string.github_updater_check)"))
+        assertTrue(manual.contains("GithubUpdateDialog.checkManually(requireActivity())"))
+        assertFalse("Update rows have no leading icon", manual.contains("icon"))
+        assertFalse(manual.contains("enabled ="))
+        assertFalse(manual.contains("openSubFragment"))
+        assertFalse(manual.contains("openComposeFragment"))
+        assertFalse(manual.contains("summary ="))
     }
 
     @Test fun exactChineseCopyIsInResources() {

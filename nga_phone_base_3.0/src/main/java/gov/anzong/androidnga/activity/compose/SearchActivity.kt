@@ -28,22 +28,21 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.Checkbox
-import androidx.compose.material.ContentAlpha
-import androidx.compose.material.Divider
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.RadioButton
-import androidx.compose.material.Tab
-import androidx.compose.material.TabRow
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,12 +107,12 @@ class SearchActivity : BaseComposeActivity() {
 
     @Composable
     fun SearchEditView() {
-        val draft by viewModel.state.observeAsState()
-        val searchText = draft?.text.orEmpty()
+        val draft by viewModel.state.collectAsState()
+        val searchText = draft.text
         val focusRequester = remember { FocusRequester() }
-        val fieldBackground = MaterialTheme.colors.surface
-        val fieldContent = MaterialTheme.colors.onSurface
-        val fieldSecondaryContent = fieldContent.copy(alpha = ContentAlpha.medium)
+        val fieldBackground = MaterialTheme.colorScheme.surface
+        val fieldContent = MaterialTheme.colorScheme.onSurface
+        val fieldSecondaryContent = MaterialTheme.colorScheme.onSurfaceVariant
 
         Box(
             modifier = Modifier
@@ -168,12 +167,15 @@ class SearchActivity : BaseComposeActivity() {
     @Composable
     override fun ContentView() {
         val tabData = viewModel.searchData
-        val draft by viewModel.state.observeAsState()
-        val options = draft ?: return
+        val options by viewModel.state.collectAsState()
         val tabIndex = tabData.indexOfFirst { it.second == options.mode }
 
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            TabRow(selectedTabIndex = tabIndex, backgroundColor = Color.Transparent) {
+            PrimaryTabRow(
+                selectedTabIndex = tabIndex,
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
                 tabData.forEachIndexed { index, data ->
                     Tab(modifier = Modifier.height(40.dp), selected = tabIndex == index, onClick = {
                         viewModel.selectMode(data.second)
@@ -189,7 +191,7 @@ class SearchActivity : BaseComposeActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun SearchHistoryView() {
-        val keyList by viewModel.keyList.observeAsState(emptyList())
+        val keyList by viewModel.keyList.collectAsState()
         Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
 
             Row(
@@ -207,7 +209,7 @@ class SearchActivity : BaseComposeActivity() {
                     Text(
                         text = "全部清除",
                         fontSize = 14.sp,
-                        color = MaterialTheme.colors.primary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { viewModel.clearHistory() }
@@ -233,12 +235,12 @@ class SearchActivity : BaseComposeActivity() {
     @Preview
     @Composable
     fun SearchHistoryItemView(text: String = "搜索记录", deleteMode: Boolean = false) {
-        val chipContent = MaterialTheme.colors.onSurface
-        val chipSecondaryContent = chipContent.copy(alpha = ContentAlpha.medium)
+        val chipContent = MaterialTheme.colorScheme.onSurface
+        val chipSecondaryContent = MaterialTheme.colorScheme.onSurfaceVariant
         Box(modifier = Modifier.padding(top = 4.dp, bottom = 4.dp, end = 4.dp)) {
             Row(
                 Modifier
-                    .background(MaterialTheme.colors.surface, shape = RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
                     .height(30.dp)
                     .clickable(onClick = { viewModel.query(text) })
                     .padding(all = 4.dp),
@@ -249,10 +251,10 @@ class SearchActivity : BaseComposeActivity() {
                     modifier = Modifier.padding(start = 8.dp, end = 8.dp),
                     color = chipContent
                 )
-                Divider(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight(), color = chipSecondaryContent
+                VerticalDivider(
+                    modifier = Modifier.fillMaxHeight(),
+                    thickness = 1.dp,
+                    color = chipSecondaryContent
                 )
                 Spacer(modifier = Modifier
                     .width(8.dp)
@@ -262,7 +264,7 @@ class SearchActivity : BaseComposeActivity() {
                         .size(14.dp)
                         .background(chipSecondaryContent, shape = RoundedCornerShape(7.dp))
                         .clickable(onClick = { viewModel.deleteHistory(text) }),
-                    tint = MaterialTheme.colors.surface,
+                    tint = MaterialTheme.colorScheme.surface,
                     imageVector = Icons.Default.Close,
                     contentDescription = ""
                 )
@@ -391,7 +393,7 @@ class SearchActivity : BaseComposeActivity() {
 
     @Composable
     private fun SearchBoardOptionView() {
-        val status by viewModel.boardStatus.observeAsState(SearchViewModel.BoardStatus.IDLE)
+        val status by viewModel.boardStatus.collectAsState()
         if (status == SearchViewModel.BoardStatus.IDLE) return
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(status.label)

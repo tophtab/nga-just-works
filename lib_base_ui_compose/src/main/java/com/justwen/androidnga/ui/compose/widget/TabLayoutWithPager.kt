@@ -1,6 +1,5 @@
 package com.justwen.androidnga.ui.compose.widget
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -8,16 +7,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.ContentAlpha
-import androidx.compose.material.LocalContentColor
-import androidx.compose.material.LocalTextStyle
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.ScrollableTabRow
-import androidx.compose.material.Tab
-import androidx.compose.material.TabRow
-import androidx.compose.material.TabRowDefaults
-import androidx.compose.material.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material.Text
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -405,7 +403,7 @@ fun TabLayoutWithPager(
                     Tab(
                         selected = logicalSelectedIndex == index,
                         selectedContentColor = LocalContentColor.current,
-                        unselectedContentColor = LocalContentColor.current.copy(alpha = ContentAlpha.medium),
+                        unselectedContentColor = LocalContentColor.current.copy(alpha = 0.74f),
                         onClick = onTabClick,
                         modifier = tabModifier,
                         text = { Text(title, style = LocalTextStyle.current) },
@@ -428,25 +426,40 @@ fun TabLayoutWithPager(
                 tabRowItems()
             }
         } else if (fixed) {
-            TabRow(
+            PrimaryTabRow(
                 selectedTabIndex = logicalSelectedIndex,
-                modifier = Modifier
-                    .background(color = MaterialTheme.colors.primary)
-                    .onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
+                modifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                indicator = {
+                    if (logicalSelectedIndex in tabs.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(
+                                selectedTabIndex = logicalSelectedIndex,
+                                matchContentSize = false,
+                            ),
+                            color = Color.White,
+                        )
+                    }
+                },
             ) {
                 tabRowItems()
             }
         } else {
-            ScrollableTabRow(
+            PrimaryScrollableTabRow(
                 selectedTabIndex = rowSelectedIndex,
+                modifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
                 edgePadding = 0.dp,
-                modifier = Modifier
-                    .background(color = MaterialTheme.colors.primary)
-                    .onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
-                indicator = { tabPositions ->
-                    tabPositions.getOrNull(logicalSelectedIndex)?.let { selectedPosition ->
-                        TabRowDefaults.Indicator(
-                            Modifier.tabIndicatorOffset(selectedPosition)
+                indicator = {
+                    if (logicalSelectedIndex in tabs.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(
+                                selectedTabIndex = logicalSelectedIndex,
+                                matchContentSize = false,
+                            ),
+                            color = Color.White,
                         )
                     }
                 },

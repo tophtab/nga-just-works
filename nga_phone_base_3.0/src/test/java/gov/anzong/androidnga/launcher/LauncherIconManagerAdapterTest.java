@@ -39,17 +39,18 @@ public class LauncherIconManagerAdapterTest {
         Files.createDirectories(scratch);
         temporary = Files.createTempDirectory(scratch, "nga-launcher-adapter-");
         Path classes = Files.createDirectories(temporary.resolve("classes"));
+        Path prodClasses = Paths.get(LauncherIconManager.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path kotlinStdlib = Paths.get(kotlin.Unit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Map<String, String> sources = frameworkBoundary();
         sources.put("fixture/LauncherFixture.java", FIXTURE);
-        List<String> arguments = new ArrayList<>(Arrays.asList("--release", "17", "-d", classes.toString()));
+        List<String> arguments = new ArrayList<>(Arrays.asList(
+                "--release", "17", "-cp", prodClasses + java.io.File.pathSeparator + kotlinStdlib,
+                "-d", classes.toString()));
         for (Map.Entry<String, String> source : sources.entrySet()) {
             Path file = temporary.resolve(source.getKey());
             Files.createDirectories(file.getParent());
             Files.writeString(file, source.getValue());
             arguments.add(file.toString());
-        }
-        for (String source : Arrays.asList("LauncherIconManager.java", "LauncherIconPolicy.java")) {
-            arguments.add(module.resolve("src/main/java/gov/anzong/androidnga/launcher/" + source).toString());
         }
         // Android's unit-test compile bootclasspath does not expose javax.tools. Use the real
         // test JVM's JDK executable and keep its diagnostics separate from behavior failures.
@@ -61,7 +62,7 @@ public class LauncherIconManagerAdapterTest {
                 java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("Boundary harness compilation failed (not behavior RED): " + diagnostics,
                 0, compilation.waitFor());
-        loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null);
+        loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL(), prodClasses.toUri().toURL(), kotlinStdlib.toUri().toURL()}, null);
         fixtureClass = loader.loadClass("fixture.LauncherFixture");
     }
 

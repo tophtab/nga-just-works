@@ -1,35 +1,63 @@
 package gov.anzong.androidnga.gallery
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.graphics.Color
-import android.graphics.drawable.Drawable
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ProgressBar
-import android.widget.TextView
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.viewpager.widget.PagerAdapter
-import androidx.viewpager.widget.ViewPager
-import com.bumptech.glide.Glide
-import com.bumptech.glide.RequestManager
-import com.bumptech.glide.load.DataSource
-import com.bumptech.glide.load.engine.GlideException
-import com.bumptech.glide.request.RequestListener
-import com.bumptech.glide.request.target.Target
-import com.github.chrisbanes.photoview.PhotoView
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
+import coil.request.ImageRequest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private const val MIN_SCALE = 1f
+private const val MAX_SCALE = 5f
+private const val DOUBLE_TAP_SCALE = 2.5f
+private const val ZOOM_ACTIVE_THRESHOLD = 1.01f
+private const val ZOOM_SNAP_THRESHOLD = 1.02f
+private const val EDGE_EPSILON = 1f
+private const val DOUBLE_TAP_ANIM_DURATION_MS = 220
 
 /**
- * Hosts [HackyViewPager] + [PhotoView] + Glide inside Compose so multi-touch pinch zoom,
- * double-tap zoom, pan-at-edge page handoff, and animated GIF playback keep native behaviour.
+ * Pure Compose zoomable gallery pager powered by Coil and [HorizontalPager].
+ * Supports pinch-to-zoom, bounded panning with edge handoff to the pager,
+ * double-tap zoom toggle, and single-tap callback.
  */
 @Composable
 fun ImageZoomPager(
@@ -37,102 +65,289 @@ fun ImageZoomPager(
     initialIndex: Int,
     onPageSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
 ) {
+    if (urls.isEmpty()) return
+
     val currentOnPageSelected by rememberUpdatedState(onPageSelected)
+    val currentOnTap by rememberUpdatedState(onTap)
 
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { context ->
-            val requestManager = Glide.with(context)
-            HackyViewPager(context).apply {
-                adapter = PhotoPagerAdapter(urls = urls, requestManager = requestManager)
-                if (initialIndex in urls.indices) {
-                    setCurrentItem(initialIndex, false)
-                }
-                addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
-                    override fun onPageSelected(position: Int) {
-                        currentOnPageSelected(position)
-                    }
-                })
-            }
-        },
-        onRelease = { pager ->
-            pager.clearOnPageChangeListeners()
-            pager.adapter = null
-        },
+    val safeInitialIndex = initialIndex.coerceIn(0, urls.lastIndex)
+    val pagerState = rememberPagerState(
+        initialPage = safeInitialIndex,
+        pageCount = { urls.size },
     )
-}
 
-private class PhotoPagerAdapter(
-    private val urls: List<String>,
-    private val requestManager: RequestManager,
-) : PagerAdapter() {
-
-    override fun getCount(): Int = urls.size
-
-    override fun instantiateItem(container: ViewGroup, position: Int): Any {
-        val context = container.context
-        val frame = FrameLayout(context)
-        val photoView = PhotoView(context).apply { maximumScale = 10.0f }
-        val progress = ProgressBar(context)
-        val errorView = TextView(context).apply {
-            text = "图片加载失败"
-            setTextColor(Color.LTGRAY)
-            visibility = View.GONE
-        }
-
-        frame.addView(photoView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        frame.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        frame.addView(errorView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        frame.tag = photoView
-
-        requestManager
-            .load(urls[position])
-            .listener(object : RequestListener<Drawable> {
-                override fun onLoadFailed(
-                    e: GlideException?,
-                    model: Any?,
-                    target: Target<Drawable>,
-                    isFirstResource: Boolean,
-                ): Boolean {
-                    progress.visibility = View.GONE
-                    errorView.visibility = View.VISIBLE
-                    return false
-                }
-
-                override fun onResourceReady(
-                    resource: Drawable,
-                    model: Any,
-                    target: Target<Drawable>?,
-                    dataSource: DataSource,
-                    isFirstResource: Boolean,
-                ): Boolean {
-                    progress.visibility = View.GONE
-                    errorView.visibility = View.GONE
-                    return false
-                }
-            })
-            .into(photoView)
-
-        container.addView(frame, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        return frame
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                currentOnPageSelected(page)
+            }
     }
 
-    override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
-        val frame = obj as View
-        val photoView = frame.tag as? View
-        val activity = container.context.findActivity()
-        if (photoView != null && (activity == null || !activity.isDestroyed)) {
-            requestManager.clear(photoView)
-        }
-        container.removeView(frame)
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier.fillMaxSize(),
+        key = { index -> "$index:${urls[index]}" },
+        beyondViewportPageCount = 1,
+    ) { page ->
+        ZoomableImagePage(
+            url = urls[page],
+            isSettledPage = pagerState.settledPage == page,
+            onTap = { currentOnTap?.invoke() },
+        )
     }
-
-    override fun isViewFromObject(view: View, obj: Any): Boolean = view === obj
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
+@Composable
+private fun ZoomableImagePage(
+    url: String,
+    isSettledPage: Boolean,
+    onTap: () -> Unit,
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val currentOnTap by rememberUpdatedState(onTap)
+
+    var scale by remember(url) { mutableFloatStateOf(MIN_SCALE) }
+    var offset by remember(url) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var imageSize by remember(url) { mutableStateOf(Size.Unspecified) }
+    var zoomAnimationJob by remember(url) { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(isSettledPage) {
+        if (!isSettledPage) {
+            zoomAnimationJob?.cancel()
+            scale = MIN_SCALE
+            offset = Offset.Zero
+        }
+    }
+
+    val imageRequest = remember(url, context) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .crossfade(false)
+            .build()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { newSize ->
+                containerSize = newSize
+                if (scale > MIN_SCALE) {
+                    offset = clampOffset(offset, newSize, imageSize, scale)
+                }
+            }
+            .pointerInput(url) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    zoomAnimationJob?.cancel()
+                    var pastTouchSlop = false
+                    val touchSlop = viewConfiguration.touchSlop
+                    var zoomAcc = 1f
+                    var panAcc = Offset.Zero
+
+                    do {
+                        val event = awaitPointerEvent()
+                        val canceled = event.changes.any { it.isConsumed }
+                        if (!canceled) {
+                            val pointerCount = event.changes.count { it.pressed }
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+
+                            if (!pastTouchSlop) {
+                                zoomAcc *= zoomChange
+                                panAcc += panChange
+                                val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                val zoomMotion = abs(1f - zoomAcc) * centroidSize
+                                val panMotion = panAcc.getDistance()
+                                if (pointerCount > 1 || zoomMotion > touchSlop || panMotion > touchSlop) {
+                                    pastTouchSlop = true
+                                }
+                            }
+
+                            if (pastTouchSlop) {
+                                val isPinching = pointerCount > 1 || abs(zoomChange - 1f) > 0.001f
+                                if (isPinching) {
+                                    val oldScale = scale
+                                    val newScale = (oldScale * zoomChange).coerceIn(MIN_SCALE, MAX_SCALE)
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    val center = Offset(
+                                        x = containerSize.width / 2f,
+                                        y = containerSize.height / 2f,
+                                    )
+                                    val scaleFactor = if (oldScale > 0f) newScale / oldScale else 1f
+                                    val rawOffset = if (
+                                        centroid != Offset.Unspecified &&
+                                        centroid.x.isFinite() &&
+                                        centroid.y.isFinite()
+                                    ) {
+                                        offset * scaleFactor + panChange + (centroid - center) * (1f - scaleFactor)
+                                    } else {
+                                        offset * scaleFactor + panChange
+                                    }
+                                    scale = newScale
+                                    offset = if (newScale <= ZOOM_ACTIVE_THRESHOLD) {
+                                        Offset.Zero
+                                    } else {
+                                        clampOffset(rawOffset, containerSize, imageSize, newScale)
+                                    }
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) change.consume()
+                                    }
+                                } else if (scale > ZOOM_ACTIVE_THRESHOLD) {
+                                    val maxOffset = calculateMaxOffset(containerSize, imageSize, scale)
+                                    val atLeftEdgeDraggingRight =
+                                        offset.x >= maxOffset.x - EDGE_EPSILON && panChange.x > 0f
+                                    val atRightEdgeDraggingLeft =
+                                        offset.x <= -maxOffset.x + EDGE_EPSILON && panChange.x < 0f
+                                    val isMostlyHorizontal = abs(panChange.x) > abs(panChange.y)
+
+                                    if (isMostlyHorizontal && (atLeftEdgeDraggingRight || atRightEdgeDraggingLeft)) {
+                                        // Leave unconsumed so HorizontalPager can swipe to the adjacent page.
+                                    } else {
+                                        offset = clampOffset(offset + panChange, containerSize, imageSize, scale)
+                                        event.changes.forEach { change ->
+                                            if (change.positionChanged()) change.consume()
+                                        }
+                                    }
+                                }
+                                // When scale <= ZOOM_ACTIVE_THRESHOLD and single finger: leave unconsumed
+                                // so HorizontalPager swipes between images without interference.
+                            }
+                        }
+                    } while (!canceled && event.changes.any { it.pressed })
+
+                    if (scale < ZOOM_SNAP_THRESHOLD) {
+                        scale = MIN_SCALE
+                        offset = Offset.Zero
+                    }
+                }
+            }
+            .pointerInput(url) {
+                detectTapGestures(
+                    onDoubleTap = { tapOffset ->
+                        zoomAnimationJob?.cancel()
+                        val startScale = scale
+                        val startOffset = offset
+                        val targetScale: Float
+                        val targetOffset: Offset
+                        if (startScale > ZOOM_ACTIVE_THRESHOLD) {
+                            targetScale = MIN_SCALE
+                            targetOffset = Offset.Zero
+                        } else {
+                            targetScale = DOUBLE_TAP_SCALE
+                            val center = Offset(
+                                x = containerSize.width / 2f,
+                                y = containerSize.height / 2f,
+                            )
+                            val rawOffset = (center - tapOffset) * (targetScale - 1f)
+                            targetOffset = clampOffset(rawOffset, containerSize, imageSize, targetScale)
+                        }
+                        zoomAnimationJob = coroutineScope.launch {
+                            animate(
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = DOUBLE_TAP_ANIM_DURATION_MS),
+                            ) { fraction, _ ->
+                                scale = startScale + (targetScale - startScale) * fraction
+                                offset = Offset(
+                                    x = startOffset.x + (targetOffset.x - startOffset.x) * fraction,
+                                    y = startOffset.y + (targetOffset.y - startOffset.y) * fraction,
+                                )
+                            }
+                        }
+                    },
+                    onTap = {
+                        currentOnTap()
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        SubcomposeAsyncImage(
+            model = imageRequest,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+            onSuccess = { state ->
+                imageSize = state.painter.intrinsicSize
+            },
+            loading = {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            },
+            error = {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "图片加载失败",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            success = {
+                SubcomposeAsyncImageContent(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
+                    contentScale = ContentScale.Fit,
+                )
+            },
+        )
+    }
+}
+
+private fun calculateMaxOffset(
+    containerSize: IntSize,
+    imageSize: Size,
+    scale: Float,
+): Offset {
+    if (containerSize.width <= 0 || containerSize.height <= 0 || scale <= MIN_SCALE) {
+        return Offset.Zero
+    }
+    val cw = containerSize.width.toFloat()
+    val ch = containerSize.height.toFloat()
+    val (fittedW, fittedH) = if (
+        imageSize != Size.Unspecified &&
+        imageSize.width.isFinite() &&
+        imageSize.height.isFinite() &&
+        imageSize.width > 0f &&
+        imageSize.height > 0f
+    ) {
+        val fitScale = minOf(cw / imageSize.width, ch / imageSize.height)
+        (imageSize.width * fitScale) to (imageSize.height * fitScale)
+    } else {
+        cw to ch
+    }
+    val maxX = ((fittedW * scale - cw) / 2f).coerceAtLeast(0f)
+    val maxY = ((fittedH * scale - ch) / 2f).coerceAtLeast(0f)
+    return Offset(maxX, maxY)
+}
+
+private fun clampOffset(
+    offset: Offset,
+    containerSize: IntSize,
+    imageSize: Size,
+    scale: Float,
+): Offset {
+    val max = calculateMaxOffset(containerSize, imageSize, scale)
+    return Offset(
+        x = offset.x.coerceIn(-max.x, max.x),
+        y = offset.y.coerceIn(-max.y, max.y),
+    )
 }

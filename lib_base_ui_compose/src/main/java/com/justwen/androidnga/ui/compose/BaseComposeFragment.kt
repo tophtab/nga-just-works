@@ -16,10 +16,6 @@ import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
 open class BaseComposeFragment : Fragment(), MiuixFragment {
 
-    /** Opt-in flag for newly migrated Classic screens using Material 3 instead of legacy Material 2. */
-    open val useMaterial3Classic: Boolean
-        get() = false
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -30,7 +26,6 @@ open class BaseComposeFragment : Fragment(), MiuixFragment {
         setContent {
             NgaComposePage(
                 isMiuixStyle = miuix,
-                useMaterial3Classic = useMaterial3Classic,
                 topAppBarData = getTopAppBarData(),
                 miuixContent = { MiuixContentView(it) },
                 classicContent = { ContentView() },

@@ -61,7 +61,7 @@ class ClassicPersistentDrawerInsetsContractTest {
         val frame = functionBody(source, "ClassicUserHeaderFrame")
         val headerModifier = modifierBeforeChild(frame, "Box", "content")
             .replace(Regex("\\s+"), "")
-        val primaryBackground = headerModifier.indexOf(".background(MaterialTheme.colors.primary)")
+        val primaryBackground = headerModifier.indexOf(".background(MaterialTheme.colorScheme.primary)")
         val conditionalInset = headerModifier.indexOf(
             ".then(if(isPersistent)Modifier.statusBarsPadding()elseModifier)",
         )

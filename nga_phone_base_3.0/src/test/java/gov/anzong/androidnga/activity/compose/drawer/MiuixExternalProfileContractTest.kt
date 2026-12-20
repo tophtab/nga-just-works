@@ -12,11 +12,14 @@ class MiuixExternalProfileContractTest {
     private fun compact(text: String) = text.replace(Regex("(?s)/\\*.*?\\*/|//[^\\r\\n]*"), "").replace(Regex("\\s+"), "")
 
     @Test fun profileActivityUsesExistingMiuixProfilePresentationForExternalUidOrUsername() {
-        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.java"))
-        assertTrue(activity.contains("isMiuixPage()&&mParams!=null&&!mParams.isEmpty()&&!isCurrentUserTarget(intent)"))
-        assertTrue(activity.contains("MiuixOtherProfileView.create(this,mParams,intent)"))
-        assertTrue("Classic onCreate must retain its inflated legacy layout", activity.contains("inflate(R.layout.activity_user_profile,null)"))
-        assertTrue(activity.contains("setContentView(classic)"))
+        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.kt"))
+        assertTrue(activity.contains("isMiuixPage()&&mParams!=null&&mParams!!.isNotEmpty()&&!isCurrentUserTarget(intent)"))
+        assertTrue(activity.contains("MiuixOtherProfileView.create(this,mParams!!,intent)"))
+        assertTrue("Miuix self profile must render pure Compose MiuixPage wrapping MiuixMyProfileScreen",
+            activity.contains("NgaMiuixTheme") && activity.contains("MiuixPage(") && activity.contains("MiuixMyProfileScreen("))
+        assertTrue("Classic profile must render pure Compose Material 3 UI",
+            activity.contains("AppM3Theme") && activity.contains("M3ScaffoldApp(") && activity.contains("ClassicProfileScreen("))
+        assertFalse("Legacy activity_user_profile XML inflation must be removed", activity.contains("activity_user_profile"))
     }
 
     @Test fun externalIntentIdentityIsNeverUsedAsViewerCredentialOwner() {
@@ -47,19 +50,19 @@ class MiuixExternalProfileContractTest {
 
     @Test fun usernameAndUidUseJsonProfileLoadTaskQuerySemantics() {
         val loader = compact(main("gov/anzong/androidnga/activity/compose/drawer/MiuixMyProfileTaskLoader.kt"))
-        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.java"))
+        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.kt"))
         assertTrue(loader.contains("overridefunloadQuery(query:String"))
         assertTrue(loader.contains("startTask(query"))
-        assertTrue(activity.contains("mParams=\"uid=\"+uid"))
-        assertTrue(activity.contains("mParams=\"uid=\"+userName.substring(3)"))
-        assertTrue(activity.contains("mParams=\"username=\"+StringUtils.encodeUrl(userName,\"gbk\")"))
+        assertTrue(activity.contains("mParams=\"uid=\$uid\""))
+        assertTrue(activity.contains("mParams=\"uid=\${userName.substring(3)}\""))
+        assertTrue(activity.contains("mParams=\"username=\${StringUtils.encodeUrl(userName,\"gbk\")}\""))
     }
 
     @Test fun externalMiuixEarlyReturnDoesNotCancelANullLegacyTaskOnDestroy() {
-        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.java"))
-        val retirement = activity.substringAfter("privatevoidretireProfileRequest(){").substringBefore("privatevoiddismissProfileProgress()")
-        assertTrue(retirement.contains("if(mProfileLoadTask!=null){JsonProfileLoadTasktask=mProfileLoadTask;mProfileLoadTask=null;task.cancel()"))
-        assertTrue(activity.substringAfter("protectedvoidonDestroy(){").substringBefore("super.onDestroy()").contains("retireProfileRequest()"))
+        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.kt"))
+        val retirement = activity.substringAfter("privatefunretireProfileRequest(){").substringBefore("privatefunclearProfileData()")
+        assertTrue(retirement.contains("if(mProfileLoadTask!=null){valtask=mProfileLoadTaskmProfileLoadTask=nulltask?.cancel()}"))
+        assertTrue(activity.substringAfter("overridefunonDestroy(){").substringBefore("super.onDestroy()").contains("retireProfileRequest()"))
     }
 
     @Test fun refreshDispatchRunsBeforeAnyResolvedTargetUidRequirement() {
@@ -72,16 +75,16 @@ class MiuixExternalProfileContractTest {
     }
 
     @Test fun selfDetectionSupportsOnlyExactActiveUidUsernameOrUidAlias() {
-        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.java"))
-        val helper = activity.substringAfter("privatestaticbooleanisCurrentUserTarget(Intentintent){")
-            .substringBefore("@OverrideprotectedbooleanisMiuixPage()")
+        val activity = compact(main("gov/anzong/androidnga/activity/ProfileActivity.kt"))
+        val helper = activity.substringAfter("privatefunisCurrentUserTarget(intent:Intent?):Boolean{")
+            .substringBefore("@Composable")
         assertTrue(helper.contains("intent.hasExtra(\"uid\")"))
         assertTrue(helper.contains("target.startsWith(\"UID\")"))
-        assertTrue(helper.contains("\"uid=\"+target.substring(3)"))
+        assertTrue(helper.contains("\"uid=\${target.substring(3)}\""))
         assertTrue(helper.contains("isSelfTargetForRouting(query)"))
-        val policy = compact(main("sp/phone/profile/ProfileDataCache.java"))
-        assertTrue(policy.contains("query.substring(4).equals(activeUid)"))
-        assertTrue(policy.contains("query.substring(9).equals(encodedUsername)"))
+        val policy = compact(main("sp/phone/profile/ProfileDataCache.kt"))
+        assertTrue(policy.contains("query.substring(4)==activeUid"))
+        assertTrue(policy.contains("query.substring(9)==encodedUsername"))
         assertFalse(helper.contains("endsWith"))
     }
 }

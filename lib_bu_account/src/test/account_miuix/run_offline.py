@@ -32,12 +32,23 @@ def main():
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="nga-account-dialogs-", dir=scratch) as folder:
         classes = Path(folder)
-        cp = os.pathsep.join(map(str, [classes, jar("junit", "junit", "4.13.2"),
+        stdlib = jar("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21")
+        annotations = jar("org.jetbrains", "annotations", "23.0.0")
+        compiler = [jar("org.jetbrains.kotlin", name, version) for name, version in (
+            ("kotlin-compiler-embeddable", "2.4.21"), ("kotlin-build-tools-api", "2.4.21"),
+            ("kotlin-stdlib", "2.4.21"), ("kotlin-script-runtime", "2.4.21"),
+            ("kotlin-reflect", "1.6.10"), ("kotlin-daemon-embeddable", "2.4.21"),
+        )] + [jar("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.10.2"), annotations]
+        cp = os.pathsep.join(map(str, [classes, stdlib, annotations,
+                                      jar("junit", "junit", "4.13.2"),
                                       jar("org.hamcrest", "hamcrest-core", "1.3")]))
+        subprocess.run([str(binaries / "java"), "-cp", os.pathsep.join(map(str, compiler)),
+                        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect",
+                        "-jvm-target", "17", "-classpath", cp, "-d", str(classes),
+                        str(MAIN / "user/AccountRemovalSession.kt"),
+                        str(MAIN / "login/LoginConfirmationSession.kt")], check=True)
         subprocess.run([str(binaries / "javac"), "--release", "17", "-encoding", "UTF-8",
                         "-cp", cp, "-d", str(classes),
-                        str(MAIN / "user/AccountRemovalSession.java"),
-                        str(MAIN / "login/LoginConfirmationSession.java"),
                         str(HERE / "java/com/justwent/androidnga/bu/user/AccountDialogSessionTest.java")], check=True)
         subprocess.run([str(binaries / "java"), "-cp", cp, "org.junit.runner.JUnitCore",
                         "com.justwent.androidnga.bu.user.AccountDialogSessionTest"], check=True)

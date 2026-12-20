@@ -135,7 +135,7 @@ class ArticleCacheStoreTest {
         val replay = ArticleCacheReplay { source, _, requested, page ->
             observed.add(source)
             ThreadData().apply {
-                rowList = listOf(ThreadRowInfo().apply { this.tid = requested.tid })
+                rowList = mutableListOf(ThreadRowInfo().apply { this.tid = requested.tid })
                 rowNum = 1
                 threadInfo = ThreadPageInfo().apply { this.tid = requested.tid }
                 pagingInfo = paging(source ?: ArticleSource.READ_PHP, if (source == ArticleSource.APP_API) 10 else 20, page)
@@ -219,17 +219,19 @@ class ArticleCacheStoreTest {
         val parsedApp = app.parse(appRaw, query, 7)
         val parsedNormal = normal.parse(normalRaw, query, 7)
         for (data in listOf(parsedApp, parsedNormal)) {
-            data.pagingInfo = data.pagingInfo.withRequest("42", 1)
-            val entry = ArticleCacheEntry.forPaging(data.pagingInfo)
-            store.write(ArticleCacheWrite(entry, data.pagingInfo.effectivePage, topic, data.rawData, data.pagingInfo)) { "42" }
-            val restored = replay.parse(store.read(entry, data.pagingInfo.effectivePage, "42"))
+            val paging = data.pagingInfo!!.withRequest("42", 1)
+            data.pagingInfo = paging
+            val entry = ArticleCacheEntry.forPaging(paging)
+            store.write(ArticleCacheWrite(entry, paging.effectivePage, topic, data.rawData!!, paging)) { "42" }
+            val restored = replay.parse(store.read(entry, paging.effectivePage, "42"))
+            val restoredPaging = restored.pagingInfo!!
             assertEquals(data.rawData, restored.rawData)
-            assertEquals(data.rowList[0].content, restored.rowList[0].content)
-            assertEquals(7, restored.pagingInfo.requestedPage)
-            assertEquals(data.pagingInfo.effectivePage, restored.pagingInfo.effectivePage)
-            assertEquals(data.pagingInfo.pageSize, restored.pagingInfo.pageSize)
-            assertEquals(data.pagingInfo.source, restored.pagingInfo.source)
-            assertEquals("42", restored.pagingInfo.owner)
+            assertEquals(data.rowList!![0].content, restored.rowList!![0].content)
+            assertEquals(7, restoredPaging.requestedPage)
+            assertEquals(paging.effectivePage, restoredPaging.effectivePage)
+            assertEquals(paging.pageSize, restoredPaging.pageSize)
+            assertEquals(paging.source, restoredPaging.source)
+            assertEquals("42", restoredPaging.owner)
         }
         val legacy = ArticleCacheEntry(tid, null, null)
         store.write(ArticleCacheWrite(legacy, 7, topic, normalRaw, null)) { null }
@@ -252,10 +254,11 @@ class ArticleCacheStoreTest {
         val store = ArticleCacheStore(temporary.root)
         store.write(ArticleCacheWrite(legacy, 7, topic, raw, null)) { null }
         val restored = replay.parse(store.read(legacy, 7, null))
+        val restoredPaging = restored.pagingInfo!!
         assertEquals(raw, restored.rawData)
-        assertEquals("正文", restored.rowList.single().content)
-        assertEquals(7, restored.pagingInfo.requestedPage)
-        assertEquals(7, restored.pagingInfo.effectivePage)
-        assertEquals(ArticlePageBasis.REQUESTED, restored.pagingInfo.pageBasis)
+        assertEquals("正文", restored.rowList!!.single().content)
+        assertEquals(7, restoredPaging.requestedPage)
+        assertEquals(7, restoredPaging.effectivePage)
+        assertEquals(ArticlePageBasis.REQUESTED, restoredPaging.pageBasis)
     }
 }

@@ -8,12 +8,10 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.Test;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /** Real resource DOM and source wiring guards, not Android rendering or device evidence. */
 public class GithubClassicUpdateStyleContractTest {
-    private static final String ANDROID = "http://schemas.android.com/apk/res/android";
     private final Path main = findRoot().resolve("nga_phone_base_3.0/src/main");
 
     private static Path findRoot() {
@@ -39,24 +37,6 @@ public class GithubClassicUpdateStyleContractTest {
         throw new AssertionError("Missing " + tag + ": " + name);
     }
 
-    private String item(Element style, String name) {
-        NodeList items = style.getElementsByTagName("item");
-        for (int i = 0; i < items.getLength(); i++) {
-            Element element = (Element) items.item(i);
-            if (name.equals(element.getAttribute("name"))) return element.getTextContent().trim();
-        }
-        throw new AssertionError("Missing style item " + name);
-    }
-
-    private Element view(Document doc, String id) {
-        NodeList nodes = doc.getElementsByTagName("*");
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element element = (Element) nodes.item(i);
-            if (("@+id/" + id).equals(element.getAttributeNS(ANDROID, "id"))) return element;
-        }
-        throw new AssertionError("Missing view " + id);
-    }
-
     @Test public void surfaceAndTextUseClassicLightAndNightTokensInsteadOfASeparatePalette() throws Exception {
         for (String qualifier : new String[]{"values", "values-night"}) {
             Document colors = xml("res/" + qualifier + "/github_updater_colors.xml");
@@ -71,96 +51,82 @@ public class GithubClassicUpdateStyleContractTest {
                 named(xml("res/values-night/colors.xml"), "color", "material_sub_title_color").getTextContent());
     }
 
-    @Test public void materialOwnsTheSurfaceWithSixteenDpTopCornersAndFourDpButtons() throws Exception {
-        Document styles = xml("res/values/github_updater_styles.xml");
-        Element theme = named(styles, "style", "Theme.GithubUpdater.BottomSheet");
-        assertEquals("Theme.MaterialComponents.DayNight.BottomSheetDialog", theme.getAttribute("parent"));
-        Element sheet = named(styles, "style", "Widget.GithubUpdater.BottomSheet");
-        assertEquals("@color/github_updater_surface", item(sheet, "backgroundTint"));
-        assertEquals("@style/ShapeAppearanceOverlay.GithubUpdater.BottomSheet", item(sheet, "shapeAppearanceOverlay"));
-        Element shape = named(styles, "style", "ShapeAppearanceOverlay.GithubUpdater.BottomSheet");
-        assertEquals("16dp", item(shape, "cornerSizeTopLeft"));
-        assertEquals("16dp", item(shape, "cornerSizeTopRight"));
-        assertEquals("0dp", item(shape, "cornerSizeBottomLeft"));
-        assertEquals("0dp", item(shape, "cornerSizeBottomRight"));
-        for (String button : new String[]{"PrimaryButton", "SecondaryButton"}) {
-            assertEquals("4dp", item(named(styles, "style", "Widget.GithubUpdater." + button), "cornerRadius"));
-        }
-        assertFalse(Files.readString(main.resolve("res/values/github_updater_styles.xml")).contains("github_updater_primary"));
+    @Test public void classicDialogUsesComposeMaterial3HostAndCardSurface() throws Exception {
         String host = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
-        assertFalse(host.contains("sheet.setBackgroundResource"));
-        assertTrue(host.contains("setShouldRemoveExpandedCorners(false)"));
+        String composeHost = Files.readString(main.resolve("java/sp/phone/ui/fragment/dialog/ClassicComposeDialogHost.kt"));
+        assertTrue(host.contains("ClassicComposeDialogHost.createDialog("));
+        assertTrue(host.contains("ClassicM3DialogCard("));
+        assertFalse("Classic update dialog must not inflate legacy XML layouts", host.contains("inflater.inflate("));
+        assertFalse("Classic update dialog must not fall back to AlertDialog.Builder", host.contains("AlertDialog.Builder"));
+        assertFalse("Classic update dialog no longer depends on Material BottomSheetBehavior", host.contains("BottomSheetBehavior"));
+        assertTrue(composeHost.contains("AppM3Theme"));
+        assertTrue(composeHost.contains("AlertDialogDefaults.shape"));
+        assertTrue(composeHost.contains("AlertDialogDefaults.containerColor"));
     }
 
     @Test public void titleStartsAtTheContentGutterWithoutASymmetricEmptySlot() throws Exception {
-        Document layout = xml("res/layout/dialog_github_update.xml");
-        Element title = view(layout, "updater_title");
-        assertEquals("start|center_vertical", title.getAttributeNS(ANDROID, "gravity"));
-        assertEquals("20sp", title.getAttributeNS(ANDROID, "textSize"));
-        assertEquals("true", title.getAttributeNS(ANDROID, "accessibilityHeading"));
-        assertEquals(0, ((Element) title.getParentNode()).getElementsByTagName("Space").getLength());
-    }
-
-    @Test public void classicAccentUsesTheRenderedActivityAndIsAppliedAfterTheNotesRenderer() throws Exception {
-        String dialog = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
-        String created = dialog.substring(dialog.indexOf("override fun onViewCreated"), dialog.indexOf("private fun showMoreActions"));
-        int applied = created.indexOf("GithubClassicUpdateStyle.apply(requireActivity(), view)");
-        assertTrue("Classic wiring must explicitly use the Activity, not the standalone dialog theme", applied >= 0);
-        int miuixReturn = created.indexOf("if (presentation.usesMiuix) return");
-        int renderer = created.indexOf(".setGithubReleaseNotes(");
-        assertTrue("Miuix must return before any classic styling", miuixReturn >= 0 && miuixReturn < applied);
-        assertTrue("Keep renderer semantics and apply link tint afterwards", renderer >= 0 && renderer < applied);
-        String style = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubClassicUpdateStyle.kt"));
-        assertTrue(style.contains("host: Activity"));
-        assertTrue(style.contains("host.theme.resolveAttribute(androidx.appcompat.R.attr.colorAccent, value, true)"));
-        assertTrue(style.contains("ContextCompat.getColor(host, value.resourceId)"));
-        assertFalse(style.contains("view.context.theme"));
-        assertTrue(style.contains("update.backgroundTintList = enabledColor("));
-        assertTrue(style.contains("cancel.setTextColor(enabledColor("));
-        assertTrue(style.contains("R.id.updater_notes).setLinkTextColor(accent)"));
-        assertTrue(style.contains("R.id.updater_version).setTextColor(accent)"));
-        assertTrue("Don't assume white is readable on the green host accent", style.contains("ColorUtils.calculateContrast(Color.WHITE, accent)"));
-        assertTrue(style.contains("ColorUtils.calculateContrast(Color.BLACK, accent)"));
-        assertTrue(style.contains("update.setTextColor(enabledColor("));
-        assertTrue(style.contains("update.rippleColor"));
-        assertTrue(style.contains("cancel.rippleColor"));
-        assertTrue("Retain disabled color states rather than flattening every state", style.contains("-android.R.attr.state_enabled"));
-        assertFalse(style.contains("#"));
-    }
-
-    @Test public void overflowUsesTheHostThemeAndKeepsBothOriginalActions() throws Exception {
         String host = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
-        assertTrue("Standalone Material popup must not silently get its default blue palette",
-                host.contains("PopupMenu(requireActivity(), requireView().findViewById(R.id.updater_more))"));
-        assertTrue(host.contains("MENU_RELEASE -> open(current.releasePageUrl)"));
-        assertTrue(host.contains("controller.skip(current.version.tag)"));
-        assertTrue(host.contains("setOnMenuItemClickListener(null)"));
+        String classicUi = host.substring(host.indexOf("private fun ClassicGithubUpdateDialogContent("));
+        String header = classicUi.substring(classicUi.indexOf("Row("), classicUi.indexOf("DropdownMenu("));
+        assertTrue(header.contains("stringResource(R.string.github_updater_title, release.version.tag)"));
+        assertTrue(header.contains("MaterialTheme.typography.headlineSmall"));
+        assertTrue(header.contains("maxLines = 2"));
+        assertTrue(header.contains("overflow = TextOverflow.Ellipsis"));
+        assertTrue(header.contains(".semantics { heading() }"));
+        assertFalse("Classic header starts directly at the content gutter without a leading empty slot", header.contains("Spacer("));
+    }
+
+    @Test public void classicComposeSurfaceUsesMaterialThemeAndSafeReleaseNotesParser() throws Exception {
+        String host = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
+        String dialogCreation = host.substring(host.indexOf("override fun onCreateDialog"), host.indexOf("override fun onCreateView"));
+        assertTrue("Classic dialog must bind to the host Activity", dialogCreation.contains("val activity = requireActivity()"));
+        assertTrue(dialogCreation.contains("ClassicComposeDialogHost.createDialog("));
+        assertTrue(dialogCreation.contains("context = activity"));
+        assertTrue(dialogCreation.contains("cancelable = true"));
+        assertTrue(dialogCreation.contains("onDismiss = { markDismissed() }"));
+        String classicUi = host.substring(host.indexOf("private fun ClassicGithubUpdateDialogContent("));
+        assertTrue(classicUi.contains("GithubReleaseNotes.parse("));
+        assertTrue(classicUi.contains("MaterialTheme.colorScheme.onSurface"));
+        assertTrue(classicUi.contains("MaterialTheme.colorScheme.onSurfaceVariant"));
+        assertFalse("Classic Compose dialog must rely on M3 theme tokens instead of hardcoded hex colors", classicUi.contains("#"));
+    }
+
+    @Test public void overflowUsesM3DropdownAndKeepsBothOriginalActions() throws Exception {
+        String host = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
+        assertFalse("Legacy platform PopupMenu is replaced by M3 DropdownMenu", host.contains("PopupMenu("));
+        assertTrue(host.contains("DropdownMenu("));
+        assertTrue(host.contains("DropdownMenuItem("));
+        assertTrue(host.contains("stringResource(R.string.github_updater_view_release)"));
+        assertTrue(host.contains("stringResource(R.string.github_updater_skip)"));
+        assertTrue(host.contains("open(current.releasePageUrl, dismiss)"));
+        assertTrue(host.contains(".controller.skip(current.version.tag)"));
         assertTrue(host.contains("if (!openExternal(url)) return false"));
         assertTrue(host.contains("isAllowedGithubUpdateUrl(it, url)"));
         assertTrue(host.contains("outState.putBoolean(STATE_MIUIX, presentation.usesMiuix)"));
-        assertTrue(host.contains("removeOnLayoutChangeListener(sheetLayoutListener)"));
     }
 
-    @Test public void overflowTintDoesNotDependOnTheActivityInflaterReplacingAPlatformWidget() throws Exception {
-        Element overflow = view(xml("res/layout/dialog_github_update.xml"), "updater_more");
-        assertEquals("Use the compat widget explicitly, including in a plain FragmentActivity host",
-                "androidx.appcompat.widget.AppCompatImageButton", overflow.getTagName());
-        assertEquals("@color/github_updater_on_surface", overflow.getAttributeNS("http://schemas.android.com/apk/res-auto", "tint"));
+    @Test public void overflowIconUsesThemedVectorWithFortyEightDpTarget() throws Exception {
+        String host = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
+        String classicUi = host.substring(host.indexOf("private fun ClassicGithubUpdateDialogContent("));
+        assertTrue(classicUi.contains("IconButton("));
+        assertTrue(classicUi.contains("Modifier.size(48.dp)"));
+        assertTrue(classicUi.contains("painterResource(R.drawable.ic_github_updater_more)"));
+        assertTrue(classicUi.contains("contentDescription = stringResource(R.string.github_updater_more_actions)"));
+        assertTrue(classicUi.contains("tint = MaterialTheme.colorScheme.onSurface"));
     }
 
-    @Test public void actionsKeepTheirIdsLabelsAndFortyEightDpTargetsOutsideTheNotesScroller() throws Exception {
-        Document layout = xml("res/layout/dialog_github_update.xml");
-        Element notes = view(layout, "updater_notes");
-        assertEquals("ScrollView", notes.getParentNode().getNodeName());
-        for (String name : new String[]{"cancel", "update", "more"}) {
-            Element action = view(layout, "updater_" + name);
-            assertEquals("48dp", action.getAttributeNS(ANDROID, "layout_height"));
-            assertFalse(action.getAttributeNS(ANDROID, "contentDescription").isBlank());
-            for (Node parent = action.getParentNode(); parent instanceof Element; parent = parent.getParentNode()) {
-                assertNotEquals("Footer and overflow cannot scroll away", "ScrollView", parent.getNodeName());
-            }
-        }
-        assertEquals("48dp", view(layout, "updater_more").getAttributeNS(ANDROID, "layout_width"));
-        for (String name : new String[]{"title", "version", "date", "details", "notes_scroll"}) view(layout, "updater_" + name);
+    @Test public void actionsAndHeaderStayOutsideTheNotesScroller() throws Exception {
+        String host = Files.readString(main.resolve("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt"));
+        String classicUi = host.substring(host.indexOf("private fun ClassicGithubUpdateDialogContent("));
+        assertTrue("ClassicM3DialogCard must keep header and action bar fixed", classicUi.contains("scrollableBody = false"));
+        int notesScroll = classicUi.indexOf(".verticalScroll(rememberScrollState())");
+        assertTrue("Release notes section must be scrollable", notesScroll > 0);
+        assertTrue("Title must stay above the notes scroller", classicUi.indexOf("R.string.github_updater_title") < notesScroll);
+        assertTrue("Overflow action must stay above the notes scroller", classicUi.indexOf("R.string.github_updater_more_actions") < notesScroll);
+        assertTrue("Date metadata must stay above the notes scroller", classicUi.indexOf("R.string.github_updater_date") < notesScroll);
+        assertTrue("Notes heading must stay above the notes scroller", classicUi.indexOf("R.string.github_updater_notes_heading") < notesScroll);
+        assertTrue(classicUi.contains("confirmText = stringResource(R.string.github_updater_update)"));
+        assertTrue(classicUi.contains("dismissText = stringResource(R.string.github_updater_cancel)"));
+        assertTrue(classicUi.contains("R.string.github_updater_empty_notes"));
     }
 }

@@ -1,14 +1,23 @@
 package gov.anzong.androidnga.ui.topic
 
+import android.content.Context
+import android.net.Uri
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.ForumUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sp.phone.mvp.model.convert.ErrorConvertFactory
 import sp.phone.mvp.model.convert.TopicConvertFactory
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.TopicListInfo
 import sp.phone.mvp.model.thread.ArticleCacheStore
+import sp.phone.mvp.model.thread.LegacyArticleCacheArchive
 import sp.phone.param.TopicListParam
 import sp.phone.util.StringUtils
 import java.io.File
@@ -34,12 +43,14 @@ fun buildTopicListUrl(
     if (requestInfo.favor != 0) jsonUri.append("favor=").append(requestInfo.favor).append("&")
     if (requestInfo.content != 0) jsonUri.append("content=").append(requestInfo.content).append("&")
 
-    if (!StringUtils.isEmpty(requestInfo.author)) {
-        if (requestInfo.author.endsWith("&searchpost=1")) {
-            val authorName = requestInfo.author.substring(0, requestInfo.author.length - 13)
+    val author = requestInfo.author
+    if (!StringUtils.isEmpty(author)) {
+        val nonNullAuthor = author!!
+        if (nonNullAuthor.endsWith("&searchpost=1")) {
+            val authorName = nonNullAuthor.substring(0, nonNullAuthor.length - 13)
             jsonUri.append("author=").append(URLEncoder.encode(authorName, GBK)).append("&searchpost=1&")
         } else {
-            jsonUri.append("author=").append(URLEncoder.encode(requestInfo.author, GBK)).append("&")
+            jsonUri.append("author=").append(URLEncoder.encode(nonNullAuthor, GBK)).append("&")
         }
     } else {
         if (requestInfo.stid != 0) {
@@ -151,5 +162,35 @@ class TopicListRepository(
         val entry = info.cacheEntry ?: throw IOException("Missing cache handle")
         ArticleCacheStore(filesDirProvider()).delete(entry, owner)
         TopicRepoResult.Success("删除成功！")
+    }
+}
+
+object TopicCacheImporter {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @JvmStatic
+    @JvmOverloads
+    fun importArchive(
+        context: Context,
+        uri: Uri,
+        onSuccess: Runnable,
+        onError: Runnable,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        scope.launch {
+            val succeeded = try {
+                withContext(ioDispatcher) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        LegacyArticleCacheArchive.importArchive(input, context.filesDir)
+                    } ?: throw IOException("Missing archive")
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            if (succeeded) onSuccess.run() else onError.run()
+        }
     }
 }

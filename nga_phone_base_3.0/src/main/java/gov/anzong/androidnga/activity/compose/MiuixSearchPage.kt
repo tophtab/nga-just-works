@@ -28,8 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -69,8 +69,7 @@ import androidx.compose.foundation.shape.CircleShape
 @Composable
 internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onSearch: (String) -> Unit) {
     NgaMiuixTheme {
-        val draft by viewModel.state.observeAsState()
-        val options = draft ?: return@NgaMiuixTheme
+        val options by viewModel.state.collectAsState()
         val tabIndex = viewModel.searchData.indexOfFirst { it.second == options.mode }
         Scaffold(
             topBar = {
@@ -166,7 +165,7 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
         }
 
         SearchViewModel.SEARCH_MODE_BOARD -> {
-            val status by viewModel.boardStatus.observeAsState(SearchViewModel.BoardStatus.IDLE)
+            val status by viewModel.boardStatus.collectAsState()
             if (status != SearchViewModel.BoardStatus.IDLE) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp)) {
                     Text(status.label)
@@ -211,7 +210,7 @@ internal fun searchHistoryHeaderPlacement(
 
 @Composable
 private fun SearchHistory(viewModel: SearchViewModel, onSearch: (String) -> Unit) {
-    val history by viewModel.keyList.observeAsState(emptyList())
+    val history by viewModel.keyList.collectAsState()
     SearchHistoryContent(history, onSearch, viewModel::deleteHistory, viewModel::clearHistory)
 }
 

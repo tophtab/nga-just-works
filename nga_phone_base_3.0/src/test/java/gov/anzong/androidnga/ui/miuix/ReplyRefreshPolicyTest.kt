@@ -11,7 +11,7 @@ class ReplyRefreshPolicyTest {
     private val query = ArticleQuery(12345, 0, 0, 0)
     private fun page(generation: Long, number: Int) = ThreadData().apply {
         val row = ThreadRowInfo().apply { tid = query.tid; pid = 50000 + number; lou = number * 20 }
-        rowList = listOf(row)
+        rowList = mutableListOf(row)
         threadInfo = ThreadPageInfo().apply { tid = query.tid }
         pagingInfo = ArticlePagingInfo(query = query, source = ArticleSource.READ_PHP,
             resolvedTid = query.tid, requestedPage = number, effectivePage = number,

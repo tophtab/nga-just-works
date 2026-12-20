@@ -34,9 +34,9 @@ internal class OfflineHomeNavigationFixture private constructor() : AutoCloseabl
     private var registered = false
     private var seeded = false
     private var preferencesChanged = false
-    private var oldBoards: List<BoardEntity>? = null
-    private var oldBookmarks: List<BoardEntity>? = null
-    private var oldBookmarkSize: Int? = null
+    private var oldBoards: List<BoardEntity> = emptyList()
+    private var oldBookmarks: List<BoardEntity> = emptyList()
+    private var oldBookmarkSize: Int = 0
     private var oldBarStyle: String? = null
     private var oldAutoUpdate: Boolean? = null
     private var oldRecommendation: Boolean? = null
@@ -74,7 +74,7 @@ internal class OfflineHomeNavigationFixture private constructor() : AutoCloseabl
             preferences.getString(LEGACY_HOME_ORDER_KEY, null))
         instrumentation.runOnMainSync {
             assertEquals("The real home keeps the source's complete category order", orderedIds,
-                ForumBoardViewModel.boardLiveData.value.orEmpty().map { it.id })
+                ForumBoardViewModel.boardLiveData.value.map { it.id })
         }
     }
 
@@ -95,10 +95,10 @@ internal class OfflineHomeNavigationFixture private constructor() : AutoCloseabl
         val deadline = SystemClock.uptimeMillis() + 5_000
         do {
             instrumentation.runOnMainSync { oldBoards = ForumBoardViewModel.boardLiveData.value }
-            if (!oldBoards.isNullOrEmpty()) break
+            if (oldBoards.isNotEmpty()) break
             SystemClock.sleep(16)
         } while (SystemClock.uptimeMillis() < deadline)
-        val source = requireNotNull(oldBoards).also { list ->
+        val source = oldBoards.also { list ->
             assertEquals("Use the real bundled home with one bookmark root", 1, list.count { it.id == "bookmark" })
             assertTrue("The actual classic pager needs at least two categories", list.count { it.id != "bookmark" } >= 2)
         }

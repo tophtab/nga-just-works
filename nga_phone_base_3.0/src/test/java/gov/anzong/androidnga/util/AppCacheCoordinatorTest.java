@@ -20,9 +20,9 @@ public class AppCacheCoordinatorTest {
         temporary = Files.createTempDirectory(Path.of(System.getProperty("java.io.tmpdir")).toRealPath(), "nga-app-cache-");
         cache = Files.createDirectory(temporary.resolve("cache"));
         files = Files.createDirectory(temporary.resolve("files"));
-        images = Files.createDirectory(cache.resolve(AutoClearCachePolicy.GLIDE_CACHE_DIRECTORY));
+        images = Files.createDirectory(cache.resolve(AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY));
         profiles = Files.createDirectory(cache.resolve("own-profiles-v1"));
-        image = Files.write(images.resolve("a".repeat(64) + ".0"), new byte[13]);
+        image = Files.write(images.resolve("a".repeat(64) + ".1"), new byte[13]);
         profile = Files.write(profiles.resolve("101.bin"), new byte[27]);
         draft = Files.writeString(files.resolve("draft.txt"), "keep draft");
         upload = Files.writeString(cache.resolve("selected-upload.jpg"), "keep active upload");
@@ -130,11 +130,11 @@ public class AppCacheCoordinatorTest {
         protectedFiles();
     }
 
-    @Test public void symlinkAppearingAfterProfileClearStopsGlideOwner() throws Exception {
+    @Test public void symlinkAppearingAfterProfileClearStopsImageOwner() throws Exception {
         assertEquals(AppCacheCoordinator.Result.UNSAFE, clear(new Owners() {
             @Override public void clearProfiles() {
                 super.clearProfiles();
-                try { Files.createSymbolicLink(images.resolve("b".repeat(64) + ".0"), outside); }
+                try { Files.createSymbolicLink(images.resolve("b".repeat(64) + ".1"), outside); }
                 catch (Exception error) { throw new RuntimeException(error); }
             }
         }));
@@ -177,13 +177,28 @@ public class AppCacheCoordinatorTest {
         assertTrue(Files.exists(image));
     }
 
-    @Test public void validatedEmptyGlideJournalIsMetadataNotFailedDeletion() throws Exception {
+    @Test public void validatedEmptyCoilJournalIsMetadataNotFailedDeletion() throws Exception {
         assertEquals(AppCacheCoordinator.Result.CLEARED, clear(new Owners() {
             @Override public void clearImages() {
                 super.clearImages();
-                try { Files.writeString(images.resolve("journal"), "libcore.io.DiskLruCache\n1\n1\n1\n\n"); }
+                try { Files.writeString(images.resolve("journal"), "libcore.io.DiskLruCache\n1\n1\n2\n\n"); }
                 catch (Exception error) { throw new RuntimeException(error); }
             }
         }));
+    }
+
+    @Test public void unremovedLegacyImageCacheRemnantPreventsSuccessUntilReclaimed() throws Exception {
+        Path legacy = Files.createDirectory(cache.resolve(AutoClearCachePolicy.LEGACY_IMAGE_CACHE_DIRECTORY));
+        Files.write(legacy.resolve("c".repeat(64) + ".0"), new byte[19]);
+        assertEquals(59L, AutoClearCachePolicy.safeAppCacheBytes(cache.toFile(), files.toFile()));
+        assertEquals(AppCacheCoordinator.Result.FAILED, clear(new Owners()));
+        assertEquals(AppCacheCoordinator.Result.CLEARED, clear(new Owners() {
+            @Override public void clearImages() {
+                super.clearImages();
+                AutoClearCachePolicy.clearLegacyImageCache(cache.toFile(), files.toFile());
+            }
+        }));
+        assertFalse(Files.exists(legacy));
+        protectedFiles();
     }
 }

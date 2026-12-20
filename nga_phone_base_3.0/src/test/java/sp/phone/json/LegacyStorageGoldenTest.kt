@@ -13,6 +13,14 @@ import sp.phone.mvp.model.thread.ArticleCacheEntry
 
 /** Frozen synthetic fastjson1 output; keys/values matter, object key order does not. */
 class LegacyStorageGoldenTest {
+    /** Single-constructor oracle for fastjson 1.1.71 (skips defaultConstructor on multi-ctor Kotlin classes). */
+    class LegacyBoardOracle {
+        var fid: Int = 0
+        var stid: Int = 0
+        var name: String? = null
+        var boardHead: String? = null
+    }
+
     private fun fixture(name: String) = javaClass.getResource("/json-legacy/$name.json")!!.readText()
     private fun golden(name: String, value: Any) {
         val encoded = JSON.toJSONString(value)
@@ -21,14 +29,14 @@ class LegacyStorageGoldenTest {
             com.alibaba.fastjson.JSON.parse(encoded)) // new write → old parser
         if (value is List<*> && value.isNotEmpty() && value[0] != null) {
             val type = value[0]!!.javaClass
-            val oldRead = com.alibaba.fastjson.JSON.parseArray(encoded, type)
             if (type == Board::class.java) {
                 // Read-only BoardKey is not restored by the original reader; migration uses these fields.
                 val expected = value as List<Board>
-                val actual = oldRead as List<Board>
+                val actual = com.alibaba.fastjson.JSON.parseArray(encoded, LegacyBoardOracle::class.java)
                 assertEquals(expected.map { listOf(it.fid, it.stid, it.name, it.boardHead) },
                     actual.map { listOf(it.fid, it.stid, it.name, it.boardHead) })
             } else {
+                val oldRead = com.alibaba.fastjson.JSON.parseArray(encoded, type)
                 assertEquals(name, JSON.parse(encoded), JSON.parse(JSON.toJSONString(oldRead)))
             }
             val newRead = JSON.parseArray(encoded, type)
@@ -59,7 +67,7 @@ class LegacyStorageGoldenTest {
         golden("topic-history", listOf(topic, ThreadPageInfo().apply { tid = 120003 }))
         val restored = JSON.parseArray(fixture("topic-history"), ThreadPageInfo::class.java)
         assertEquals(42, restored[0].authorId)
-        assertEquals("50012", restored[0].replyInfo.pidStr)
+        assertEquals("50012", restored[0].replyInfo!!.pidStr)
         assertTrue(restored[0].isMirrorBoard)
         assertNull(restored[1].subject)
         golden("topic-history", restored)
@@ -76,7 +84,7 @@ class LegacyStorageGoldenTest {
         val row = JSON.parseObject("""{"from_client":"103 synthetic","from_client_model":"model","authorid":42,"attachs":{"first":${fixture("attachment")}}}""", ThreadRowInfo::class.java)
         assertEquals("103 synthetic", row.fromClient); assertEquals("model", row.fromClientModel)
         assertEquals(42, row.authorid)
-        golden("attachment", row.attachs["first"]!!)
+        golden("attachment", row.attachs!!["first"]!!)
         val attachment = JSON.parseObject(fixture("attachment"), Attachment::class.java)
         assertEquals(12345, attachment.size); assertEquals(7, attachment.subid)
         assertEquals("原名.mp4", attachment.url_utf8_org_name)

@@ -35,9 +35,10 @@ class GithubUpdateDialogContractTest {
     }
 
     @Test fun homeActuallyAttachesTheUpdaterAfterTheLegacyPromptHook() {
-        val home = source("java/gov/anzong/androidnga/activity/MainActivity.java")
-        val legacy = home.indexOf("fixMultiMainActivityIssue();")
+        val home = source("java/gov/anzong/androidnga/activity/MainActivity.kt")
+        val legacy = home.indexOf("fixMultiMainActivityIssue()")
         val updater = home.indexOf("GithubUpdateDialog.attach(this)")
+        assertTrue("Legacy multi-MainActivity hook must be present", legacy >= 0)
         assertTrue("Updater must be called from the home Activity", updater >= 0)
         assertTrue("Existing install-version dialog must be considered first", updater > legacy)
     }
@@ -60,15 +61,16 @@ class GithubUpdateDialogContractTest {
     }
     @Test fun sheetIsRetainedByFragmentManagerAndHasEveryRequiredAction() {
         val host = source("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt")
-        assertTrue(host.contains("BottomSheetDialogFragment"))
+        assertTrue(host.contains("class GithubUpdateSheetFragment : DialogFragment()"))
+        assertTrue(host.contains("ClassicComposeDialogHost.createDialog("))
+        assertTrue(host.contains("ClassicM3DialogCard("))
         assertTrue(host.contains("findFragmentByTag(GithubUpdateSheetFragment.TAG)"))
         assertTrue(host.contains("showNow"))
         val repository = source("java/gov/anzong/androidnga/update/GithubReleaseRepository.kt")
-        val layout = source("res/layout/dialog_github_update.xml")
         assertTrue(repository.contains("GithubRelease.LATEST_ENDPOINT"))
         listOf("releasePageUrl", "apkUrl", "CATEGORY_BROWSABLE", "skip", "ACTION_VIEW", "ActivityNotFoundException").forEach { key -> assertTrue("Missing $key", host.contains(key)) }
-        assertTrue(layout.contains("updater_details"))
-        assertTrue(layout.contains("updater_notes"))
+        assertTrue(host.contains("R.string.github_updater_notes_heading"))
+        assertTrue(host.contains("GithubReleaseNotes.parse("))
         assertTrue(host.contains("dismissAllowingStateLoss"))
     }
 
@@ -99,33 +101,32 @@ class GithubUpdateDialogContractTest {
         assertTrue(host.contains("hasBlockingDialogs(activity.supportFragmentManager)"))
         assertTrue(host.contains("hasBlockingDialogs(fragment.childFragmentManager)"))
         assertTrue(host.contains("catch (_: SecurityException)"))
-        assertTrue(host.contains("popupMenu?.dismiss()"))
-        assertTrue(host.contains("getString(R.string.github_updater_title, current.version.tag)"))
+        assertFalse(host.contains("PopupMenu("))
+        assertTrue(host.contains("DropdownMenu("))
+        assertTrue(host.contains("stringResource(R.string.github_updater_title, release.version.tag)"))
     }
 
-    @Test fun surfaceUsesDedicatedRoundedLightDarkSheetResources() {
-        val layout = source("res/layout/dialog_github_update.xml")
-        val styles = source("res/values/github_updater_styles.xml")
-        val light = source("res/values/github_updater_colors.xml")
-        val dark = source("res/values-night/github_updater_colors.xml")
-        listOf("title", "version", "date", "notes", "more", "cancel", "update").forEach { assertTrue("Missing layout id $it", layout.contains("@+id/updater_$it")) }
-        assertTrue(source("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt").contains("val maxHeight"))
-        assertTrue(layout.contains("ScrollView"))
-        assertTrue(layout.contains("@string/github_updater_accessibility"))
-        assertTrue("AppCompat icon tint must not create a lint Error", layout.contains("app:tint=\"@color/github_updater_on_surface\""))
-        assertTrue("Classic release title starts at the content gutter", layout.contains("android:gravity=\"start|center_vertical\""))
-        assertFalse(layout.contains("android:tint="))
-        assertTrue(styles.contains("Theme.MaterialComponents.DayNight.BottomSheetDialog"))
-        assertTrue(styles.contains("16dp"))
-        assertTrue(styles.contains("shapeAppearanceOverlay"))
-        assertTrue(light.contains("github_updater_on_primary"))
-        assertTrue(dark.contains("github_updater_on_primary"))
-        assertEquals(2, Regex("<com\\.google\\.android\\.material\\.button\\.MaterialButton").findAll(layout).count())
+    @Test fun surfaceUsesClassicComposeMaterial3DialogHost() {
         val host = source("java/gov/anzong/androidnga/update/GithubUpdateDialog.kt")
-        assertTrue(host.contains("setShouldRemoveExpandedCorners(false)"))
-        assertFalse(host.contains("sheet.setBackgroundResource"))
+        val composeHost = source("java/sp/phone/ui/fragment/dialog/ClassicComposeDialogHost.kt")
+        assertTrue(host.contains("ClassicComposeDialogHost.createDialog("))
+        assertTrue(host.contains("ClassicM3DialogCard("))
+        assertTrue(host.contains("GithubReleaseNotes.parse("))
+        assertTrue(host.contains(".verticalScroll(rememberScrollState())"))
+        assertTrue(host.contains("DropdownMenu("))
+        assertTrue(host.contains("R.string.github_updater_title"))
+        assertTrue(host.contains("R.string.github_updater_date"))
+        assertTrue(host.contains("R.string.github_updater_notes_heading"))
+        assertTrue(host.contains("R.string.github_updater_empty_notes"))
+        assertTrue(host.contains("R.string.github_updater_view_release"))
+        assertTrue(host.contains("R.string.github_updater_skip"))
+        assertTrue(host.contains("R.string.github_updater_cancel"))
+        assertTrue(host.contains("R.string.github_updater_update"))
+        assertFalse(host.contains("inflater.inflate("))
+        assertFalse(host.contains("AlertDialog.Builder"))
         assertFalse(host.contains("metrics.heightPixels"))
-        assertTrue(host.contains("setGithubReleaseNotes"))
-        assertTrue(host.contains("removeOnLayoutChangeListener(sheetLayoutListener)"))
+        assertTrue(composeHost.contains("AppM3Theme"))
+        assertTrue(composeHost.contains("AlertDialogDefaults.shape"))
+        assertTrue(composeHost.contains("AlertDialogDefaults.containerColor"))
     }
 }

@@ -4,10 +4,11 @@ import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.ScrollableTabRow
-import androidx.compose.material.Tab
-import androidx.compose.material.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,7 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
-import com.justwen.androidnga.ui.compose.theme.AppTheme
+import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import java.util.function.Consumer
 import sp.phone.ui.fragment.BoardSubTabs
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
@@ -48,7 +49,7 @@ object BoardSubTabsUi {
         view.setContent {
             if (snapshot.size > 1) {
                 // The existing app theme, not the system's separate day/night choice, owns colours.
-                AppTheme(darkTheme = false) {
+                AppM3Theme(darkTheme = false) {
                     BoardSubTabsBar(snapshot, selectedKey, onSelect::accept)
                 }
             }
@@ -97,15 +98,21 @@ internal fun BoardSubTabsBar(
         // the shared row paints the sampled background in a foreground-free sibling.
         if (backgroundBlurred) BoardTabBlurSurface(content = row) else row()
     } else {
-        val colors = MaterialTheme.colors
-        ScrollableTabRow(
+        val colorScheme = MaterialTheme.colorScheme
+        PrimaryScrollableTabRow(
             selectedTabIndex = selectedIndex,
             modifier = modifier.fillMaxWidth().semantics {
                 collectionInfo = CollectionInfo(rowCount = 1, columnCount = tabs.size)
             },
-            backgroundColor = colors.primary,
-            contentColor = colors.background,
+            containerColor = colorScheme.primary,
+            contentColor = colorScheme.onPrimary,
             edgePadding = 0.dp,
+            indicator = {
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = false),
+                    color = colorScheme.onPrimary,
+                )
+            },
         ) {
             tabs.forEachIndexed { index, tab ->
                 key(tab.key) {

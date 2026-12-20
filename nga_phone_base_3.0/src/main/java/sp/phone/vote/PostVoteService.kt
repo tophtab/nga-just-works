@@ -3,12 +3,14 @@ package sp.phone.vote
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.MutableLiveData
 import com.justwent.androidnga.bu.UserManager
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.thread.ArticleAccount
 import sp.phone.mvp.model.thread.ArticleAccounts
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** App-scoped persistence/single-flight; views only observe choice changes for their own lifetime. */
 class PostVoteService private constructor(context: Context) {
@@ -26,14 +28,14 @@ class PostVoteService private constructor(context: Context) {
         }
     })
     private val main = Handler(Looper.getMainLooper())
-    private val changes = MutableLiveData(0L)
+    private val changeListeners = CopyOnWriteArrayList<(Long) -> Unit>()
     private var version = 0L
     private var owner: String? = null
     private var sessionPending = false
     private val observedAccounts = mutableListOf<ArticleAccount?>()
     private val settleSession = Runnable {
-        // Each signal sees the previous *assigned* activeUser. Preserve these immutable snapshots
-        // so A -> B -> A within one main turn cannot be collapsed into a spurious unchanged A.
+        // Preserve each immutable snapshot so A -> B -> A within one main turn
+        // cannot be collapsed into a spurious unchanged A.
         observedAccounts.forEach(::adoptAccount)
         observedAccounts.clear()
         adoptAccount(captureAccount())
@@ -45,8 +47,8 @@ class PostVoteService private constructor(context: Context) {
         refreshSession()
         // A notification is not a session change: reselecting an index and editing another account
         // also emit. Read the final activeUser after assignment; only different owner/Cookie advance.
-        UserManager.getActiveIndexLiveData().observeForever { observeSession() }
-        UserManager.getUserListLiveData().observeForever { observeSession() }
+        UserManager.observeActiveIndex { observeSession() }
+        UserManager.observeUserList { observeSession() }
     }
 
     private fun observeSession() {
@@ -69,10 +71,36 @@ class PostVoteService private constructor(context: Context) {
         if (!sessionPending) adoptAccount(captureAccount())
     }
 
-    private fun publish() { changes.value = ++version }
+    private fun publish() {
+        val nextVersion = ++version
+        for (listener in changeListeners) {
+            listener(nextVersion)
+        }
+    }
 
     fun observe(lifecycle: LifecycleOwner, onChange: Runnable) {
-        changes.observe(lifecycle) { onChange.run() }
+        val hostLifecycle = lifecycle.lifecycle
+        if (hostLifecycle.currentState == Lifecycle.State.DESTROYED) return
+        var lastDelivered = -1L
+        fun deliverIfNeeded(current: Long) {
+            if (current != lastDelivered && hostLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                lastDelivered = current
+                onChange.run()
+            }
+        }
+        val listener: (Long) -> Unit = { current -> deliverIfNeeded(current) }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> deliverIfNeeded(version)
+                Lifecycle.Event.ON_DESTROY -> {
+                    changeListeners.remove(listener)
+                }
+                else -> Unit
+            }
+        }
+        changeListeners.add(listener)
+        hostLifecycle.addObserver(lifecycleObserver)
+        deliverIfNeeded(version)
     }
 
     fun merge(rows: List<ThreadRowInfo>?): List<ThreadRowInfo> {

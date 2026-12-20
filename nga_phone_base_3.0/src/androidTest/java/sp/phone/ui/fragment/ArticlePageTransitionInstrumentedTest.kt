@@ -6,6 +6,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -14,6 +15,8 @@ import com.nshmura.recyclertablayout.RecyclerTabLayout
 import gov.anzong.androidnga.base.widget.TabLayoutEx
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
 import gov.anzong.androidnga.ui.miuix.MiuixReaderTabsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -210,7 +213,11 @@ class ArticlePageTransitionInstrumentedTest {
                 val render = ArticleTabFragment::class.java
                     .getDeclaredMethod("renderReaderState", ArticleReaderState::class.java)
                     .apply { isAccessible = true }
-                model.readerState.observe(activity) { render.invoke(reader, it) }
+                activity.lifecycleScope.launch(Dispatchers.Main.immediate) {
+                    model.readerState.collect { state ->
+                        if (state != null) render.invoke(reader, state)
+                    }
+                }
             }
             activity.setContentView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL

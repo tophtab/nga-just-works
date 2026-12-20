@@ -1,10 +1,14 @@
 package com.justwen.androidnga.ui
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -13,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
@@ -135,13 +140,73 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         return typedValue.data
     }
 
+    protected fun createToolbarTemplateView(contentId: Int = R.id.main_content): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        val appBarContext = ContextThemeWrapper(
+            this,
+            androidx.appcompat.R.style.ThemeOverlay_AppCompat_Dark_ActionBar,
+        )
+        val actionBarSize = TypedValue().let { tv ->
+            if (theme.resolveAttribute(androidx.appcompat.R.attr.actionBarSize, tv, true)) {
+                TypedValue.complexToDimensionPixelSize(tv.data, resources.displayMetrics)
+            } else {
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+        }
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val toolbar = Toolbar(appBarContext).apply {
+            id = R.id.toolbar
+            popupTheme = if (isNight) {
+                androidx.appcompat.R.style.ThemeOverlay_AppCompat_Dark
+            } else {
+                androidx.appcompat.R.style.ThemeOverlay_AppCompat_Light
+            }
+        }
+        val appBar = AppBarLayout(appBarContext).apply {
+            id = R.id.appbar
+            addView(
+                toolbar,
+                AppBarLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    actionBarSize,
+                ),
+            )
+        }
+        val content = FrameLayout(this).apply {
+            id = contentId
+        }
+        root.addView(
+            appBar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        root.addView(
+            content,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        return root
+    }
+
     open fun initContentView() {
+        val classic = createToolbarTemplateView(R.id.main_content)
         if (isMiuixStyle) {
-            val classic = layoutInflater.inflate(R.layout.activity_toolbar_template, null)
             setContentView(miuixViewShell(this, classic, classic.findViewById(R.id.main_content)))
             return
         }
-        setContentView(R.layout.activity_toolbar_template)
+        setContentView(classic)
         setupToolbar()
     }
 

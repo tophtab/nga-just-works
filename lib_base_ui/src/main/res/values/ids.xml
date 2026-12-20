@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="status_bar" type="id"/>
+    <item name="appbar" type="id"/>
+    <item name="toolbar" type="id"/>
+    <item name="main_content" type="id"/>
 </resources>
