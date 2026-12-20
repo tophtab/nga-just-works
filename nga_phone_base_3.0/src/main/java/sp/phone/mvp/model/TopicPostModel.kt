@@ -25,7 +25,6 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.apache.commons.io.IOUtils
 import sp.phone.http.bean.TopicPostBean
-import sp.phone.mvp.contract.TopicPostContract
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
 import sp.phone.task.TopicPostTask
@@ -39,7 +38,7 @@ import java.util.concurrent.TimeUnit
 open class TopicPostModel @JvmOverloads constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-) : BaseModel(), TopicPostContract.Model {
+) : BaseModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
@@ -54,7 +53,7 @@ open class TopicPostModel @JvmOverloads constructor(
         super.detach()
     }
 
-    override fun getPostInfo(postParam: PostParam, callBack: OnHttpCallBack<PostParam>) {
+    open fun getPostInfo(postParam: PostParam, callBack: OnHttpCallBack<PostParam>) {
         val url = buildString {
             append(Utils.getNGAHost()).append("post.php?")
             append("fid=").append(postParam.postFid).append("&lite=js")
@@ -81,7 +80,7 @@ open class TopicPostModel @JvmOverloads constructor(
         }
     }
 
-    override fun loadTopicCategory(postParam: PostParam, callBack: OnHttpCallBack<List<String>>) {
+    open fun loadTopicCategory(postParam: PostParam, callBack: OnHttpCallBack<List<String>>) {
         val query = linkedMapOf(
             "__lib" to "topic_key",
             "__act" to "get",
@@ -102,11 +101,11 @@ open class TopicPostModel @JvmOverloads constructor(
         }
     }
 
-    override fun post(postParam: PostParam, callBack: TopicPostTask.CallBack) {
+    open fun post(postParam: PostParam, callBack: TopicPostTask.CallBack) {
         TopicPostTask(ContextUtils.getContext(), callBack).execute(postParam.toString())
     }
 
-    override fun uploadFile(uri: Uri, postParam: PostParam, callBack: OnHttpCallBack<String>) {
+    open fun uploadFile(uri: Uri, postParam: PostParam, callBack: OnHttpCallBack<String>) {
         uploadFile(uri, postParam, callBack, compress = false)
     }
 

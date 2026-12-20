@@ -547,7 +547,7 @@ class TopicPostViewModel(
 
         internal fun prepareContentForSubmit(rawBody: String): String {
             // Keep quoted history and explicit BBCode intact. Only plain replies use the optional
-            // rainbow filter, matching TopicPostPresenter.post.
+            // rainbow filter.
             var start = rawBody.lastIndexOf("[/quote]")
             start = if (start < 0) 0 else start + "[/quote]".length
             while (start < rawBody.length && rawBody[start].isWhitespace()) {

@@ -163,6 +163,101 @@ class BbCodeFormatInserterTest {
     }
 
     @Test
+    fun allNgaSizesAndColorsEmitExpectedBbCodeTemplates() {
+        val sizes = listOf(80, 100, 110, 120, 130, 150, 200, 250, 300, 400, 500)
+        for (percent in sizes) {
+            val collapsed = BbCodeFormatInserter.size(TextFieldValue("", TextRange(0)), percent)
+            assertEquals("[size=${percent}%][/size]", collapsed.text)
+            assertEquals(TextRange("[size=${percent}%]".length), collapsed.selection)
+
+            val wrapped = BbCodeFormatInserter.size(TextFieldValue("字号", TextRange(0, 2)), percent)
+            assertEquals("[size=${percent}%]字号[/size]", wrapped.text)
+            assertEquals(TextRange(wrapped.text.length), wrapped.selection)
+        }
+
+        val colors = listOf(
+            "skyblue", "royalblue", "blue", "darkblue", "orange", "orangered",
+            "crimson", "red", "firebrick", "darkred", "green", "limegreen",
+            "seagreen", "teal", "deeppink", "tomato", "coral", "purple",
+            "indigo", "burlywood", "sandybrown", "sienna", "chocolate", "silver",
+        )
+        for (name in colors) {
+            val collapsed = BbCodeFormatInserter.color(TextFieldValue("", TextRange(0)), name)
+            assertEquals("[color=$name][/color]", collapsed.text)
+            assertEquals(TextRange("[color=$name]".length), collapsed.selection)
+        }
+
+        val trimmedColor = BbCodeFormatInserter.color(TextFieldValue("", TextRange(0)), " red ")
+        assertEquals("[color=red][/color]", trimmedColor.text)
+        assertEquals(TextRange("[color=red]".length), trimmedColor.selection)
+    }
+
+    @Test
+    fun collapsedCursorFormattingHelpersPlaceCursorBetweenTagsAndHandleBlankArguments() {
+        val empty = TextFieldValue("", TextRange(0))
+
+        val bold = BbCodeFormatInserter.bold(empty)
+        assertEquals("[b][/b]", bold.text)
+        assertEquals(TextRange(3), bold.selection)
+
+        val italic = BbCodeFormatInserter.italic(empty)
+        assertEquals("[i][/i]", italic.text)
+        assertEquals(TextRange(3), italic.selection)
+
+        val underline = BbCodeFormatInserter.underline(empty)
+        assertEquals("[u][/u]", underline.text)
+        assertEquals(TextRange(3), underline.selection)
+
+        val delete = BbCodeFormatInserter.delete(empty)
+        assertEquals("[del][/del]", delete.text)
+        assertEquals(TextRange(5), delete.selection)
+
+        val quote = BbCodeFormatInserter.quote(empty)
+        assertEquals("[quote][/quote]", quote.text)
+        assertEquals(TextRange(7), quote.selection)
+
+        val code = BbCodeFormatInserter.code(empty)
+        assertEquals("[code][/code]", code.text)
+        assertEquals(TextRange(6), code.selection)
+
+        val heading = BbCodeFormatInserter.heading(empty)
+        assertEquals("[h][/h]", heading.text)
+        assertEquals(TextRange(3), heading.selection)
+
+        val alignLeft = BbCodeFormatInserter.align(empty, "left")
+        assertEquals("[align=left][/align]", alignLeft.text)
+        assertEquals(TextRange("[align=left]".length), alignLeft.selection)
+
+        val alignRight = BbCodeFormatInserter.align(empty, " right ")
+        assertEquals("[align=right][/align]", alignRight.text)
+        assertEquals(TextRange("[align=right]".length), alignRight.selection)
+
+        val blankCollapse = BbCodeFormatInserter.collapse(empty, title = "   ")
+        assertEquals("[collapse][/collapse]", blankCollapse.text)
+        assertEquals(TextRange("[collapse]".length), blankCollapse.selection)
+
+        val emptyUrl = BbCodeFormatInserter.url(empty, href = "  ", label = "  ")
+        assertEquals("[url][/url]", emptyUrl.text)
+        assertEquals(TextRange("[url]".length), emptyUrl.selection)
+
+        val labelOnlyUrl = BbCodeFormatInserter.url(empty, href = "", label = "纯标签")
+        assertEquals("[url]纯标签[/url]", labelOnlyUrl.text)
+        assertEquals(TextRange(labelOnlyUrl.text.length), labelOnlyUrl.selection)
+
+        val emptyImage = BbCodeFormatInserter.image(empty, url = "  ")
+        assertEquals("[img][/img]", emptyImage.text)
+        assertEquals(TextRange("[img]".length), emptyImage.selection)
+
+        val emptyRoll = BbCodeFormatInserter.roll(empty, expression = "  ")
+        assertEquals("[dice][/dice]", emptyRoll.text)
+        assertEquals(TextRange("[dice]".length), emptyRoll.selection)
+
+        val trimmedRoll = BbCodeFormatInserter.roll(empty, expression = " 2d6 ")
+        assertEquals("[dice]2d6[/dice]", trimmedRoll.text)
+        assertEquals(TextRange(trimmedRoll.text.length), trimmedRoll.selection)
+    }
+
+    @Test
     fun visualTransformationPreservesExactLengthAndAppliesExpectedSpanStyles() {
         val tagColor = Color(0xFF999999)
         val quoteColor = Color(0xFF607D8B)
