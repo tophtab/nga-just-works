@@ -1,16 +1,18 @@
 package gov.anzong.androidnga.gallery
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
@@ -28,8 +30,6 @@ class ImageZoomActivity : BaseComposeActivity() {
     override val useMiuixLargeTitle: Boolean
         get() = false
 
-    private var pageTitleState by mutableStateOf("")
-
     private val viewModel: ImageZoomViewModel by lazy {
         val (urls, startIndex) = resolveInitialGalleryState(
             rawUrls = intent.getStringArrayExtra(KEY_GALLERY_URLS),
@@ -37,30 +37,41 @@ class ImageZoomActivity : BaseComposeActivity() {
         )
         ViewModelProvider(
             this,
-            ImageZoomViewModel.Factory(
-                urls = urls,
-                initialIndex = startIndex,
-                fileSavedPrefix = getString(R.string.file_saved),
-            ),
+            viewModelFactory {
+                initializer {
+                    ImageZoomViewModel(
+                        urls = urls,
+                        initialIndex = startIndex,
+                        fileSavedPrefix = getString(R.string.file_saved),
+                    )
+                }
+            },
         )[ImageZoomViewModel::class.java]
     }
 
+    private val pageTitleState by lazy { mutableStateOf(viewModel.uiState.value.pageTitle) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pageTitleState = viewModel.uiState.value.pageTitle
+        if (viewModel.uiState.value.urls.isEmpty()) {
+            finish()
+            return
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.uiState.collect { state ->
-                        pageTitleState = state.pageTitle
-                    }
+                    viewModel.uiState.collect { pageTitleState.value = it.pageTitle }
                 }
                 launch {
                     viewModel.events.collect { event ->
                         when (event) {
                             is ImageZoomEvent.Toast -> ToastUtils.show(event.message)
-                            is ImageZoomEvent.ShareImage -> ShareUtils.shareImage(this@ImageZoomActivity, event.file)
+                            is ImageZoomEvent.ShareImage -> ShareUtils.shareImageUri(
+                                this@ImageZoomActivity,
+                                Uri.parse(event.uri),
+                                event.mimeType,
+                            )
                         }
                     }
                 }
@@ -68,34 +79,39 @@ class ImageZoomActivity : BaseComposeActivity() {
         }
     }
 
-    override fun getTopAppBarData(): TopAppBarData {
-        return TopAppBarData(title = pageTitleState).apply {
+    override fun getTopAppBarData(): TopAppBarData =
+        TopAppBarData(title = pageTitleState.value).apply {
             optionMenuData = getOptionMenuData()
             navigationIconAction = { onBackPressedDispatcher.onBackPressed() }
         }
-    }
 
-    override fun getOptionMenuData(): List<OptionMenuData> {
-        return listOf(
+    override fun getOptionMenuData(): List<OptionMenuData> = buildList {
+        add(
             OptionMenuData(
                 title = "下载保存",
                 icon = R.drawable.btn_ic_save,
                 type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
                 action = viewModel::downloadCurrent,
             ),
+        )
+        add(
             OptionMenuData(
                 title = getString(R.string.share),
                 icon = R.drawable.btn_ic_share,
                 type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
                 action = viewModel::shareCurrent,
             ),
-            OptionMenuData(
-                title = getString(R.string.menu_download_all),
-                icon = R.drawable.ic_file_download,
-                type = OptionMenuData.OPTION_MENU_TYPE_HIDDEN,
-                action = viewModel::requestDownloadAll,
-            ),
         )
+        if (viewModel.uiState.value.urls.size > 1) {
+            add(
+                OptionMenuData(
+                    title = getString(R.string.menu_download_all),
+                    icon = R.drawable.ic_file_download,
+                    type = OptionMenuData.OPTION_MENU_TYPE_HIDDEN,
+                    action = viewModel::requestDownloadAll,
+                ),
+            )
+        }
     }
 
     @Composable
@@ -106,7 +122,6 @@ class ImageZoomActivity : BaseComposeActivity() {
             uiState = uiState,
             initialIndex = startIndex,
             onPageSelected = viewModel::onPageSelected,
-            onImageSettled = viewModel::onImageSettled,
             onConfirmDownloadAll = viewModel::confirmDownloadAll,
             onDismissDownloadAll = viewModel::dismissDownloadAll,
         )
@@ -121,7 +136,6 @@ class ImageZoomActivity : BaseComposeActivity() {
             uiState = uiState,
             initialIndex = startIndex,
             onPageSelected = viewModel::onPageSelected,
-            onImageSettled = viewModel::onImageSettled,
             onConfirmDownloadAll = viewModel::confirmDownloadAll,
             onDismissDownloadAll = viewModel::dismissDownloadAll,
         )
@@ -129,7 +143,6 @@ class ImageZoomActivity : BaseComposeActivity() {
 
     companion object {
         const val KEY_GALLERY_URLS = "keyGalleryUrl"
-        const val KEY_GALLERY_RECT = "keyGalleryRect"
         const val KEY_GALLERY_CUR_URL = "keyGalleryCurUrl"
     }
 }

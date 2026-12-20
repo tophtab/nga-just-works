@@ -64,14 +64,12 @@ fun ImageZoomPager(
     urls: List<String>,
     initialIndex: Int,
     onPageSelected: (Int) -> Unit,
-    onImageSettled: () -> Unit,
     modifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
 ) {
     if (urls.isEmpty()) return
 
     val currentOnPageSelected by rememberUpdatedState(onPageSelected)
-    val currentOnImageSettled by rememberUpdatedState(onImageSettled)
     val currentOnTap by rememberUpdatedState(onTap)
 
     val safeInitialIndex = initialIndex.coerceIn(0, urls.lastIndex)
@@ -79,7 +77,6 @@ fun ImageZoomPager(
         initialPage = safeInitialIndex,
         pageCount = { urls.size },
     )
-    var initialSettled by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }
@@ -98,11 +95,6 @@ fun ImageZoomPager(
         ZoomableImagePage(
             url = urls[page],
             isSettledPage = pagerState.settledPage == page,
-            showPageLoading = initialSettled,
-            onImageSettled = {
-                initialSettled = true
-                currentOnImageSettled()
-            },
             onTap = { currentOnTap?.invoke() },
         )
     }
@@ -112,13 +104,10 @@ fun ImageZoomPager(
 private fun ZoomableImagePage(
     url: String,
     isSettledPage: Boolean,
-    showPageLoading: Boolean,
-    onImageSettled: () -> Unit,
     onTap: () -> Unit,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val currentOnImageSettled by rememberUpdatedState(onImageSettled)
     val currentOnTap by rememberUpdatedState(onTap)
 
     var scale by remember(url) { mutableFloatStateOf(MIN_SCALE) }
@@ -286,19 +275,13 @@ private fun ZoomableImagePage(
             contentScale = ContentScale.Fit,
             onSuccess = { state ->
                 imageSize = state.painter.intrinsicSize
-                currentOnImageSettled()
-            },
-            onError = {
-                currentOnImageSettled()
             },
             loading = {
-                if (showPageLoading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
                 }
             },
             error = {

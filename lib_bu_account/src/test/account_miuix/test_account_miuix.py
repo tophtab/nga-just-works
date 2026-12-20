@@ -19,10 +19,12 @@ class AccountMiuixRegressionTest(unittest.TestCase):
         settings = source(ROOT / "nga_phone_base_3.0/src/main/res/xml/settings.xml")
         fragment = source(ACCOUNT / "UserManagerFragment.kt")
         host = source(ROOT / "lib_base_ui_compose/src/main/java/com/justwen/androidnga/ui/compose/BaseComposeFragment.kt")
+        page_host = source(ROOT / "lib_base_ui_compose/src/main/java/com/justwen/androidnga/ui/compose/BaseComposeActivity.kt")
         self.assertIn('android:fragment="com.justwent.androidnga.bu.user.UserManagerFragment"', settings)
         self.assertIn("overridefunMiuixContentView(page:MiuixPageContent){MiuixUserManagerPage(", fragment)
         self.assertIn("overridefunContentView()", fragment)
-        self.assertIn("NgaMiuixTheme{", host)
+        self.assertIn("NgaComposePage(", host)
+        self.assertIn("NgaMiuixTheme{", page_host)
 
     def test_account_choices_are_round_single_select_and_never_open_a_profile(self):
         page = source(ACCOUNT / "MiuixUserManagerPage.kt")

@@ -2,6 +2,7 @@ package gov.anzong.androidnga.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,12 +41,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 private sealed interface ClassicPreferenceDialog {
     data class ListChoice(val item: SettingsItem.Choice) : ClassicPreferenceDialog
 
     data class TextEdit(val item: SettingsItem.TextInput) : ClassicPreferenceDialog
+}
+
+@Composable
+internal fun ClassicSettingsSection(
+    title: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier) {
+        if (!title.isNullOrEmpty()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+            )
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            content = content,
+        )
+    }
 }
 
 /**
@@ -54,6 +88,15 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
     val visibleSections = sections.filter { it.items.isNotEmpty() }
     var activeDialog by remember { mutableStateOf<ClassicPreferenceDialog?>(null) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) activeDialog = null
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     activeDialog?.let { dialog ->
         when (dialog) {
             is ClassicPreferenceDialog.ListChoice -> ClassicListChoiceDialog(
@@ -61,7 +104,7 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
                 onDismiss = { activeDialog = null },
                 onSelect = { index ->
                     val newValue = dialog.item.values[index]
-                    if (newValue != dialog.item.selectedValue) {
+                    if (dialog.item.enabled && newValue != dialog.item.selectedValue) {
                         dialog.item.onValueSelected(newValue)
                     }
                     activeDialog = null
@@ -83,35 +126,25 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        items(visibleSections, key = { section -> classicSectionKey(section) }) { section ->
-            Column(modifier = Modifier.padding(bottom = 14.dp)) {
-                if (!section.title.isNullOrEmpty()) {
-                    Text(
-                        text = section.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                    )
-                }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                ) {
-                    section.items.forEachIndexed { index, item ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
-                        }
-                        ClassicPreferenceRow(
-                            item = item,
-                            onOpenDialog = { activeDialog = it },
+        itemsIndexed(
+            items = visibleSections,
+            key = { index, section -> "section:$index:${section.title.orEmpty()}" },
+        ) { _, section ->
+            ClassicSettingsSection(
+                title = section.title,
+                modifier = Modifier.padding(bottom = 14.dp),
+            ) {
+                section.items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
                     }
+                    ClassicPreferenceRow(
+                        item = item,
+                        onOpenDialog = { activeDialog = it },
+                    )
                 }
             }
         }
@@ -121,52 +154,37 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
     }
 }
 
-private fun classicSectionKey(section: SettingsSection): String =
-    section.title ?: ("rows:" + section.items.joinToString(",") { it.key.ifEmpty { it.title } })
-
 @Composable
 private fun ClassicPreferenceRow(
     item: SettingsItem,
     onOpenDialog: (ClassicPreferenceDialog) -> Unit,
 ) {
-    val alpha = if (item.enabled) 1f else 0.45f
-
     when (item) {
         is SettingsItem.Switch -> {
             val summary = item.summary?.takeIf(String::isNotEmpty)
-            val toggle = { newChecked: Boolean ->
-                if (item.enabled) {
-                    item.onCheckedChange(newChecked)
-                }
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = item.enabled) { toggle(!item.checked) }
+                    .toggleable(
+                        value = item.checked,
+                        enabled = item.enabled,
+                        role = Role.Switch,
+                        onValueChange = item.onCheckedChange,
+                    )
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .alpha(alpha),
+                    .alpha(if (item.enabled) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (summary != null) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                ClassicRowText(
+                    title = item.title,
+                    summary = summary,
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Switch(
                     checked = item.checked,
                     enabled = item.enabled,
-                    onCheckedChange = toggle,
+                    onCheckedChange = null,
                 )
             }
         }
@@ -174,37 +192,35 @@ private fun ClassicPreferenceRow(
         is SettingsItem.Choice -> {
             val summary = item.summary?.takeIf(String::isNotEmpty)
                 ?: item.selectedEntry?.takeIf(String::isNotEmpty)
-            val handleClick: () -> Unit = {
-                if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
-                    item.onClick?.invoke()
-                } else {
-                    onOpenDialog(ClassicPreferenceDialog.ListChoice(item))
-                }
-            }
             ClassicClickableRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
                 showChevron = false,
-                onClick = handleClick,
+                onClick = {
+                    if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
+                        item.onClick?.invoke()
+                    } else {
+                        onOpenDialog(ClassicPreferenceDialog.ListChoice(item))
+                    }
+                },
             )
         }
 
         is SettingsItem.TextInput -> {
             val summary = item.summary?.takeIf(String::isNotEmpty)
-            val handleClick: () -> Unit = {
-                if (item.useCustomDialog) {
-                    item.onClick?.invoke()
-                } else {
-                    onOpenDialog(ClassicPreferenceDialog.TextEdit(item))
-                }
-            }
             ClassicClickableRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
                 showChevron = false,
-                onClick = handleClick,
+                onClick = {
+                    if (item.useCustomDialog) {
+                        item.onClick?.invoke()
+                    } else {
+                        onOpenDialog(ClassicPreferenceDialog.TextEdit(item))
+                    }
+                },
             )
         }
 
@@ -216,6 +232,29 @@ private fun ClassicPreferenceRow(
                 enabled = item.enabled,
                 showChevron = item.showChevron,
                 onClick = item.onClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClassicRowText(
+    title: String,
+    summary: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (summary != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -237,21 +276,7 @@ private fun ClassicClickableRow(
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (summary != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        ClassicRowText(title = title, summary = summary, modifier = Modifier.weight(1f))
         if (showChevron) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
@@ -278,19 +303,20 @@ private fun ClassicListChoiceDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(index) }
+                            .selectable(
+                                selected = index == item.selectedIndex,
+                                role = Role.RadioButton,
+                                onClick = { onSelect(index) },
+                            )
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = index == item.selectedIndex,
-                            onClick = { onSelect(index) },
+                            onClick = null,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = entry,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        Text(text = entry, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }

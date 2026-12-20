@@ -376,8 +376,9 @@ class TopicListViewModel(
                 _events.tryEmit(TopicListEvent.RemovalResult(info, success = true, message = result.data))
             }
             is TopicRepoResult.Failure -> {
-                _events.tryEmit(TopicListEvent.Toast(result.message))
-                _events.tryEmit(TopicListEvent.RemovalResult(info, success = false, message = result.message))
+                val message = result.message.orEmpty()
+                _events.tryEmit(TopicListEvent.Toast(message))
+                _events.tryEmit(TopicListEvent.RemovalResult(info, success = false, message = message))
             }
         }
     }

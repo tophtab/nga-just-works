@@ -45,9 +45,18 @@ public class LikeTaskTransportTest {
         assertEquals("nuke.php", method.getAnnotation(retrofit2.http.POST.class).value());
         assertNotNull(method.getAnnotation(retrofit2.http.FormUrlEncoded.class));
         java.lang.annotation.Annotation[][] annotations = method.getParameterAnnotations();
-        assertEquals(retrofit2.http.QueryMap.class, annotations[0][0].annotationType());
-        assertEquals(retrofit2.http.HeaderMap.class, annotations[1][0].annotationType());
-        assertEquals(retrofit2.http.FieldMap.class, annotations[2][0].annotationType());
+        assertTrue(hasAnnotation(annotations[0], retrofit2.http.QueryMap.class));
+        assertTrue(hasAnnotation(annotations[1], retrofit2.http.HeaderMap.class));
+        assertTrue(hasAnnotation(annotations[2], retrofit2.http.FieldMap.class));
+    }
+
+    private static boolean hasAnnotation(
+            java.lang.annotation.Annotation[] annotations,
+            Class<? extends java.lang.annotation.Annotation> target) {
+        for (java.lang.annotation.Annotation annotation : annotations) {
+            if (annotation.annotationType() == target) return true;
+        }
+        return false;
     }
 
     @Test public void realTaskFreezesCookieAndCopiesParametersForEachRequest() {

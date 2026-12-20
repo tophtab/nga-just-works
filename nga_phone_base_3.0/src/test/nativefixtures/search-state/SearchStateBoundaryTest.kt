@@ -1,5 +1,5 @@
 import androidx.lifecycle.SavedStateHandle
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.activity.compose.SearchViewModel
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import org.junit.Assert.*
@@ -13,7 +13,7 @@ class SearchStateBoundaryTest {
 
     @Before fun reset() {
         PreferenceUtils.data.clear()
-        ARouter.navigations.clear()
+        AppRouter.navigations.clear()
         SearchBoardTask.requests.clear()
     }
 
@@ -22,7 +22,7 @@ class SearchStateBoundaryTest {
         assertEquals("Homepage selection must match its unscoped request", "all", vm.state.value!!.topicMode)
         assertEquals(listOf("全站" to "all"), vm.searchTopicData)
         vm.query("synthetic topic")
-        assertFalse(ARouter.navigations.single().args.containsKey("fid"))
+        assertFalse(AppRouter.navigations.single().args.containsKey("fid"))
     }
 
     @Test fun replacedBoardRequestNeverNavigates() {
@@ -30,17 +30,17 @@ class SearchStateBoundaryTest {
         vm.selectMode(SearchViewModel.SEARCH_MODE_BOARD)
         vm.query("first")
         vm.query("later")
-        assertTrue(SearchBoardTask.requests.first().disposable.isDisposed)
+        assertTrue(SearchBoardTask.requests.first().job.isCancelled)
         SearchBoardTask.requests[1].deliver(SearchBoardTask.Status.FOUND, 42)
         SearchBoardTask.requests[0].deliver(SearchBoardTask.Status.FOUND, 41)
-        assertEquals(listOf(42), ARouter.navigations.map { it.args["fid"] })
+        assertEquals(listOf(42), AppRouter.navigations.map { it.args["fid"] })
     }
 
     @Test fun restoredBoardScopeAndUserSearchMatchTheSelectedOptions() {
         val handle = SavedStateHandle(mapOf("fid" to -17))
         val vm = SearchViewModel(handle)
         vm.query("topic")
-        assertEquals(-17, ARouter.navigations.single().args["fid"])
+        assertEquals(-17, AppRouter.navigations.single().args["fid"])
         vm.selectTopicMode("all")
         vm.includeContent(true)
         vm.selectMode(SearchViewModel.SEARCH_MODE_USER)
@@ -49,13 +49,13 @@ class SearchStateBoundaryTest {
         val next = SearchViewModel(SavedStateHandle(handle.snapshot()))
         assertEquals(vm.state.value, next.state.value)
         next.query(next.state.value!!.text)
-        assertEquals("123", ARouter.navigations.last().args["uid"])
+        assertEquals("123", AppRouter.navigations.last().args["uid"])
         assertEquals(listOf("123"), next.keyList.value)
         next.selectMode(SearchViewModel.SEARCH_MODE_TOPIC)
         assertEquals(listOf("topic"), next.keyList.value)
         next.query("other")
-        assertFalse(ARouter.navigations.last().args.containsKey("fid"))
-        assertEquals(1, ARouter.navigations.last().args["content"])
+        assertFalse(AppRouter.navigations.last().args.containsKey("fid"))
+        assertEquals(1, AppRouter.navigations.last().args["content"])
     }
 
     @Test fun onlyFailureRetriesAndDuplicateReceiptsCannotOpenAnotherBoard() {
@@ -76,7 +76,7 @@ class SearchStateBoundaryTest {
         assertEquals(listOf("y", "x"), vm.keyList.value)
         SearchBoardTask.requests.last().deliver(SearchBoardTask.Status.FOUND, 7)
         SearchBoardTask.requests.last().deliver(SearchBoardTask.Status.FOUND, 8)
-        assertEquals(7, ARouter.navigations.single().args["fid"])
+        assertEquals(7, AppRouter.navigations.single().args["fid"])
     }
 
     @Test fun leavingEditingOrChangingTabInvalidatesLateCallbacks() {
@@ -89,10 +89,10 @@ class SearchStateBoundaryTest {
                 1 -> vm.edit("other")
                 2 -> vm.selectMode(SearchViewModel.SEARCH_MODE_USER)
             }
-            assertTrue(SearchBoardTask.requests.last().disposable.isDisposed)
+            assertTrue(SearchBoardTask.requests.last().job.isCancelled)
             SearchBoardTask.requests.last().deliver(SearchBoardTask.Status.FOUND, 5)
             assertEquals("IDLE", vm.boardStatus.value!!.name)
         }
-        assertTrue(ARouter.navigations.isEmpty())
+        assertTrue(AppRouter.navigations.isEmpty())
     }
 }

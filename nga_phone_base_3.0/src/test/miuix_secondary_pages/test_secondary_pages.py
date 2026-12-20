@@ -50,7 +50,7 @@ class MiuixSecondaryPageContractTest(unittest.TestCase):
         self.assertIn("miuixListPadding(page.padding, extraBottom = 24.dp)", size)
         self.assertIn("index == 0", about)
         self.assertIn("else if", about)
-        self.assertIn("SmallTitle(text = cardTitle)", about)
+        self.assertIn("SmallTitle(text = section.title)", about)
         self.assertIn(".verticalScroll(previewScroll)", size)
         self.assertIn(".verticalScroll(controlsScroll)", size)
         self.assertLess(size.index("SizePreview("), size.index("SizeRow("))

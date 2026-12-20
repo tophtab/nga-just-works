@@ -15,12 +15,12 @@ import gov.anzong.androidnga.ui.reader.articleReaderComposeView
 import kotlinx.coroutines.Job
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
-import sp.phone.mvp.model.ArticleAsyncRunner
 import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.param.ArticleListParam
 import sp.phone.param.ParamKey
+import sp.phone.task.TaskCoroutineBridge
 import sp.phone.theme.ThemeManager
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
@@ -56,9 +56,9 @@ class ArticleCacheActivity : BaseActivity() {
             return
         }
         title = requestParam.title
-        mCacheLoad = ArticleAsyncRunner.run(
-            { ArticleCacheStore(filesDir).pages(entry, ArticleAccounts.currentOwner()) },
-            { pages ->
+        mCacheLoad = TaskCoroutineBridge.runAsync(
+            work = { ArticleCacheStore(filesDir).pages(entry, ArticleAccounts.currentOwner()) },
+            onResult = { pages ->
                 if (!isFinishing && !isDestroyed && ownerMatches()) {
                     if (pages.isEmpty()) {
                         failLoad()
@@ -67,7 +67,7 @@ class ArticleCacheActivity : BaseActivity() {
                     }
                 }
             },
-            {
+            onError = {
                 if (!isFinishing && !isDestroyed) failLoad()
             },
         )

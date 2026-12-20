@@ -3,6 +3,7 @@ package gov.anzong.androidnga.ui.miuix
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,18 +25,62 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /**
- * Hosts a Compose Miuix settings screen for a [Fragment] backed by [SettingsSection] models.
+ * Shared Compose host for settings [Fragment] screens backed by [SettingsSection] models.
+ * Re-renders whenever [refresh] is called after preference state changes.
  */
-internal class MiuixPreferenceHost(
-    private val fragment: Fragment,
+abstract class ComposePreferenceHost(
+    protected val fragment: Fragment,
     private val buildSections: () -> List<SettingsSection>,
 ) {
 
     private var revision by mutableIntStateOf(0)
+    protected var attached = false
+        private set
+
+    protected fun bump() {
+        revision++
+    }
+
+    @Composable
+    protected abstract fun Content(sections: List<SettingsSection>)
+
+    fun createView(): View {
+        val context = fragment.requireContext()
+        return ComposeView(context).apply {
+            isSaveEnabled = false
+            isSaveFromParentEnabled = false
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                @Suppress("UNUSED_VARIABLE")
+                val observed = revision
+                Content(sections = buildSections())
+            }
+        }
+    }
+
+    open fun attach() {
+        attached = true
+        bump()
+    }
+
+    fun refresh() = bump()
+
+    open fun detach() {
+        attached = false
+    }
+}
+
+/**
+ * Hosts a Compose Miuix settings screen for a [Fragment] backed by [SettingsSection] models.
+ */
+internal class MiuixPreferenceHost(
+    fragment: Fragment,
+    buildSections: () -> List<SettingsSection>,
+) : ComposePreferenceHost(fragment, buildSections) {
+
     private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
     private var secureWindow: Window? = null
     private var secureWasAlreadySet = false
-    private var attached = false
     private val lifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
             clearSettingsDialog()
@@ -46,58 +91,40 @@ internal class MiuixPreferenceHost(
         hosts[fragment] = WeakReference(this)
     }
 
-    private fun bump() {
-        revision++
-    }
-
-    fun createView(): View {
-        val context = fragment.requireContext()
-        return ComposeView(context).apply {
-            isSaveEnabled = false
-            isSaveFromParentEnabled = false
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                NgaMiuixTheme {
-                    val activity = fragment.activity
-                    val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
-                    val menu = rememberHostOptionsMenu(activity)
-                    @Suppress("UNUSED_VARIABLE")
-                    val observed = revision
-                    val sections = buildSections()
-                    MiuixPage(
-                        title = chrome?.title.orEmpty(),
-                        onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
-                        navIcon = MiuixNavIcon.Back,
-                        actions = { MiuixHostMenuActions(activity, menu) },
-                    ) { page ->
-                        MiuixPreferenceScreen(
-                            sections = sections,
-                            page = page,
-                            onEditText = ::openTextDialog,
-                        )
-                    }
-                    dialogRequest?.let { request ->
-                        MiuixSettingsDialog(request) { finishSettingsDialog(request) }
-                    }
-                }
+    @Composable
+    override fun Content(sections: List<SettingsSection>) {
+        NgaMiuixTheme {
+            val activity = fragment.activity
+            val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
+            val menu = rememberHostOptionsMenu(activity)
+            MiuixPage(
+                title = chrome?.title.orEmpty(),
+                onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
+                navIcon = MiuixNavIcon.Back,
+                actions = { MiuixHostMenuActions(activity, menu) },
+            ) { page ->
+                MiuixPreferenceScreen(
+                    sections = sections,
+                    page = page,
+                    onEditText = ::openTextDialog,
+                )
+            }
+            dialogRequest?.let { request ->
+                MiuixSettingsDialog(request) { finishSettingsDialog(request) }
             }
         }
     }
 
-    fun attach() {
-        attached = true
+    override fun attach() {
+        super.attach()
         fragment.viewLifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-        bump()
     }
 
-    /** Re-reads every row, e.g. when the fragment changed preference state directly. */
-    fun refresh() = bump()
-
-    fun detach() {
-        attached = false
+    override fun detach() {
         clearSettingsDialog()
         fragment.viewLifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
         hosts.remove(fragment)
+        super.detach()
     }
 
     fun showSettingsDialog(request: MiuixSettingsDialogSpec): Boolean {

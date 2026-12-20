@@ -16,7 +16,7 @@ open class LikeTask(
         fun onResult(message: String?, delta: Int?, state: Int)
     }
 
-    /** Small test seam; the default implementation uses the shared Coroutines transport bridge. */
+    /** Small test seam; the default implementation uses RetrofitServiceKt via TaskCoroutineBridge. */
     fun interface Transport {
         fun post(parameters: Map<String, String>, cookie: String, response: Response)
     }

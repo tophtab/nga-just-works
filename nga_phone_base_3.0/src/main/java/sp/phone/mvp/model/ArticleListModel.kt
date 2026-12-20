@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.convert.ErrorConvertFactory
@@ -38,7 +39,7 @@ open class ArticleListModel @JvmOverloads constructor(
         RetrofitHelper.getInstance().serviceKt.getString(url, headers)
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    mainDispatcher: CoroutineContext = Dispatchers.Main.immediate,
 ) : BaseModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
@@ -46,6 +47,24 @@ open class ArticleListModel @JvmOverloads constructor(
     override fun detach() {
         scope.coroutineContext.cancelChildren()
         super.detach()
+    }
+
+    internal fun <T> launchIo(
+        onError: (Exception) -> Unit,
+        onSuccess: (T) -> Unit,
+        block: suspend () -> T,
+    ) {
+        scope.launch {
+            val result = try {
+                withContext(ioDispatcher) { block() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+                return@launch
+            }
+            onSuccess(result)
+        }
     }
 
     open fun getOrigin(): String = getAvailableDomain()
@@ -66,25 +85,21 @@ open class ArticleListModel @JvmOverloads constructor(
         operation: ArticleOperation,
         callback: OnHttpCallBack<ThreadData>,
     ) {
-        scope.launch {
-            try {
-                val data = withContext(ioDispatcher) {
-                    val raw = byteClient.read(operation)
-                    val parsed = if (operation.source == ArticleSource.APP_API) {
-                        AppArticleParser().parse(raw, operation.key.query, operation.page)
-                    } else {
-                        NormalArticleParser().parse(raw, operation.key.query, operation.page)
-                    }
-                    parsed.pagingInfo = parsed.pagingInfo?.withRequest(operation.key.owner, operation.key.generation)
-                    parsed
-                }
-                callback.onSuccess(data)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (error: Throwable) {
+        launchIo(
+            onError = { error ->
                 val failure = ArticleErrors.failure(error)
                 callback.onError(failure.message, failure)
+            },
+            onSuccess = callback::onSuccess,
+        ) {
+            val raw = byteClient.read(operation)
+            val parsed = if (operation.source == ArticleSource.APP_API) {
+                AppArticleParser().parse(raw, operation.key.query, operation.page)
+            } else {
+                NormalArticleParser().parse(raw, operation.key.query, operation.page)
             }
+            parsed.pagingInfo = parsed.pagingInfo?.withRequest(operation.key.owner, operation.key.generation)
+            parsed
         }
     }
 
@@ -108,33 +123,29 @@ open class ArticleListModel @JvmOverloads constructor(
         callBack: OnHttpCallBack<ThreadData>,
     ) {
         val url = getUrl(param)
-        val requestHeaders = header?.let { LinkedHashMap(it) } ?: emptyMap()
-        scope.launch {
-            try {
-                val data = withContext(ioDispatcher) {
-                    val raw = getStringWithHeaders(url, requestHeaders)
-                    val start = System.currentTimeMillis()
-                    val parsed = ArticleConvertFactory.getArticleInfo(raw)
-                    NLog.e(TAG, "time = " + (System.currentTimeMillis() - start))
-                    if (parsed == null) {
-                        val errorMsg = ErrorConvertFactory.getErrorMessage(raw)
-                        if (errorMsg != null) {
-                            throw Exception(errorMsg)
-                        } else {
-                            throw ServerException("NGA后台抽风了，请尝试右上角菜单中的使用内置浏览器打开")
-                        }
-                    }
-                    parsed
-                }
-                callBack.onSuccess(data)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (throwable: Throwable) {
+        val requestHeaders = header.orEmpty()
+        launchIo(
+            onError = { error ->
                 callBack.onError(
-                    ArticleErrors.legacyMessage(throwable, ErrorConvertFactory.getErrorMessage(throwable)),
-                    throwable,
+                    ArticleErrors.legacyMessage(error, ErrorConvertFactory.getErrorMessage(error)),
+                    error,
                 )
+            },
+            onSuccess = callBack::onSuccess,
+        ) {
+            val raw = getStringWithHeaders(url, requestHeaders)
+            val start = System.currentTimeMillis()
+            val parsed = ArticleConvertFactory.getArticleInfo(raw)
+            NLog.e(TAG, "time = " + (System.currentTimeMillis() - start))
+            if (parsed == null) {
+                val errorMsg = ErrorConvertFactory.getErrorMessage(raw)
+                if (errorMsg != null) {
+                    throw Exception(errorMsg)
+                } else {
+                    throw ServerException("NGA后台抽风了，请尝试右上角菜单中的使用内置浏览器打开")
+                }
             }
+            parsed
         }
     }
 
@@ -156,50 +167,38 @@ open class ArticleListModel @JvmOverloads constructor(
             return
         }
         val fingerprint = ArticleAccounts.fingerprint()
-        scope.launch {
-            try {
-                val message = withContext(ioDispatcher) {
-                    ArticleCacheStore(ContextUtils.getContext().filesDir).write(snapshot) {
-                        if (fingerprint != ArticleAccounts.fingerprint()) {
-                            throw IllegalStateException("Account changed")
-                        }
-                        ArticleAccounts.currentOwner()
-                    }
-                    "缓存成功！"
+        launchIo(
+            onError = {
+                if (fingerprint == ArticleAccounts.fingerprint()) callback.onError("缓存失败！")
+            },
+            onSuccess = { message ->
+                if (fingerprint == ArticleAccounts.fingerprint()) callback.onSuccess(message)
+            },
+        ) {
+            ArticleCacheStore(ContextUtils.getContext().filesDir).write(snapshot) {
+                if (fingerprint != ArticleAccounts.fingerprint()) {
+                    throw IllegalStateException("Account changed")
                 }
-                if (fingerprint == ArticleAccounts.fingerprint()) {
-                    callback.onSuccess(message)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                if (fingerprint == ArticleAccounts.fingerprint()) {
-                    callback.onError("缓存失败！")
-                }
+                ArticleAccounts.currentOwner()
             }
+            "缓存成功！"
         }
     }
 
     open fun loadCachePage(param: ArticleListParam, callback: OnHttpCallBack<ThreadData>) {
         val snapshot = param.clone() as ArticleListParam
-        scope.launch {
-            try {
-                val data = withContext(ioDispatcher) {
-                    val entry = ArticleCacheEntry.from(snapshot)
-                    val stored = ArticleCacheStore(ContextUtils.getContext().filesDir)
-                        .read(entry, snapshot.page, ArticleAccounts.currentOwner())
-                    val parsed = ArticleCacheReplay().parse(stored)
-                    if (entry.owner != null && entry.owner != ArticleAccounts.currentOwner()) {
-                        throw IOException("Cache account changed")
-                    }
-                    parsed
-                }
-                callback.onSuccess(data)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                callback.onError("读取缓存失败！")
+        launchIo(
+            onError = { callback.onError("读取缓存失败！") },
+            onSuccess = callback::onSuccess,
+        ) {
+            val entry = ArticleCacheEntry.from(snapshot)
+            val stored = ArticleCacheStore(ContextUtils.getContext().filesDir)
+                .read(entry, snapshot.page, ArticleAccounts.currentOwner())
+            val parsed = ArticleCacheReplay().parse(stored)
+            if (entry.owner != null && entry.owner != ArticleAccounts.currentOwner()) {
+                throw IOException("Cache account changed")
             }
+            parsed
         }
     }
 

@@ -7,6 +7,7 @@ import gov.anzong.androidnga.common.util.ForumUtils
  */
 open class BaseModel {
 
+    @Volatile
     private var mDomain: String? = null
 
     open fun detach() {

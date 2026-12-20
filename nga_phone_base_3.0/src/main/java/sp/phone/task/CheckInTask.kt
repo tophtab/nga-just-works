@@ -6,11 +6,7 @@ import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.PreferenceKey
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.util.StringUtils
 import java.util.Calendar
@@ -22,8 +18,6 @@ import java.util.Date
 object CheckInTask {
 
     private const val CHECK_IN_PATH = "nuke.php?__lib=check_in&__act=check_in&lite=js"
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @JvmStatic
     fun autoCheckIn(context: Context) {
@@ -48,15 +42,9 @@ object CheckInTask {
         cal1.time = Date(checkInLastTime)
         cal2.time = Date()
         if (cal1.get(Calendar.DAY_OF_YEAR) != cal2.get(Calendar.DAY_OF_YEAR)) {
-            scope.launch {
-                val result = try {
-                    withContext(Dispatchers.IO) {
-                        RetrofitHelper.getInstance().serviceKt.postUrl(Utils.getNGAHost() + CHECK_IN_PATH)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    return@launch
+            TaskCoroutineBridge.launchFireAndForget("CheckInTask") {
+                val result = withContext(Dispatchers.IO) {
+                    RetrofitHelper.getInstance().serviceKt.postUrl(Utils.getNGAHost() + CHECK_IN_PATH)
                 }
                 val msg = StringUtils.getStringBetween(result, 0, "{\"0\":\"", "\"},\"time\"").result
                 if (msg != null && msg.contains("签到成功")) {

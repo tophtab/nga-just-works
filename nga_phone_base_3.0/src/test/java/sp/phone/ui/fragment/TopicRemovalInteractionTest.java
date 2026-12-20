@@ -128,7 +128,7 @@ public class TopicRemovalInteractionTest {
                         && viewModel.contains("if(!isRemovalCurrent(expectedAccount,expectedSource))return@launch"));
         assertTrue("ViewModel emits toast and removal result events on both success and failure",
                 viewModel.contains("TopicListEvent.RemovalResult(info,success=true,message=result.data)")
-                        && viewModel.contains("TopicListEvent.RemovalResult(info,success=false,message=result.message)"));
+                        && viewModel.contains("TopicListEvent.RemovalResult(info,success=false,message=message)"));
     }
 
     @Test

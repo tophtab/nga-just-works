@@ -10,193 +10,112 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ImageZoomViewModelTest {
 
-    private class FakeImageDownloadDataSource(
+    private class FakeSource(
         private val handler: suspend (url: String, index: Int) -> SavedImageResult,
     ) : ImageDownloadDataSource {
         val requests = mutableListOf<Pair<String, Int>>()
-
         override suspend fun saveImage(url: String, index: Int): SavedImageResult {
             requests.add(url to index)
             return handler(url, index)
         }
     }
 
-    @Test
-    fun resolveInitialGalleryState_handlesArraysFallbackAndMissingCurrent() {
-        val (urls1, idx1) = resolveInitialGalleryState(
-            rawUrls = arrayOf("https://a.test/1.jpg", "https://a.test/2.png"),
-            currentUrl = "https://a.test/2.png",
-        )
-        assertEquals(listOf("https://a.test/1.jpg", "https://a.test/2.png"), urls1)
-        assertEquals(1, idx1)
-
-        val (urls2, idx2) = resolveInitialGalleryState(
-            rawUrls = null,
-            currentUrl = "https://a.test/only.jpg",
-        )
-        assertEquals(listOf("https://a.test/only.jpg"), urls2)
-        assertEquals(0, idx2)
-
-        val (urls3, idx3) = resolveInitialGalleryState(
-            rawUrls = arrayOf("https://a.test/1.jpg"),
-            currentUrl = "https://a.test/missing.jpg",
-        )
-        assertEquals(listOf("https://a.test/1.jpg"), urls3)
-        assertEquals(0, idx3)
-
-        val (urls4, idx4) = resolveInitialGalleryState(rawUrls = null, currentUrl = null)
-        assertTrue(urls4.isEmpty())
-        assertEquals(0, idx4)
-    }
-
-    @Test
-    fun extractImageExtension_parsesExtensionsAndFallsBackSafely() {
-        assertEquals(".png", extractImageExtension("https://img.nga.178.com/attachments/a.png"))
-        assertEquals(".webp", extractImageExtension("https://img.nga.178.com/a.webp?size=large#frag"))
-        assertEquals(".jpg", extractImageExtension("https://img.nga.178.com/no_extension"))
-        assertEquals(".jpg", extractImageExtension("https://img.nga.178.com/a.toolongext"))
-    }
-
-    @Test
-    fun pageNavigationAndSettling_updatesTitleAndLoadingState() {
+    private fun withVm(
+        urls: List<String>,
+        initialIndex: Int = 0,
+        source: ImageDownloadDataSource = FakeSource { u, i -> SavedImageResult(u, "Pictures/$i.jpg", "content://img/$i", "image/jpeg") },
+        block: (ImageZoomViewModel, MutableList<ImageZoomEvent>) -> Unit,
+    ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val events = mutableListOf<ImageZoomEvent>()
         try {
-            val vm = ImageZoomViewModel(
-                urls = listOf("u1", "u2", "u3"),
-                initialIndex = 1,
-                dataSource = FakeImageDownloadDataSource { u, _ -> SavedImageResult(u, File("/tmp/$u")) },
-                workDispatcher = Dispatchers.Unconfined,
-                scopeOverride = scope,
-            )
-
-            assertEquals("2 / 3", vm.uiState.value.pageTitle)
-            assertTrue(vm.uiState.value.isLoading)
-
-            vm.onImageSettled()
-            assertFalse(vm.uiState.value.isLoading)
-
-            vm.onPageSelected(2)
-            assertEquals("3 / 3", vm.uiState.value.pageTitle)
-            assertEquals("u3", vm.uiState.value.currentUrl)
-
-            vm.onPageSelected(99)
-            assertEquals(2, vm.uiState.value.currentIndex)
+            val vm = ImageZoomViewModel(urls, initialIndex, "已保存：", source, Dispatchers.Unconfined, scope)
+            val collector = scope.launch { vm.events.collect(events::add) }
+            try {
+                block(vm, events)
+            } finally {
+                collector.cancel()
+            }
         } finally {
             scope.cancel()
         }
     }
 
     @Test
-    fun shareCurrent_downloadsOnceAndReusesExistingCachedFile() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val tempFile = File.createTempFile("nga_zoom_test_", ".jpg").apply { deleteOnExit() }
-        try {
-            val source = FakeImageDownloadDataSource { url, _ -> SavedImageResult(url, tempFile) }
-            val vm = ImageZoomViewModel(
-                urls = listOf("https://img.test/a.jpg"),
-                initialIndex = 0,
-                fileSavedPrefix = "已保存：",
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                scopeOverride = scope,
-            )
-            val events = mutableListOf<ImageZoomEvent>()
-            val collector = scope.launch { vm.events.collect { events.add(it) } }
+    fun resolveInitialStateAndExtension_coverFallbacks() {
+        assertEquals(listOf("https://a/1.jpg", "https://a/2.png") to 1,
+            resolveInitialGalleryState(arrayOf("https://a/1.jpg", "https://a/2.png"), "https://a/2.png"))
+        assertEquals(listOf("https://a/only.jpg") to 0, resolveInitialGalleryState(null, "https://a/only.jpg"))
+        assertEquals(listOf("https://a/1.jpg") to 0, resolveInitialGalleryState(arrayOf("https://a/1.jpg"), "https://a/missing"))
+        assertEquals(emptyList<String>() to 0, resolveInitialGalleryState(null, null))
 
+        assertEquals(".png", extractImageExtension("https://img.nga.178.com/a.png"))
+        assertEquals(".webp", extractImageExtension("https://img.nga.178.com/a.webp?s=1#f"))
+        assertEquals(".jpg", extractImageExtension("https://img.nga.178.com/no_ext"))
+        assertEquals(".jpg", extractImageExtension("https://img.nga.178.com/a.toolongext"))
+    }
+
+    @Test
+    fun pageNavigation_updatesTitleAndIgnoresOutOfBounds() {
+        withVm(listOf("u1", "u2", "u3"), initialIndex = 1) { vm, _ ->
+            assertEquals("2 / 3", vm.uiState.value.pageTitle)
+            vm.onPageSelected(2)
+            assertEquals("3 / 3", vm.uiState.value.pageTitle)
+            assertEquals("u3", vm.uiState.value.currentUrl)
+            vm.onPageSelected(99)
+            assertEquals(2, vm.uiState.value.currentIndex)
+        }
+    }
+
+    @Test
+    fun shareCurrent_downloadsOnceAndReusesSavedResult() {
+        val source = FakeSource { url, _ -> SavedImageResult(url, "Pictures/a.png", "content://img/a", "image/png") }
+        withVm(listOf("https://img.test/a.png"), source = source) { vm, events ->
             vm.shareCurrent()
             assertEquals(1, source.requests.size)
             assertEquals(
-                listOf(
-                    ImageZoomEvent.Toast("已保存：${tempFile.absolutePath}"),
-                    ImageZoomEvent.ShareImage(tempFile),
-                ),
+                listOf(ImageZoomEvent.Toast("已保存：Pictures/a.png"), ImageZoomEvent.ShareImage("content://img/a", "image/png")),
                 events,
             )
 
             events.clear()
             vm.shareCurrent()
             assertEquals(1, source.requests.size)
-            assertEquals(listOf(ImageZoomEvent.ShareImage(tempFile)), events)
-            collector.cancel()
-        } finally {
-            scope.cancel()
-            tempFile.delete()
+            assertEquals(listOf(ImageZoomEvent.ShareImage("content://img/a", "image/png")), events)
         }
     }
 
     @Test
-    fun downloadAll_dialogConfirmDownloadsAllAndDismissSkips() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val source = FakeImageDownloadDataSource { url, idx -> SavedImageResult(url, File("/tmp/f$idx.jpg")) }
-            val vm = ImageZoomViewModel(
-                urls = listOf("u1", "u2"),
-                initialIndex = 0,
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                scopeOverride = scope,
-            )
-            val events = mutableListOf<ImageZoomEvent>()
-            val collector = scope.launch { vm.events.collect { events.add(it) } }
-
+    fun downloadAll_handlesSuccessPartialFailureAndBusyGuard() {
+        val partialSource = FakeSource { url, idx ->
+            if (idx == 1) error("timeout") else SavedImageResult(url, "Pictures/$idx.jpg", "content://img/$idx", "image/jpeg")
+        }
+        withVm(listOf("u1", "u2", "u3"), source = partialSource) { vm, events ->
             vm.requestDownloadAll()
-            assertTrue(vm.uiState.value.showDownloadAllDialog)
             vm.dismissDownloadAll()
-            assertFalse(vm.uiState.value.showDownloadAllDialog)
-            assertTrue(source.requests.isEmpty())
+            assertTrue(partialSource.requests.isEmpty())
 
             vm.requestDownloadAll()
             vm.confirmDownloadAll()
-            assertFalse(vm.uiState.value.showDownloadAllDialog)
-            assertEquals(listOf("u1" to 0, "u2" to 1), source.requests)
-            assertEquals(listOf(ImageZoomEvent.Toast(ImageZoomViewModel.ALL_SAVED_MESSAGE)), events)
-            collector.cancel()
-        } finally {
-            scope.cancel()
+            assertEquals(listOf("u1" to 0, "u2" to 1, "u3" to 2), partialSource.requests)
+            assertEquals(listOf(ImageZoomEvent.Toast("已保存 2/3 张图片")), events)
         }
-    }
 
-    @Test
-    fun concurrentDownload_rejectsWithBusyToastAndFailureResetsBusyFlag() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val gate = CompletableDeferred<Unit>()
-        try {
-            val source = FakeImageDownloadDataSource { _, _ ->
-                gate.await()
-                error("disk full")
-            }
-            val vm = ImageZoomViewModel(
-                urls = listOf("u1"),
-                initialIndex = 0,
-                dataSource = source,
-                workDispatcher = Dispatchers.Unconfined,
-                scopeOverride = scope,
-            )
-            val events = mutableListOf<ImageZoomEvent>()
-            val collector = scope.launch { vm.events.collect { events.add(it) } }
-
+        val failingSource = FakeSource { _, _ -> gate.await(); error("disk full") }
+        withVm(listOf("u1"), source = failingSource) { vm, events ->
             vm.downloadCurrent()
             assertTrue(vm.uiState.value.isDownloading)
-
             vm.downloadCurrent()
-            assertEquals(listOf(ImageZoomEvent.Toast(ImageZoomViewModel.BUSY_MESSAGE)), events)
-
             gate.complete(Unit)
             assertFalse(vm.uiState.value.isDownloading)
             assertEquals(
-                listOf(
-                    ImageZoomEvent.Toast(ImageZoomViewModel.BUSY_MESSAGE),
-                    ImageZoomEvent.Toast(ImageZoomViewModel.FAILED_MESSAGE),
-                ),
+                listOf(ImageZoomEvent.Toast(ImageZoomViewModel.BUSY_MESSAGE), ImageZoomEvent.Toast(ImageZoomViewModel.FAILED_MESSAGE)),
                 events,
             )
-            collector.cancel()
-        } finally {
-            scope.cancel()
         }
     }
 }

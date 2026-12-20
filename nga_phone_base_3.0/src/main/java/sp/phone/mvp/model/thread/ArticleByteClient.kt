@@ -1,14 +1,17 @@
 package sp.phone.mvp.model.thread
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Authenticator
 import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -23,15 +26,36 @@ import kotlin.coroutines.resumeWithException
 /** THREAD.PAGE / THREAD.PAGE.APP_COMPAT only. No shared interceptors, converters or Cookie lookup. */
 class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factory = newClient()) {
     suspend fun read(operation: ArticleOperation): String = suspendCancellableCoroutine { cont ->
+        if (!cont.isActive) return@suspendCancellableCoroutine
+        val call = try {
+            calls.newCall(request(operation))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (error: Exception) {
+            if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
+            return@suspendCancellableCoroutine
+        }
+        cont.invokeOnCancellation { call.cancel() }
         try {
-            val call = calls.newCall(request(operation))
-            cont.invokeOnCancellation { call.cancel() }
-            if (!cont.isActive) return@suspendCancellableCoroutine
-            call.execute().use { response ->
-                ArticleErrors.classifyHttp(response.code)
-                val raw = decode(response)
-                if (cont.isActive) cont.resume(raw)
-            }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        response.use { res ->
+                            ArticleErrors.classifyHttp(res.code)
+                            val raw = decode(res)
+                            if (cont.isActive) cont.resume(raw)
+                        }
+                    } catch (error: Exception) {
+                        if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
+                    }
+                }
+            })
+        } catch (e: CancellationException) {
+            throw e
         } catch (error: Exception) {
             if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
         }

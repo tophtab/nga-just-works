@@ -9,7 +9,23 @@ HERE = Path(__file__).resolve().parent
 MODULE = HERE.parents[3]
 MAIN = MODULE / "src/main/java"
 COMPOSE = MAIN / "gov/anzong/androidnga/activity/compose"
-BIN = Path(os.environ.get("JAVA_HOME", "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home")) / "bin"
+def find_java_bin():
+    env_home = os.environ.get("JAVA_HOME")
+    if env_home and (Path(env_home) / "bin/javac").exists():
+        return Path(env_home) / "bin"
+    homebrew = Path("/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home")
+    if (homebrew / "bin/javac").exists():
+        return homebrew / "bin"
+    try:
+        resolved = subprocess.check_output(["/usr/libexec/java_home", "-v", "17"], text=True).strip()
+        if resolved and (Path(resolved) / "bin/javac").exists():
+            return Path(resolved) / "bin"
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    raise RuntimeError("JDK 17 not found; set JAVA_HOME")
+
+
+BIN = find_java_bin()
 CACHE = Path.home() / ".gradle/caches/modules-2/files-2.1"
 
 
@@ -23,14 +39,14 @@ def jar(coord):
 
 def main():
     stdlib = jar("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    coroutines = jar("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2")
     compiler = os.pathsep.join([stdlib, jar("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21"),
         jar("org.jetbrains.kotlin:kotlin-script-runtime:2.4.21"), jar("org.jetbrains.kotlin:kotlin-reflect:2.3.20"),
-        jar("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2"), jar("org.jetbrains:annotations:23.0.0")])
+        coroutines, jar("org.jetbrains:annotations:23.0.0")])
     (MODULE / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=MODULE / "build", prefix="search-state-") as out:
-        cp = os.pathsep.join([out, stdlib, jar("junit:junit:4.13.2"), jar("org.hamcrest:hamcrest-core:1.3"),
-            jar("com.alibaba.fastjson2:fastjson2:2.0.59.android8"), jar("io.reactivex.rxjava2:rxjava:2.2.6"),
-            jar("org.reactivestreams:reactive-streams:1.0.2")])
+        cp = os.pathsep.join([out, stdlib, coroutines, jar("junit:junit:4.13.2"), jar("org.hamcrest:hamcrest-core:1.3"),
+            jar("com.alibaba.fastjson2:fastjson2:2.0.59.android8")])
         subprocess.run([BIN / "javac", "-encoding", "UTF-8", "-proc:none", "-cp", cp, "-d", out,
             *sorted(HERE.rglob("*.java")), MAIN / "sp/phone/http/OnSimpleHttpCallBack.java"], check=True)
         subprocess.run([BIN / "java", "-cp", compiler, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",

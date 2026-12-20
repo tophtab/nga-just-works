@@ -34,6 +34,10 @@ open class ReportTask {
         @JvmStatic
         fun deliverResult(payload: String?, callBack: OnHttpCallBack<String>) {
             val resultBean = JSON.parseObject(payload, ResultBean::class.java)
+            if (resultBean == null) {
+                callBack.onError("举报失败")
+                return
+            }
             val error = resultBean.error
             val data = resultBean.data
             if (error != null) {

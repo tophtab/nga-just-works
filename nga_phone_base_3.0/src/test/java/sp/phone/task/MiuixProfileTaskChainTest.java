@@ -17,20 +17,27 @@ import org.junit.Test;
 public class MiuixProfileTaskChainTest {
 
     private static final class PendingCall {
-        final TaskCoroutineBridge.StringCallback onSuccess;
+        final TaskCoroutineBridge.Mapper<sp.phone.http.bean.ProfileData> mapper;
+        final TaskCoroutineBridge.ValueCallback<sp.phone.http.bean.ProfileData> onSuccess;
         boolean cancelled;
 
-        PendingCall(TaskCoroutineBridge.StringCallback onSuccess) {
+        PendingCall(TaskCoroutineBridge.Mapper<sp.phone.http.bean.ProfileData> mapper,
+                    TaskCoroutineBridge.ValueCallback<sp.phone.http.bean.ProfileData> onSuccess) {
+            this.mapper = mapper;
             this.onSuccess = onSuccess;
+        }
+
+        void deliver(String raw) {
+            onSuccess.onSuccess(mapper.map(raw));
         }
     }
 
     @Test public void accountSwitchCancelsRealTaskAndOnlyCurrentServerDtoReachesEmbeddedState() {
         Map<String, PendingCall> calls = new HashMap<>();
         List<String> urls = new ArrayList<>();
-        JsonProfileLoadTask.Transport transport = (url, headers, onSuccess, onError) -> {
+        JsonProfileLoadTask.Transport transport = (url, headers, mapper, onSuccess, onError) -> {
             urls.add(url);
-            PendingCall call = new PendingCall(onSuccess);
+            PendingCall call = new PendingCall(mapper, onSuccess);
             calls.put(url.endsWith("uid=101") ? "101" : "202", call);
             return () -> call.cancelled = true;
         };
@@ -50,9 +57,9 @@ public class MiuixProfileTaskChainTest {
         assertNull(controller.getState().getDetails());
         assertTrue(calls.get("101").cancelled);
         controller.load(false);
-        calls.get("101").onSuccess.onSuccess(response("101", "Late A"));
+        calls.get("101").deliver(response("101", "Late A"));
         assertNull(controller.getState().getDetails());
-        calls.get("202").onSuccess.onSuccess(response("202", "Server B"));
+        calls.get("202").deliver(response("202", "Server B"));
         assertEquals("202", controller.getState().getDetails().getUid());
         assertEquals("Server B", controller.getState().getDetails().getName());
         assertEquals("会员", controller.getState().getDetails().getGroup());

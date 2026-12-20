@@ -26,12 +26,12 @@ open class JsonProfileLoadTask(
         fun get(
             url: String,
             headers: Map<String, String>,
-            onSuccess: TaskCoroutineBridge.StringCallback,
+            mapper: TaskCoroutineBridge.Mapper<ProfileData>,
+            onSuccess: TaskCoroutineBridge.ValueCallback<ProfileData>,
             onError: TaskCoroutineBridge.ErrorCallback,
         ): CancelHandle?
     }
 
-    private var mErrorMsg: String? = null
     private var mActiveRequest: CancelHandle? = null
     private var mCancelled = false
 
@@ -39,14 +39,15 @@ open class JsonProfileLoadTask(
     constructor(callback: OnHttpCallBack<ProfileData>, quiet: Boolean = false) : this(
         callback,
         quiet,
-        Transport { url, headers, onSuccess, onError ->
-            val job = TaskCoroutineBridge.getStringWithHeaders(url, headers, onSuccess, onError)
+        Transport { url, headers, mapper, onSuccess, onError ->
+            val job = TaskCoroutineBridge.getAndTransform(url, headers, mapper, onSuccess, onError)
             CancelHandle { job.cancel(null) }
         },
     )
 
     @JvmOverloads
     fun execute(url: String?, host: String? = Utils.getNGAHost()) {
+        cancelActive()
         mCancelled = false
         val headers = HashMap<String, String>()
         headers["Referer"] = "${host}nuke.php?func=ucp&lite=jsx&$url"
@@ -54,32 +55,29 @@ open class JsonProfileLoadTask(
         mActiveRequest = mTransport.get(
             requestUrl,
             headers,
-            TaskCoroutineBridge.StringCallback { raw ->
-                if (mCancelled) return@StringCallback
-                try {
-                    val data = parseJsonPage(raw)
-                    if (mCancelled) return@StringCallback
-                    if (!mQuiet) ActivityUtils.getInstance().dismiss()
-                    mActiveRequest = null
-                    mCallback.onSuccess(data)
-                } catch (throwable: Throwable) {
-                    if (mCancelled) return@StringCallback
-                    if (!mQuiet) ActivityUtils.getInstance().dismiss()
-                    mActiveRequest = null
-                    mCallback.onError(if (StringUtils.isEmpty(mErrorMsg)) throwable.message else mErrorMsg)
-                }
-            },
-            TaskCoroutineBridge.ErrorCallback { throwable ->
-                if (mCancelled) return@ErrorCallback
-                if (!mQuiet) ActivityUtils.getInstance().dismiss()
-                mActiveRequest = null
-                mCallback.onError(if (StringUtils.isEmpty(mErrorMsg)) throwable.message else mErrorMsg)
-            },
+            TaskCoroutineBridge.Mapper(::parseJsonPage),
+            TaskCoroutineBridge.ValueCallback { data -> finish(data, null) },
+            TaskCoroutineBridge.ErrorCallback { throwable -> finish(null, throwable) },
         )
+    }
+
+    private fun finish(data: ProfileData?, error: Throwable?) {
+        if (mCancelled) return
+        if (!mQuiet) ActivityUtils.getInstance().dismiss()
+        mActiveRequest = null
+        if (error == null) {
+            mCallback.onSuccess(data!!)
+        } else {
+            mCallback.onError(error.message)
+        }
     }
 
     fun cancel() {
         mCancelled = true
+        cancelActive()
+    }
+
+    private fun cancelActive() {
         val handle = mActiveRequest
         if (handle != null) {
             mActiveRequest = null
@@ -89,8 +87,7 @@ open class JsonProfileLoadTask(
 
     private fun parseJsonPage(js: String?): ProfileData {
         if (StringUtils.isEmpty(js)) {
-            mErrorMsg = ContextUtils.getString(R.string.network_error)
-            throw IllegalStateException()
+            throw IllegalStateException(ContextUtils.getString(R.string.network_error))
         }
         var obj = ProfileEnvelopeParser.parse(js)
         if (obj != null && obj.containsKey("data")) {
@@ -107,8 +104,8 @@ open class JsonProfileLoadTask(
             }
         }
         obj = obj?.getJSONObject("error")
-        mErrorMsg = if (obj == null) "二哥玩坏了或者你需要重新登录" else obj.getString("0")
-        throw IllegalStateException()
+        val errorMsg = if (obj == null) "二哥玩坏了或者你需要重新登录" else obj.getString("0")
+        throw IllegalStateException(errorMsg)
     }
 
     private fun buildAdminForums(ret: ProfileData, obj: JSONObject?) {

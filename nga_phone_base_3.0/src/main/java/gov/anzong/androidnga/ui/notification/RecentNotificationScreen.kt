@@ -152,6 +152,7 @@ private fun ClassicNotificationRow(
             ) {
                 Text(
                     text = item.userName,
+                    modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = weight,
                     color = MaterialTheme.colorScheme.primary,

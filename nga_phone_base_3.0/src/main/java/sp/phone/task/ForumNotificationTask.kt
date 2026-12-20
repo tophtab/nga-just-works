@@ -19,7 +19,7 @@ open class ForumNotificationTask {
         TaskCoroutineBridge.getAndTransform(
             url = url,
             headers = mapOf("Cookie" to cookie),
-            transform = { ForumNotificationFactory.buildOwnedNotificationList(it) },
+            mapper = { ForumNotificationFactory.buildOwnedNotificationList(it) },
             onSuccess = { list -> callBack.onSuccess(list) },
             onError = { error -> callBack.onError(error.message) },
         )

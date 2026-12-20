@@ -7,11 +7,8 @@ import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.core.board.data.BoardEntity
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.http.OnSimpleHttpCallBack
@@ -34,34 +31,19 @@ object SearchBoardTask {
         @JvmField val title: String?,
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     @JvmStatic
     fun executeSearch(
         boardName: String,
         callback: OnSimpleHttpCallBack<Result>,
-    ): Job = executeSearch(
-        boardName = boardName,
-        callback = callback,
-        ioDispatcher = Dispatchers.IO,
-        fetch = { url -> RetrofitHelper.getInstance().serviceKt.getString(url) },
-    )
-
-    internal fun executeSearch(
-        boardName: String,
-        callback: OnSimpleHttpCallBack<Result>,
-        ioDispatcher: CoroutineDispatcher,
-        fetch: suspend (String) -> String,
-        targetScope: CoroutineScope = scope,
-    ): Job = targetScope.launch {
+    ): Job = TaskCoroutineBridge.sharedScope.launch {
         val result = try {
-            withContext(ioDispatcher) {
+            withContext(Dispatchers.IO) {
                 val url = "https://bbs.nga.cn/forum.php?&__output=8&key=" + StringUtils.encodeUrl(boardName, "gbk")
-                resolveBoard(fetch(url))
+                resolveBoard(RetrofitHelper.getInstance().serviceKt.getString(url))
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             Result(Status.FAILURE, null)
         }
         callback.onResult(result)

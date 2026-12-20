@@ -53,6 +53,24 @@ open class TopicPostModel @JvmOverloads constructor(
         super.detach()
     }
 
+    private fun <T> launchIo(
+        onError: (Exception) -> Unit,
+        onSuccess: (T) -> Unit,
+        block: suspend () -> T,
+    ) {
+        scope.launch {
+            val result = try {
+                withContext(ioDispatcher) { block() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+                return@launch
+            }
+            onSuccess(result)
+        }
+    }
+
     open fun getPostInfo(postParam: PostParam, callBack: OnHttpCallBack<PostParam>) {
         val url = buildString {
             append(Utils.getNGAHost()).append("post.php?")
@@ -62,21 +80,15 @@ open class TopicPostModel @JvmOverloads constructor(
             postParam.postTid?.let { append("&tid=").append(it) }
             postParam.stid?.let { append("&stid=").append(it) }
         }
-        scope.launch {
-            try {
-                val updated = withContext(ioDispatcher) {
-                    val raw = uploadService.postUrl(url)
-                    NLog.d(raw)
-                    val clean = raw.replace("window.script_muti_get_var_store=", "")
-                    postParam.authCode = decodePreflight(clean)
-                    postParam
-                }
-                callBack.onSuccess(updated)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                callBack.onError("获取附件验证码失败，将无法上传附件！！")
-            }
+        launchIo(
+            onError = { callBack.onError("获取附件验证码失败，将无法上传附件！！") },
+            onSuccess = callBack::onSuccess,
+        ) {
+            val raw = uploadService.postUrl(url)
+            NLog.d(raw)
+            val clean = raw.replace("window.script_muti_get_var_store=", "")
+            postParam.authCode = decodePreflight(clean)
+            postParam
         }
     }
 
@@ -87,17 +99,11 @@ open class TopicPostModel @JvmOverloads constructor(
             ParamKey.KEY_FID to postParam.postFid.toString(),
             "__output" to "8",
         )
-        scope.launch {
-            try {
-                val categories = withContext(ioDispatcher) {
-                    decodeTopicCategories(uploadService.getString(query))
-                }
-                callBack.onSuccess(categories)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                callBack.onError(t.localizedMessage ?: "加载分类失败")
-            }
+        launchIo(
+            onError = { callBack.onError(it.localizedMessage ?: "加载分类失败") },
+            onSuccess = callBack::onSuccess,
+        ) {
+            decodeTopicCategories(uploadService.getString(query))
         }
     }
 
@@ -115,34 +121,31 @@ open class TopicPostModel @JvmOverloads constructor(
         callBack: OnHttpCallBack<String>,
         compress: Boolean,
     ) {
-        scope.launch {
-            try {
-                val rawResponse = withContext(ioDispatcher) {
-                    val body = prepareMultipartBody(uri, postParam, compress)
-                    uploadService.uploadFile(BASE_URL_ATTACHMENT_SERVER, body).use { it.string() }
-                }
+        launchIo(
+            onError = { callBack.onError(it.message ?: "上传图片失败") },
+            onSuccess = { rawResponse ->
                 val clean = rawResponse.replace("window.script_muti_get_var_store=", "")
-                try {
-                    val response = decodeUploadResponse(clean, compress)
-                    if (response.compressRequired) {
-                        ToastUtils.showShortToast("附件过大，无法上传，重新进行压缩并上传")
-                        uploadFile(uri, postParam, callBack, compress = true)
-                        return@launch
-                    }
-                    postParam.appendAttachment(
-                        response.attachments.orEmpty(),
-                        response.attachmentsCheck.orEmpty(),
-                    )
-                    callBack.onSuccess(response.url.orEmpty())
+                val response = try {
+                    decodeUploadResponse(clean, compress)
                 } catch (_: Exception) {
                     Logger.d("exception occur while uploading file $clean")
                     callBack.onError("上传图片失败，请尝试更换域名后重试")
+                    return@launchIo
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                callBack.onError(t.message ?: "上传图片失败")
-            }
+                if (response.compressRequired) {
+                    ToastUtils.showShortToast("附件过大，无法上传，重新进行压缩并上传")
+                    uploadFile(uri, postParam, callBack, compress = true)
+                    return@launchIo
+                }
+                postParam.appendAttachment(
+                    response.attachments.orEmpty(),
+                    response.attachmentsCheck.orEmpty(),
+                )
+                callBack.onSuccess(response.url.orEmpty())
+            },
+        ) {
+            val body = prepareMultipartBody(uri, postParam, compress)
+            uploadService.uploadFile(BASE_URL_ATTACHMENT_SERVER, body).use { it.string() }
         }
     }
 
@@ -169,8 +172,8 @@ open class TopicPostModel @JvmOverloads constructor(
         return buildMultipartBody(fileName, img ?: ByteArray(0), postParam)
     }
 
-    private fun buildMultipartBody(fileName: String, bytes: ByteArray, postParam: PostParam): MultipartBody {
-        return MultipartBody.Builder()
+    private fun buildMultipartBody(fileName: String, bytes: ByteArray, postParam: PostParam): MultipartBody =
+        MultipartBody.Builder()
             .setType("multipart/form-data".toMediaType())
             .addPart(
                 MultipartBody.Part.createFormData(
@@ -179,7 +182,7 @@ open class TopicPostModel @JvmOverloads constructor(
                     bytes.toRequestBody("image/jpeg".toMediaType()),
                 ),
             )
-            .addFormDataPart("attachment_file1_url_utf8_name", String(fileName.toByteArray(), Charsets.UTF_8))
+            .addFormDataPart("attachment_file1_url_utf8_name", fileName)
             .addFormDataPart("fid", postParam.postFid.toString())
             .addFormDataPart("auth", postParam.authCode.orEmpty())
             .addFormDataPart("func", "upload")
@@ -191,7 +194,6 @@ open class TopicPostModel @JvmOverloads constructor(
             .addFormDataPart("attachment_file1_img", "1")
             .addFormDataPart("origin_domain", "bbs.ngacn.cc")
             .build()
-    }
 
     class UploadResponse(
         @JvmField val compressRequired: Boolean,

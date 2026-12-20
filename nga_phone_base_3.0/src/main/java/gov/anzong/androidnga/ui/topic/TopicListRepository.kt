@@ -5,7 +5,6 @@ import android.net.Uri
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.ForumUtils
-import gov.anzong.androidnga.common.util.NLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -23,13 +22,15 @@ import sp.phone.param.TopicListParam
 import sp.phone.util.StringUtils
 import java.io.File
 import java.io.IOException
-import java.io.UnsupportedEncodingException
 import java.net.URLEncoder
+import java.nio.charset.Charset
 
 sealed interface TopicRepoResult<out T> {
     data class Success<T>(val data: T) : TopicRepoResult<T>
-    data class Failure(val message: String) : TopicRepoResult<Nothing>
+    data class Failure(val message: String?) : TopicRepoResult<Nothing>
 }
+
+private val GBK: Charset = Charset.forName("GBK")
 
 fun buildTopicListUrl(
     domain: String,
@@ -37,33 +38,19 @@ fun buildTopicListUrl(
     requestInfo: TopicListParam,
 ): String {
     val jsonUri = StringBuilder("$domain/thread.php?")
-    if (requestInfo.authorId != 0) {
-        jsonUri.append("authorid=").append(requestInfo.authorId).append("&")
-    }
-    if (requestInfo.searchPost != 0) {
-        jsonUri.append("searchpost=").append(requestInfo.searchPost).append("&")
-    }
-    if (requestInfo.favor != 0) {
-        jsonUri.append("favor=").append(requestInfo.favor).append("&")
-    }
-    if (requestInfo.content != 0) {
-        jsonUri.append("content=").append(requestInfo.content).append("&")
-    }
+    if (requestInfo.authorId != 0) jsonUri.append("authorid=").append(requestInfo.authorId).append("&")
+    if (requestInfo.searchPost != 0) jsonUri.append("searchpost=").append(requestInfo.searchPost).append("&")
+    if (requestInfo.favor != 0) jsonUri.append("favor=").append(requestInfo.favor).append("&")
+    if (requestInfo.content != 0) jsonUri.append("content=").append(requestInfo.content).append("&")
 
     val author = requestInfo.author
     if (!StringUtils.isEmpty(author)) {
-        try {
-            if (author!!.endsWith("&searchpost=1")) {
-                jsonUri.append("author=")
-                    .append(URLEncoder.encode(author.substring(0, author.length - 13), "GBK"))
-                    .append("&searchpost=1&")
-            } else {
-                jsonUri.append("author=")
-                    .append(URLEncoder.encode(author, "GBK"))
-                    .append("&")
-            }
-        } catch (e: UnsupportedEncodingException) {
-            NLog.e("buildTopicListUrl encode error: ${e.message}")
+        val nonNullAuthor = author!!
+        if (nonNullAuthor.endsWith("&searchpost=1")) {
+            val authorName = nonNullAuthor.substring(0, nonNullAuthor.length - 13)
+            jsonUri.append("author=").append(URLEncoder.encode(authorName, GBK)).append("&searchpost=1&")
+        } else {
+            jsonUri.append("author=").append(URLEncoder.encode(nonNullAuthor, GBK)).append("&")
         }
     } else {
         if (requestInfo.stid != 0) {
@@ -95,23 +82,25 @@ class TopicListRepository(
     },
     private val filesDirProvider: () -> File = { ContextUtils.getContext().filesDir },
     private val convertFactory: TopicConvertFactory = TopicConvertFactory(),
-    private val errorMapper: (Throwable) -> String = { ErrorConvertFactory.getErrorMessage(it).orEmpty() },
-    private val bodyErrorMapper: (String) -> String = { ErrorConvertFactory.getErrorMessage(it).orEmpty() },
+    private val errorMapper: (Throwable) -> String? = { ErrorConvertFactory.getErrorMessage(it) },
+    private val bodyErrorMapper: (String) -> String? = { ErrorConvertFactory.getErrorMessage(it) },
 ) {
 
-    suspend fun loadTopicList(page: Int, param: TopicListParam): TopicRepoResult<TopicListInfo> = try {
-        val url = buildTopicListUrl(domainProvider(), page, param)
-        val js = getString(url)
-        val result = convertFactory.getTopicListInfo(js, page)
-        if (result != null) {
-            TopicRepoResult.Success(result)
-        } else {
-            TopicRepoResult.Failure(bodyErrorMapper(js))
-        }
+    private inline fun <T> safeCall(
+        onError: (Exception) -> String? = { errorMapper(it) },
+        block: () -> TopicRepoResult<T>,
+    ): TopicRepoResult<T> = try {
+        block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) {
-        TopicRepoResult.Failure(errorMapper(e))
+    } catch (e: Exception) {
+        TopicRepoResult.Failure(onError(e))
+    }
+
+    suspend fun loadTopicList(page: Int, param: TopicListParam): TopicRepoResult<TopicListInfo> = safeCall {
+        val js = getString(buildTopicListUrl(domainProvider(), page, param))
+        val result = convertFactory.getTopicListInfo(js, page)
+        if (result != null) TopicRepoResult.Success(result) else TopicRepoResult.Failure(bodyErrorMapper(js))
     }
 
     /**
@@ -121,13 +110,13 @@ class TopicListRepository(
     suspend fun loadTwentyFourList(
         param: TopicListParam,
         totalPage: Int,
-    ): TopicRepoResult<TopicListInfo> = try {
+    ): TopicRepoResult<TopicListInfo> = safeCall {
         val pages = ArrayList<TopicListInfo>(totalPage.coerceAtLeast(0))
         val domain = domainProvider()
         for (page in 1..totalPage) {
             val js = getString(buildTopicListUrl(domain, page, param))
             val parsed = convertFactory.getTopicListInfo(js, 0)
-                ?: return TopicRepoResult.Failure(bodyErrorMapper(js))
+                ?: return@safeCall TopicRepoResult.Failure(bodyErrorMapper(js))
             pages.add(parsed)
         }
         val merged = TopicListInfo()
@@ -140,50 +129,39 @@ class TopicListRepository(
             merged.threadPageList.addAll(pageInfo.threadPageList)
         }
         TopicRepoResult.Success(merged)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        TopicRepoResult.Failure(errorMapper(e))
     }
 
-    suspend fun removeFavoriteTopic(info: ThreadPageInfo): TopicRepoResult<String> = try {
-        val tidArray = if (info.pid != 0) "${info.tid}_${info.pid}" else info.tid.toString()
-        val fields = linkedMapOf(
-            "__lib" to "topic_favor",
-            "__act" to "topic_favor",
-            "__output" to "8",
-            "action" to "del",
-            "page" to info.page.toString(),
-            "tidarray" to tidArray,
-        )
-        val response = postForm(fields)
-        if (response.contains("操作成功")) {
-            TopicRepoResult.Success("操作成功！")
-        } else {
-            TopicRepoResult.Failure("操作失败!")
+    suspend fun removeFavoriteTopic(info: ThreadPageInfo): TopicRepoResult<String> =
+        safeCall(onError = { "移出收藏失败，请检查网络后重试" }) {
+            val tidArray = if (info.pid != 0) "${info.tid}_${info.pid}" else info.tid.toString()
+            val fields = linkedMapOf(
+                "__lib" to "topic_favor",
+                "__act" to "topic_favor",
+                "__output" to "8",
+                "action" to "del",
+                "page" to info.page.toString(),
+                "tidarray" to tidArray,
+            )
+            val response = postForm(fields)
+            if (response.contains("操作成功")) {
+                TopicRepoResult.Success("操作成功！")
+            } else {
+                TopicRepoResult.Failure("操作失败!")
+            }
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        TopicRepoResult.Failure("移出收藏失败，请检查网络后重试")
-    }
 
-    fun loadCache(owner: String?): TopicRepoResult<TopicListInfo> = try {
+    fun loadCache(owner: String?): TopicRepoResult<TopicListInfo> = safeCall(onError = { "读取缓存失败！" }) {
         val list = TopicListInfo()
         for (record in ArticleCacheStore(filesDirProvider()).list(owner)) {
             list.addThreadPage(record.asThreadInfo())
         }
         TopicRepoResult.Success(list)
-    } catch (_: Throwable) {
-        TopicRepoResult.Failure("读取缓存失败！")
     }
 
-    fun removeCacheTopic(info: ThreadPageInfo, owner: String?): TopicRepoResult<String> = try {
+    fun removeCacheTopic(info: ThreadPageInfo, owner: String?): TopicRepoResult<String> = safeCall(onError = { "删除失败！" }) {
         val entry = info.cacheEntry ?: throw IOException("Missing cache handle")
         ArticleCacheStore(filesDirProvider()).delete(entry, owner)
         TopicRepoResult.Success("删除成功！")
-    } catch (_: Throwable) {
-        TopicRepoResult.Failure("删除失败！")
     }
 }
 

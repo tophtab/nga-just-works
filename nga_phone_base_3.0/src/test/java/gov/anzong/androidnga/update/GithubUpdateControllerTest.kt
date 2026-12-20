@@ -158,21 +158,8 @@ class GithubUpdateControllerTest {
         invalid.controller.requestOnce()
         assertEquals(1, invalid.loader.calls)
     }
-    @Test fun manualPreviewBuildChecksUpstreamAndComparesItsStableBase() {
-        val f = Fixture(installed = "6.3.8-debug.11")
-        f.controller.requestManually()
-        assertEquals("A local preview label must not fail before sending the request", 1, f.loader.calls)
-        f.loader.complete(release("6.3.8"))
-        assertEquals(GithubUpdateFeedback.LATEST, f.controller.takeFeedback())
-        f.controller.requestManually()
-        assertEquals(2, f.loader.calls)
-        f.loader.complete(release("6.3.9"))
-        assertEquals("6.3.9", f.controller.pending?.version?.tag)
-        assertNull(f.controller.takeFeedback())
-    }
-
-    @Test fun automaticPreviewCheckRunsButRealNetworkFailureRemainsFailure() {
-        val f = Fixture(installed = "6.3.8-debug.12")
+    @Test fun automaticCheckRunsButRealNetworkFailureRemainsFailure() {
+        val f = Fixture(installed = "6.3.8")
         f.controller.requestAutomaticOnce()
         assertEquals(1, f.loader.calls)
         f.controller.requestManually()

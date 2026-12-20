@@ -1,10 +1,9 @@
 package gov.anzong.androidnga.ui.notification
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.justwen.androidnga.base.network.ApiError
 import com.justwen.androidnga.base.network.ApiResult
+import com.justwen.androidnga.base.network.toUserMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +24,6 @@ import sp.phone.util.StringUtils
 data class RecentNotificationItem(
     val pidStr: String,
     val tidStr: String,
-    val userId: String,
     val userName: String,
     val title: String,
     val typeText: String,
@@ -75,7 +73,7 @@ class NotificationViewModel(
     val events: SharedFlow<NotificationEvent> = _events.asSharedFlow()
 
     private var loadJob: Job? = null
-    private var loadGeneration: Long = 0L
+    private var clearJob: Job? = null
 
     init {
         load(isRefresh = false)
@@ -83,21 +81,19 @@ class NotificationViewModel(
 
     fun load(isRefresh: Boolean = false) {
         loadJob?.cancel()
-        val generation = ++loadGeneration
+        val pendingClear = clearJob
         _uiState.update { current ->
             val hasItems = current.items.isNotEmpty()
+            val retryFromError = !hasItems && current.errorMessage != null
             current.copy(
-                isInitialLoading = !isRefresh && !hasItems,
-                isRefreshing = isRefresh || hasItems,
+                isInitialLoading = !hasItems && (!isRefresh || retryFromError),
+                isRefreshing = isRefresh && !retryFromError,
                 errorMessage = if (hasItems) current.errorMessage else null,
             )
         }
         loadJob = scope.launch {
-            val result = withContext(workDispatcher) {
-                fetchWithUnreadFollowUp()
-            }
-            if (generation != loadGeneration) return@launch
-            when (result) {
+            pendingClear?.join()
+            when (val result = withContext(workDispatcher) { fetchWithUnreadFollowUp() }) {
                 is ApiResult.Success -> {
                     val (replies, discoveredUnread) = result.data
                     unreadPids.addAll(discoveredUnread)
@@ -105,7 +101,6 @@ class NotificationViewModel(
                         RecentNotificationItem(
                             pidStr = info.pidStr.orEmpty(),
                             tidStr = info.tidStr.orEmpty(),
-                            userId = info.userId.orEmpty(),
                             userName = info.userName.orEmpty(),
                             title = info.title.orEmpty(),
                             typeText = notificationTypeLabel(info.type),
@@ -127,7 +122,7 @@ class NotificationViewModel(
                 }
 
                 is ApiResult.Failure -> {
-                    val message = formatError(result.error)
+                    val message = result.error.toUserMessage()
                     _uiState.update { current ->
                         current.copy(
                             isInitialLoading = false,
@@ -147,16 +142,15 @@ class NotificationViewModel(
      * fetch to retrieve the full recent list.
      */
     private suspend fun fetchWithUnreadFollowUp(): ApiResult<Pair<List<RecentReplyInfo>, Set<String>>> {
-        val first = dataSource.fetchRecentReplies()
-        if (first !is ApiResult.Success) return ApiResult.Failure((first as ApiResult.Failure).error)
-        val firstList = first.data
+        val firstList = when (val first = dataSource.fetchRecentReplies()) {
+            is ApiResult.Success -> first.data
+            is ApiResult.Failure -> return first
+        }
         if (firstList.isNotEmpty() && firstList[0].isUnread) {
             val discoveredUnread = firstList.mapNotNullTo(LinkedHashSet()) { it.pidStr }
             val second = dataSource.fetchRecentReplies()
-            return when (second) {
-                is ApiResult.Success -> ApiResult.success(second.data to discoveredUnread)
-                is ApiResult.Failure -> ApiResult.success(firstList to discoveredUnread)
-            }
+            val finalList = (second as? ApiResult.Success)?.data ?: firstList
+            return ApiResult.success(finalList to discoveredUnread)
         }
         return ApiResult.success(firstList to emptySet())
     }
@@ -171,7 +165,8 @@ class NotificationViewModel(
 
     fun confirmClearAll() {
         loadJob?.cancel()
-        loadGeneration++
+        val previousItems = _uiState.value.items
+        val previousUnread = LinkedHashSet(unreadPids)
         unreadPids.clear()
         _uiState.update {
             it.copy(
@@ -182,14 +177,21 @@ class NotificationViewModel(
                 errorMessage = null,
             )
         }
-        scope.launch {
-            withContext(workDispatcher) {
-                dataSource.clearAllNotifications()
+        clearJob?.cancel()
+        clearJob = scope.launch {
+            val result = withContext(workDispatcher) { dataSource.clearAllNotifications() }
+            if (result is ApiResult.Failure) {
+                unreadPids.addAll(previousUnread)
+                _uiState.update { current ->
+                    if (current.items.isEmpty()) current.copy(items = previousItems) else current
+                }
+                _events.tryEmit(NotificationEvent.Toast(result.error.toUserMessage("清空失败"), isError = true))
             }
         }
     }
 
     fun onAccountChanged() {
+        clearJob?.cancel()
         unreadPids.clear()
         _uiState.update {
             it.copy(
@@ -201,29 +203,7 @@ class NotificationViewModel(
         load(isRefresh = false)
     }
 
-    private fun formatError(error: ApiError): String = when (error) {
-        is ApiError.Business -> error.message.ifBlank { DEFAULT_ERROR_MESSAGE }
-        is ApiError.Timeout -> "请求超时，请稍后重试"
-        is ApiError.NetworkUnavailable -> "网络连接失败，请检查网络"
-        is ApiError.HttpStatus -> "请求失败 (${error.code})"
-        is ApiError.JsonParse -> "数据解析失败"
-        is ApiError.Unexpected -> error.cause.message?.takeIf { it.isNotBlank() } ?: DEFAULT_ERROR_MESSAGE
-    }
-
-    class Factory(
-        private val initialUnreadPids: Set<String>,
-    ) : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            require(modelClass.isAssignableFrom(NotificationViewModel::class.java)) {
-                "Unsupported ViewModel class: ${modelClass.name}"
-            }
-            return NotificationViewModel(initialUnreadPids = initialUnreadPids) as T
-        }
-    }
-
     companion object {
         const val EMPTY_MESSAGE = "没有最近被喷内容"
-        private const val DEFAULT_ERROR_MESSAGE = "加载失败"
     }
 }
