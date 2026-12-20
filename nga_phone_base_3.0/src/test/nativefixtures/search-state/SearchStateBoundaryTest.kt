@@ -19,7 +19,7 @@ class SearchStateBoundaryTest {
 
     @Test fun homeOnlyOffersWholeSiteAndSendsNoBoardId() {
         val vm = create()
-        assertEquals("Homepage selection must match its unscoped request", "all", vm.state.value!!.topicMode)
+        assertEquals("Homepage selection must match its unscoped request", "all", vm.state.value.topicMode)
         assertEquals(listOf("全站" to "all"), vm.searchTopicData)
         vm.query("synthetic topic")
         assertFalse(AppRouter.navigations.single().args.containsKey("fid"))
@@ -48,7 +48,7 @@ class SearchStateBoundaryTest {
         vm.edit("123")
         val next = SearchViewModel(SavedStateHandle(handle.snapshot()))
         assertEquals(vm.state.value, next.state.value)
-        next.query(next.state.value!!.text)
+        next.query(next.state.value.text)
         assertEquals("123", AppRouter.navigations.last().args["uid"])
         assertEquals(listOf("123"), next.keyList.value)
         next.selectMode(SearchViewModel.SEARCH_MODE_TOPIC)
@@ -64,12 +64,12 @@ class SearchStateBoundaryTest {
         vm.query("x")
         vm.query("x")
         SearchBoardTask.requests.single().deliver(SearchBoardTask.Status.EMPTY, 0)
-        assertEquals("EMPTY", vm.boardStatus.value!!.name)
+        assertEquals("EMPTY", vm.boardStatus.value.name)
         vm.retryBoard()
         assertEquals(1, SearchBoardTask.requests.size)
         vm.query("y")
         SearchBoardTask.requests.last().deliver(SearchBoardTask.Status.FAILURE, 0)
-        assertEquals("FAILURE", vm.boardStatus.value!!.name)
+        assertEquals("FAILURE", vm.boardStatus.value.name)
         vm.retryBoard()
         vm.retryBoard()
         assertEquals(listOf("x", "y", "y"), SearchBoardTask.requests.map { it.query })
@@ -91,7 +91,7 @@ class SearchStateBoundaryTest {
             }
             assertTrue(SearchBoardTask.requests.last().job.isCancelled)
             SearchBoardTask.requests.last().deliver(SearchBoardTask.Status.FOUND, 5)
-            assertEquals("IDLE", vm.boardStatus.value!!.name)
+            assertEquals("IDLE", vm.boardStatus.value.name)
         }
         assertTrue(AppRouter.navigations.isEmpty())
     }

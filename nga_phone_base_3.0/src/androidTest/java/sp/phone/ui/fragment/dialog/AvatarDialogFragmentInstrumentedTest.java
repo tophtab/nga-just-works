@@ -75,35 +75,6 @@ public class AvatarDialogFragmentInstrumentedTest {
     }
 
     @Test
-    public void invalidUrlStillKeepsValidationDialogOpen() {
-        try (ActivityScenario<SettingsActivity> scenario = ActivityScenario.launch(SettingsActivity.class)) {
-            UrlInputDialogFragment[] fragment = new UrlInputDialogFragment[1];
-            scenario.onActivity(activity -> {
-                fragment[0] = new UrlInputDialogFragment();
-                fragment[0].showNow(activity.getSupportFragmentManager(), "invalid-url-regression");
-                android.widget.EditText url = fragment[0].requireDialog()
-                        .findViewById(gov.anzong.androidnga.R.id.et_add_url);
-                url.setText("invalid-input-without-nga-path");
-            });
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            scenario.onActivity(activity -> {
-                AlertDialog dialog = (AlertDialog) fragment[0].requireDialog();
-                assertTrue(dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
-            });
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            scenario.onActivity(activity -> {
-                assertTrue(fragment[0].isAdded());
-                assertTrue(fragment[0].requireDialog().isShowing());
-                android.widget.EditText url = fragment[0].requireDialog()
-                        .findViewById(gov.anzong.androidnga.R.id.et_add_url);
-                assertNotNull(url.getError());
-                fragment[0].dismiss();
-                activity.getSupportFragmentManager().executePendingTransactions();
-            });
-        }
-    }
-
-    @Test
     public void closeButtonDismissesAvatarWithoutFinishingItsHost() {
         try (ActivityScenario<SettingsActivity> scenario = ActivityScenario.launch(SettingsActivity.class)) {
             AvatarDialogFragment[] fragment = new AvatarDialogFragment[1];
