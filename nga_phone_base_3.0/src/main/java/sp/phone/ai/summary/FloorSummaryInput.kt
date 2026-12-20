@@ -23,7 +23,6 @@ class FloorSummaryInput private constructor(title: String?, row: ThreadRowInfo) 
     }
 
     companion object {
-        @JvmStatic
         fun fromRow(threadTitle: String?, clickedRow: ThreadRowInfo?): FloorSummaryInput {
             if (clickedRow == null) {
                 throw IllegalArgumentException("缺少当前楼层")

@@ -5,7 +5,6 @@ package sp.phone.common
  */
 object ForumConstants {
 
-    @JvmField
     val BUFF_MUTE_IDS: Array<String> = arrayOf(
         "117",
         "105",

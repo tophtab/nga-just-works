@@ -17,9 +17,7 @@ object NgaUiStyle {
     private fun service(): IThemeManagerService? = ServiceRegistry.getOrNull()
 
     /** Whether pages render with Miuix (HyperOS) components instead of the classic UI. */
-    @JvmStatic
     fun isMiuix(): Boolean = service()?.isMiuixStyle() == true
 
-    @JvmStatic
     fun isNightMode(): Boolean = service()?.isNightMode() == true
 }

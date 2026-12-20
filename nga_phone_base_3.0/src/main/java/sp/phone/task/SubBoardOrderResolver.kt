@@ -6,7 +6,6 @@ import sp.phone.mvp.model.entity.SubBoard
 object SubBoardOrderResolver {
 
     /** Same complete row identity as SubscriptionOperations.Key, excluding its in-memory session. */
-    @JvmStatic
     fun key(board: SubBoard?): String? {
         if (board == null) return null
         return "v1:${board.type}:${board.fid}:${board.stid}:" +
@@ -17,7 +16,6 @@ object SubBoardOrderResolver {
     private fun stringPart(value: String?): String =
         if (value == null) "-1:" else "${value.length}:$value"
 
-    @JvmStatic
     fun keys(boards: List<SubBoard?>?): MutableList<String> {
         val keys = LinkedHashSet<String>()
         if (boards != null) {
@@ -30,7 +28,6 @@ object SubBoardOrderResolver {
     }
 
     /** Fresh original beans, first metadata occurrence wins; stale/duplicate keys are harmless. */
-    @JvmStatic
     fun project(current: List<SubBoard?>?, saved: List<String?>?): MutableList<SubBoard> {
         val remaining = LinkedHashMap<String, SubBoard>()
         if (current != null) {
@@ -53,7 +50,6 @@ object SubBoardOrderResolver {
     }
 
     /** Position-only move, not swap. Caller owns notifications and the single guarded drop save. */
-    @JvmStatic
     fun move(projection: MutableList<SubBoard>?, from: Int, to: Int): Boolean {
         if (projection == null || from < 0 || to < 0 || from >= projection.size ||
             to >= projection.size || from == to

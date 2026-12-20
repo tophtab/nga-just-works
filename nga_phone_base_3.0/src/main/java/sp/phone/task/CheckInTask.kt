@@ -19,7 +19,6 @@ object CheckInTask {
 
     private const val CHECK_IN_PATH = "nuke.php?__lib=check_in&__act=check_in&lite=js"
 
-    @JvmStatic
     fun autoCheckIn(context: Context) {
         if (!PreferenceUtils.getData(
                 context.getString(gov.anzong.androidnga.common.R.string.pref_auto_check_in),
@@ -31,7 +30,6 @@ object CheckInTask {
         checkIn(true)
     }
 
-    @JvmStatic
     fun checkIn(auto: Boolean) {
         val cal1 = Calendar.getInstance()
         val cal2 = Calendar.getInstance()

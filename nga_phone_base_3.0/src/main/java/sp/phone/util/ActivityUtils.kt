@@ -215,10 +215,8 @@ class ActivityUtils private constructor() {
         const val dialogTag: String = "saying"
         internal val TAG: String = ActivityUtils::class.java.simpleName
 
-        @JvmField
         internal var instance: ActivityUtils? = null
 
-        @JvmField
         internal val lock: Any = Any()
 
         const val REQUEST_CODE_LOGIN: Int = 1
@@ -227,31 +225,26 @@ class ActivityUtils private constructor() {
         const val REQUEST_CODE_JUMP_PAGE: Int = 4
         const val REQUEST_CODE_SUB_BOARD: Int = 4
 
-        @JvmStatic
         fun showToast(context: Context?, resId: Int) {
             if (context != null) {
                 ToastUtils.showToast(resId)
             }
         }
 
-        @JvmStatic
         fun showToast(context: Context?, res: String?) {
             if (context != null && res != null) {
                 ToastUtils.showToast(res)
             }
         }
 
-        @JvmStatic
         fun showToast(res: String?) {
             showToast(ContextUtils.getContext(), res)
         }
 
-        @JvmStatic
         fun showToast(resId: Int) {
             showToast(ContextUtils.getContext(), resId)
         }
 
-        @JvmStatic
         fun getInstance(): ActivityUtils {
             if (instance == null) {
                 instance = ActivityUtils()
@@ -259,14 +252,12 @@ class ActivityUtils private constructor() {
             return instance!!
         }
 
-        @JvmStatic
         fun startLoginActivity(context: Context?) {
             if (context is Activity) {
                 AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context, 1)
             }
         }
 
-        @JvmStatic
         fun startFavoriteTopicActivity(context: Context?) {
             if (!UserManagerImpl.getInstance().hasValidUser()) {
                 startLoginActivity(context)
@@ -277,7 +268,6 @@ class ActivityUtils private constructor() {
             }
         }
 
-        @JvmStatic
         fun startRecommendTopicActivity(context: Context?, intent: Intent) {
             if (!UserManagerImpl.getInstance().hasValidUser()) {
                 startLoginActivity(context)
@@ -287,7 +277,6 @@ class ActivityUtils private constructor() {
             }
         }
 
-        @JvmStatic
         fun startTwentyFourActivity(context: Context?, intent: Intent) {
             if (!UserManagerImpl.getInstance().hasValidUser()) {
                 startLoginActivity(context)
@@ -297,7 +286,6 @@ class ActivityUtils private constructor() {
             }
         }
 
-        @JvmStatic
         fun startSearchDialog(activity: AppCompatActivity?, bundle: Bundle?) {
             if (activity == null) return
             if (!UserManagerImpl.getInstance().hasValidUser()) {
@@ -320,7 +308,6 @@ class ActivityUtils private constructor() {
             }
         }
 
-        @JvmStatic
         fun startHistoryTopicActivity(context: Context?) {
             if (context == null) return
             val intent = Intent(context, LauncherSubActivity::class.java)

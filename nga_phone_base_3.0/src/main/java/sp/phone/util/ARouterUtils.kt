@@ -9,17 +9,14 @@ import com.justwen.androidnga.base.router.RouteRequest
  */
 object ARouterUtils {
 
-    @JvmStatic
     fun build(path: String?): RouteRequest = AppRouter.build(path ?: "")
 
-    @JvmStatic
     fun navigation(path: String?) {
         if (path != null) {
             AppRouter.navigation(path)
         }
     }
 
-    @JvmStatic
     fun navigation(context: Context?, path: String?) {
         if (path == null) return
         if (context != null) {

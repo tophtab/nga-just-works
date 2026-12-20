@@ -40,7 +40,6 @@ class JsonStringConvertFactory : Converter.Factory() {
     }
 
     companion object {
-        @JvmStatic
         fun create(): JsonStringConvertFactory = JsonStringConvertFactory()
     }
 }

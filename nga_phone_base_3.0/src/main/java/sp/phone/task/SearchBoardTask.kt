@@ -5,48 +5,42 @@ import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.board.data.BoardEntity
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import sp.phone.http.OnSimpleHttpCallBack
 import sp.phone.util.StringUtils
 
 /**
- * Coroutines-backed board search replacing the RxJava2 implementation.
+ * Coroutines-backed board search.
  */
 object SearchBoardTask {
 
     enum class Status { FOUND, EMPTY, FAILURE }
 
     class Result internal constructor(
-        @JvmField val status: Status,
-        @JvmField val board: BoardEntity?,
+        val status: Status,
+        val board: BoardEntity?,
     )
 
     class SearchResult(
-        @JvmField val fid: Int,
-        @JvmField val title: String?,
+        val fid: Int,
+        val title: String?,
     )
 
-    @JvmStatic
     fun executeSearch(
         boardName: String,
-        callback: OnSimpleHttpCallBack<Result>,
+        onResult: (Result) -> Unit,
     ): Job = TaskCoroutineBridge.sharedScope.launch {
-        val result = try {
+        val result = suspendRunCatching {
             withContext(Dispatchers.IO) {
                 val url = "https://bbs.nga.cn/forum.php?&__output=8&key=" + StringUtils.encodeUrl(boardName, "gbk")
                 resolveBoard(RetrofitHelper.getInstance().serviceKt.getString(url))
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            Result(Status.FAILURE, null)
-        }
-        callback.onResult(result)
+        }.getOrElse { Result(Status.FAILURE, null) }
+        onResult(result)
     }
 
     private fun resolveBoard(payload: String): Result {
@@ -65,7 +59,6 @@ object SearchBoardTask {
     }
 
     // Only an explicit empty collection is a successful search with no matches.
-    @JvmStatic
     fun decodeBoard(payload: String): SearchResult? {
         val root = JSON.parseObject(payload)
         if (root == null || root["error"] != null) {

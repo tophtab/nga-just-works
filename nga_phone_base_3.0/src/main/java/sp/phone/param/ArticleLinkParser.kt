@@ -11,7 +11,6 @@ object ArticleLinkParser {
 
     private val DIGITS_REGEX = Regex("[0-9]+")
 
-    @JvmStatic
     fun parse(link: String?): ArticleListParam? {
         if (link == null) return null
         return try {

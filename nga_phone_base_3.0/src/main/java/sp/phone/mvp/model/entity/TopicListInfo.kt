@@ -39,6 +39,5 @@ class TopicListInfo {
         hasNextPage = hasNext
     }
 
-    @JvmField
     var curTime: Int = 0
 }

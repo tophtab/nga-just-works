@@ -13,7 +13,6 @@ object AvatarImagePolicy {
     const val MAX_PIXELS: Long = 24_000_000L
     const val MAX_DIMENSION: Int = 8192
 
-    @JvmStatic
     fun isAllowed(scheme: String?, mimeType: String?, byteCount: Long, width: Int, height: Int): Boolean {
         if ("content" != scheme || !isRasterMime(mimeType) || byteCount <= 0 || byteCount > MAX_BYTES
             || width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION
@@ -23,7 +22,6 @@ object AvatarImagePolicy {
         return width.toLong() * height <= MAX_PIXELS
     }
 
-    @JvmStatic
     fun isRasterMime(mimeType: String?): Boolean {
         if (mimeType == null) return false
         var type = mimeType.trim().lowercase(Locale.ROOT)
@@ -34,7 +32,6 @@ object AvatarImagePolicy {
             || type == "image/avif"
     }
 
-    @JvmStatic
     @Throws(IOException::class)
     fun readBounded(input: InputStream?, limit: Long, check: Check?): ByteArray {
         if (input == null) throw IOException("Image is unavailable")
@@ -65,7 +62,6 @@ object AvatarImagePolicy {
         }
     }
 
-    @JvmStatic
     fun sampleSize(width: Int, height: Int): Int {
         if (width <= 0 || height <= 0) return 1
         var sample = 1
@@ -75,7 +71,6 @@ object AvatarImagePolicy {
         return sample
     }
 
-    @JvmStatic
     fun uploadDimensions(width: Int, height: Int): IntArray {
         if (width <= 0 || height <= 0) return intArrayOf(0, 0)
         val scale = minOf(1.0, minOf(180.0 / width, 255.0 / height))
@@ -85,7 +80,6 @@ object AvatarImagePolicy {
         )
     }
 
-    @JvmStatic
     fun isSafeUploadedUrl(value: String?): Boolean {
         if (value.isNullOrEmpty() || value.length > 4096) return false
         return try {

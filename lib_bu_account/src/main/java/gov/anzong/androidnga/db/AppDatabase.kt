@@ -23,7 +23,6 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var sInstance: AppDatabase? = null
 
-        @JvmStatic
         fun init(context: Context) {
             sInstance = Room.databaseBuilder(context, AppDatabase::class.java, MAIN_DB_NAME)
                 .allowMainThreadQueries()
@@ -35,7 +34,6 @@ abstract class AppDatabase : RoomDatabase() {
                 .build()
         }
 
-        @JvmStatic
         fun getInstance(): AppDatabase =
             sInstance ?: error("AppDatabase.init(context) must be called before getInstance()")
     }

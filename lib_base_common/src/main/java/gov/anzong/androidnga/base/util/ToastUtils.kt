@@ -22,7 +22,6 @@ object ToastUtils {
     @Volatile
     private var sOverride: Override? = null
 
-    @JvmStatic
     fun setOverride(override: Override?) {
         sOverride = override
     }
@@ -42,26 +41,22 @@ object ToastUtils {
     }
 
     @Deprecated("")
-    @JvmStatic
     fun showShortToast(text: String?) {
         info(text)
     }
 
     @Deprecated("")
-    @JvmStatic
     fun showShortToast(@StringRes strId: Int) {
         @Suppress("DEPRECATION")
         showShortToast(ContextUtils.getString(strId))
     }
 
     @Deprecated("")
-    @JvmStatic
     fun showToast(text: String?) {
         @Suppress("DEPRECATION")
         showShortToast(text)
     }
 
-    @JvmStatic
     fun show(text: String?) {
         if (overridden(text)) {
             return
@@ -72,28 +67,23 @@ object ToastUtils {
     }
 
     @Deprecated("")
-    @JvmStatic
     fun showToast(@StringRes strId: Int) {
         @Suppress("DEPRECATION")
         showShortToast(strId)
     }
 
-    @JvmStatic
     fun success(@StringRes id: Int) {
         success(ContextUtils.getString(id))
     }
 
-    @JvmStatic
     fun error(@StringRes id: Int) {
         error(ContextUtils.getString(id))
     }
 
-    @JvmStatic
     fun info(@StringRes id: Int) {
         info(ContextUtils.getString(id))
     }
 
-    @JvmStatic
     fun success(text: String?) {
         if (overridden(text)) {
             return
@@ -114,7 +104,6 @@ object ToastUtils {
         }
     }
 
-    @JvmStatic
     fun error(text: String?) {
         if (overridden(text)) {
             return
@@ -128,7 +117,6 @@ object ToastUtils {
         }
     }
 
-    @JvmStatic
     fun info(text: String?) {
         if (overridden(text)) {
             return
@@ -149,7 +137,6 @@ object ToastUtils {
         }
     }
 
-    @JvmStatic
     fun warn(text: String?) {
         if (overridden(text)) {
             return

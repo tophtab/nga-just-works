@@ -60,17 +60,14 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** Opt-in only: null means the caller keeps its existing classic route. No Activity or router. */
 object LegacyMiuixDialog {
-    @JvmStatic
     fun isMiuix(context: Context?): Boolean = context?.fragmentActivity()?.let(::isMiuixHost) == true
 
-    @JvmStatic
     fun show(context: Context, title: String?, message: String?, positiveText: String?,
              negativeText: String?, onConfirm: Runnable?, onCancel: Runnable?): MiuixLegacyDialogSurface? =
         inMiuixHost(context) { activity ->
             MiuixLegacyDialogSurface(activity, title, message, positiveText, negativeText, onConfirm, onCancel)
         }
 
-    @JvmStatic
     fun showChoice(context: Context, title: String, items: Array<out CharSequence>, selectedIndex: Int,
                    onSelect: IntConsumer): MiuixLegacyDialogSurface? = inMiuixHost(context) { activity ->
         MiuixLegacyDialogSurface(activity, title, null, null, null,
@@ -78,7 +75,6 @@ object LegacyMiuixDialog {
             onSelect = onSelect)
     }
 
-    @JvmStatic
     fun showWebContent(context: Context, title: String, content: View,
                        onFinished: Runnable): MiuixLegacyDialogSurface? = inMiuixHost(context) { activity ->
         MiuixLegacyDialogSurface(activity, title, null, context.getString(R.string.miuix_remaining_close),
@@ -86,7 +82,6 @@ object LegacyMiuixDialog {
     }
 
     /** JS alert cannot be cancelled by back/outside; confirm resolves exactly once on every exit. */
-    @JvmStatic
     fun showJsResult(context: Context, message: String?, confirmation: Boolean,
                      onConfirm: Runnable, onCancel: Runnable): MiuixLegacyDialogSurface? = inMiuixHost(context) { activity ->
         MiuixLegacyDialogSurface(activity, null, message, context.getString(android.R.string.ok),
@@ -103,7 +98,6 @@ object LegacyMiuixDialog {
 
 /** Java-facing fragment host. The fragment sets showsDialog=false before view creation. */
 object MiuixLegacyDialogUi {
-    @JvmStatic
     fun createFragment(activity: FragmentActivity, title: String?, message: String?, content: View?,
                        positiveText: String, onClose: Runnable,
                        onFinished: Runnable): MiuixLegacyDialogSurface = MiuixLegacyDialogSurface(
@@ -111,7 +105,6 @@ object MiuixLegacyDialogUi {
         content = content, onFinished = onFinished, observeActivity = false,
     )
 
-    @JvmStatic
     fun createProgressFragment(activity: FragmentActivity, title: String?, message: String?, horizontal: Boolean,
                                onClose: Runnable, onFinished: Runnable): MiuixLegacyDialogSurface = MiuixLegacyDialogSurface(
         activity, title, message, null, null, null, onClose,

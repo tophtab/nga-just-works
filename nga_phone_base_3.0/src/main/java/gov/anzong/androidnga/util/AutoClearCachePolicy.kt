@@ -32,7 +32,6 @@ object AutoClearCachePolicy {
     private const val MAX_JOURNAL_BYTES = 8L * MIB
 
     /** Only the contract's exact string values enable cleanup; missing/unknown values are off. */
-    @JvmStatic
     fun thresholdBytes(value: String?): Long = when (value) {
         "50" -> 50L * MIB
         "100" -> 100L * MIB
@@ -40,7 +39,6 @@ object AutoClearCachePolicy {
         else -> 0L
     }
 
-    @JvmStatic
     fun shouldClear(
         value: String?,
         cacheBytes: Long,
@@ -54,7 +52,6 @@ object AutoClearCachePolicy {
      * Returns -1 on any unsafe, unreadable, symlinked, nested, or unexpected entry so callers
      * fail closed. The files directory is explicitly disjoint from the deletion target.
      */
-    @JvmStatic
     fun safeCacheBytes(cacheDirectory: File?, cacheRoot: File?, filesDirectory: File?): Long =
         safeDiskLruCacheBytes(
             cacheDirectory = cacheDirectory,
@@ -70,7 +67,6 @@ object AutoClearCachePolicy {
      * using the same fail-closed symlink/flat-entry boundary so upgrading users' leftover cache can
      * be counted and reclaimed safely.
      */
-    @JvmStatic
     fun safeLegacyImageCacheBytes(cacheDirectory: File?, cacheRoot: File?, filesDirectory: File?): Long =
         safeDiskLruCacheBytes(
             cacheDirectory = cacheDirectory,
@@ -150,7 +146,6 @@ object AutoClearCachePolicy {
      * Reclaims the legacy pre-migration image disk cache directory if present and valid under the
      * fail-closed allowlist. Never traverses symlinks or deletes unexpected entries.
      */
-    @JvmStatic
     fun clearLegacyImageCache(cacheRoot: File?, filesDirectory: File?) {
         if (cacheRoot == null || filesDirectory == null) return
         try {
@@ -189,7 +184,6 @@ object AutoClearCachePolicy {
      * Counts only app-owned, rebuildable image/profile cache files. Unknown cache-root siblings
      * are deliberately untouched and excluded; unsafe entries inside an owned subtree fail closed.
      */
-    @JvmStatic
     fun safeAppCacheBytes(cacheRoot: File?, filesDirectory: File?): Long {
         if (cacheRoot == null || filesDirectory == null) return -1L
         return try {
@@ -289,7 +283,6 @@ object AutoClearCachePolicy {
     }
 
     /** Verify owner effects, not just byte totals: even a zero-byte payload must be removed. */
-    @JvmStatic
     fun areOwnedCachesCleared(cacheRoot: File?, filesDirectory: File?): Boolean {
         if (safeAppCacheBytes(cacheRoot, filesDirectory) < 0L) return false
         return try {
@@ -357,7 +350,6 @@ object AutoClearCachePolicy {
     }
 
     /** A wall-clock rollback or invalid clock must not bypass the persisted cooldown. */
-    @JvmStatic
     fun isAttemptDue(nowMillis: Long, lastAttemptMillis: Long): Boolean {
         if (nowMillis <= 0L || lastAttemptMillis < 0L || nowMillis < lastAttemptMillis) return false
         return lastAttemptMillis == 0L || nowMillis - lastAttemptMillis >= COOLDOWN_MILLIS

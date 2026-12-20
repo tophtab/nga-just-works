@@ -22,7 +22,6 @@ object EmoticonOrderResolver {
      *
      * @return 恒为 `0..n-1` 的完整排列，长度等于 `defaultFileNames.size`
      */
-    @JvmStatic
     fun resolve(defaultFileNames: Array<String>?, savedFileNames: List<String?>?): IntArray {
         if (defaultFileNames == null) {
             return IntArray(0)
@@ -65,7 +64,6 @@ object EmoticonOrderResolver {
      *
      * 越界下标会被跳过，保证本方法不会因损坏数据抛异常。
      */
-    @JvmStatic
     fun toFileNames(defaultFileNames: Array<String>?, order: IntArray?): MutableList<String> {
         val fileNames = ArrayList<String>()
         if (defaultFileNames == null || order == null) {
@@ -87,7 +85,6 @@ object EmoticonOrderResolver {
      *
      * @return 新数组；入参非法时返回原数组的副本
      */
-    @JvmStatic
     fun move(order: IntArray?, from: Int, to: Int): IntArray {
         if (order == null) {
             return IntArray(0)
@@ -111,7 +108,6 @@ object EmoticonOrderResolver {
      *
      * 用于「未自定义就不落盘」：等于内置顺序时删除偏好项而不是写入一份冗余数据。
      */
-    @JvmStatic
     fun isDefaultOrder(order: IntArray?): Boolean {
         if (order == null) {
             return true

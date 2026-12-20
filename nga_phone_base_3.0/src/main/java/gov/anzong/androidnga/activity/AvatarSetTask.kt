@@ -8,7 +8,7 @@ import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
 /** Extracted avatar-setting continuation of AvatarPostActivity's ArticlePostTask. */
-class AvatarSetTask @JvmOverloads constructor(
+class AvatarSetTask(
     endpoint: String?,
     cookie: String?,
     private val avatarUrl: String?,

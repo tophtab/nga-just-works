@@ -1,27 +1,32 @@
 package gov.anzong.androidnga.ui.miuix
 
 import android.app.Activity
-import androidx.activity.ComponentActivity
+import android.graphics.Typeface
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -38,16 +43,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -59,34 +65,27 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.graphics.Typeface
-import android.text.Spanned
-import android.text.style.BackgroundColorSpan
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
-import android.text.style.UnderlineSpan
-import androidx.compose.ui.graphics.Color
-import gov.anzong.androidnga.R
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
-import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
+import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
-import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.MiuixPullToRefresh
+import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
-import sp.phone.ui.fragment.BoardSubTabs
+import gov.anzong.androidnga.R
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
+import sp.phone.ui.fragment.BoardSubTabs
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -94,107 +93,89 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * One row of a Miuix topic list. [title] keeps the NGA title styling (colour, bold, italic,
- * underline and the trailing type markers) produced by the classic TopicTitleHelper.
- */
 @Immutable
 class MiuixTopicRow(
-    /** The source item; handed back to the fragment on clicks and deletes. */
     val source: Any,
-    /**
-     * LazyColumn key. Android requires keys to be Bundle-storable, so this is a String, unique
-     * per row of one list.
-     */
     val key: String,
     val title: CharSequence,
     val author: String?,
     val lastReply: String?,
     val replies: String?,
-    /** Shown instead of author/last reply for reply search results. */
     val summary: String? = null,
-    /** Decoded top-level subject length, excluding classic suffix markers; null for replies. */
     val subjectLength: Int? = null,
 ) {
     internal val titleTagRanges = MiuixTitleTagRanges.subjectRanges(title.toString(), subjectLength)
-    /** Author and last replier as shown in the meta row, built once per row. */
     val people: String = listOfNotNull(author, lastReply?.let { "· $it" }).joinToString(" ")
 
-    /** Cached styled title per colour pair; rows are recreated when the adapter data changes. */
     private var styledTitle: AnnotatedString? = null
-    private var styledFor: Long = 0
+    private var styledFor = 0L
 
     internal fun styledTitle(subtle: Color, accent: Color): AnnotatedString {
         val keyValue = subtle.value.toLong() * 31 + accent.value.toLong()
-        val cached = styledTitle
-        if (cached != null && styledFor == keyValue) return cached
-        return title.toAnnotatedString(MiuixTitleColors(subtle, accent)).also {
+        styledTitle?.takeIf { styledFor == keyValue }?.let { return it }
+        return title.toAnnotatedString(subtle, accent).also {
             styledTitle = it
             styledFor = keyValue
         }
     }
 }
 
-/**
- * State that a legacy topic-list fragment pushes into its Miuix page. The fragment keeps
- * loading, paging and click handling; the page only renders and reports gestures back.
- */
 class MiuixTopicListState {
     private val visibleRows = mutableStateListOf<MiuixTopicRow>()
     var rows: List<MiuixTopicRow>
         get() = visibleRows
         set(value) {
-            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            Snapshot.withMutableSnapshot {
                 visibleRows.clear()
                 visibleRows.addAll(value)
             }
         }
 
-    internal fun appendRows(rows: List<MiuixTopicRow>) {
-        visibleRows.addAll(rows)
-    }
+    internal fun appendRows(rows: List<MiuixTopicRow>) { visibleRows.addAll(rows) }
 
-    /** Optional board navigation; searches, caches and other lists leave it empty. */
     var boardTabs by mutableStateOf<List<BoardSubTabs.Tab>>(emptyList())
     var boardSelectedKey by mutableStateOf("")
     var boardOwnerToken by mutableStateOf("")
-
-    /** Title size in sp from the existing topic-title-size preference. */
     var titleSizeSp by mutableFloatStateOf(17f)
     var refreshing by mutableStateOf(false)
     var fabVisible by mutableStateOf(true)
-
-    /** True until the first page arrived (or failed). */
     var initialLoading by mutableStateOf(true)
     var hasNextPage by mutableStateOf(true)
     internal var nextPage by mutableIntStateOf(1)
     var emptyText by mutableStateOf("暂无内容")
-    /** Zero means no load failure; the presenter owns the actual page to retry. */
     var failedPage by mutableIntStateOf(0)
     var appending by mutableStateOf(false)
-
-    /** Capability is independent of whether the bridge supplies a gesture callback. */
     var refreshEnabled by mutableStateOf(true)
     var localEmptyText by mutableStateOf<String?>(null)
-    val canRefresh: Boolean
-        get() = refreshEnabled && localEmptyText == null
-    val canRetry: Boolean
-        get() = canRefresh && failedPage > 0 && !initialLoading && !refreshing && !appending
-
+    val canRefresh: Boolean get() = refreshEnabled && localEmptyText == null
+    val canRetry: Boolean get() = canRefresh && failedPage > 0 && !initialLoading && !refreshing && !appending
     val canLoadNextPage: Boolean
-        get() = canRefresh && hasNextPage && rows.isNotEmpty() && failedPage == 0 &&
-            !initialLoading && !refreshing && !appending
+        get() = canRefresh && hasNextPage && rows.isNotEmpty() && failedPage == 0 && !initialLoading && !refreshing && !appending
 
-    /** Configured by the real deletion host, not inferred from the source row's position. */
     var removalTitle by mutableStateOf("")
     var removalActionText by mutableStateOf("")
-
-    /** Bumped by the fragment to scroll the list back to the top. */
     var scrollToTopRequest by mutableIntStateOf(0)
         private set
 
-    fun requestScrollToTop() {
-        scrollToTopRequest++
+    fun requestScrollToTop() { scrollToTopRequest++ }
+}
+
+/** Shared FAB scroll observer for both Classic and Miuix topic lists. */
+@Composable
+internal fun rememberTopicFabScrollConnection(
+    listState: LazyListState,
+    onScroll: ((consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit)?,
+): NestedScrollConnection {
+    val currentOnScroll by rememberUpdatedState(onScroll)
+    return remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y != 0f) {
+                    currentOnScroll?.invoke(-consumed.y, source == NestedScrollSource.UserInput, !listState.canScrollBackward)
+                }
+                return Offset.Zero
+            }
+        }
     }
 }
 
@@ -207,7 +188,6 @@ internal class TopicPageGate {
     fun tryRequest(tail: MiuixTopicRow?, enabled: Boolean, nextPage: Int): Boolean {
         if (tail == null) requested = null
         if (tail == null || !enabled) return false
-        // Allow one duplicate-only page per visible tail, then wait for a new scroll.
         val sameTail = requested === tail
         if (sameTail && (requestedPage == nextPage || skippedDuplicate)) return false
         skippedDuplicate = sameTail
@@ -217,12 +197,10 @@ internal class TopicPageGate {
     }
 }
 
-/** Callbacks from a Miuix topic-list page to its fragment. */
 class MiuixTopicListCallbacks(
     val onRefresh: (() -> Unit)?,
     val onLoadNextPage: () -> Unit,
     val onClick: (MiuixTopicRow) -> Unit,
-    /** Returns the confirmation message for a long-press delete, or null if not deletable. */
     val deleteConfirmText: ((MiuixTopicRow) -> String?)? = null,
     val onDelete: ((MiuixTopicRow) -> Unit)? = null,
     val onTitleClick: (() -> Unit)? = null,
@@ -230,21 +208,11 @@ class MiuixTopicListCallbacks(
     val fabLongPressRepeat: (() -> Unit)? = null,
     val onScroll: ((consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit)? = null,
     val onBoardTabSelected: ((String, String) -> Unit)? = null,
-    /** Retry the presenter's recorded failed page; never substitute refresh. */
     val onRetry: (() -> Unit)? = null,
 )
 
-private data class PendingTopicRemoval(
-    val row: MiuixTopicRow,
-    val title: String,
-    val message: String,
-    val actionText: String,
-)
+private data class PendingTopicRemoval(val row: MiuixTopicRow, val title: String, val message: String, val actionText: String)
 
-/**
- * Builds the Miuix page that replaces a legacy topic-list fragment view. The classic view is
- * kept (hidden) so ButterKnife bindings, presenters and observers keep working unchanged.
- */
 fun miuixTopicListView(
     classicView: View?,
     activity: Activity,
@@ -253,11 +221,7 @@ fun miuixTopicListView(
 ): View {
     val compose = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent {
-            NgaMiuixTheme {
-                MiuixTopicListPage(activity, state, callbacks)
-            }
-        }
+        setContent { NgaMiuixTheme { MiuixTopicListPage(activity, state, callbacks) } }
     }
     if (classicView == null) return compose
     classicView.visibility = View.GONE
@@ -282,13 +246,12 @@ private fun MiuixTopicListPage(
     fun requestDelete(row: MiuixTopicRow, message: String) {
         pendingDelete = PendingTopicRemoval(row, state.removalTitle, message, state.removalActionText)
     }
+
     val boardKeys = state.boardTabs.map { it.key }
     val boardOwner = state.boardOwnerToken
     val boardSelected = state.boardSelectedKey
     val boardPolicy = remember { BoardSubTabsPagerState() }
-    val pager = rememberPagerState(initialPage = boardKeys.indexOf(boardSelected).coerceAtLeast(0)) {
-        boardKeys.size.coerceAtLeast(1)
-    }
+    val pager = rememberPagerState(initialPage = boardKeys.indexOf(boardSelected).coerceAtLeast(0)) { boardKeys.size.coerceAtLeast(1) }
     var moveJob by remember { mutableStateOf<Job?>(null) }
     var boardTicket by remember { mutableStateOf<BoardSubTabsPagerState.Ticket?>(null) }
     var boardIndicator by remember { mutableStateOf<BoardSubTabsPagerState.Indicator?>(null) }
@@ -296,26 +259,19 @@ private fun MiuixTopicListPage(
     val tabScope = renderedScope?.takeIf { it.ownerToken == boardOwner && it.keys == boardKeys }
     val currentTicket by rememberUpdatedState(boardTicket)
     val currentBoardSelection by rememberUpdatedState(callbacks.onBoardTabSelected)
+
     fun previewBoard(ticket: BoardSubTabsPagerState.Ticket, selectedIndex: Int) {
         boardPolicy.preview(ticket, selectedIndex)?.let { boardIndicator = it }
     }
-    fun commitBoard(ticket: BoardSubTabsPagerState.Ticket, index: Int) {
-        boardPolicy.settled(ticket, index)?.let { selected ->
-            boardIndicator = null
-            pendingDelete = null
-            currentBoardSelection?.invoke(selected.ownerToken, selected.key)
-        }
-    }
-    fun finishBoardIndicator(indicator: BoardSubTabsPagerState.Indicator) {
-        boardPolicy.indicatorSettled(indicator)?.let { selected ->
-            boardIndicator = null
-            pendingDelete = null
-            currentBoardSelection?.invoke(selected.ownerToken, selected.key)
-        }
+    fun commitSelected(selected: BoardSubTabsPagerState.Selection?) {
+        selected ?: return
+        boardIndicator = null
+        pendingDelete = null
+        currentBoardSelection?.invoke(selected.ownerToken, selected.key)
     }
     val indicatorFinished by rememberUpdatedState<(Int, Any?) -> Unit> { index, token ->
         val indicator = token as? BoardSubTabsPagerState.Indicator ?: return@rememberUpdatedState
-        if (indicator.selectedIndex == index) finishBoardIndicator(indicator)
+        if (indicator.selectedIndex == index) commitSelected(boardPolicy.indicatorSettled(indicator))
     }
     fun moveBoard(move: BoardSubTabsPagerState.Move, animate: Boolean) {
         moveJob?.cancel()
@@ -323,9 +279,10 @@ private fun MiuixTopicListPage(
         boardIndicator = boardPolicy.preview(move.ticket, move.index)
         moveJob = scope.launch {
             if (animate) pager.animateScrollToPage(move.index) else pager.scrollToPage(move.index)
-            commitBoard(move.ticket, pager.settledPage)
+            commitSelected(boardPolicy.settled(move.ticket, pager.settledPage))
         }
     }
+
     LaunchedEffect(boardOwner, boardKeys, boardSelected) {
         val alignment = boardPolicy.sync(boardOwner, boardKeys, boardSelected)
         renderedScope = boardPolicy.scope
@@ -333,12 +290,13 @@ private fun MiuixTopicListPage(
     }
     LaunchedEffect(pager, tabScope) {
         pager.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
-                moveJob?.cancel()
-                boardTicket = tabScope?.let { boardPolicy.drag(it, pager.currentPage) }
-                boardIndicator = boardTicket?.let { boardPolicy.preview(it, pager.currentPage) }
-            } else if (interaction is DragInteraction.Cancel) {
-                currentTicket?.let { ticket ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    moveJob?.cancel()
+                    boardTicket = tabScope?.let { boardPolicy.drag(it, pager.currentPage) }
+                    boardIndicator = boardTicket?.let { boardPolicy.preview(it, pager.currentPage) }
+                }
+                is DragInteraction.Cancel -> currentTicket?.let { ticket ->
                     boardPolicy.cancel(ticket)?.let { moveBoard(it, animate = false) }
                         ?: run { boardTicket = null; boardIndicator = null }
                 }
@@ -346,19 +304,17 @@ private fun MiuixTopicListPage(
         }
     }
     LaunchedEffect(pager, boardOwner, boardKeys) {
-        snapshotFlow {
-            Triple(pager.isScrollInProgress, pager.settledPage, pager.currentPage)
-        }.distinctUntilChanged().collect { (moving, settledIndex, previewIndex) ->
-            currentTicket?.let { ticket ->
+        snapshotFlow { Triple(pager.isScrollInProgress, pager.settledPage, pager.currentPage) }
+            .distinctUntilChanged().collect { (moving, settledIndex, previewIndex) ->
+                val ticket = currentTicket ?: return@collect
                 if (moving) {
                     boardPolicy.moving(ticket)
                     previewBoard(ticket, BoardSubTabsPagerState.previewIndex(previewIndex, boardKeys.size))
                 } else {
                     previewBoard(ticket, settledIndex)
-                    commitBoard(ticket, settledIndex)
+                    commitSelected(boardPolicy.settled(ticket, settledIndex))
                 }
             }
-        }
     }
     LaunchedEffect(boardOwner, boardKeys, tabScope) {
         snapshotFlow { pager.currentPage }.distinctUntilChanged().collect { currentIndex ->
@@ -369,6 +325,7 @@ private fun MiuixTopicListPage(
     LaunchedEffect(state.scrollToTopRequest) {
         if (state.scrollToTopRequest > 0) listState.scrollToItem(0)
     }
+
     MiuixPage(
         title = chrome?.title.orEmpty(),
         navIcon = MiuixNavIcon.Back,
@@ -377,37 +334,25 @@ private fun MiuixTopicListPage(
         topBarExtra = {
             if (state.boardTabs.size > 1) {
                 key(boardOwner, boardKeys) {
-                BoardSubTabsBar(
-                    tabs = state.boardTabs,
-                    selectedKey = boardKeys.getOrNull(boardTicket?.target ?: pager.currentPage)
-                        ?: state.boardSelectedKey,
-                    onSelect = { key ->
-                        tabScope?.let { owner -> boardPolicy.click(owner, key) }
-                            ?.let { moveBoard(it, animate = true) }
-                    },
-                    animationToken = boardIndicator,
-                    onAnimationFinished = indicatorFinished,
-                    backgroundBlurred = true,
-                )
+                    BoardSubTabsBar(
+                        tabs = state.boardTabs,
+                        selectedKey = boardKeys.getOrNull(boardTicket?.target ?: pager.currentPage) ?: state.boardSelectedKey,
+                        onSelect = { key -> tabScope?.let { boardPolicy.click(it, key) }?.let { moveBoard(it, animate = true) } },
+                        animationToken = boardIndicator,
+                        onAnimationFinished = indicatorFinished,
+                        backgroundBlurred = true,
+                    )
                 }
             }
         },
         floatingActionButton = {
-            val fab = callbacks.fab
-            if (fab != null) {
-                MiuixSlidingFabVisibility(state.fabVisible) {
-                    MiuixAddButton(onClick = fab, contentDescription = "发帖")
-                }
+            callbacks.fab?.let { fab ->
+                MiuixSlidingFabVisibility(state.fabVisible) { MiuixAddButton(onClick = fab, contentDescription = "发帖") }
             }
         },
         onTitleClick = callbacks.onTitleClick?.let { titleClick ->
-            {
-                scope.launch { listState.scrollToItem(0) }
-                titleClick()
-            }
+            { scope.launch { listState.scrollToItem(0) }; titleClick() }
         },
-        // Compose topic rows only: the page's single sampler already feeds topBarExtra.
-        // Keep MiuixReaderShell's native WebView on its separate capture=false path.
         captureContentForBlur = true,
     ) { page ->
         if (boardKeys.size > 1 && boardOwner.isNotBlank()) {
@@ -416,8 +361,6 @@ private fun MiuixTopicListPage(
                 modifier = Modifier.fillMaxSize(),
                 key = { index -> boardKeys.getOrNull(index) ?: "board-pending" },
             ) { index ->
-                // Only the committed route can display the single adapter snapshot. A page
-                // waiting for header/pager completion must show progress, not a blank surface.
                 if (boardKeys.getOrNull(index) == boardSelected) {
                     TopicListBody(page, state, callbacks, listState, ::requestDelete)
                 } else {
@@ -428,11 +371,10 @@ private fun MiuixTopicListPage(
             TopicListBody(page, state, callbacks, listState, ::requestDelete)
         }
     }
+
     val delete = pendingDelete
     val canDelete = delete != null && state.rows.any { it.key == delete.row.key && it.source === delete.row.source }
-    LaunchedEffect(delete, canDelete) {
-        if (delete != null && !canDelete) pendingDelete = null
-    }
+    LaunchedEffect(delete, canDelete) { if (delete != null && !canDelete) pendingDelete = null }
     MiuixConfirmationDialog(
         show = delete != null,
         title = delete?.title,
@@ -460,8 +402,6 @@ private fun TopicListBody(
     listState: LazyListState,
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
-    // A source change is not a pull gesture. Do not compose refresh or empty/retry content
-    // until the actual first receipt arrives; refreshing=false alone is not a data receipt.
     if (state.initialLoading) {
         MiuixLoading(Modifier.fillMaxSize().padding(page.padding).testTag("topic-source-loading"))
         return
@@ -479,29 +419,19 @@ private fun TopicListBody(
                     actionText = retryText.takeIf { retry != null },
                     onAction = retry?.let { action -> { if (state.canRetry) action() } },
                 )
-
             rows.isEmpty() ->
-                MiuixMessage(
-                    text = state.localEmptyText ?: state.emptyText,
-                    modifier = Modifier.padding(top = page.padding.calculateTopPadding()),
-                )
-
+                MiuixMessage(text = state.localEmptyText ?: state.emptyText, modifier = Modifier.padding(top = page.padding.calculateTopPadding()))
             else -> TopicLazyList(page, state, callbacks, listState, onRequestDelete)
         }
     }
     val refresh = callbacks.onRefresh.takeIf { state.canRefresh }
-    if (refresh == null) {
-        list()
-    } else {
-        MiuixPullToRefresh(
-            page = page,
-            modifier = Modifier.testTag("topic-pull-refresh"),
-            isRefreshing = state.refreshing && !state.initialLoading && !state.appending,
-            onRefresh = refresh,
-        ) {
-            list()
-        }
-    }
+    if (refresh == null) list()
+    else MiuixPullToRefresh(
+        page = page,
+        modifier = Modifier.testTag("topic-pull-refresh"),
+        isRefreshing = state.refreshing && !state.initialLoading && !state.appending,
+        onRefresh = refresh,
+    ) { list() }
 }
 
 @Composable
@@ -512,20 +442,7 @@ private fun TopicLazyList(
     listState: LazyListState,
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
-    val rows = state.rows
-    val fabScroll = remember(callbacks, listState) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                // Actual child consumption only; negative Compose Y means browsing downward.
-                callbacks.onScroll?.invoke(
-                    -consumed.y,
-                    source == NestedScrollSource.UserInput && consumed.y != 0f,
-                    !listState.canScrollBackward,
-                )
-                return Offset.Zero
-            }
-        }
-    }
+    val fabScroll = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
     val loadNextPage by rememberUpdatedState(callbacks.onLoadNextPage)
     LaunchedEffect(listState, state) {
         val pageGate = TopicPageGate()
@@ -539,46 +456,24 @@ private fun TopicLazyList(
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .then(page.scrollModifier)
-            .nestedScroll(fabScroll),
+        modifier = Modifier.fillMaxSize().then(page.scrollModifier).nestedScroll(fabScroll),
         contentPadding = miuixListPadding(page.padding, extraBottom = if (callbacks.fab != null) 96.dp else 12.dp),
     ) {
         item(key = "top-gap") { Box(Modifier.padding(top = 12.dp)) }
         if (state.failedPage == 1 && state.localEmptyText == null) {
-            item(key = "first-load-error") {
-                TopicLoadError(state, callbacks, Modifier.testTag("topic-first-error"))
-            }
+            item(key = "first-load-error") { TopicLoadError(state, callbacks, Modifier.testTag("topic-first-error")) }
         }
-        itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, _ -> "topic" }) { _, row ->
-            // One card per topic, like HyperOS list cards; cards are separated by spacing.
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = MiuixCardHorizontalMargin)
-                    .padding(bottom = 10.dp),
-            ) {
+        itemsIndexed(state.rows, key = { _, row -> row.key }, contentType = { _, _ -> "topic" }) { _, row ->
+            Card(modifier = Modifier.padding(horizontal = MiuixCardHorizontalMargin).padding(bottom = 10.dp)) {
                 val onClick = remember(row, callbacks) { { callbacks.onClick(row) } }
                 val onLongClick: (() -> Unit)? = if (state.removalActionText.isNotEmpty()) {
-                    callbacks.deleteConfirmText?.let { confirm ->
-                        { confirm(row)?.let { onRequestDelete(row, it) }; Unit }
-                    }
+                    callbacks.deleteConfirmText?.let { confirm -> { confirm(row)?.let { onRequestDelete(row, it) }; Unit } }
                 } else null
-                TopicRowContent(
-                    row = row,
-                    titleSizeSp = state.titleSizeSp,
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                )
+                TopicRowContent(row, state.titleSizeSp, onClick, onLongClick)
             }
         }
         item(key = "footer") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 when {
                     state.appending -> InfiniteProgressIndicator(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -592,13 +487,8 @@ private fun TopicLazyList(
     }
 }
 
-/** A bounded list notice: unlike MiuixMessage it must not consume a full page at the footer. */
 @Composable
-private fun TopicLoadError(
-    state: MiuixTopicListState,
-    callbacks: MiuixTopicListCallbacks,
-    modifier: Modifier = Modifier,
-) {
+private fun TopicLoadError(state: MiuixTopicListState, callbacks: MiuixTopicListCallbacks, modifier: Modifier = Modifier) {
     val retry = callbacks.onRetry.takeIf { state.canRetry }
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp),
@@ -610,31 +500,19 @@ private fun TopicLoadError(
             style = MiuixTheme.textStyles.body2,
         )
         if (retry != null) {
-            TextButton(
-                text = stringResource(R.string.btn_reload),
-                onClick = { if (state.canRetry) retry() },
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            TextButton(text = stringResource(R.string.btn_reload), onClick = { if (state.canRetry) retry() }, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
 
 @Composable
-private fun TopicRowContent(
-    row: MiuixTopicRow,
-    titleSizeSp: Float,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)?,
-) {
+private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
     val colors = MiuixTheme.colorScheme
     val summaryColor = colors.onSurfaceVariantSummary
-    val title = row.styledTitle(colors.onSurfaceVariantSummary, colors.primary)
+    val title = row.styledTitle(summaryColor, colors.primary)
     var titleLayout by remember(title, titleSizeSp) { mutableStateOf<TextLayoutResult?>(null) }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
             text = title,
@@ -642,16 +520,12 @@ private fun TopicRowContent(
             color = colors.onSurfaceContainer,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.miuixTitleTagBackgrounds(
-                layout = { titleLayout },
-                ranges = row.titleTagRanges,
-                color = colors.surfaceContainerHighest,
-            ),
+            modifier = Modifier.miuixTitleTagBackgrounds(layout = { titleLayout }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest),
             onTextLayout = { titleLayout = it },
         )
-        if (row.summary != null) {
+        row.summary?.let { summary ->
             Text(
-                text = row.summary,
+                text = summary,
                 style = MiuixTheme.textStyles.body2,
                 color = summaryColor,
                 maxLines = 3,
@@ -659,32 +533,15 @@ private fun TopicRowContent(
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Author and last replier share the start; the reply count is pinned to the end so
-            // counts line up across rows regardless of name lengths.
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (row.author != null) {
                 Icon(NgaMiuixIcons.Person, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
             }
-            MetaText(
-                text = row.people,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp, end = 12.dp),
-            )
-            if (row.replies != null) {
-                // Fixed-width end column: icon and count line up at the right edge in every row.
-                Row(
-                    modifier = Modifier.widthIn(min = 56.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            MetaText(row.people, Modifier.weight(1f).padding(start = 4.dp, end = 12.dp))
+            row.replies?.let { replies ->
+                Row(modifier = Modifier.widthIn(min = 56.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     Icon(NgaMiuixIcons.Reply, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
-                    MetaText(row.replies, Modifier.padding(start = 4.dp))
+                    MetaText(replies, Modifier.padding(start = 4.dp))
                 }
             }
         }
@@ -703,19 +560,10 @@ private fun MetaText(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * Miuix replacements for the classic marker colours of TopicTitleHelper: the board suffix
- * (text_color_disabled, a beige meant for the cream classic background) and the attachment
- * marker (title_orange) become Miuix summary and primary colours. Author-chosen title colours
- * (red, blue, green, silver) keep their meaning and stay as they are.
- */
-private class MiuixTitleColors(val subtle: Color, val accent: Color)
-
 private val ClassicSubtleColors = setOf(0xFFC4BEAE.toInt(), 0xFF6F6F6F.toInt())
 private val ClassicAccentColors = setOf(0xFFA06700.toInt())
 
-/** Converts the classic Spanned title into Compose styles, keeping the NGA title colours. */
-private fun CharSequence.toAnnotatedString(miuix: MiuixTitleColors): AnnotatedString {
+private fun CharSequence.toAnnotatedString(subtle: Color, accent: Color): AnnotatedString {
     val spanned = this as? Spanned ?: return AnnotatedString(toString())
     return buildAnnotatedString {
         append(spanned.toString())
@@ -724,12 +572,11 @@ private fun CharSequence.toAnnotatedString(miuix: MiuixTitleColors): AnnotatedSt
             val end = spanned.getSpanEnd(span)
             if (start < 0 || end <= start) return@forEach
             val style = when (span) {
-                // Search highlights remain on the text layer, above the Miuix tag underlay.
                 is BackgroundColorSpan -> SpanStyle(background = Color(span.backgroundColor))
                 is ForegroundColorSpan -> SpanStyle(
                     color = when (span.foregroundColor) {
-                        in ClassicSubtleColors -> miuix.subtle
-                        in ClassicAccentColors -> miuix.accent
+                        in ClassicSubtleColors -> subtle
+                        in ClassicAccentColors -> accent
                         else -> Color(span.foregroundColor)
                     },
                 )

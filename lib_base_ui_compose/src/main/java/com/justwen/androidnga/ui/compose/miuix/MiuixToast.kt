@@ -27,7 +27,6 @@ object MiuixToast {
     private const val DARK_CONTAINER = 0xFF2D2D2D.toInt()
     private const val DARK_CONTENT = 0xFFE9E9E9.toInt()
 
-    @JvmStatic
     fun show(context: Context, text: CharSequence, longDuration: Boolean = false) {
         val app = context.applicationContext
         val dark = (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

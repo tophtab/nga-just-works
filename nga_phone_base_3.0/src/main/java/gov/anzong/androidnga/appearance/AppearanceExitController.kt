@@ -266,7 +266,6 @@ class AppearanceExitController private constructor(
         private const val EXIT_DEADLINE_MS = 5000L
         private val ALIAS_RETRY_MS = longArrayOf(100L, 400L, 1000L, 2000L)
 
-        @JvmStatic
         fun install(application: Application) {
             if (instance == null) {
                 instance = AppearanceExitController(application)
@@ -274,7 +273,6 @@ class AppearanceExitController private constructor(
         }
 
         /** Called after SharedPreferences has updated memory, outside its listener stack. */
-        @JvmStatic
         fun request() {
             val controller = instance ?: return
             if (controller.scheduled || controller.sequence.isExiting ||

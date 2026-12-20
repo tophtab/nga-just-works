@@ -14,7 +14,6 @@ object ForumNotificationFactory {
     private const val SCRIPT_PREFIX = "window.script_muti_get_var_store="
     private val DIGITS_REGEX = Regex("[0-9]+")
 
-    @JvmStatic
     fun buildRecentReplyList(content: String?): MutableList<RecentReplyInfo> {
         val payload = content?.removePrefix(SCRIPT_PREFIX) ?: return ArrayList()
         val infoList = ArrayList<RecentReplyInfo>()
@@ -36,7 +35,6 @@ object ForumNotificationFactory {
         return infoList
     }
 
-    @JvmStatic
     fun decodeNotificationData(payload: String?): JSONObject? {
         // Legacy JS responses use unquoted numeric keys; keep string-key lookups working.
         return JSON.parseObject(payload, JSONReader.Feature.AllowUnQuotedFieldNames)!!
@@ -63,7 +61,6 @@ object ForumNotificationFactory {
     }
 
     /** Owned badge reads need a strict success boundary; the legacy caller remains unchanged. */
-    @JvmStatic
     fun buildOwnedNotificationList(content: String?): MutableList<NotificationInfo> {
         if (content == null) throw IllegalArgumentException("Missing notification response")
         val payload = content.removePrefix(SCRIPT_PREFIX)
@@ -125,7 +122,6 @@ object ForumNotificationFactory {
         }
     }
 
-    @JvmStatic
     fun buildNotificationList(content: String?): MutableList<NotificationInfo> {
         val payload = content?.removePrefix(SCRIPT_PREFIX) ?: return ArrayList()
         val infoList = ArrayList<NotificationInfo>()

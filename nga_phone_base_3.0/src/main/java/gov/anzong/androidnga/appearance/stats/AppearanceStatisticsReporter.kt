@@ -83,11 +83,11 @@ class AppearanceStatisticsReporter private constructor(application: Application)
             PreferenceKey.KEY_PREDICTIVE_BACK, AutoClearCachePolicy.PREFERENCE_KEY, PreferenceKey.KEY_BOARD_SUB_TABS,
             PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES)
         private var instance: AppearanceStatisticsReporter? = null
-        @JvmStatic fun install(application: Application) {
+        fun install(application: Application) {
             if (instance == null) instance = AppearanceStatisticsReporter(application)
         }
 
-        @JvmStatic fun onEffectiveAppearanceChanged() {
+        fun onEffectiveAppearanceChanged() {
             val current = instance ?: return
             current.main.post { if (current.resumed.isNotEmpty()) current.sampleEffectiveAppearance() }
         }

@@ -1,7 +1,6 @@
 package sp.phone.ai.summary
 
 import sp.phone.ai.AiProfilePrompt
-import java.util.Collections
 
 /** Only the viewed user's bounded, public first-page activity crosses into the AI prompt. */
 class ProfileSummaryInput(
@@ -49,7 +48,6 @@ class ProfileSummaryInput(
 
     fun isEmpty(): Boolean = topics.isEmpty() && replies.isEmpty()
 
-    @JvmOverloads
     fun toPrompt(profilePrompt: AiProfilePrompt = AiProfilePrompt.DEFAULT): String {
         val output = StringBuilder(
             "请根据下方公开论坛样本，分析该用户的兴趣、明确表达的观点和发言方式。" +
@@ -91,20 +89,7 @@ class ProfileSummaryInput(
 
         private val UID_PATTERN = Regex("[1-9][0-9]{0,18}")
 
-        private fun boundedCopy(source: List<Entry?>?): List<Entry> {
-            if (source == null) {
-                return emptyList()
-            }
-            val result = ArrayList<Entry>()
-            for (entry in source) {
-                if (entry != null) {
-                    result.add(entry)
-                    if (result.size == MAX_ITEMS_PER_PAGE) {
-                        break
-                    }
-                }
-            }
-            return Collections.unmodifiableList(result)
-        }
+        private fun boundedCopy(source: List<Entry?>?): List<Entry> =
+            source?.asSequence()?.filterNotNull()?.take(MAX_ITEMS_PER_PAGE)?.toList().orEmpty()
     }
 }

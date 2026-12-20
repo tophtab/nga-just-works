@@ -12,7 +12,6 @@ object CloudServerManager {
 
     private var sCloudServer: ICloudSever? = null
 
-    @JvmStatic
     fun init(context: Context) {
         try {
             BuglyWrapper.init(context)
@@ -30,22 +29,18 @@ object CloudServerManager {
         }
     }
 
-    @JvmStatic
     fun putCrashData(context: Context, key: String?, value: String?) {
         CrashReport.putUserData(context, key, value)
     }
 
-    @JvmStatic
     fun pingBack(context: Context, event: String?) {
         sCloudServer?.pingBack(context, event)
     }
 
-    @JvmStatic
     fun pingBack(context: Context, event: String?, map: Map<String, String>?) {
         sCloudServer?.pingBack(context, event, map)
     }
 
-    @JvmStatic
     fun checkUpgrade() {
     }
 }

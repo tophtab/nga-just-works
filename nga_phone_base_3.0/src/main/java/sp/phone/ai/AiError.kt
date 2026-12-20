@@ -17,7 +17,6 @@ enum class AiError(val message: String) {
     CANCELLED("请求已取消");
 
     companion object {
-        @JvmStatic
         fun forHttpStatus(status: Int): AiError = when {
             status == 401 || status == 403 -> AUTHENTICATION
             status == 404 || (status in 300 until 400) -> ADDRESS

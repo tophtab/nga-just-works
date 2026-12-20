@@ -71,10 +71,8 @@ object MiuixInputDialogHost {
     fun interface TextAction { fun confirm(value: String): Boolean }
     fun interface ReplyAction { fun send(value: String, anonymous: Boolean): Boolean }
 
-    @JvmStatic
     fun isMiuixHost(fragment: Fragment): Boolean = activityIsMiuixHost(fragment.activity)
 
-    @JvmStatic
     fun createGotoView(
         fragment: DialogFragment,
         state: MiuixInputDialogState,
@@ -123,7 +121,6 @@ object MiuixInputDialogHost {
         }
     }
 
-    @JvmStatic
     fun createTextView(
         fragment: DialogFragment,
         state: MiuixInputDialogState,
@@ -138,7 +135,6 @@ object MiuixInputDialogHost {
         }
     }
 
-    @JvmStatic
     fun createReplyView(
         fragment: DialogFragment,
         state: MiuixInputDialogState,
@@ -186,7 +182,6 @@ object MiuixInputDialogHost {
         }
 
     /** Call after Fragment.onStart: view lifecycle owners now exist, unlike inside onCreateView. */
-    @JvmStatic
     fun attach(fragment: DialogFragment, state: MiuixInputDialogState) {
         if (!state.show) {
             state.finishDismiss(Runnable { fragment.dismissAllowingStateLoss() })
@@ -200,7 +195,6 @@ object MiuixInputDialogHost {
         decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    @JvmStatic
     fun detach(view: View?) {
         (view?.parent as? ViewGroup)?.removeView(view)
         (view as? ComposeView)?.disposeComposition()

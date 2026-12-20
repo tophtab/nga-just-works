@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,34 +63,32 @@ import sp.phone.ui.fragment.dialog.ClassicM3DialogCard
 /** Pure Compose AI settings page where [AiConfigStore] owns all persistence. */
 class SettingsAiFragment : BasePreferenceFragment() {
 
-    private val mMainHandler = Handler(Looper.getMainLooper())
-    private val mModelEditorState = AiModelEditorState()
-    private val mProfilePromptEditorState = AiProfilePromptEditorState()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val modelEditorState = AiModelEditorState()
+    private val profilePromptEditorState = AiProfilePromptEditorState()
 
-    private lateinit var mConfigStore: AiConfigStore
-    private lateinit var mClient: AiSummaryClient
-    private var mDialog: ComponentDialog? = null
-    private var mMiuixDialog: MiuixSettingsDialogSpec? = null
-    private var mTestCall: Call? = null
-    private var mModelsCall: Call? = null
-    private var mTestGeneration: Long = 0L
+    private lateinit var configStore: AiConfigStore
+    private lateinit var client: AiSummaryClient
+    private var dialog: ComponentDialog? = null
+    private var miuixDialog: MiuixSettingsDialogSpec? = null
+    private var testCall: Call? = null
+    private var modelsCall: Call? = null
+    private var testGeneration = 0L
 
-    private var mEndpoint: String = ""
-    private var mModel: String = ""
-
-    // Only the unsaved replacement is held in memory. Never put it in a Preference or Bundle.
-    private var mPendingApiKey: String = ""
-    private var mHasSavedConfig: Boolean = false
-    private var mHasChanges: Boolean = false
-    private var mTestEnabled: Boolean = true
-    private var mTestSummary: String? = null
+    private var endpoint = ""
+    private var model = ""
+    private var pendingApiKey = "" // Unsaved replacement only; never put in Preference or Bundle.
+    private var hasSavedConfig = false
+    private var hasChanges = false
+    private var testEnabled = true
+    private var testSummary: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         setHasOptionsMenu(true)
-        mConfigStore = AiConfigStore(requireContext())
-        mClient = AiSummaryClient()
+        configStore = AiConfigStore(requireContext())
+        client = AiSummaryClient()
     }
 
     @Deprecated("Deprecated in Java")
@@ -115,405 +114,264 @@ class SettingsAiFragment : BasePreferenceFragment() {
     }
 
     override fun buildSections(): List<SettingsSection> {
-        val endpointSummary = if (mEndpoint.isEmpty()) {
-            getString(R.string.ai_settings_endpoint_hint)
-        } else {
-            mEndpoint
-        }
         val keySummaryRes = when {
-            mPendingApiKey.isNotEmpty() -> R.string.ai_settings_key_pending
-            mHasSavedConfig -> R.string.ai_settings_key_saved
+            pendingApiKey.isNotEmpty() -> R.string.ai_settings_key_pending
+            hasSavedConfig -> R.string.ai_settings_key_saved
             else -> R.string.ai_settings_key_empty
         }
-        val modelSummary = if (mModel.isEmpty()) {
-            getString(R.string.ai_settings_model_hint)
-        } else {
-            mModel
-        }
-        val promptSummary = getString(profilePromptTitle(mProfilePromptEditorState.getPrompt().style))
+        fun fieldItem(key: String, titleRes: Int, summary: String) =
+            getString(titleRes).let { title -> SettingsItem.Action(key, title, summary) { showFieldEditor(key, title) } }
         return listOf(
             SettingsSection(
                 title = null,
                 items = listOf(
-                    SettingsItem.Action(
-                        key = KEY_ENDPOINT,
-                        title = getString(R.string.ai_settings_endpoint_title),
-                        summary = endpointSummary,
-                        onClick = { showFieldEditor(KEY_ENDPOINT, getString(R.string.ai_settings_endpoint_title)) },
-                    ),
-                    SettingsItem.Action(
-                        key = KEY_API_KEY,
-                        title = getString(R.string.ai_settings_key_title),
-                        summary = getString(keySummaryRes),
-                        onClick = { showFieldEditor(KEY_API_KEY, getString(R.string.ai_settings_key_title)) },
-                    ),
-                    SettingsItem.Action(
-                        key = KEY_MODEL,
-                        title = getString(R.string.ai_settings_model_title),
-                        summary = modelSummary,
-                        onClick = { showFieldEditor(KEY_MODEL, getString(R.string.ai_settings_model_title)) },
-                    ),
-                    SettingsItem.Action(
-                        key = KEY_PROFILE_PROMPT,
-                        title = getString(R.string.ai_settings_profile_prompt_title),
-                        summary = promptSummary,
-                        onClick = {
-                            showFieldEditor(KEY_PROFILE_PROMPT, getString(R.string.ai_settings_profile_prompt_title))
-                        },
-                    ),
-                    SettingsItem.Action(
-                        key = KEY_TEST,
-                        title = getString(R.string.ai_settings_test_title),
-                        summary = mTestSummary,
-                        enabled = mTestEnabled,
-                        onClick = { testConnection() },
-                    ),
+                    fieldItem(KEY_ENDPOINT, R.string.ai_settings_endpoint_title, endpoint.ifEmpty { getString(R.string.ai_settings_endpoint_hint) }),
+                    fieldItem(KEY_API_KEY, R.string.ai_settings_key_title, getString(keySummaryRes)),
+                    fieldItem(KEY_MODEL, R.string.ai_settings_model_title, model.ifEmpty { getString(R.string.ai_settings_model_hint) }),
+                    fieldItem(KEY_PROFILE_PROMPT, R.string.ai_settings_profile_prompt_title, getString(profilePromptTitle(profilePromptEditorState.getPrompt().style))),
+                    SettingsItem.Action(KEY_TEST, getString(R.string.ai_settings_test_title), testSummary, enabled = testEnabled, onClick = ::testConnection),
                 ),
             ),
         )
     }
 
     private fun loadConfiguration() {
-        mEndpoint = ""
-        mModel = ""
-        mPendingApiKey = ""
-        mHasSavedConfig = false
-        mHasChanges = false
-        mModelEditorState.clearModels()
-        mProfilePromptEditorState.reset(AiProfilePrompt.DEFAULT)
+        endpoint = ""; model = ""; pendingApiKey = ""; hasSavedConfig = false; hasChanges = false
+        modelEditorState.clearModels()
+        profilePromptEditorState.reset(AiProfilePrompt.DEFAULT)
         try {
-            val config = mConfigStore.load()
-            mHasSavedConfig = config != null
-            if (config != null) {
-                mEndpoint = config.endpoint
-                mModel = config.model
-                mProfilePromptEditorState.reset(config.profilePrompt)
+            configStore.load()?.let { config ->
+                hasSavedConfig = true
+                endpoint = config.endpoint
+                model = config.model
+                profilePromptEditorState.reset(config.profilePrompt)
             }
-            renderConfiguration()
+            refreshRows()
         } catch (error: AiConfigStore.StorageException) {
-            renderConfiguration()
+            refreshRows()
             ToastUtils.error(error.message)
         }
     }
 
-    private fun renderConfiguration() {
-        refreshRows()
+    private fun fieldHintRes(secret: Boolean): Int = when {
+        !secret -> R.string.ai_settings_endpoint_hint
+        hasSavedConfig || pendingApiKey.isNotEmpty() -> R.string.ai_settings_key_keep_hint
+        else -> R.string.ai_settings_key_hint
     }
 
     private fun showFieldEditor(key: String, title: String) {
         invalidateConnectionTest()
         dismissEditor()
-        if (isMiuixHost(requireActivity()) && showMiuixFieldEditor(key, title)) {
-            return
+        if (isMiuixHost(requireActivity()) && showMiuixFieldEditor(key, title)) return
+        when (key) {
+            KEY_MODEL -> showClassicModelEditor()
+            KEY_PROFILE_PROMPT -> showClassicProfilePromptEditor()
+            else -> showClassicTextEditor(key, title, secret = KEY_API_KEY == key)
         }
-        if (KEY_MODEL == key) {
-            showModelEditor()
-            return
-        }
-        if (KEY_PROFILE_PROMPT == key) {
-            showProfilePromptEditor()
-            return
-        }
-        val secret = KEY_API_KEY == key
-        val hintRes = if (secret) {
-            if (mHasSavedConfig || mPendingApiKey.isNotEmpty()) {
-                R.string.ai_settings_key_keep_hint
-            } else {
-                R.string.ai_settings_key_hint
-            }
-        } else {
-            R.string.ai_settings_endpoint_hint
-        }
+    }
+
+    private fun showClassicDialog(
+        secure: Boolean = false,
+        onDismissExtra: () -> Unit = {},
+        content: @Composable (dismiss: () -> Unit) -> Unit,
+    ): ComponentDialog {
         var dialogRef: ComponentDialog? = null
-        val dialog = ClassicComposeDialogHost.createDialog(
+        val created = ClassicComposeDialogHost.createDialog(
             context = requireContext(),
             softInputResize = true,
             onDismiss = {
-                if (mDialog === dialogRef) {
-                    mDialog = null
+                if (dialog === dialogRef) {
+                    onDismissExtra()
+                    dialog = null
                 }
             },
-        ) { dismiss ->
-            // Transient in-memory draft only; never prefill an API key and never use saved state.
-            var draft by remember { mutableStateOf(if (secret) "" else mEndpoint) }
-            DisposableEffect(Unit) {
-                onDispose { draft = "" }
+            content = content,
+        )
+        dialogRef = created
+        if (secure) created.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog = created
+        created.show()
+        return created
+    }
+
+    private fun showMiuixDialog(request: MiuixSettingsDialogSpec): Boolean {
+        miuixDialog = request
+        if (showSettingsDialog(this, request)) return true
+        request.dismiss()
+        miuixDialog = null
+        return false
+    }
+
+    private fun confirmProfilePrompt(
+        generation: Long,
+        style: AiProfilePrompt.Style,
+        customText: String,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!profilePromptEditorState.isActive(generation)) return false
+        profilePromptEditorState.selectStyle(style)
+        profilePromptEditorState.setCustomText(customText)
+        return try {
+            val previous = profilePromptEditorState.getPrompt()
+            val updated = profilePromptEditorState.confirm()
+            hasChanges = hasChanges || previous != updated
+            refreshRows()
+            true
+        } catch (error: IllegalArgumentException) {
+            onError(error.message.orEmpty())
+            false
+        }
+    }
+
+    private fun startModelDiscovery(generation: Long, isStillOpen: () -> Boolean, onUpdated: () -> Unit) {
+        fun finish(models: List<String>?) {
+            if (!isStillOpen() || !isAdded || !isResumed) return
+            val accepted = if (models == null) modelEditorState.loadFailed(generation) else modelEditorState.modelsLoaded(generation, models)
+            if (accepted) {
+                modelsCall = null
+                onUpdated()
             }
+        }
+        try {
+            modelsCall = client.listModels(endpoint, currentApiKey(), object : AiSummaryClient.ModelsCallback {
+                override fun onSuccess(models: List<String>) { mainHandler.post { finish(models) } }
+                override fun onError(error: AiError) { mainHandler.post { finish(null) } }
+            })
+        } catch (_: Exception) {
+            finish(null)
+        }
+    }
+
+    private fun showMiuixFieldEditor(key: String, title: String): Boolean = when (key) {
+        KEY_MODEL -> showMiuixModelEditor()
+        KEY_PROFILE_PROMPT -> showMiuixProfilePromptEditor()
+        else -> {
+            val secret = KEY_API_KEY == key
+            showMiuixDialog(
+                MiuixSettingsDialogSpec(
+                    title = title,
+                    initialText = if (secret) "" else endpoint,
+                    hint = getString(fieldHintRes(secret)),
+                    secret = secret,
+                    confirmation = { text, _ -> updateField(key, text); miuixDialog = null; true },
+                    onCancel = Runnable { miuixDialog = null },
+                ).apply { uriInput = !secret },
+            )
+        }
+    }
+
+    private fun showMiuixProfilePromptEditor(): Boolean {
+        val generation = profilePromptEditorState.open()
+        val styles = AiProfilePrompt.Style.entries
+        var holder: MiuixSettingsDialogSpec? = null
+        val selectedStyle = profilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST
+        val request = MiuixSettingsDialogSpec(
+            title = getString(R.string.ai_settings_profile_prompt_title),
+            initialText = profilePromptEditorState.getCustomText(),
+            hint = getString(R.string.ai_settings_profile_prompt_hint),
+            multiline = true,
+            options = styles.map { getString(profilePromptTitle(it)) },
+            selectedOption = selectedStyle.ordinal,
+            inputOption = AiProfilePrompt.Style.CUSTOM.ordinal,
+            confirmation = { text, selected ->
+                confirmProfilePrompt(generation, styles[selected], text) { holder?.error = it }
+                    .also { if (it) miuixDialog = null }
+            },
+            onCancel = Runnable {
+                if (profilePromptEditorState.isActive(generation)) profilePromptEditorState.close()
+                if (miuixDialog === holder) miuixDialog = null
+            },
+        )
+        holder = request
+        return showMiuixDialog(request)
+    }
+
+    private fun showMiuixModelEditor(): Boolean {
+        val generation = modelEditorState.open(model)
+        var holder: MiuixSettingsDialogSpec? = null
+        val request = MiuixSettingsDialogSpec(
+            title = getString(R.string.ai_settings_model_title),
+            initialText = modelEditorState.getCustomModel(),
+            hint = getString(R.string.ai_settings_model_hint),
+            confirmation = { text, selected ->
+                val current = holder
+                if (!modelEditorState.isActive(generation) || current == null) false
+                else if (selected == current.inputOption) {
+                    modelEditorState.selectCustom()
+                    modelEditorState.setCustomModel(text)
+                    updateField(KEY_MODEL, modelEditorState.getModel().orEmpty())
+                    miuixDialog = null
+                    true
+                } else if (selected in current.options.indices) {
+                    modelEditorState.selectModel(current.options[selected])
+                    updateField(KEY_MODEL, modelEditorState.getModel().orEmpty())
+                    miuixDialog = null
+                    true
+                } else false
+            },
+            onCancel = Runnable {
+                if (modelEditorState.isActive(generation)) invalidateModelDiscovery()
+                if (miuixDialog === holder) miuixDialog = null
+            },
+        )
+        holder = request
+        request.setOnOptionChange { selected ->
+            if (!modelEditorState.isActive(generation)) return@setOnOptionChange
+            if (selected == request.inputOption) modelEditorState.selectCustom()
+            else if (selected in request.options.indices) modelEditorState.selectModel(request.options[selected])
+        }
+        renderMiuixModelEditor(request)
+        if (!showMiuixDialog(request)) return false
+        startModelDiscovery(generation, { miuixDialog === request && request.show }) { renderMiuixModelEditor(request) }
+        return true
+    }
+
+    private fun renderMiuixModelEditor(request: MiuixSettingsDialogSpec) {
+        val models = modelEditorState.getModels()
+        val statusRes = modelStatusRes(modelEditorState.getLoadStatus())
+        request.updateOptions(
+            models + getString(R.string.ai_settings_model_custom),
+            if (modelEditorState.isCustom()) models.size else models.indexOf(modelEditorState.getModel()),
+            models.size,
+            if (statusRes == 0) "" else getString(statusRes),
+        )
+    }
+
+    private fun showClassicTextEditor(key: String, title: String, secret: Boolean) {
+        val hintRes = fieldHintRes(secret)
+        showClassicDialog(secure = secret) { dismiss ->
+            var draft by remember { mutableStateOf(if (secret) "" else endpoint) }
+            DisposableEffect(Unit) { onDispose { draft = "" } }
             ClassicM3DialogCard(
                 title = title,
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
                 scrollableBody = false,
-                onConfirm = {
-                    val committed = draft
-                    draft = ""
-                    updateField(key, committed)
-                    dismiss()
-                },
-                onDismiss = {
-                    draft = ""
-                    dismiss()
-                },
+                onConfirm = { val committed = draft; draft = ""; updateField(key, committed); dismiss() },
+                onDismiss = { draft = ""; dismiss() },
             ) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text(text = stringResource(hintRes)) },
-                    visualTransformation = if (secret) {
-                        PasswordVisualTransformation()
-                    } else {
-                        VisualTransformation.None
-                    },
-                    keyboardOptions = if (secret) {
-                        KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        )
-                    } else {
-                        KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Done,
-                        )
-                    },
+                    placeholder = { Text(stringResource(hintRes)) },
+                    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                    ),
                 )
             }
         }
-        dialogRef = dialog
-        if (secret) {
-            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-        mDialog = dialog
-        dialog.show()
     }
 
-    private fun showMiuixFieldEditor(key: String, title: String): Boolean {
-        if (KEY_MODEL == key) return showMiuixModelEditor()
-        if (KEY_PROFILE_PROMPT == key) return showMiuixProfilePromptEditor()
-        val secret = KEY_API_KEY == key
-        val hint = if (secret) {
-            if (mHasSavedConfig || mPendingApiKey.isNotEmpty()) {
-                R.string.ai_settings_key_keep_hint
-            } else {
-                R.string.ai_settings_key_hint
-            }
-        } else {
-            R.string.ai_settings_endpoint_hint
-        }
-        val request = MiuixSettingsDialogSpec(
-            title,
-            if (secret) "" else mEndpoint,
-            getString(hint),
-            false,
-            secret,
-            emptyList(),
-            -1,
-            -1,
-            false,
-            { text, _ ->
-                updateField(key, text)
-                mMiuixDialog = null
-                true
-            },
-            Runnable { mMiuixDialog = null },
-        )
-        request.uriInput = !secret
-        mMiuixDialog = request
-        if (showSettingsDialog(this, request)) return true
-        request.dismiss()
-        return false
-    }
-
-    private fun showMiuixProfilePromptEditor(): Boolean {
-        val generation = mProfilePromptEditorState.open()
-        val styles = AiProfilePrompt.Style.values()
-        val titles = styles.map { getString(profilePromptTitle(it)) }
-        var holder: MiuixSettingsDialogSpec? = null
-        val selectedStyle = mProfilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST
-        val request = MiuixSettingsDialogSpec(
-            getString(R.string.ai_settings_profile_prompt_title),
-            mProfilePromptEditorState.getCustomText(),
-            getString(R.string.ai_settings_profile_prompt_hint),
-            true,
-            false,
-            titles,
-            selectedStyle.ordinal,
-            AiProfilePrompt.Style.CUSTOM.ordinal,
-            false,
-            { text, selected ->
-                if (!mProfilePromptEditorState.isActive(generation)) {
-                    false
-                } else {
-                    mProfilePromptEditorState.selectStyle(styles[selected])
-                    mProfilePromptEditorState.setCustomText(text)
-                    try {
-                        val previous = mProfilePromptEditorState.getPrompt()
-                        val updated = mProfilePromptEditorState.confirm()
-                        mHasChanges = mHasChanges || previous != updated
-                        renderConfiguration()
-                        mMiuixDialog = null
-                        true
-                    } catch (error: IllegalArgumentException) {
-                        holder?.error = error.message.orEmpty()
-                        false
-                    }
-                }
-            },
-            Runnable {
-                if (mProfilePromptEditorState.isActive(generation)) {
-                    mProfilePromptEditorState.close()
-                }
-                if (mMiuixDialog === holder) {
-                    mMiuixDialog = null
-                }
-            },
-        )
-        holder = request
-        mMiuixDialog = request
-        if (showSettingsDialog(this, request)) return true
-        request.dismiss()
-        return false
-    }
-
-    private fun showMiuixModelEditor(): Boolean {
-        val generation = mModelEditorState.open(mModel)
-        var holder: MiuixSettingsDialogSpec? = null
-        val request = MiuixSettingsDialogSpec(
-            getString(R.string.ai_settings_model_title),
-            mModelEditorState.getCustomModel(),
-            getString(R.string.ai_settings_model_hint),
-            false,
-            false,
-            emptyList(),
-            -1,
-            -1,
-            false,
-            { text, selected ->
-                if (!mModelEditorState.isActive(generation)) {
-                    false
-                } else {
-                    val current = holder
-                    if (current == null) {
-                        false
-                    } else if (selected == current.inputOption) {
-                        mModelEditorState.selectCustom()
-                        mModelEditorState.setCustomModel(text)
-                        updateField(KEY_MODEL, mModelEditorState.getModel().orEmpty())
-                        mMiuixDialog = null
-                        true
-                    } else if (selected >= 0 && selected < current.options.size) {
-                        mModelEditorState.selectModel(current.options[selected])
-                        updateField(KEY_MODEL, mModelEditorState.getModel().orEmpty())
-                        mMiuixDialog = null
-                        true
-                    } else {
-                        false
-                    }
-                }
-            },
-            Runnable {
-                if (mModelEditorState.isActive(generation)) {
-                    invalidateModelDiscovery()
-                }
-                if (mMiuixDialog === holder) {
-                    mMiuixDialog = null
-                }
-            },
-        )
-        holder = request
-        request.setOnOptionChange { selected ->
-            if (mModelEditorState.isActive(generation)) {
-                if (selected == request.inputOption) {
-                    mModelEditorState.selectCustom()
-                } else if (selected >= 0 && selected < request.options.size) {
-                    mModelEditorState.selectModel(request.options[selected])
-                }
-            }
-        }
-        renderMiuixModelEditor(request)
-        mMiuixDialog = request
-        if (!showSettingsDialog(this, request)) {
-            request.dismiss()
-            return false
-        }
-        try {
-            mModelsCall = mClient.listModels(
-                mEndpoint,
-                currentApiKey(),
-                object : AiSummaryClient.ModelsCallback {
-                    override fun onSuccess(models: List<String>) {
-                        mMainHandler.post { finishMiuixModelDiscovery(generation, request, models) }
-                    }
-
-                    override fun onError(error: AiError) {
-                        mMainHandler.post { finishMiuixModelDiscovery(generation, request, null) }
-                    }
-                },
-            )
-        } catch (_: AiConfigStore.StorageException) {
-            finishMiuixModelDiscovery(generation, request, null)
-        } catch (_: RuntimeException) {
-            finishMiuixModelDiscovery(generation, request, null)
-        }
-        return true
-    }
-
-    private fun renderMiuixModelEditor(request: MiuixSettingsDialogSpec) {
-        val models = mModelEditorState.getModels()
-        val titles = ArrayList(models)
-        titles.add(getString(R.string.ai_settings_model_custom))
-        val statusRes = when (mModelEditorState.getLoadStatus()) {
-            AiModelEditorState.LoadStatus.LOADING -> R.string.ai_settings_models_loading
-            AiModelEditorState.LoadStatus.EMPTY -> R.string.ai_settings_models_empty
-            AiModelEditorState.LoadStatus.FAILED -> R.string.ai_settings_models_failed
-            AiModelEditorState.LoadStatus.READY -> 0
-        }
-        request.updateOptions(
-            titles,
-            if (mModelEditorState.isCustom()) models.size else models.indexOf(mModelEditorState.getModel()),
-            models.size,
-            if (statusRes == 0) "" else getString(statusRes),
-        )
-    }
-
-    private fun finishMiuixModelDiscovery(
-        generation: Long,
-        request: MiuixSettingsDialogSpec,
-        models: List<String>?,
-    ) {
-        if (mMiuixDialog !== request || !request.show || !isAdded || !isResumed) return
-        val accepted = if (models == null) {
-            mModelEditorState.loadFailed(generation)
-        } else {
-            mModelEditorState.modelsLoaded(generation, models)
-        }
-        if (accepted) {
-            mModelsCall = null
-            renderMiuixModelEditor(request)
-        }
-    }
-
-    private fun showProfilePromptEditor() {
-        val generation = mProfilePromptEditorState.open()
-        val styles = AiProfilePrompt.Style.values()
-        var dialogRef: ComponentDialog? = null
-        val dialog = ClassicComposeDialogHost.createDialog(
-            context = requireContext(),
-            softInputResize = true,
-            onDismiss = {
-                if (mDialog === dialogRef) {
-                    mProfilePromptEditorState.close()
-                    mDialog = null
-                }
-            },
-        ) { dismiss ->
-            var selectedStyle by remember {
-                mutableStateOf(mProfilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST)
-            }
-            var customText by remember { mutableStateOf(mProfilePromptEditorState.getCustomText()) }
+    private fun showClassicProfilePromptEditor() {
+        val generation = profilePromptEditorState.open()
+        showClassicDialog(onDismissExtra = { profilePromptEditorState.close() }) { dismiss ->
+            var selectedStyle by remember { mutableStateOf(profilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST) }
+            var customText by remember { mutableStateOf(profilePromptEditorState.getCustomText()) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
 
             ClassicM3DialogCard(
@@ -521,119 +379,59 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
                 onConfirm = {
-                    if (mProfilePromptEditorState.isActive(generation)) {
-                        mProfilePromptEditorState.selectStyle(selectedStyle)
-                        mProfilePromptEditorState.setCustomText(customText)
-                        try {
-                            val previous = mProfilePromptEditorState.getPrompt()
-                            val updated = mProfilePromptEditorState.confirm()
-                            mHasChanges = mHasChanges || previous != updated
-                            renderConfiguration()
-                            dismiss()
-                        } catch (error: IllegalArgumentException) {
-                            errorMessage = error.message
-                            ToastUtils.error(error.message)
-                        }
-                    }
+                    val ok = confirmProfilePrompt(generation, selectedStyle, customText) { errorMessage = it; ToastUtils.error(it) }
+                    if (ok) dismiss()
                 },
                 onDismiss = dismiss,
             ) {
-                styles.forEach { style ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (mProfilePromptEditorState.isActive(generation)) {
-                                    selectedStyle = style
-                                    errorMessage = null
-                                    mProfilePromptEditorState.selectStyle(style)
-                                }
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = selectedStyle == style,
-                            onClick = {
-                                if (mProfilePromptEditorState.isActive(generation)) {
-                                    selectedStyle = style
-                                    errorMessage = null
-                                    mProfilePromptEditorState.selectStyle(style)
-                                }
-                            },
-                        )
-                        Text(
-                            text = stringResource(profilePromptTitle(style)),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                AiProfilePrompt.Style.entries.forEach { style ->
+                    RadioOptionRow(stringResource(profilePromptTitle(style)), selectedStyle == style) {
+                        if (profilePromptEditorState.isActive(generation)) {
+                            selectedStyle = style; errorMessage = null; profilePromptEditorState.selectStyle(style)
+                        }
                     }
                 }
                 if (selectedStyle == AiProfilePrompt.Style.CUSTOM) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = customText,
                         onValueChange = { value ->
-                            customText = value
-                            errorMessage = null
-                            if (mProfilePromptEditorState.isActive(generation)) {
-                                mProfilePromptEditorState.setCustomText(value)
-                            }
+                            customText = value; errorMessage = null
+                            if (profilePromptEditorState.isActive(generation)) profilePromptEditorState.setCustomText(value)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 4,
                         maxLines = 8,
                         isError = errorMessage != null,
-                        placeholder = { Text(text = stringResource(R.string.ai_settings_profile_prompt_hint)) },
-                        supportingText = errorMessage?.let { err -> { Text(text = err) } },
+                        placeholder = { Text(stringResource(R.string.ai_settings_profile_prompt_hint)) },
+                        supportingText = errorMessage?.let { err -> { Text(err) } },
                     )
                 }
             }
         }
-        dialogRef = dialog
-        mDialog = dialog
-        dialog.show()
     }
 
-    private fun showModelEditor() {
-        val generation = mModelEditorState.open(mModel)
-        val modelsState = mutableStateOf(mModelEditorState.getModels())
-        val loadStatusState = mutableStateOf(mModelEditorState.getLoadStatus())
-        val isCustomState = mutableStateOf(mModelEditorState.isCustom())
-        val selectedModelState = mutableStateOf(
-            if (mModelEditorState.isCustom()) null else mModelEditorState.getModel(),
-        )
-        var dialogRef: ComponentDialog? = null
+    private fun showClassicModelEditor() {
+        val generation = modelEditorState.open(model)
+        val modelsState = mutableStateOf(modelEditorState.getModels())
+        val loadStatusState = mutableStateOf(modelEditorState.getLoadStatus())
+        val isCustomState = mutableStateOf(modelEditorState.isCustom())
+        val selectedModelState = mutableStateOf(if (modelEditorState.isCustom()) null else modelEditorState.getModel())
 
         fun syncModelUi() {
-            modelsState.value = mModelEditorState.getModels()
-            loadStatusState.value = mModelEditorState.getLoadStatus()
-            isCustomState.value = mModelEditorState.isCustom()
-            selectedModelState.value = if (mModelEditorState.isCustom()) null else mModelEditorState.getModel()
+            modelsState.value = modelEditorState.getModels()
+            loadStatusState.value = modelEditorState.getLoadStatus()
+            isCustomState.value = modelEditorState.isCustom()
+            selectedModelState.value = if (modelEditorState.isCustom()) null else modelEditorState.getModel()
         }
 
-        val dialog = ClassicComposeDialogHost.createDialog(
-            context = requireContext(),
-            softInputResize = true,
-            onDismiss = {
-                if (mDialog === dialogRef) {
-                    invalidateModelDiscovery()
-                    mDialog = null
-                }
-            },
-        ) { dismiss ->
+        val created = showClassicDialog(onDismissExtra = ::invalidateModelDiscovery) { dismiss ->
             val models by modelsState
             val loadStatus by loadStatusState
             val isCustom by isCustomState
             val selectedModel by selectedModelState
-            var customText by remember { mutableStateOf(mModelEditorState.getCustomModel()) }
-
-            val statusRes = when (loadStatus) {
-                AiModelEditorState.LoadStatus.LOADING -> R.string.ai_settings_models_loading
-                AiModelEditorState.LoadStatus.EMPTY -> R.string.ai_settings_models_empty
-                AiModelEditorState.LoadStatus.FAILED -> R.string.ai_settings_models_failed
-                AiModelEditorState.LoadStatus.READY -> 0
-            }
+            var customText by remember { mutableStateOf(modelEditorState.getCustomModel()) }
+            val statusRes = modelStatusRes(loadStatus)
 
             ClassicM3DialogCard(
                 title = stringResource(R.string.ai_settings_model_title),
@@ -641,9 +439,7 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 dismissText = stringResource(android.R.string.cancel),
                 scrollableBody = false,
                 onConfirm = {
-                    if (mModelEditorState.isActive(generation)) {
-                        updateField(KEY_MODEL, mModelEditorState.getModel().orEmpty())
-                    }
+                    if (modelEditorState.isActive(generation)) updateField(KEY_MODEL, modelEditorState.getModel().orEmpty())
                     dismiss()
                 },
                 onDismiss = dismiss,
@@ -656,203 +452,78 @@ class SettingsAiFragment : BasePreferenceFragment() {
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 240.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    models.forEach { model ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (mModelEditorState.isActive(generation)) {
-                                        mModelEditorState.selectModel(model)
-                                        syncModelUi()
-                                    }
-                                }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = !isCustom && selectedModel == model,
-                                onClick = {
-                                    if (mModelEditorState.isActive(generation)) {
-                                        mModelEditorState.selectModel(model)
-                                        syncModelUi()
-                                    }
-                                },
-                            )
-                            Text(
-                                text = model,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    models.forEach { item ->
+                        RadioOptionRow(item, !isCustom && selectedModel == item, compact = true) {
+                            if (modelEditorState.isActive(generation)) { modelEditorState.selectModel(item); syncModelUi() }
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (mModelEditorState.isActive(generation)) {
-                                    mModelEditorState.selectCustom()
-                                    syncModelUi()
-                                }
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = isCustom,
-                            onClick = {
-                                if (mModelEditorState.isActive(generation)) {
-                                    mModelEditorState.selectCustom()
-                                    syncModelUi()
-                                }
-                            },
-                        )
-                        Text(
-                            text = stringResource(R.string.ai_settings_model_custom),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                    RadioOptionRow(stringResource(R.string.ai_settings_model_custom), isCustom, compact = true) {
+                        if (modelEditorState.isActive(generation)) { modelEditorState.selectCustom(); syncModelUi() }
                     }
                 }
                 if (isCustom) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = customText,
                         onValueChange = { value ->
                             customText = value
-                            if (mModelEditorState.isActive(generation)) {
-                                mModelEditorState.setCustomModel(value)
-                            }
+                            if (modelEditorState.isActive(generation)) modelEditorState.setCustomModel(value)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text(text = stringResource(R.string.ai_settings_model_hint)) },
-                        keyboardOptions = KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done,
-                        ),
+                        placeholder = { Text(stringResource(R.string.ai_settings_model_hint)) },
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     )
                 }
             }
         }
-        dialogRef = dialog
-        mDialog = dialog
-        dialog.show()
-
-        try {
-            mModelsCall = mClient.listModels(
-                mEndpoint,
-                currentApiKey(),
-                object : AiSummaryClient.ModelsCallback {
-                    override fun onSuccess(models: List<String>) {
-                        mMainHandler.post { finishModelDiscovery(generation, dialog, models, ::syncModelUi) }
-                    }
-
-                    override fun onError(error: AiError) {
-                        mMainHandler.post { finishModelDiscovery(generation, dialog, null, ::syncModelUi) }
-                    }
-                },
-            )
-        } catch (_: AiConfigStore.StorageException) {
-            finishModelDiscovery(generation, dialog, null, ::syncModelUi)
-        } catch (_: RuntimeException) {
-            finishModelDiscovery(generation, dialog, null, ::syncModelUi)
-        }
-    }
-
-    private fun finishModelDiscovery(
-        generation: Long,
-        dialog: ComponentDialog,
-        models: List<String>?,
-        render: () -> Unit,
-    ) {
-        if (mDialog !== dialog || !isAdded || !isResumed) {
-            return
-        }
-        val accepted = if (models == null) {
-            mModelEditorState.loadFailed(generation)
-        } else {
-            mModelEditorState.modelsLoaded(generation, models)
-        }
-        if (accepted) {
-            mModelsCall = null
-            render()
-        }
+        startModelDiscovery(generation, { dialog === created }, ::syncModelUi)
     }
 
     private fun invalidateModelDiscovery() {
-        mModelEditorState.close()
-        mModelsCall?.cancel()
-        mModelsCall = null
+        modelEditorState.close()
+        modelsCall?.cancel()
+        modelsCall = null
     }
 
     private fun updateField(key: String, value: String) {
         invalidateConnectionTest()
         invalidateModelDiscovery()
         when (key) {
-            KEY_API_KEY -> {
-                // An empty editor retains the current Key, including an unsaved replacement.
-                if (value.trim().isNotEmpty()) {
-                    if (mPendingApiKey != value) {
-                        mModelEditorState.clearModels()
-                    }
-                    mPendingApiKey = value
-                    mHasChanges = true
-                }
+            KEY_API_KEY -> if (value.trim().isNotEmpty()) {
+                if (pendingApiKey != value) modelEditorState.clearModels()
+                pendingApiKey = value
+                hasChanges = true
             }
             KEY_ENDPOINT -> {
-                if (mEndpoint != value) {
-                    mModelEditorState.clearModels()
-                }
-                mHasChanges = mHasChanges || mEndpoint != value
-                mEndpoint = value
+                if (endpoint != value) modelEditorState.clearModels()
+                hasChanges = hasChanges || endpoint != value
+                endpoint = value
             }
             KEY_MODEL -> {
-                mHasChanges = mHasChanges || mModel != value
-                mModel = value
+                hasChanges = hasChanges || model != value
+                model = value
             }
         }
-        renderConfiguration()
+        refreshRows()
     }
 
-    @Throws(AiConfigStore.StorageException::class)
-    private fun currentConfiguration(): AiConfig {
-        return AiConfig(mEndpoint, currentApiKey(), mModel, mProfilePromptEditorState.getPrompt())
-    }
-
-    @Throws(AiConfigStore.StorageException::class)
-    private fun currentApiKey(): String {
-        var apiKey = mPendingApiKey
-        if (apiKey.isEmpty()) {
-            val savedConfig = mConfigStore.load()
-            if (savedConfig != null) {
-                apiKey = savedConfig.apiKey
-            }
-        }
-        return apiKey
-    }
+    private fun currentConfiguration() = AiConfig(endpoint, currentApiKey(), model, profilePromptEditorState.getPrompt())
+    private fun currentApiKey() = pendingApiKey.ifEmpty { configStore.load()?.apiKey.orEmpty() }
 
     private fun saveConfiguration() {
         invalidateConnectionTest()
         dismissEditor()
         try {
             val config = currentConfiguration()
-            mConfigStore.save(config)
-            mEndpoint = config.endpoint
-            mModel = config.model
-            mPendingApiKey = ""
-            mHasSavedConfig = true
-            mHasChanges = false
-            renderConfiguration()
+            configStore.save(config)
+            endpoint = config.endpoint; model = config.model; pendingApiKey = ""
+            hasSavedConfig = true; hasChanges = false
+            refreshRows()
             ToastUtils.success(R.string.ai_settings_saved)
-        } catch (error: AiConfigStore.StorageException) {
-            ToastUtils.error(error.message)
-        } catch (error: IllegalArgumentException) {
+        } catch (error: Exception) {
+            if (error !is AiConfigStore.StorageException && error !is IllegalArgumentException) throw error
             ToastUtils.error(error.message)
         }
     }
@@ -862,104 +533,68 @@ class SettingsAiFragment : BasePreferenceFragment() {
         dismissEditor()
         val config = try {
             currentConfiguration()
-        } catch (error: AiConfigStore.StorageException) {
-            mTestSummary = error.message
-            refreshRows()
-            ToastUtils.error(error.message)
-            return
-        } catch (error: IllegalArgumentException) {
-            mTestSummary = error.message
+        } catch (error: Exception) {
+            if (error !is AiConfigStore.StorageException && error !is IllegalArgumentException) throw error
+            testSummary = error.message
             refreshRows()
             ToastUtils.error(error.message)
             return
         }
-        val generation = mTestGeneration
-        mTestEnabled = false
-        mTestSummary = getString(R.string.ai_settings_testing)
+        val generation = testGeneration
+        testEnabled = false
+        testSummary = getString(R.string.ai_settings_testing)
         refreshRows()
         try {
-            mTestCall = mClient.testConnection(
-                config,
-                object : AiSummaryClient.Callback {
-                    override fun onSuccess(text: String) {
-                        // Connection tests never display the service's raw response.
-                        mMainHandler.post { finishConnectionTest(generation, null) }
-                    }
-
-                    override fun onError(error: AiError) {
-                        mMainHandler.post { finishConnectionTest(generation, error.message) }
-                    }
-                },
-            )
+            testCall = client.testConnection(config, object : AiSummaryClient.Callback {
+                override fun onSuccess(text: String) { mainHandler.post { finishConnectionTest(generation, null) } }
+                override fun onError(error: AiError) { mainHandler.post { finishConnectionTest(generation, error.message) } }
+            })
         } catch (_: RuntimeException) {
             finishConnectionTest(generation, getString(R.string.ai_settings_test_failed))
         }
     }
 
     private fun finishConnectionTest(generation: Long, errorMessage: String?) {
-        if (generation != mTestGeneration || !isAdded || !isResumed) {
-            return
-        }
-        mTestCall = null
-        mTestEnabled = true
+        if (generation != testGeneration || !isAdded || !isResumed) return
+        testCall = null
+        testEnabled = true
         if (errorMessage != null) {
-            mTestSummary = errorMessage
+            testSummary = errorMessage
             refreshRows()
             ToastUtils.error(errorMessage)
         } else {
-            val message = if (mHasChanges || !mHasSavedConfig) {
-                R.string.ai_settings_test_success_unsaved
-            } else {
-                R.string.ai_settings_test_success
-            }
-            mTestSummary = getString(message)
+            val message = if (hasChanges || !hasSavedConfig) R.string.ai_settings_test_success_unsaved else R.string.ai_settings_test_success
+            testSummary = getString(message)
             refreshRows()
             ToastUtils.success(message)
         }
     }
 
     private fun invalidateConnectionTest() {
-        mTestGeneration++
-        mTestCall?.cancel()
-        mTestCall = null
-        mTestEnabled = true
-        mTestSummary = null
+        testGeneration++
+        testCall?.cancel()
+        testCall = null
+        testEnabled = true
+        testSummary = null
         refreshRows()
     }
 
     private fun dismissEditor() {
         invalidateModelDiscovery()
-        mProfilePromptEditorState.close()
-        val miuixDialog = mMiuixDialog
-        if (miuixDialog != null) {
-            mMiuixDialog = null
-            dismissSettingsDialog(this, miuixDialog)
-        }
-        val dialog = mDialog
-        if (dialog != null) {
-            mDialog = null
-            dialog.dismiss()
-        }
+        profilePromptEditorState.close()
+        miuixDialog?.let { miuixDialog = null; dismissSettingsDialog(this, it) }
+        dialog?.let { dialog = null; it.dismiss() }
     }
 
-    override fun onResume() {
-        super.onResume()
-        setTitle(getString(R.string.ai_settings_title))
-    }
-
-    override fun onPause() {
-        invalidateConnectionTest()
-        dismissEditor()
-        super.onPause()
-    }
-
+    override fun onResume() { super.onResume(); setTitle(getString(R.string.ai_settings_title)) }
+    override fun onPause() { invalidateConnectionTest(); dismissEditor(); super.onPause() }
     override fun onDestroyView() {
         invalidateConnectionTest()
         dismissEditor()
-        mPendingApiKey = ""
-        mModelEditorState.clearModels()
-        mProfilePromptEditorState.reset(AiProfilePrompt.DEFAULT)
-        mMainHandler.removeCallbacksAndMessages(null)
+        pendingApiKey = ""
+        modelEditorState.clearModels()
+        profilePromptEditorState.reset(AiProfilePrompt.DEFAULT)
+        mainHandler.removeCallbacksAndMessages(null)
         super.onDestroyView()
     }
 
@@ -970,12 +605,10 @@ class SettingsAiFragment : BasePreferenceFragment() {
         private const val KEY_PROFILE_PROMPT = "ai_settings_profile_prompt"
         private const val KEY_TEST = "ai_settings_test"
 
-        @JvmStatic
         fun open(context: Context) {
-            val intent = Intent(context, LauncherSubActivity::class.java)
-            intent.putExtra("fragment", SettingsAiFragment::class.java.name)
-            if (context !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = Intent(context, LauncherSubActivity::class.java).apply {
+                putExtra("fragment", SettingsAiFragment::class.java.name)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         }
@@ -985,5 +618,27 @@ class SettingsAiFragment : BasePreferenceFragment() {
             AiProfilePrompt.Style.DETAILED -> R.string.ai_settings_profile_prompt_detailed
             AiProfilePrompt.Style.CUSTOM -> R.string.ai_settings_profile_prompt_custom
         }
+
+        private fun modelStatusRes(status: AiModelEditorState.LoadStatus): Int = when (status) {
+            AiModelEditorState.LoadStatus.LOADING -> R.string.ai_settings_models_loading
+            AiModelEditorState.LoadStatus.EMPTY -> R.string.ai_settings_models_empty
+            AiModelEditorState.LoadStatus.FAILED -> R.string.ai_settings_models_failed
+            AiModelEditorState.LoadStatus.READY -> 0
+        }
+    }
+}
+
+@Composable
+private fun RadioOptionRow(label: String, selected: Boolean, compact: Boolean = false, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = if (compact) 2.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Text(
+            text = label,
+            style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }

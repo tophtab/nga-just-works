@@ -159,7 +159,6 @@ class ProfileRequestQueue(
     companion object {
         const val REQUEST_INTERVAL_MILLIS = 500L
 
-        @JvmStatic
         fun shared(): ProfileRequestQueue = Shared.INSTANCE
     }
 }

@@ -12,7 +12,6 @@ import sp.phone.mvp.model.thread.ArticleReaderState
 import sp.phone.mvp.model.thread.ArticleRequestKey
 import sp.phone.param.ArticleListParam
 import sp.phone.ui.reply.ArticleReplyNavigation
-import java.util.Collections
 
 /**
  * @author yangyihang
@@ -21,66 +20,51 @@ open class ArticleShareViewModel : ViewModel() {
 
     val replyNavigation: ArticleReplyNavigation = ArticleReplyNavigation()
 
-    private var mReaderSession: ArticleReaderSession? = null
-    private val mReaderState = MutableStateFlow<ArticleReaderState?>(null)
-
-    private val mRefreshPage = MutableStateFlow<Int?>(null)
-    private val mCachePage = MutableStateFlow<Int?>(null)
-    private val mTopicOwner = MutableStateFlow<String?>(null)
-    private val mPrefetchPages = MutableStateFlow<List<Int>>(emptyList())
+    private var _readerSession: ArticleReaderSession? = null
+    private val _readerState = MutableStateFlow<ArticleReaderState?>(null)
+    private val _refreshPage = MutableStateFlow<Int?>(null)
+    private val _cachePage = MutableStateFlow<Int?>(null)
+    private val _topicOwner = MutableStateFlow<String?>(null)
+    private val _prefetchPages = MutableStateFlow<List<Int>>(emptyList())
 
     val readerSession: ArticleReaderSession
-        get() = checkNotNull(mReaderSession) { "Reader session not initialized" }
+        get() = checkNotNull(_readerSession) { "Reader session not initialized" }
 
-    val readerState: StateFlow<ArticleReaderState?> = mReaderState.asStateFlow()
-
-    val refreshPage: MutableStateFlow<Int?>
-        get() = mRefreshPage
-
-    val cachePage: MutableStateFlow<Int?>
-        get() = mCachePage
-
-    val topicOwner: StateFlow<String?> = mTopicOwner.asStateFlow()
-
-    val prefetchPages: StateFlow<List<Int>> = mPrefetchPages.asStateFlow()
+    val readerState: StateFlow<ArticleReaderState?> = _readerState.asStateFlow()
+    val refreshPage: MutableStateFlow<Int?> get() = _refreshPage
+    val cachePage: MutableStateFlow<Int?> get() = _cachePage
+    val topicOwner: StateFlow<String?> = _topicOwner.asStateFlow()
+    val prefetchPages: StateFlow<List<Int>> = _prefetchPages.asStateFlow()
 
     fun initializeReader(param: ArticleListParam): ArticleReaderSession {
         val query = ArticleQuery.from(param)
-        val existing = mReaderSession
-        if (existing == null || existing.state().query != query) {
-            resetReader(param)
-        }
+        val existing = _readerSession
+        if (existing == null || existing.state().query != query) resetReader(param)
         return readerSession
     }
 
     /** New launch, including the same query. Remove old Fragments before publishing this state. */
     fun resetReader(param: ArticleListParam) {
-        val generation = mReaderSession?.let { it.state().generation + 1 } ?: 1L
-        mReaderSession = ArticleReaderSession(ArticleQuery.from(param), param.page, generation)
-        mTopicOwner.value = null
-        mRefreshPage.value = null
-        mCachePage.value = null
+        val generation = _readerSession?.let { it.state().generation + 1 } ?: 1L
+        _readerSession = ArticleReaderSession(ArticleQuery.from(param), param.page, generation)
+        _topicOwner.value = null
+        _refreshPage.value = null
+        _cachePage.value = null
         publishReaderState()
     }
 
     /** Disabled replies are consumed here, never mistaken for a single-page refresh fallback. */
     fun handleReplySuccess(tid: Int, page: Int, refreshEnabled: Boolean) {
-        val session = mReaderSession
-        if (!refreshEnabled || tid <= 0 || session == null || session.state().query.tid != tid) {
-            return
-        }
-        if (!refreshAfterReply(tid)) {
-            setRefreshPage(page)
-        }
+        val session = _readerSession
+        if (!refreshEnabled || tid <= 0 || session == null || session.state().query.tid != tid) return
+        if (!refreshAfterReply(tid)) setRefreshPage(page)
     }
 
     fun refreshAfterReply(tid: Int): Boolean {
-        val session = mReaderSession ?: return false
-        if (!session.invalidatePagesForReply(tid)) {
-            return false
-        }
-        mRefreshPage.value = null
-        mCachePage.value = null
+        val session = _readerSession ?: return false
+        if (!session.invalidatePagesForReply(tid)) return false
+        _refreshPage.value = null
+        _cachePage.value = null
         publishReaderState()
         return true
     }
@@ -91,58 +75,30 @@ open class ArticleShareViewModel : ViewModel() {
         owner: String?,
         origin: String,
         page: Int,
-    ): Boolean {
-        val changed = readerSession.ensureEnvironment(fingerprint, enabled, owner, origin, page)
-        if (changed) {
-            publishReaderState()
-        }
-        return changed
-    }
+    ): Boolean = readerSession.ensureEnvironment(fingerprint, enabled, owner, origin, page)
+        .also { if (it) publishReaderState() }
 
-    fun adoptPage(key: ArticleRequestKey, data: ThreadData, foreground: Boolean): Int {
-        val result = readerSession.adopt(key, data, foreground)
-        if (result != 0) {
-            publishReaderState()
-        }
-        return result
-    }
+    fun adoptPage(key: ArticleRequestKey, data: ThreadData, foreground: Boolean): Int =
+        readerSession.adopt(key, data, foreground).also { if (it != 0) publishReaderState() }
 
     fun setPendingAnchor(anchor: ArticleAnchor) {
         readerSession.setAnchor(anchor)
         publishReaderState()
     }
 
-    fun selectPage(page: Int) {
-        readerSession.select(page)
-    }
+    fun selectPage(page: Int) = readerSession.select(page)
 
     private fun publishReaderState() {
-        val previous = mReaderState.value
+        val previous = _readerState.value
         val state = readerSession.state()
         if (previous == null || previous.generation != state.generation || !state.canPrefetch()) {
-            setPrefetchPages(Collections.emptyList())
+            setPrefetchPages(emptyList())
         }
-        mReaderState.value = state
+        _readerState.value = state
     }
 
-    fun setRefreshPage(refreshPage: Int) {
-        mRefreshPage.value = refreshPage
-    }
-
-    fun setCachePage(cachePage: Int) {
-        mCachePage.value = cachePage
-    }
-
-    fun setTopicOwner(owner: String?) {
-        mTopicOwner.value = owner
-    }
-
-    fun setPrefetchPages(prefetchPages: List<Int>?) {
-        val snapshot = if (prefetchPages == null) {
-            ArrayList()
-        } else {
-            ArrayList(prefetchPages)
-        }
-        mPrefetchPages.value = Collections.unmodifiableList(snapshot)
-    }
+    fun setRefreshPage(refreshPage: Int) { _refreshPage.value = refreshPage }
+    fun setCachePage(cachePage: Int) { _cachePage.value = cachePage }
+    fun setTopicOwner(owner: String?) { _topicOwner.value = owner }
+    fun setPrefetchPages(prefetchPages: List<Int>?) { _prefetchPages.value = prefetchPages?.toList().orEmpty() }
 }

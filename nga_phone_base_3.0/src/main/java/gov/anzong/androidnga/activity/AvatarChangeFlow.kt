@@ -9,7 +9,6 @@ import gov.anzong.androidnga.R
 object AvatarChangeFlow {
     private const val TAG = "avatar_change_picker"
 
-    @JvmStatic
     fun start(activity: FragmentActivity?, onSuccess: Runnable?) {
         start(activity, onSuccess, null)
     }
@@ -19,7 +18,6 @@ object AvatarChangeFlow {
     }
 
     // The retired Activity shim needs a completion callback for cancellation/failure as well.
-    @JvmStatic
     fun start(activity: FragmentActivity?, onSuccess: Runnable?, onFinished: Runnable?) {
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
             finish(onFinished)

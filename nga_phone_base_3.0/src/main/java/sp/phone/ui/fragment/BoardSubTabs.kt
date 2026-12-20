@@ -13,18 +13,16 @@ object BoardSubTabs {
      * The top strip (and its drag ordering) is on by default; turning it off keeps the
      * original menu-only sub-board entry.
      */
-    @JvmStatic
     fun isEnabled(): Boolean = PreferenceUtils.getData(PreferenceKey.KEY_BOARD_SUB_TABS, true)
 
     class Tab(
-        @JvmField val key: String,
-        @JvmField val title: String,
-        @JvmField val fid: Int,
-        @JvmField val stid: Int,
-        @JvmField val boardHead: String?
+        val key: String,
+        val title: String,
+        val fid: Int,
+        val stid: Int,
+        val boardHead: String?
     )
 
-    @JvmStatic
     fun routeKey(param: TopicListParam): String {
         var route = if (param.stid != 0) "stid=${param.stid}" else "fid=${param.fid}"
         val fidGroup = param.fidGroup
@@ -41,7 +39,6 @@ object BoardSubTabs {
         return route
     }
 
-    @JvmStatic
     fun build(home: TopicListParam, boards: List<SubBoard?>?): List<Tab> {
         val tabs = ArrayList<Tab>()
         val homeKey = routeKey(home)
@@ -69,7 +66,6 @@ object BoardSubTabs {
         return Collections.unmodifiableList(tabs)
     }
 
-    @JvmStatic
     fun selectedIndex(tabs: List<Tab>, key: String?): Int {
         for (i in tabs.indices) {
             if (tabs[i].key == key) return i
@@ -77,7 +73,6 @@ object BoardSubTabs {
         return 0
     }
 
-    @JvmStatic
     fun request(home: TopicListParam, selected: Tab): TopicListParam {
         if (routeKey(home) == selected.key) return home.clone() as TopicListParam
         val request = TopicListParam()

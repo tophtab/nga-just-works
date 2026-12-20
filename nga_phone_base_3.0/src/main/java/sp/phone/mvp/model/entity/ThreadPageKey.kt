@@ -32,7 +32,6 @@ class ThreadPageKey private constructor(info: ThreadPageInfo) {
     override fun hashCode(): Int = Objects.hash(tid, pid, cached, cacheTid, owner, layoutId)
 
     companion object {
-        @JvmStatic
         fun from(info: ThreadPageInfo): ThreadPageKey = ThreadPageKey(Objects.requireNonNull(info))
     }
 }

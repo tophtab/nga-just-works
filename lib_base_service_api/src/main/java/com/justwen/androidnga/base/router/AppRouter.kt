@@ -27,40 +27,32 @@ object AppRouter {
     private val routes = ConcurrentHashMap<String, Class<out Activity>>()
     private val interceptors = CopyOnWriteArrayList<RouteInterceptor>()
 
-    @JvmStatic
     fun init(context: Context) {
         appContext = context.applicationContext ?: context
     }
 
-    @JvmStatic
     fun register(path: String, activityClass: Class<out Activity>) {
         routes[path] = activityClass
     }
 
-    @JvmStatic
     fun addInterceptor(interceptor: RouteInterceptor) {
         if (!interceptors.contains(interceptor)) {
             interceptors.add(interceptor)
         }
     }
 
-    @JvmStatic
     fun clearInterceptors() {
         interceptors.clear()
     }
 
-    @JvmStatic
     fun resolve(path: String): Class<out Activity>? = routes[path]
 
-    @JvmStatic
     fun build(path: String): RouteRequest = RouteRequest(path)
 
-    @JvmStatic
     fun navigation(path: String) {
         build(path).navigation()
     }
 
-    @JvmStatic
     fun navigation(context: Context?, path: String) {
         build(path).navigation(context)
     }

@@ -27,7 +27,6 @@ import sp.phone.common.UserManagerImpl
  */
 object AppRouterRegistry {
 
-    @JvmStatic
     fun init(application: Application) {
         AppRouter.init(application)
 

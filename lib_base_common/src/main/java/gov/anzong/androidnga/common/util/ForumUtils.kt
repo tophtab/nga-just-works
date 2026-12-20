@@ -11,7 +11,6 @@ import gov.anzong.androidnga.common.R
 object ForumUtils {
 
     @Suppress("DEPRECATION")
-    @JvmStatic
     fun getAvailableDomain(): String {
         val context = ContextUtils.getContext()
         val sp = context.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
@@ -20,7 +19,6 @@ object ForumUtils {
     }
 
     @Suppress("DEPRECATION")
-    @JvmStatic
     fun getAvailableDomainNoHttp(): String {
         val context = ContextUtils.getContext()
         val sp = context.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
@@ -32,7 +30,6 @@ object ForumUtils {
      * @param statusCode
      * @return 返回子板块是否被订阅
      */
-    @JvmStatic
     fun isBoardSubscribed(statusCode: Int): Boolean {
         // 3,810 返回false
         return statusCode == 7

@@ -14,13 +14,13 @@ object LegacyArticleCacheArchive {
     private val filePath = Regex("cache/([1-9][0-9]{0,9})/([1-9][0-9]{0,9})\\.json")
     private val directoryPath = Regex("cache(?:/([1-9][0-9]{0,9}))?/")
 
-    @JvmStatic fun isAllowedPath(name: String, directory: Boolean): Boolean {
+    fun isAllowedPath(name: String, directory: Boolean): Boolean {
         val match = (if (directory) directoryPath else filePath).matchEntire(name) ?: return false
         return match.groupValues.drop(1).all { it.isEmpty() || it.toIntOrNull()?.let { n -> n > 0 } == true }
     }
 
     /** Export the same validated legacy entries the reader lists; omit temporary files and owned roots. */
-    @JvmStatic fun exportArchive(filesDir: File, output: OutputStream): Int {
+    fun exportArchive(filesDir: File, output: OutputStream): Int {
         val store = ArticleCacheStore(filesDir)
         var count = 0
         ZipOutputStream(output).use { zip ->
@@ -39,7 +39,7 @@ object LegacyArticleCacheArchive {
         return count
     }
 
-    @JvmStatic fun importArchive(input: InputStream, filesDir: File): Int {
+    fun importArchive(input: InputStream, filesDir: File): Int {
         val root = filesDir.canonicalFile
         val staging = File(root, ".legacy-cache-import-${UUID.randomUUID()}")
         if (!staging.mkdir()) throw IOException("Cannot stage cache import")

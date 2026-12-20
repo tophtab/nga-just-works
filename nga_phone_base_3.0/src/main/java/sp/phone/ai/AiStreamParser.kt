@@ -104,7 +104,6 @@ internal class AiStreamParser private constructor(listener: AiResponseParser.Pro
         // Matches the shared JSON decoder's character bound; transport and channel limits differ.
         const val MAX_EVENT_CHARS: Int = 512 * 1024
 
-        @JvmStatic
         @Throws(IOException::class, AiResponseParser.InvalidResponseException::class)
         fun read(input: InputStream, listener: AiResponseParser.ProgressListener): String {
             val parser = AiStreamParser(listener)

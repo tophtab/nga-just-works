@@ -19,7 +19,6 @@ import sp.phone.util.StringUtils
 
 /** Adapts protocol data to the retained Java models; all display policy stays in the app. */
 internal object ReadThreadLegacyMapper {
-    @JvmStatic
     fun map(wire: ReadThreadWire, raw: String, strict: Boolean,
             renderer: ArticleRowRenderer, blacklist: ArticleBlacklist, fallbacks: ReadThreadBeanFallbacks): ThreadData {
         val prefix = NgaImageHost.attachmentsPrefix(wire.attachmentBaseView.value)

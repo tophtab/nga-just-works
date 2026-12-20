@@ -153,7 +153,6 @@ class SettingsActivity : BaseActivity() {
     }
 
     companion object {
-        @JvmField
         var sRecreated: Boolean = false
     }
 }

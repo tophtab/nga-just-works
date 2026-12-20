@@ -14,16 +14,13 @@ object Utils {
 
     private const val DOMAIN = "bbs.ngacn.cc"
 
-    @JvmStatic
     fun getNGAHost(): String = "${ForumUtils.getAvailableDomain()}/"
 
-    @JvmStatic
     fun getNGADomain(): String = DOMAIN
 
     /**
      * 保存图片成功后，更新系统图库
      */
-    @JvmStatic
     fun updateSystemGallery(context: Context?, file: File?) {
         if (context == null || file == null) return
         try { // 其次把文件插入到系统图库

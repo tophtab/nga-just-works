@@ -2,7 +2,7 @@ package gov.anzong.androidnga.ui.topic
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CancellationException
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -192,15 +192,9 @@ class TopicListViewModel(
         val expectedSource = currentParam?.let(::cloneParam)
 
         coroutineScope.launch {
-            val result = try {
-                withContext(ioDispatcher) {
-                    repository.removeFavoriteTopic(info)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                TopicRepoResult.Failure("移出收藏失败，请检查网络后重试")
-            }
+            val result = suspendRunCatching {
+                withContext(ioDispatcher) { repository.removeFavoriteTopic(info) }
+            }.getOrElse { TopicRepoResult.Failure("移出收藏失败，请检查网络后重试") }
 
             if (!isRemovalCurrent(expectedAccount, expectedSource)) return@launch
             handleRemovalResult(info, result)
@@ -213,15 +207,9 @@ class TopicListViewModel(
         val expectedSource = currentParam?.let(::cloneParam)
 
         coroutineScope.launch {
-            val result = try {
-                withContext(ioDispatcher) {
-                    repository.removeCacheTopic(info, owner)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                TopicRepoResult.Failure("删除失败！")
-            }
+            val result = suspendRunCatching {
+                withContext(ioDispatcher) { repository.removeCacheTopic(info, owner) }
+            }.getOrElse { TopicRepoResult.Failure("删除失败！") }
 
             if (!isRemovalCurrent(expectedAccount, expectedSource)) return@launch
             handleRemovalResult(info, result)
@@ -276,36 +264,22 @@ class TopicListViewModel(
     private suspend fun fetchFirstPage(
         param: TopicListParam,
         accountOwner: Any?,
-    ): TopicRepoResult<TopicListInfo> = try {
-        when {
-            param.loadCache -> withContext(ioDispatcher) {
-                repository.loadCache(resolveCacheOwner(accountOwner))
-            }
-            param.twentyfour == 1 -> withContext(ioDispatcher) {
-                repository.loadTwentyFourList(param, HOT_FETCH_PAGES)
-            }
-            else -> withContext(ioDispatcher) {
-                repository.loadTopicList(1, param)
+    ): TopicRepoResult<TopicListInfo> = suspendRunCatching {
+        withContext(ioDispatcher) {
+            when {
+                param.loadCache -> repository.loadCache(resolveCacheOwner(accountOwner))
+                param.twentyfour == 1 -> repository.loadTwentyFourList(param, HOT_FETCH_PAGES)
+                else -> repository.loadTopicList(1, param)
             }
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        TopicRepoResult.Failure(e.message.orEmpty())
-    }
+    }.getOrElse { TopicRepoResult.Failure(it.message.orEmpty()) }
 
     private suspend fun fetchNetworkPage(
         page: Int,
         param: TopicListParam,
-    ): TopicRepoResult<TopicListInfo> = try {
-        withContext(ioDispatcher) {
-            repository.loadTopicList(page, param)
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        TopicRepoResult.Failure(e.message.orEmpty())
-    }
+    ): TopicRepoResult<TopicListInfo> = suspendRunCatching {
+        withContext(ioDispatcher) { repository.loadTopicList(page, param) }
+    }.getOrElse { TopicRepoResult.Failure(it.message.orEmpty()) }
 
     private fun applyFirstPage(param: TopicListParam, rawPageInfo: TopicListInfo) {
         val pageInfo = if (param.twentyfour == 1) replaceHotRanking(rawPageInfo) else rawPageInfo

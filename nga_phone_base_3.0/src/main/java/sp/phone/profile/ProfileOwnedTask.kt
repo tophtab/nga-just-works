@@ -97,7 +97,6 @@ class ProfileOwnedTask(
             .readTimeout(20, TimeUnit.SECONDS)
             .build()
 
-        @JvmStatic
         fun buildRequest(origin: String?, uid: String?, credential: String?): Request? {
             val base = ProfileDataCache.normalizeOrigin(origin)
             if (base == null || !ProfileDataCache.validUid(uid) || !validCredential(credential)) {
@@ -144,7 +143,6 @@ class ProfileOwnedTask(
         }
 
         /** Parse only the established USER.PROFILE fields; raw response bytes leave scope immediately. */
-        @JvmStatic
         fun parse(body: String?): ProfileData? {
             val envelope = ProfileEnvelopeParser.parse(body)
             val data = envelope?.getJSONObject("data")

@@ -11,7 +11,6 @@ class ProfileActionOwner private constructor(user: User?) {
     override fun toString(): String = "ProfileActionOwner(redacted)"
 
     companion object {
-        @JvmStatic
         fun capture(user: User?): ProfileActionOwner = ProfileActionOwner(user)
     }
 }

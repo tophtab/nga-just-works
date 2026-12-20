@@ -17,22 +17,18 @@ object ThreadUtils {
     @Volatile
     private var sThreadPoolExecutor: ThreadPoolExecutor? = null
 
-    @JvmStatic
     fun isMainThread(): Boolean {
         return Thread.currentThread() === Looper.getMainLooper().thread
     }
 
-    @JvmStatic
     fun postOnMainThread(runnable: Runnable) {
         postOnMainThreadDelay(runnable, 0)
     }
 
-    @JvmStatic
     fun postOnMainThreadDelay(runnable: Runnable, delay: Long) {
         sHandler.postDelayed(runnable, delay)
     }
 
-    @JvmStatic
     fun runOnMainThread(runnable: Runnable) {
         if (isMainThread()) {
             runnable.run()
@@ -41,17 +37,14 @@ object ThreadUtils {
         }
     }
 
-    @JvmStatic
     fun hasRunnable(runnable: Runnable): Boolean {
         return sHandler.hasCallbacks(runnable)
     }
 
-    @JvmStatic
     fun removeRunnable(runnable: Runnable) {
         sHandler.removeCallbacks(runnable)
     }
 
-    @JvmStatic
     fun postOnSubThread(runnable: Runnable) {
         var executor = sThreadPoolExecutor
         if (executor == null) {

@@ -21,7 +21,6 @@ internal class ReadThreadBeanFallbacks private constructor(
             "formattedHtmlData", "mFormattedHtmlData", "imageUrls", "mImageUrlList", "presentation",
             "fromClientModel", "from_client_model")
 
-        @JvmStatic
         fun decode(data: JSONObject, strict: Boolean): ReadThreadBeanFallbacks {
             val rows = linkedMapOf<String, ThreadRowInfo>()
             val invalid = linkedSetOf<String>()

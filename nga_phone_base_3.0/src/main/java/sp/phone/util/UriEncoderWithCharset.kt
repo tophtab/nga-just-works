@@ -10,7 +10,6 @@ object UriEncoderWithCharset {
     private const val NOT_FOUND = -1
     private val HEX_DIGITS = "0123456789ABCDEF".toCharArray()
 
-    @JvmStatic
     fun encode(s: String?, allow: String?, charset: String?): String? {
         if (s == null) return null
 

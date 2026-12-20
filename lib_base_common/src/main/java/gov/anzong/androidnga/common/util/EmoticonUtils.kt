@@ -8,12 +8,10 @@ import org.apache.commons.io.FilenameUtils
 object EmoticonUtils {
 
     /** Article CSS applies the user's width setting only to the two AC families. */
-    @JvmStatic
     fun usesConfiguredWidth(assetPath: String?): Boolean {
         return assetPath != null && (assetPath.startsWith("ac/") || assetPath.startsWith("a2/"))
     }
 
-    @JvmField
     val EMOTICON_LABEL: Array<Array<String>> = arrayOf(
         arrayOf("ac", "AC娘"),
         arrayOf("a2", "新版AC娘"),
@@ -23,7 +21,6 @@ object EmoticonUtils {
         arrayOf("dt", "外域三人组"),
     )
 
-    @JvmField
     val EMOTICON_URL: Array<Array<Array<String>>> = arrayOf(
         arrayOf(
             arrayOf("blink", "ac0.png"),
@@ -286,7 +283,6 @@ object EmoticonUtils {
      * Resolves a BBCode category/name to its bundled asset path, or null if unknown.
      * Uses the built-in tuples, never the user's display-order indices or URL lookup.
      */
-    @JvmStatic
     fun resolveAssetPath(category: String?, name: String?): String? {
         for (c in EMOTICON_LABEL.indices) {
             if (EMOTICON_LABEL[c][0] == category) {
@@ -301,7 +297,6 @@ object EmoticonUtils {
         return null
     }
 
-    @JvmStatic
     fun getPathByURI(uri: String?): String? {
         for (category in EMOTICON_URL.indices) {
             for (index in EMOTICON_URL[category].indices) {
@@ -322,7 +317,6 @@ object EmoticonUtils {
      *
      * @return 分类下标越界时返回空数组
      */
-    @JvmStatic
     fun getFileNames(category: Int): Array<String> {
         if (category < 0 || category >= EMOTICON_URL.size) {
             return emptyArray()

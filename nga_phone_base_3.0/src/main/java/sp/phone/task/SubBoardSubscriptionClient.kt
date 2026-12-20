@@ -96,7 +96,7 @@ class SubBoardSubscriptionClient(
     }
 
     /** Safe display/throwable text. Raw request, response and credential-bearing causes stay out. */
-    class Failure(@JvmField val kind: Kind) : RuntimeException(message(kind)) {
+    class Failure(val kind: Kind) : RuntimeException(message(kind)) {
         companion object {
             private fun message(kind: Kind): String = when (kind) {
                 Kind.AUTH -> "登录状态无效，请确认当前账号后重新登录。"
@@ -190,7 +190,6 @@ class SubBoardSubscriptionClient(
             override fun writeTo(sink: BufferedSink) {}
         }
 
-        @JvmStatic
         fun newClient(): OkHttpClient {
             // Fresh defaults keep the existing timeout budget, without inheriting any shared hooks.
             return OkHttpClient.Builder()
@@ -214,7 +213,6 @@ class SubBoardSubscriptionClient(
             }
         }
 
-        @JvmStatic
         fun failure(error: Throwable?, possibleSend: Boolean): Failure {
             if (error is Failure) {
                 if (error.kind != Kind.PROTOCOL || !possibleSend) return error
@@ -271,7 +269,6 @@ class SubBoardSubscriptionClient(
             return "ngaPassportUid=$uid; ngaPassportCid=$cid"
         }
 
-        @JvmStatic
         @Throws(IOException::class)
         fun decode(response: Response): String {
             val body = response.body

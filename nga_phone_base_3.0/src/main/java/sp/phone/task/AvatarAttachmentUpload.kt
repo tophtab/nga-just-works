@@ -181,7 +181,6 @@ internal class AvatarAttachmentUpload(
             }
         }
 
-        @JvmStatic
         fun pictureUrl(response: String?): String? {
             val data = dataOf(response)
             if (data == null || data["url"] !is String) return null

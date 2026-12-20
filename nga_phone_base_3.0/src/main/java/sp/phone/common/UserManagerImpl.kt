@@ -102,7 +102,6 @@ class UserManagerImpl private constructor() : UserManager {
     }
 
     companion object {
-        @JvmStatic
         fun getInstance(): UserManagerImpl = SingletonHolder.sInstance
     }
 }

@@ -6,7 +6,7 @@ import com.alibaba.fastjson2.JSONReader
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.activity.AvatarImageInput
 import gov.anzong.androidnga.common.base.JavaBean
-import kotlinx.coroutines.CancellationException
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,12 +15,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
-import java.util.Arrays
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.BooleanSupplier
 
 /** Upload precisely the confirmed preview. No legacy URL entry or external image host. */
-class AvatarFileUploadTask @JvmOverloads constructor(
+class AvatarFileUploadTask(
     private val notifier: onFileUploaded,
     private val uri: Uri?,
     prepared: AvatarImageInput.Prepared,
@@ -49,24 +48,18 @@ class AvatarFileUploadTask @JvmOverloads constructor(
     fun execute() {
         if (!started.compareAndSet(false, true)) return
         if (cancelled.get()) {
-            Arrays.fill(snapshot, 0.toByte())
+            snapshot.fill(0)
             return
         }
         val launched = scope.launch {
             val result = try {
-                withContext(ioDispatcher) {
-                    try {
+                suspendRunCatching {
+                    withContext(ioDispatcher) {
                         if (mayContinue()) transport.send(snapshot) else null
-                    } finally {
-                        Arrays.fill(snapshot, 0.toByte())
                     }
-                }
-            } catch (e: CancellationException) {
-                Arrays.fill(snapshot, 0.toByte())
-                throw e
-            } catch (_: Exception) {
-                Arrays.fill(snapshot, 0.toByte())
-                null
+                }.getOrNull()
+            } finally {
+                snapshot.fill(0)
             }
             if (cancelled.get()) return@launch
             if (result != null && mayContinue()) {
@@ -80,7 +73,7 @@ class AvatarFileUploadTask @JvmOverloads constructor(
             launched.cancel()
         }
         launched.invokeOnCompletion {
-            Arrays.fill(snapshot, 0.toByte())
+            snapshot.fill(0)
             if (activeJob === launched) {
                 activeJob = null
             }
@@ -95,7 +88,7 @@ class AvatarFileUploadTask @JvmOverloads constructor(
         if (current != null) {
             current.cancel()
         } else {
-            Arrays.fill(snapshot, 0.toByte())
+            snapshot.fill(0)
         }
     }
 
@@ -117,7 +110,6 @@ class AvatarFileUploadTask @JvmOverloads constructor(
 
     companion object {
         /** Keep this external endpoint's envelope independent of NGA attachment responses. */
-        @JvmStatic
         fun decodeUploadResponse(payload: String?): NonameUploadResponse? =
             JSON.parseObject(
                 payload,

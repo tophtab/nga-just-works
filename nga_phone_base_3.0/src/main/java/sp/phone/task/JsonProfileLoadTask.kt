@@ -26,16 +26,15 @@ open class JsonProfileLoadTask(
         fun get(
             url: String,
             headers: Map<String, String>,
-            mapper: TaskCoroutineBridge.Mapper<ProfileData>,
-            onSuccess: TaskCoroutineBridge.ValueCallback<ProfileData>,
-            onError: TaskCoroutineBridge.ErrorCallback,
+            mapper: (String) -> ProfileData,
+            onSuccess: (ProfileData) -> Unit,
+            onError: (Throwable) -> Unit,
         ): CancelHandle?
     }
 
     private var mActiveRequest: CancelHandle? = null
     private var mCancelled = false
 
-    @JvmOverloads
     constructor(callback: OnHttpCallBack<ProfileData>, quiet: Boolean = false) : this(
         callback,
         quiet,
@@ -45,7 +44,6 @@ open class JsonProfileLoadTask(
         },
     )
 
-    @JvmOverloads
     fun execute(url: String?, host: String? = Utils.getNGAHost()) {
         cancelActive()
         mCancelled = false
@@ -55,9 +53,9 @@ open class JsonProfileLoadTask(
         mActiveRequest = mTransport.get(
             requestUrl,
             headers,
-            TaskCoroutineBridge.Mapper(::parseJsonPage),
-            TaskCoroutineBridge.ValueCallback { data -> finish(data, null) },
-            TaskCoroutineBridge.ErrorCallback { throwable -> finish(null, throwable) },
+            ::parseJsonPage,
+            { data -> finish(data, null) },
+            { throwable -> finish(null, throwable) },
         )
     }
 

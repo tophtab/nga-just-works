@@ -8,7 +8,6 @@ class AiProfilePrompt(style: Style?, customText: String?) {
         CUSTOM("custom");
 
         companion object {
-            @JvmStatic
             fun fromId(id: String?): Style {
                 for (style in entries) {
                     if (style.id == id) {
@@ -66,7 +65,6 @@ class AiProfilePrompt(style: Style?, customText: String?) {
     companion object {
         const val MAX_CUSTOM_PROMPT_CHARS: Int = 8192
 
-        @JvmField
         val DEFAULT: AiProfilePrompt = AiProfilePrompt(Style.FORUM_ROAST, "")
 
         private const val FORUM_ROAST_INSTRUCTIONS =

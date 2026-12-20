@@ -4,13 +4,10 @@ import gov.anzong.androidnga.common.util.NgaImageHost
 
 open class HtmlData(var rawData: String?) : Cloneable {
 
-    @JvmField
     var uid: String? = null
 
-    @JvmField
     var pid: String? = null
 
-    @JvmField
     var tid: String? = null
 
     var isInBackList: Boolean = false
@@ -74,7 +71,6 @@ open class HtmlData(var rawData: String?) : Cloneable {
     }
 
     companion object {
-        @JvmStatic
         fun create(rawData: String?, host: String?): HtmlData {
             val htmlData = HtmlData(rawData)
             htmlData.setNGAHost(host)

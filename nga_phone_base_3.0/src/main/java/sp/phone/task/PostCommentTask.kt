@@ -5,7 +5,7 @@ import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONObject
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.common.util.NLog
-import kotlinx.coroutines.CancellationException
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +20,7 @@ import sp.phone.util.StringUtils
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
-open class PostCommentTask @JvmOverloads constructor(
+open class PostCommentTask(
     private val fid: Int,
     private val pid: Int,
     private val tid: Int,
@@ -47,15 +47,9 @@ open class PostCommentTask @JvmOverloads constructor(
         if (params.isEmpty() || cancelled.get() || !started.compareAndSet(false, true)) return
         val rawComment = params[0]
         val launched = scope.launch {
-            val result = try {
-                withContext(ioDispatcher) {
-                    postComment(rawComment)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
+            val result = suspendRunCatching {
+                withContext(ioDispatcher) { postComment(rawComment) }
+            }.getOrNull()
             if (cancelled.get()) return@launch
             if (success) {
                 NLog.i("TSG", "DS")
@@ -73,7 +67,6 @@ open class PostCommentTask @JvmOverloads constructor(
         }
     }
 
-    @JvmOverloads
     fun cancel(mayInterruptIfRunning: Boolean = true): Boolean {
         val newlyCancelled = cancelled.compareAndSet(false, true)
         val current = activeJob
@@ -131,11 +124,10 @@ open class PostCommentTask @JvmOverloads constructor(
     }
 
     class Response private constructor(
-        @JvmField val message: String,
-        @JvmField val success: Boolean,
+        val message: String,
+        val success: Boolean,
     ) {
         companion object {
-            @JvmStatic
             fun decode(html: String?): Response {
                 val js = StringUtils.getStringBetween(
                     html,

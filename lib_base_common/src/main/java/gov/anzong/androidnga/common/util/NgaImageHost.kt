@@ -73,7 +73,6 @@ object NgaImageHost {
      * 任何异常都回退到 [DEFAULT_BASE_URL]：本方法会被 `lib_core` 的解码器调用，
      * 而那些解码器在纯 JVM 单测里跑得到，彼时没有 Android 环境。
      */
-    @JvmStatic
     fun attachmentBaseUrl(): String {
         val prefix = attachmentsPrefix()
         return prefix.substring(0, prefix.length - ATTACHMENTS_PATH.length)
@@ -85,8 +84,6 @@ object NgaImageHost {
      * 只有自动模式会读取 [serverAttachmentBaseView]；手动模式始终以用户选择为准。
      * 服务端值只参与本次调用，不会写入缓存或偏好设置。
      */
-    @JvmStatic
-    @JvmOverloads
     fun attachmentsPrefix(serverAttachmentBaseView: String? = null): String {
         val selection = getPreferenceSelection()
         return resolveAttachmentsPrefix(
@@ -97,13 +94,11 @@ object NgaImageHost {
     }
 
     /** 「图片域名」相关设置变更后调用，让下次取值重新解析。 */
-    @JvmStatic
     fun invalidate() {
         sCachedPreferenceSelection = null
     }
 
     /** 不依赖 Android 的模式解析入口，供契约测试锁定完整决策矩阵。 */
-    @JvmStatic
     fun resolveAttachmentsPrefix(
         mode: Int,
         customBaseUrl: String?,
@@ -185,7 +180,6 @@ object NgaImageHost {
      *
      * @return 形如 `https://img.nga.cn` 的 base url；输入空白或非法时返回 `null`
      */
-    @JvmStatic
     fun sanitizeBaseUrlInput(raw: String?): String? {
         if (raw == null) {
             return null
@@ -230,7 +224,6 @@ object NgaImageHost {
      * 与自定义输入不同，服务端字段只接受空路径、根路径或 `/attachments`，并拒绝
      * query/fragment，避免把其他资源基址误解释成附件主机。
      */
-    @JvmStatic
     fun sanitizeServerAttachmentBaseView(raw: String?): String? {
         if (raw == null) {
             return null
@@ -292,7 +285,6 @@ object NgaImageHost {
      * 只改协议与主机名，路径、查询串、`.thumb.jpg` 等画质后缀原样保留。
      * 附件路径走当前所选图片域名，其余路径保留原编号只换域名后缀（见类注释）。
      */
-    @JvmStatic
     fun normalizeLegacyHosts(content: String?): String? {
         return normalizeLegacyHosts(content, attachmentsPrefix())
     }
@@ -301,7 +293,6 @@ object NgaImageHost {
      * 使用调用方提供的页面级附件前缀归一化历史图床地址。
      * 非附件路径仍保留原 `img` 编号，只迁移到 `.nga.cn`。
      */
-    @JvmStatic
     fun normalizeLegacyHosts(content: String?, attachmentsPrefix: String?): String? {
         if (content.isNullOrEmpty()) {
             return content

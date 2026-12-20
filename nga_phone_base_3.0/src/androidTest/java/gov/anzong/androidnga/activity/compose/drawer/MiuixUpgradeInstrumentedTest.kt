@@ -82,36 +82,6 @@ class MiuixUpgradeInstrumentedTest {
     }
 
     @Test
-    fun signatureWebViewUsesRoundedMiuixAndUnchangedClassicBorder() {
-        for (miuix in listOf(false, true)) {
-            val measured = CountDownLatch(1)
-            var css = ""
-            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    val web = android.webkit.WebView(activity)
-                    web.settings.javaScriptEnabled = true
-                    web.webViewClient = object : android.webkit.WebViewClient() {
-                        override fun onPageFinished(view: android.webkit.WebView, url: String?) {
-                            view.evaluateJavascript("JSON.stringify((()=>{let d=document.querySelector('div'),s=getComputedStyle(d);return {radius:s.borderTopLeftRadius,border:s.borderTopWidth,padding:s.paddingTop,text:d.textContent}})())") {
-                                css = it
-                                measured.countDown()
-                            }
-                        }
-                    }
-                    activity.setContentView(web)
-                    val html = gov.anzong.androidnga.ui.miuix.MiuixSignatureHtml.wrap(
-                        "<a href='#signature'>保留链接😀</a>", "222222", "FFFFFF", miuix, "DDDDDD")
-                    web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "UTF-8", null)
-                }
-                assertTrue("Signature WebView did not finish", measured.await(10, TimeUnit.SECONDS))
-                assertTrue(css.contains(if (miuix) "12px" else "0px"))
-                assertTrue(css.contains(if (miuix) "1px" else "3px"))
-                assertTrue(css.contains("保留链接"))
-            }
-        }
-    }
-
-    @Test
     fun launcherAppearanceSwitchIsReversibleAndKeepsRealMainEnabled() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val originalMiuix = ThemeManager.getInstance().isMiuixStyle

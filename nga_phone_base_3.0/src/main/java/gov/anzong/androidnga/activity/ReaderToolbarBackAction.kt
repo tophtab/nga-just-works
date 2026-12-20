@@ -4,7 +4,6 @@ import java.util.function.BooleanSupplier
 
 /** Reader toolbar back keeps the dispatcher in charge of consuming page-local back. */
 object ReaderToolbarBackAction {
-    @JvmStatic
     fun dispatch(
         nativeSplitTransition: Boolean,
         sdk: Int,

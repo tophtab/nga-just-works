@@ -107,12 +107,12 @@ internal class MiuixMyProfileTaskLoader(
                 status = status, signature = data.sign.orEmpty(), ipLocation = data.ipLoc,
                 email = data.emailAddress.readable(), phone = data.phoneNumber.readable(),
                 money = data.money ?: "0", mutedTime = mutedTime,
-                adminForums = java.util.Collections.unmodifiableList(data.adminForums.orEmpty().map {
+                adminForums = data.adminForums.orEmpty().map {
                     MiuixMyProfileAdminForum(it.fid.orEmpty(), it.forumName.readable("未命名板块"))
-                }),
-                reputations = java.util.Collections.unmodifiableList(data.reputationEntryList.orEmpty().map {
+                },
+                reputations = data.reputationEntryList.orEmpty().map {
                     MiuixMyProfileReputation(it.name.readable("声望"), it.data.readable())
-                }),
+                },
             )
         }
     }

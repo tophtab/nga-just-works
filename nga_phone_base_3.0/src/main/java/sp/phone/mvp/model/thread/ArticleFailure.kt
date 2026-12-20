@@ -9,10 +9,10 @@ enum class ArticleFailureKind { FORMAT, CONTENT, EMPTY, AUTH, ACCESS, RATE_LIMIT
 /** Display evidence is deliberately separate from recovery policy; no raw site body is retained. */
 enum class ArticleFailureReason { HTML, VALIDATION, DELETED, MISSING, NO_PERMISSION }
 
-class ArticleFailure @JvmOverloads constructor(
-    @JvmField val kind: ArticleFailureKind,
-    @JvmField val httpStatus: Int? = null,
-    @JvmField val reason: ArticleFailureReason? = null,
+class ArticleFailure(
+    val kind: ArticleFailureKind,
+    val httpStatus: Int? = null,
+    val reason: ArticleFailureReason? = null,
 ) : RuntimeException(displayMessage(kind, httpStatus, reason)) {
     fun allowsAppFallback() = kind == ArticleFailureKind.FORMAT
     fun allowsBrowser() = kind == ArticleFailureKind.FORMAT || kind == ArticleFailureKind.CONTENT || kind == ArticleFailureKind.PROTOCOL
@@ -49,7 +49,7 @@ private fun displayMessage(kind: ArticleFailureKind, status: Int?, reason: Artic
 }
 
 object ArticleErrors {
-    @JvmStatic fun classifyHttp(status: Int) {
+    fun classifyHttp(status: Int) {
         httpFailure(status)?.let { throw it }
     }
 
@@ -66,13 +66,13 @@ object ArticleErrors {
     }
 
     /** Keep the legacy throwable (and therefore its retry/browser decisions) intact. */
-    @JvmStatic fun legacyMessage(error: Throwable, original: String?): String? {
+    fun legacyMessage(error: Throwable, original: String?): String? {
         return if (error is retrofit2.HttpException) httpFailure(error.code())?.message ?: original
         else original
     }
 
     /** Strip only a leading Unicode BOM/outer whitespace; callers retain the original response. */
-    @JvmStatic fun bodyText(raw: String): String {
+    fun bodyText(raw: String): String {
         val text = raw.trim().removePrefix("\uFEFF").trim()
         if (text.isEmpty()) throw ArticleFailure(ArticleFailureKind.EMPTY)
         // Unknown HTML is an access stop, never evidence for an alternate authenticated request.
@@ -80,7 +80,7 @@ object ArticleErrors {
         return text
     }
 
-    @JvmStatic fun json(raw: String): JSONObject {
+    fun json(raw: String): JSONObject {
         val text = bodyText(raw)
         val root = try { JSON.parse(text) as? JSONObject }
             catch (_: RuntimeException) { null } ?: throw ArticleFailure(ArticleFailureKind.FORMAT)
@@ -88,7 +88,7 @@ object ArticleErrors {
         return root
     }
 
-    @JvmStatic fun inspect(root: JSONObject) {
+    fun inspect(root: JSONObject) {
         val message = root["msg"] as? String
         knownMessage(message)?.let { throw ArticleFailure(it, reason = knownReason(message)) }
         val data = root["data"] as? JSONObject
@@ -128,6 +128,6 @@ object ArticleErrors {
         }
     }
 
-    @JvmStatic fun failure(error: Throwable): ArticleFailure = error as? ArticleFailure
+    fun failure(error: Throwable): ArticleFailure = error as? ArticleFailure
         ?: ArticleFailure(if (error is java.io.IOException) ArticleFailureKind.NETWORK else ArticleFailureKind.PROTOCOL)
 }

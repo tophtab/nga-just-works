@@ -5,7 +5,7 @@ import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 
 /** Scoped normal reads reuse the existing wrapper, user, attachment, comment and WP pipeline. */
-class NormalArticleParser @JvmOverloads constructor(
+class NormalArticleParser(
     private val renderer: ArticleRowRenderer = ArticleRowRenderer(ArticleConvertFactory::renderRow),
     private val blacklist: ArticleBlacklist = ArticleBlacklist { UserManagerImpl.getInstance().checkBlackList(it) },
 ) {

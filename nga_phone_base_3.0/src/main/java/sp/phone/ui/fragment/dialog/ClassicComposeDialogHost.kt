@@ -43,7 +43,6 @@ import com.justwen.androidnga.ui.compose.theme.AppM3Theme
  */
 object ClassicComposeDialogHost {
 
-    @JvmStatic
     fun createDialog(
         fragment: DialogFragment,
         cancelable: Boolean = true,
@@ -57,7 +56,6 @@ object ClassicComposeDialogHost {
         content = content,
     )
 
-    @JvmStatic
     fun createDialog(
         context: Context,
         cancelable: Boolean = true,

@@ -389,7 +389,6 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
     companion object {
         private const val PREPARE_TIMEOUT_MS = 20000L
 
-        @JvmStatic
         fun newInstance(success: Runnable?, finished: Runnable?): AvatarChangePickerFragment {
             val fragment = AvatarChangePickerFragment()
             fragment.onSuccess = success

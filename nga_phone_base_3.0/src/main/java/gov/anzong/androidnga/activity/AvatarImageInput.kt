@@ -15,12 +15,10 @@ import java.util.function.BooleanSupplier
 
 /** Snapshot a granted content URI once; the confirmed upload never reopens a mutable provider. */
 object AvatarImageInput {
-    @JvmStatic
     @Throws(IOException::class)
     fun prepare(context: Context?, uri: Uri?, allowed: BooleanSupplier): Prepared =
         prepare(context, uri, allowed, Reader())
 
-    @JvmStatic
     @Throws(IOException::class)
     fun prepare(context: Context?, uri: Uri?, allowed: BooleanSupplier, reader: Reader): Prepared {
         val authority = uri?.authority
@@ -166,7 +164,7 @@ object AvatarImageInput {
     }
 
     class Prepared internal constructor(
-        @JvmField val preview: Bitmap,
+        val preview: Bitmap,
         private var bytes: ByteArray?,
     ) {
         @Synchronized

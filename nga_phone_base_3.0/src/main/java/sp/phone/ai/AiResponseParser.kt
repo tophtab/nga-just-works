@@ -13,11 +13,9 @@ internal object AiResponseParser {
         fun onProgress(answer: String, reasoning: String)
     }
 
-    @JvmStatic
     @Throws(InvalidResponseException::class)
     fun firstText(json: String?): String = completionText(json) { _, _ -> }
 
-    @JvmStatic
     @Throws(InvalidResponseException::class)
     fun completionText(json: String?, listener: ProgressListener): String {
         if (json != null && json.length > AiStreamParser.MAX_EVENT_CHARS) {
@@ -34,7 +32,6 @@ internal object AiResponseParser {
         }
     }
 
-    @JvmStatic
     @Throws(InvalidResponseException::class)
     fun chatChunk(json: String?, streaming: Boolean): Chunk {
         val root = decodeObject(json)
@@ -117,12 +114,11 @@ internal object AiResponseParser {
     }
 
     class Chunk(
-        @JvmField val content: String,
-        @JvmField val reasoning: String,
-        @JvmField val finishReason: String?,
+        val content: String,
+        val reasoning: String,
+        val finishReason: String?,
     )
 
-    @JvmStatic
     @Throws(InvalidResponseException::class)
     fun modelIds(json: String?): List<String> {
         val data = decodeObject(json)["data"]
@@ -160,6 +156,6 @@ internal object AiResponseParser {
     }
 
     class InvalidResponseException(
-        @JvmField val error: AiError,
+        val error: AiError,
     ) : Exception("Invalid AI response")
 }

@@ -40,8 +40,6 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
 
     private val mContext: Context = ContextUtils.getContext()
 
-    private var mWebViewTheme: WebViewTheme? = null
-
     private val mTypedValue = TypedValue()
 
     private var mNightModeFollowSystem: Boolean = false
@@ -84,7 +82,6 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
                 return
             }
         }
-        mWebViewTheme = null
     }
 
     /** Called after the old UI has left, or reconciled on the next process start. */
@@ -92,7 +89,6 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
         mMiuixStyle = readMiuixStyle(
             mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE),
         )
-        mWebViewTheme = null
         TabletSplit.apply(mContext)
         AppearanceStatisticsReporter.onEffectiveAppearanceChanged()
     }
@@ -115,12 +111,6 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     }
 
     fun isNightModeFollowSystem(): Boolean = mNightModeFollowSystem
-
-    fun initializeWebTheme(context: Context) {
-        if (mWebViewTheme == null) {
-            mWebViewTheme = WebViewTheme(context)
-        }
-    }
 
     val foregroundColor: Int
         get() = R.color.foreground_color
@@ -154,12 +144,6 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
         context.theme.resolveAttribute(android.R.attr.colorAccent, mTypedValue, true)
         return ContextCompat.getColor(context, mTypedValue.resourceId)
     }
-
-    @ColorInt
-    fun getWebTextColor(): Int = mWebViewTheme!!.webTextColor
-
-    @ColorInt
-    fun getWebQuoteBackgroundColor(): Int = mWebViewTheme!!.quoteBackgroundColor
 
     /**
      * 外观为 Miuix 时，所有页面改用 Miuix 组件绘制；经典外观保持原有界面不变。
@@ -197,7 +181,6 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
         private fun readMiuixStyle(sp: SharedPreferences): Boolean =
             Constants.UI_STYLE_MIUIX == sp.getString(PreferenceKey.KEY_UI_STYLE, Constants.UI_STYLE_DEFAULT)
 
-        @JvmStatic
         fun getInstance(): ThemeManager = ThemeManagerHolder.sInstance
     }
 }

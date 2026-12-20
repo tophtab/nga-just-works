@@ -11,7 +11,6 @@ object BoardUrlInput {
     private val signedId = Regex("[+-]?[0-9]+")
     private val positiveId = Regex("[0-9]+")
 
-    @JvmStatic
     fun parse(raw: String): Target? {
         val match = location.find(raw.trim()) ?: return null
         val board = match.groupValues[1].equals("thread", ignoreCase = true)

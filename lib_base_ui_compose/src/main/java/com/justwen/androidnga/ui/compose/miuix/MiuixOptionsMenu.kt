@@ -72,12 +72,10 @@ object MiuixMenuIcons {
     private val byItemId = HashMap<Int, Int>()
     private val byClassicIcon = HashMap<Int, Int>()
 
-    @JvmStatic
     fun registerMenuItem(itemId: Int, @DrawableRes miuixIcon: Int) {
         byItemId[itemId] = miuixIcon
     }
 
-    @JvmStatic
     fun registerIcon(@DrawableRes classicIcon: Int, @DrawableRes miuixIcon: Int) {
         byClassicIcon[classicIcon] = miuixIcon
     }

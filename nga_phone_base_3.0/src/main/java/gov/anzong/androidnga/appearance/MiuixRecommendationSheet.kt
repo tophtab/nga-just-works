@@ -62,7 +62,6 @@ class MiuixRecommendationSheetState {
 
 /** Only the official dialog creates a window; the Fragment supplies an attached Compose owner. */
 object MiuixRecommendationUi {
-    @JvmStatic
     fun createView(
         activity: FragmentActivity,
         state: MiuixRecommendationSheetState,

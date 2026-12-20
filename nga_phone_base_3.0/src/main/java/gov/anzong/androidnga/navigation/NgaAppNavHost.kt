@@ -1,7 +1,6 @@
 package gov.anzong.androidnga.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraphBuilder
@@ -11,13 +10,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 
-/**
- * Root Navigation Compose host backed by type-safe [NgaRoute] destinations and wrapped in
- * [NgaSharedTransitionHost].
- *
- * Destinations that still live in dedicated Activities bridge out via [onOpenExternalRoute]
- * while keeping every [NgaRoute] registered in the graph for unified typed navigation.
- */
 @Composable
 fun NgaAppNavHost(
     navController: NavHostController = rememberNavController(),
@@ -26,24 +18,22 @@ fun NgaAppNavHost(
     homeContent: @Composable (onNavigate: (NgaRoute) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    NgaSharedTransitionHost(modifier = modifier) {
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
-        ) {
-            composable<NgaRoute.Home> {
-                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                    homeContent { destination ->
-                        if (destination == NgaRoute.Home) {
-                            navController.navigate(NgaRoute.Home) {
-                                launchSingleTop = true
-                            }
-                        } else {
-                            navController.navigate(destination)
-                        }
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        modifier = modifier,
+    ) {
+        composable<NgaRoute.Home> {
+            homeContent { destination ->
+                if (destination == NgaRoute.Home) {
+                    navController.navigate(NgaRoute.Home) {
+                        launchSingleTop = true
                     }
+                } else {
+                    navController.navigate(destination)
                 }
             }
+        }
 
             externalRoute<NgaRoute.TopicList>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.ArticleReader>(navController, onOpenExternalRoute)
@@ -69,7 +59,6 @@ fun NgaAppNavHost(
             externalRoute<NgaRoute.About>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.Debug>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.WebBrowser>(navController, onOpenExternalRoute)
-        }
     }
 }
 
@@ -79,11 +68,9 @@ private inline fun <reified T : NgaRoute> NavGraphBuilder.externalRoute(
 ) {
     composable<T> { backStackEntry ->
         val route = backStackEntry.toRoute<T>()
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            LaunchedEffect(route) {
-                onOpenExternalRoute(route)
-                navController.popBackStack()
-            }
+        LaunchedEffect(route) {
+            onOpenExternalRoute(route)
+            navController.popBackStack()
         }
     }
 }

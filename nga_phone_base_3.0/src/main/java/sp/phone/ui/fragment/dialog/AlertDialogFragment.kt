@@ -76,7 +76,6 @@ open class AlertDialogFragment : DialogFragment() {
     }
 
     companion object {
-        @JvmStatic
         fun create(title: String?, message: String?): AlertDialogFragment {
             val f = AlertDialogFragment()
             val args = Bundle()
@@ -86,7 +85,6 @@ open class AlertDialogFragment : DialogFragment() {
             return f
         }
 
-        @JvmStatic
         fun create(text: String?): AlertDialogFragment {
             return create(null, text)
         }

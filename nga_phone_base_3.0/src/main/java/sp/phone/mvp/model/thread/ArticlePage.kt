@@ -9,12 +9,12 @@ import sp.phone.util.StringUtils
 
 /** Query coordinates are independent of the source's page size and a row's original floor. */
 data class ArticleQuery(
-    @JvmField val tid: Int,
-    @JvmField val pid: Int,
-    @JvmField val authorId: Int,
-    @JvmField val searchPost: Int,
+    val tid: Int,
+    val pid: Int,
+    val authorId: Int,
+    val searchPost: Int,
 ) {
-    @JvmField val kind: ArticleQueryKind = when {
+    val kind: ArticleQueryKind = when {
         pid != 0 || searchPost != 0 -> ArticleQueryKind.LOOKUP
         authorId != 0 -> ArticleQueryKind.AUTHOR
         else -> ArticleQueryKind.FULL
@@ -31,31 +31,31 @@ data class ArticleQuery(
     }
 
     companion object {
-        @JvmStatic fun from(param: ArticleListParam) =
+        fun from(param: ArticleListParam) =
             ArticleQuery(param.tid, param.pid, param.authorId, param.searchPost)
     }
 }
 
 enum class ArticleQueryKind { FULL, AUTHOR, LOOKUP }
-enum class ArticleSource(@JvmField val format: String) { READ_PHP("read_php"), APP_API("app_api") }
+enum class ArticleSource(val format: String) { READ_PHP("read_php"), APP_API("app_api") }
 enum class ArticlePageBasis { REQUESTED, REPORTED, LOOKUP_WINDOW, UNKNOWN_WINDOW }
 
 /** No credentials or rendered HTML belong in this response context. */
 data class ArticlePagingInfo(
-    @JvmField val query: ArticleQuery,
-    @JvmField val source: ArticleSource,
-    @JvmField val resolvedTid: Int,
-    @JvmField val requestedPage: Int,
-    @JvmField val effectivePage: Int,
-    @JvmField val pageSize: Int?,
-    @JvmField val totalPages: Int?,
-    @JvmField val totalRows: Int?,
-    @JvmField val pageBasis: ArticlePageBasis,
-    @JvmField val canEstimateFloorPage: Boolean,
-    @JvmField val invalidMetadata: Boolean = false,
-    @JvmField val reportedCurrentPage: Int? = null,
-    @JvmField val owner: String? = null,
-    @JvmField val generation: Long = 0,
+    val query: ArticleQuery,
+    val source: ArticleSource,
+    val resolvedTid: Int,
+    val requestedPage: Int,
+    val effectivePage: Int,
+    val pageSize: Int?,
+    val totalPages: Int?,
+    val totalRows: Int?,
+    val pageBasis: ArticlePageBasis,
+    val canEstimateFloorPage: Boolean,
+    val invalidMetadata: Boolean = false,
+    val reportedCurrentPage: Int? = null,
+    val owner: String? = null,
+    val generation: Long = 0,
 ) {
     fun withRequest(owner: String?, generation: Long) = copy(owner = owner, generation = generation)
     fun candidatePage(floor: Int): Int? {
@@ -71,7 +71,6 @@ data class ArticlePagingInfo(
          * A response-reported page is the page the server actually rendered; a request beyond the
          * thread's last page must land there instead of collapsing the reader into one tab.
          */
-        @JvmStatic @JvmOverloads
         fun normal(query: ArticleQuery, page: Int, data: ThreadData,
                    reportedPage: Int? = data.__PAGE.takeIf { it > 0 }): ArticlePagingInfo {
             val rows = data.rowList.orEmpty()
@@ -118,19 +117,19 @@ data class ArticlePagingInfo(
 }
 
 data class ArticleRequestKey(
-    @JvmField val query: ArticleQuery,
-    @JvmField val generation: Long,
-    @JvmField val source: ArticleSource,
-    @JvmField val pageSize: Int?,
-    @JvmField val owner: String?,
-    @JvmField val page: Int,
+    val query: ArticleQuery,
+    val generation: Long,
+    val source: ArticleSource,
+    val pageSize: Int?,
+    val owner: String?,
+    val page: Int,
 )
 
 data class ArticleAnchor(
-    @JvmField val generation: Long,
-    @JvmField val page: Int,
-    @JvmField val pid: Int?,
-    @JvmField val floor: Int?,
+    val generation: Long,
+    val page: Int,
+    val pid: Int?,
+    val floor: Int?,
 ) {
     fun find(rows: List<ThreadRowInfo>): Int = if (pid != null && pid > 0) {
         rows.indexOfFirst { it.pid == pid }
@@ -141,7 +140,7 @@ data class ArticleAnchor(
 
 /** Pure navigation calculations; all candidates still require an actual row match after loading. */
 object ArticleNavigation {
-    @JvmStatic fun fromSearchResult(info: ThreadPageInfo, request: TopicListParam): ArticleListParam =
+    fun fromSearchResult(info: ThreadPageInfo, request: TopicListParam): ArticleListParam =
         ArticleListParam().apply {
             tid = info.tid
             // The row's page is a list coordinate, never a thread page; a new reader opens page 1.
@@ -156,11 +155,11 @@ object ArticleNavigation {
             topicInfo = com.alibaba.fastjson2.JSON.toJSONString(info)
         }
 
-    @JvmStatic fun quoteAddress(row: ThreadRowInfo): String = if (ArticleRowPresentation.hasFloor(row)) {
+    fun quoteAddress(row: ThreadRowInfo): String = if (ArticleRowPresentation.hasFloor(row)) {
         "${row.pid},${row.tid},${row.lou.toLong() / 20 + 1}"
     } else row.pid.toString()
 
-    @JvmStatic fun showAll(param: ArticleListParam, data: ThreadData?): ArticleListParam? {
+    fun showAll(param: ArticleListParam, data: ThreadData?): ArticleListParam? {
         val tid = data?.pagingInfo?.resolvedTid ?: data?.threadInfo?.tid ?: param.tid
         if (tid <= 0) return null
         val target = data?.rowList?.firstOrNull { param.pid > 0 && it.pid == param.pid && it.tid == tid }
@@ -177,13 +176,13 @@ object ArticleNavigation {
         }
     }
 
-    @JvmStatic fun alignmentPage(anchor: ArticleAnchor?, result: ThreadData): Int? {
+    fun alignmentPage(anchor: ArticleAnchor?, result: ThreadData): Int? {
         val paging = result.pagingInfo ?: return null
         if (anchor == null || anchor.find(result.rowList.orEmpty()) >= 0) return null
         return anchor.floor?.let { paging.candidatePage(it) }?.takeIf { it != paging.effectivePage }
     }
 
-    @JvmStatic fun handoffNotice(data: ThreadData, anchor: ArticleAnchor?): String? {
+    fun handoffNotice(data: ThreadData, anchor: ArticleAnchor?): String? {
         if (data.pagingInfo?.source != ArticleSource.APP_API) {
             return if (data.isContentComplete) null else "部分内容暂无法完整显示"
         }

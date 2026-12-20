@@ -8,7 +8,7 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-internal class AndroidAiKeyProvider @JvmOverloads constructor(
+internal class AndroidAiKeyProvider(
     private val alias: String = KEY_ALIAS,
 ) : AiConfigStore.KeyProvider {
     @Throws(GeneralSecurityException::class, IOException::class)

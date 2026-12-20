@@ -12,7 +12,6 @@ object BoardSettingsActions {
     const val CLEAR_FAVORITES: String = "board_clear_favorites"
     const val TAG: String = "board_settings_action"
 
-    @JvmStatic
     fun show(fragment: Fragment, key: String?) {
         val activity = fragment.activity
         if (key == null || !isActionKey(key) || !fragment.isAdded || activity == null
@@ -36,12 +35,10 @@ object BoardSettingsActions {
         dialog.showNow(manager, TAG)
     }
 
-    @JvmStatic
     fun isActionKey(key: String?): Boolean {
         return ADD_BY_ID == key || READ_URL == key || CLEAR_FAVORITES == key
     }
 
-    @JvmStatic
     fun addBoard(name: String?, fid: String?, stid: String?): Boolean {
         if (name == null || fid == null || stid == null) return false
         val value = BoardSettingsInput.parse(name, fid, stid) ?: return false
@@ -51,7 +48,6 @@ object BoardSettingsActions {
         return model.isBookmarkBoard(value.fid, value.stid)
     }
 
-    @JvmStatic
     fun clearFavorites(): Boolean {
         val model = ForumBoardViewModel
         model.removeAllBookmarkBoard()

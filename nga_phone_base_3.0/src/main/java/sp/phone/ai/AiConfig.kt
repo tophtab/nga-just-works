@@ -5,7 +5,7 @@ import java.net.URISyntaxException
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** One validated, in-memory configuration. Never serialize this object to logs or Bundles. */
-class AiConfig @JvmOverloads constructor(
+class AiConfig(
     endpoint: String?,
     apiKey: String?,
     model: String?,
@@ -26,7 +26,6 @@ class AiConfig @JvmOverloads constructor(
         private const val MAX_MODEL_LENGTH = 256
         private const val COMPLETIONS_PATH = "/chat/completions"
 
-        @JvmStatic
         fun normalizeEndpoint(value: String?): String {
             val candidate = requiredText(value, MAX_ENDPOINT_LENGTH, "请输入有效的 API 服务地址")
             val uri = try {
@@ -60,7 +59,6 @@ class AiConfig @JvmOverloads constructor(
             return normalized
         }
 
-        @JvmStatic
         fun normalizeApiKey(value: String?): String {
             val normalized = requiredText(value, MAX_KEY_LENGTH, "请输入有效的 API Key")
             for (i in 0 until normalized.length) {
@@ -72,7 +70,6 @@ class AiConfig @JvmOverloads constructor(
             return normalized
         }
 
-        @JvmStatic
         fun normalizeModel(value: String?): String {
             return requiredText(value, MAX_MODEL_LENGTH, "请输入有效的模型名称")
         }

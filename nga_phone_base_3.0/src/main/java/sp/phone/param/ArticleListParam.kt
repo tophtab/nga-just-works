@@ -8,40 +8,28 @@ import android.os.Parcelable
  */
 open class ArticleListParam : Parcelable, Cloneable {
 
-    @JvmField
     var pid: Int = 0
 
-    @JvmField
     var tid: Int = 0
 
-    @JvmField
     var authorId: Int = 0
 
-    @JvmField
     var page: Int = 0
 
-    @JvmField
     var searchPost: Int = 0
 
-    @JvmField
     var title: String? = null
 
-    @JvmField
     var content: String? = null
 
-    @JvmField
     var topicInfo: String? = null
 
-    @JvmField
     var loadCache: Boolean = false
 
-    @JvmField
     var readerGeneration: Long = 0L
 
-    @JvmField
     var cacheOwner: String? = null
 
-    @JvmField
     var cacheLayoutId: String? = null
 
     constructor()
@@ -77,12 +65,6 @@ open class ArticleListParam : Parcelable, Cloneable {
     }
 
     override fun describeContents(): Int = 0
-
-    fun getPid(): Int = pid
-
-    fun getTid(): Int = tid
-
-    fun getAuthorId(): Int = authorId
 
     override fun equals(other: Any?): Boolean {
         if (other is ArticleListParam) {

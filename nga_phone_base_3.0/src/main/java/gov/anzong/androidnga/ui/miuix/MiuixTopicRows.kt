@@ -11,11 +11,9 @@ import sp.phone.util.StringUtils
  */
 object MiuixTopicRows {
 
-    @JvmStatic
     fun topics(list: List<ThreadPageInfo>?): List<MiuixTopicRow> = keyed(list).map { (info, key) -> topic(info, key) }
 
     /** Reply search results: the reply text with its topic and time, as ReplyListAdapter shows. */
-    @JvmStatic
     fun replies(list: List<ThreadPageInfo>?): List<MiuixTopicRow> =
         keyed(list).mapNotNull { (info, key) -> reply(info, key) }
 
@@ -74,10 +72,8 @@ object MiuixTopicRows {
             if (replyResults) reply(item, key) else topic(item, key)
     }
 
-    @JvmStatic
     fun titleSize(): Float = PhoneConfiguration.getInstance().topicTitleSize
 
-    @JvmStatic
     fun info(row: MiuixTopicRow): ThreadPageInfo = row.source as ThreadPageInfo
 
     /**
@@ -106,7 +102,6 @@ object MiuixTopicRows {
      * tags, bold) is dropped so the row shows what the user wrote. The classic adapter keeps
      * the raw text.
      */
-    @JvmStatic
     internal fun readableReply(content: String): String {
         val text = content.replace(LineBreakTag, " ").replace(QuoteBlock, " ").replace(BbCodeTag, "")
             .replace(Whitespace, " ").trim()

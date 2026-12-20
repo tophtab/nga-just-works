@@ -158,7 +158,6 @@ class UrlInputDialogFragment : BaseDialogFragment() {
         private const val STATE_BOARD_URL_SUBMITTED = "board_url_submitted"
 
         /** Keeps the existing Activity and URI contracts; parsing itself is independent of Android. */
-        @JvmStatic
         fun openUrl(fragment: Fragment, url: String): Boolean {
             val target = BoardUrlInput.parse(url)
             if (target == null || !fragment.isAdded || fragment.context == null) return false
@@ -180,7 +179,6 @@ class UrlInputDialogFragment : BaseDialogFragment() {
         }
 
         /** Preserve clipboard prefill without assuming a clip exists or accessing it during recreation. */
-        @JvmStatic
         fun readClipboard(context: Context): String {
             return try {
                 val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

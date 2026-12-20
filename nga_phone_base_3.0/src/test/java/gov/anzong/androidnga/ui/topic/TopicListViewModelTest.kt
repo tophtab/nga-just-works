@@ -1,13 +1,11 @@
 package gov.anzong.androidnga.ui.topic
 
+import gov.anzong.androidnga.testutil.drain
+import gov.anzong.androidnga.testutil.runVmTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,278 +15,274 @@ import sp.phone.mvp.model.convert.TopicConvertFactory
 import sp.phone.mvp.model.entity.SubBoard
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.TopicListInfo
+import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.param.TopicListParam
 import sp.phone.ui.fragment.BoardSubTabs
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
-import kotlin.coroutines.ContinuationInterceptor
 
 class TopicListViewModelTest {
 
-    private suspend fun drain() {
-        repeat(16) { yield() }
-    }
-
-    private fun runVmTest(block: suspend CoroutineScope.(CoroutineScope, CoroutineDispatcher) -> Unit) = runBlocking {
-        val dispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
-        val vmScope = CoroutineScope(coroutineContext + SupervisorJob())
-        try {
-            block(vmScope, dispatcher)
-        } finally {
-            vmScope.cancel()
-        }
-    }
-
     @Test
-    fun loadFirstPage_appendNextPage_deduplicatesByThreadKey() = runVmTest { vmScope, dispatcher ->
+    fun pagination_deduplicatesByTid_handlesDuplicateOnlyAndEmptyPages() = runVmTest { scope, disp ->
         val pages = mapOf(
-            "p1" to topicListInfo(
-                name = "艾泽拉斯议事厅",
-                items = listOf(thread(tid = 101), thread(tid = 102), thread(tid = 101)),
+            "p1" to page(
+                name = "议事厅",
+                items = listOf(thread(1, subject = "first-1"), thread(2), thread(1, subject = "dup-1")),
                 subBoards = listOf(SubBoard().apply { fid = 7; name = "子版" }),
             ),
-            "p2" to topicListInfo(
-                name = "艾泽拉斯议事厅",
-                items = listOf(thread(tid = 102), thread(tid = 103), thread(tid = 104)),
-            ),
+            "p2" to page(items = listOf(thread(1), thread(2))),
+            "p3" to page(items = listOf(thread(2, subject = "dup-2"), thread(3), thread(4))),
+            "p4" to page(items = emptyList()),
         )
-        val repository = fakeRepository(
-            pages = pages,
-            getString = { url -> if (url.contains("page=1&")) "p1" else "p2" },
-        )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
-        )
-        val param = TopicListParam().apply { fid = 7; title = "默认标题" }
+        val vm = createVm(scope, disp, pages)
 
-        vm.loadPage(1, param)
+        vm.loadPage(1, board(7))
         assertTrue(vm.uiState.value.isInitialLoading)
-        assertFalse(vm.uiState.value.isRefreshing)
-
         drain()
-        val afterFirst = vm.uiState.value
-        assertFalse(afterFirst.isPageLoading)
-        assertEquals(listOf(101, 102), afterFirst.items.map { it.tid })
-        assertEquals("艾泽拉斯议事厅", afterFirst.boardName)
-        assertEquals(1, afterFirst.subBoards.size)
-        assertTrue(afterFirst.hasNextPage)
-        assertEquals(2, afterFirst.nextPage)
-        assertTrue(afterFirst.canAppend)
+        assertEquals(listOf(1, 2), vm.uiState.value.items.map { it.tid })
+        assertEquals("first-1", vm.uiState.value.items[0].subject)
+        assertEquals("议事厅", vm.uiState.value.boardName)
+        assertEquals(1, vm.uiState.value.subBoards.size)
+        assertEquals(2, vm.uiState.value.nextPage)
 
+        // Duplicate-only page keeps list stable and still advances page cursor.
         vm.loadNextPage()
         assertTrue(vm.uiState.value.isAppending)
-        assertFalse(vm.uiState.value.canAppend)
-
         drain()
-        val afterSecond = vm.uiState.value
-        assertFalse(afterSecond.isPageLoading)
-        assertEquals(listOf(101, 102, 103, 104), afterSecond.items.map { it.tid })
-        assertEquals(3, afterSecond.nextPage)
-        assertEquals(0, afterSecond.failedPage)
-        assertNull(afterSecond.errorMessage)
-    }
+        assertEquals(listOf(1, 2), vm.uiState.value.items.map { it.tid })
+        assertEquals(3, vm.uiState.value.nextPage)
+        assertTrue(vm.uiState.value.canAppend)
 
-    @Test
-    fun replySearch_deduplicatesByTidAndPid() = runVmTest { vmScope, dispatcher ->
-        val pages = mapOf(
-            "p1" to topicListInfo(
-                items = listOf(thread(tid = 200, pid = 1), thread(tid = 200, pid = 2)),
-            ),
-            "p2" to topicListInfo(
-                items = listOf(thread(tid = 200, pid = 2), thread(tid = 200, pid = 3)),
-            ),
-        )
-        val repository = fakeRepository(
-            pages = pages,
-            getString = { url -> if (url.contains("page=1&")) "p1" else "p2" },
-        )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
-        )
-        val param = TopicListParam().apply { authorId = 42; searchPost = 1 }
-
-        vm.loadPage(1, param)
-        drain()
         vm.loadNextPage()
         drain()
+        assertEquals(listOf(1, 2, 3, 4), vm.uiState.value.items.map { it.tid })
 
-        assertEquals(
-            listOf(200 to 1, 200 to 2, 200 to 3),
-            vm.uiState.value.items.map { it.tid to it.pid },
-        )
+        // Empty page closes pagination.
+        vm.loadNextPage()
+        drain()
+        assertFalse(vm.uiState.value.hasNextPage)
+        assertFalse(vm.uiState.value.canAppend)
     }
 
     @Test
-    fun boardSwitch_fencesStaleResponseAndStaleError() = runVmTest { vmScope, dispatcher ->
-        val boardAResponse = CompletableDeferred<String>()
-        val boardAError = CompletableDeferred<String>()
-        var requestCountA = 0
-
-        val pages = mapOf(
-            "boardA" to topicListInfo(name = "Board A", items = listOf(thread(tid = 1))),
-            "boardB" to topicListInfo(name = "Board B", items = listOf(thread(tid = 2))),
-            "boardC" to topicListInfo(name = "Board C", items = listOf(thread(tid = 3))),
+    fun deduplication_distinguishesReplyPidAndCacheEntryAndHandlesLargeBatch() = runVmTest { scope, disp ->
+        val replyPages = mapOf(
+            "p1" to page(items = listOf(thread(200, pid = 1), thread(200, pid = 2), thread(200, pid = 1))),
+            "p2" to page(items = listOf(thread(200, pid = 2), thread(200, pid = 3))),
         )
-        val repository = fakeRepository(
-            pages = pages,
+        val replyVm = createVm(scope, disp, replyPages)
+        replyVm.loadPage(1, TopicListParam().apply { authorId = 42; searchPost = 1 })
+        drain()
+        replyVm.loadNextPage()
+        drain()
+        assertEquals(listOf(200 to 1, 200 to 2, 200 to 3), replyVm.uiState.value.items.map { it.tid to it.pid })
+
+        val eLegacy = ArticleCacheEntry(50, null, null)
+        val eRead = ArticleCacheEntry(50, "guest", "read_php-20")
+        val eApp = ArticleCacheEntry(50, "guest", "app_api-20")
+        val cacheVm = createVm(
+            scope,
+            disp,
+            mapOf(
+                "p1" to page(items = listOf(thread(50, cache = eLegacy), thread(50, cache = eRead), thread(50, cache = ArticleCacheEntry(50, "guest", "read_php-20")))),
+                "p2" to page(items = listOf(thread(50, cache = eApp), thread(50, cache = null))),
+            ),
+        )
+        cacheVm.loadPage(1, board(7))
+        drain()
+        cacheVm.loadNextPage()
+        drain()
+        assertEquals(listOf(eLegacy, eRead, eApp, null), cacheVm.uiState.value.items.map { it.cacheEntry })
+
+        val largeVm = createVm(
+            scope,
+            disp,
+            mapOf(
+                "p1" to page(items = (1..1000).map { thread(it) }),
+                "p2" to page(items = (991..1010).map { thread(it) }),
+            ),
+        )
+        largeVm.loadPage(1, board(7))
+        drain()
+        largeVm.loadNextPage()
+        drain()
+        assertEquals(1010, largeVm.uiState.value.items.size)
+    }
+
+    @Test
+    fun boardSwitchAndRefresh_fenceStaleSuccessAndFailureAndInvalidateCancels() = runVmTest { scope, disp ->
+        val deferreds = ArrayDeque<CompletableDeferred<String>>()
+        val pages = mapOf(
+            "a" to page(name = "A", items = listOf(thread(1))),
+            "b" to page(name = "B", items = listOf(thread(2))),
+            "b2" to page(name = "B", items = listOf(thread(20))),
+            "c" to page(name = "C", items = listOf(thread(3))),
+        )
+        val vm = createVm(scope, disp, pages, getString = { CompletableDeferred<String>().also(deferreds::addLast).await() })
+
+        vm.loadPage(1, board(1))
+        drain()
+        // In-flight load blocks loadNextPage & retryFailedPage.
+        vm.loadNextPage()
+        vm.retryFailedPage()
+        drain()
+        assertEquals(1, deferreds.size)
+        val reqA = deferreds.removeFirst()
+
+        // Board switch immediately clears items and fences stale success.
+        vm.switchBoard(board(2))
+        assertTrue(vm.uiState.value.items.isEmpty())
+        drain()
+        val reqB = deferreds.removeFirst()
+        reqB.complete("b")
+        drain()
+        reqA.complete("a")
+        drain()
+        assertEquals(listOf(2), vm.uiState.value.items.map { it.tid })
+
+        // Same-board refresh retains items until replacement completes.
+        vm.refresh()
+        drain()
+        assertTrue(vm.uiState.value.isRefreshing)
+        assertEquals(listOf(2), vm.uiState.value.items.map { it.tid })
+        deferreds.removeFirst().complete("b2")
+        drain()
+        assertEquals(listOf(20), vm.uiState.value.items.map { it.tid })
+
+        // Switch away while failure is pending; stale failure must not touch new board.
+        vm.switchBoard(board(1))
+        drain()
+        val failingA = deferreds.removeFirst()
+        vm.switchBoard(board(3))
+        drain()
+        val reqC = deferreds.removeFirst()
+        failingA.completeExceptionally(IOException("stale A error"))
+        drain()
+        assertNull(vm.uiState.value.errorMessage)
+        assertTrue(vm.uiState.value.isInitialLoading)
+        reqC.complete("c")
+        drain()
+        assertEquals(listOf(3), vm.uiState.value.items.map { it.tid })
+
+        // Invalidate suppresses in-flight failure.
+        vm.refresh()
+        drain()
+        val invalidated = deferreds.removeFirst()
+        vm.invalidateBoardRequests()
+        assertFalse(vm.uiState.value.isPageLoading)
+        invalidated.completeExceptionally(IOException("invalidated"))
+        drain()
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun accountSwitch_fencesLateResponsesAndBlocksStaleRetry() = runVmTest { scope, disp ->
+        var account = "acc-1"
+        val pending = ArrayDeque<CompletableDeferred<String>>()
+        val urls = mutableListOf<String>()
+        val pages = mapOf(
+            "p1" to page(items = listOf(thread(1))),
+            "p2" to page(items = listOf(thread(2))),
+            "acc2" to page(items = listOf(thread(10))),
+        )
+        val vm = createVm(
+            scope,
+            disp,
+            pages,
+            accountProvider = { account },
             getString = { url ->
-                when {
-                    url.contains("fid=1&") -> {
-                        requestCountA++
-                        if (requestCountA == 1) boardAResponse.await() else boardAError.await()
-                    }
-                    url.contains("fid=2&") -> "boardB"
-                    else -> "boardC"
-                }
+                urls += url
+                CompletableDeferred<String>().also(pending::addLast).await()
             },
         )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
-        )
 
-        val boardA = TopicListParam().apply { fid = 1; title = "Board A" }
-        val boardB = TopicListParam().apply { fid = 2; title = "Board B" }
-        val boardC = TopicListParam().apply { fid = 3; title = "Board C" }
+        val home = board(8)
+        vm.loadPage(1, home)
+        drain()
+        pending.removeFirst().complete("p1")
+        drain()
 
-        // Start board A (suspends), then switch to board B.
-        vm.loadPage(1, boardA)
+        // Start page 2 append, switch account before completion -> late receipt fenced out.
+        vm.loadNextPage()
         drain()
-        vm.switchBoard(boardB)
-        assertTrue(vm.uiState.value.items.isEmpty())
-        assertTrue(vm.uiState.value.isInitialLoading)
+        val staleAppend = pending.removeFirst()
+        account = "acc-2"
+        staleAppend.complete("p2")
+        drain()
+        assertEquals(listOf(1), vm.uiState.value.items.map { it.tid })
 
+        // Cannot retry or append under new account before reloading page 1.
+        val countBefore = urls.size
+        vm.retryFailedPage()
+        vm.loadNextPage()
         drain()
-        assertEquals(listOf(2), vm.uiState.value.items.map { it.tid })
-        assertEquals("Board B", vm.uiState.value.boardName)
+        assertEquals(countBefore, urls.size)
 
-        // Late completion of board A must be ignored.
-        boardAResponse.complete("boardA")
+        vm.loadPage(1, home)
         drain()
-        assertEquals(listOf(2), vm.uiState.value.items.map { it.tid })
-        assertEquals("Board B", vm.uiState.value.boardName)
-        assertNull(vm.uiState.value.errorMessage)
-
-        // Start board A again (will fail late), switch to board C immediately.
-        vm.switchBoard(boardA)
+        pending.removeFirst().complete("acc2")
         drain()
-        assertTrue(vm.uiState.value.items.isEmpty())
-        vm.switchBoard(boardC)
-        drain()
-        assertEquals(listOf(3), vm.uiState.value.items.map { it.tid })
-
-        boardAError.completeExceptionally(IOException("stale board A failure"))
-        drain()
-        assertEquals(listOf(3), vm.uiState.value.items.map { it.tid })
-        assertEquals(0, vm.uiState.value.failedPage)
-        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(listOf(10), vm.uiState.value.items.map { it.tid })
     }
 
     @Test
-    fun accountSwitch_fencesStaleResponse() = runVmTest { vmScope, dispatcher ->
-        var currentOwner: Any? = "account-1"
-        val pending = CompletableDeferred<String>()
-        val repository = fakeRepository(
-            pages = mapOf("p1" to topicListInfo(items = listOf(thread(tid = 99)))),
-            getString = { pending.await() },
-        )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { currentOwner },
-            externalScope = vmScope,
-        )
-
-        vm.loadPage(1, TopicListParam().apply { fid = 10 })
-        drain()
-        // Switch active account while request is in flight.
-        currentOwner = "account-2"
-        pending.complete("p1")
-        drain()
-
-        assertTrue(vm.uiState.value.items.isEmpty())
-        assertNull(vm.uiState.value.errorMessage)
-    }
-
-    @Test
-    fun appendFailure_retainsExistingItems_andRetryRecovers() = runVmTest { vmScope, dispatcher ->
+    fun appendFailure_retainsItems_retryClearsPriorErrorWithoutReplayAndBlankMessageFallsBack() = runVmTest { scope, disp ->
         var failPage2 = true
         val pages = mapOf(
-            "p1" to topicListInfo(items = listOf(thread(tid = 10), thread(tid = 11))),
-            "p2" to topicListInfo(items = listOf(thread(tid = 12), thread(tid = 13))),
+            "p1" to page(items = listOf(thread(10), thread(11))),
+            "p2" to page(items = listOf(thread(12))),
         )
-        val repository = fakeRepository(
-            pages = pages,
+        val vm = createVm(
+            scope,
+            disp,
+            pages,
             getString = { url ->
-                if (url.contains("page=1&")) {
-                    "p1"
-                } else {
-                    if (failPage2) throw IOException("timeout on page 2")
-                    "p2"
-                }
+                if (url.contains("page=1&")) "p1"
+                else if (failPage2) throw IOException("   ")
+                else "p2"
             },
         )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
-        )
 
-        vm.loadPage(1, TopicListParam().apply { fid = 7 })
+        vm.loadPage(1, board(7))
         drain()
-        assertEquals(listOf(10, 11), vm.uiState.value.items.map { it.tid })
-
         vm.loadNextPage()
         drain()
-        val failed = vm.uiState.value
-        assertEquals(listOf(10, 11), failed.items.map { it.tid })
-        assertEquals(2, failed.failedPage)
-        assertEquals("timeout on page 2", failed.errorMessage)
-        assertFalse(failed.isPageLoading)
-        assertFalse(failed.canAppend)
+        assertEquals(listOf(10, 11), vm.uiState.value.items.map { it.tid })
+        assertEquals(2, vm.uiState.value.failedPage)
+        assertEquals("加载失败", vm.uiState.value.errorMessage)
+
+        val states = mutableListOf<TopicListUiState>()
+        val job = scope.launch { vm.uiState.collect(states::add) }
+        drain()
+        states.clear()
 
         failPage2 = false
         vm.retryFailedPage()
-        assertTrue(vm.uiState.value.isAppending)
-        assertEquals(0, vm.uiState.value.failedPage)
-
         drain()
-        val recovered = vm.uiState.value
-        assertEquals(listOf(10, 11, 12, 13), recovered.items.map { it.tid })
-        assertEquals(0, recovered.failedPage)
-        assertNull(recovered.errorMessage)
-        assertEquals(3, recovered.nextPage)
-        assertTrue(recovered.canAppend)
+        job.cancel()
+
+        assertTrue(states.none { it.isPageLoading && it.errorMessage != null })
+        assertEquals(listOf(10, 11, 12), vm.uiState.value.items.map { it.tid })
+        assertEquals(0, vm.uiState.value.failedPage)
+        assertNull(vm.uiState.value.errorMessage)
     }
 
     @Test
-    fun favoriteSinglePage_stopsAppendingWithoutRequestingPageTwo() = runVmTest { vmScope, dispatcher ->
+    fun favoriteSinglePage_stopsAppendingWithoutRequestingPageTwo() = runVmTest { scope, disp ->
         val requestedUrls = mutableListOf<String>()
-        val singlePage = topicListInfo(items = listOf(thread(tid = 801), thread(tid = 802))).apply {
+        val singlePage = page(items = listOf(thread(801), thread(802))).apply {
             setHasNextPage(false)
         }
-        val repository = fakeRepository(
+        val vm = createVm(
+            scope,
+            disp,
             pages = mapOf("p1" to singlePage),
             getString = { url ->
                 requestedUrls.add(url)
                 "p1"
             },
-        )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
         )
 
         vm.loadPage(1, TopicListParam().apply { favor = 1 })
@@ -307,7 +301,7 @@ class TopicListViewModelTest {
     }
 
     @Test
-    fun favoriteAppend_reachesNoMorePagesResponseWithoutAppendFailure() = runVmTest { vmScope, dispatcher ->
+    fun favoriteAppend_reachesNoMorePagesResponseWithoutAppendFailure() = runVmTest { scope, disp ->
         val converter = object : TopicConvertFactory() {
             override fun filter(data: TopicListInfo) = Unit
             override fun sort(listInfo: TopicListInfo) = Unit
@@ -328,9 +322,9 @@ class TopicListViewModelTest {
         )
         val vm = TopicListViewModel(
             repository = repository,
-            ioDispatcher = dispatcher,
+            ioDispatcher = disp,
             accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
+            externalScope = scope,
         )
 
         vm.loadPage(1, TopicListParam().apply { favor = 1 })
@@ -351,160 +345,174 @@ class TopicListViewModelTest {
     }
 
     @Test
-    fun removeFavoriteTopic_removesOnlyOnSuccess_andKeepsOnFailure() = runVmTest { vmScope, dispatcher ->
-        var shouldSucceed = false
-        val item1 = thread(tid = 501)
-        val item2 = thread(tid = 502)
-        val repository = fakeRepository(
-            pages = mapOf("p1" to topicListInfo(items = listOf(item1, item2))),
-            getString = { "p1" },
-            postForm = { if (shouldSucceed) "操作成功" else "操作失败" },
-        )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
-        )
-        val events = mutableListOf<TopicListEvent>()
-        val collectJob = vmScope.launch {
-            vm.events.collect { events.add(it) }
+    fun favoriteAndCacheRemoval_boundariesFencingAndReinsertion() = runVmTest { scope, disp ->
+        val tempDir = Files.createTempDirectory("topic-vm-removal").toFile()
+        try {
+            var account = "acc-1"
+            var nextFormResult: suspend () -> String = { "操作失败" }
+            val entryA = ArticleCacheEntry(50, "guest", "read_php-20")
+            val entryB = ArticleCacheEntry(50, "guest", "app_api-20")
+            val itemA = thread(50, cache = entryA)
+            val itemB = thread(50, cache = entryB)
+            val pages = mapOf(
+                "p1" to page(items = listOf(itemA, itemB)),
+                "p2" to page(items = listOf(thread(50, cache = entryA))),
+                "b88" to page(items = listOf(thread(50))),
+            )
+            val vm = createVm(
+                scope,
+                disp,
+                pages,
+                accountProvider = { account },
+                filesDirProvider = { tempDir },
+                getString = { url ->
+                    when {
+                        url.contains("fid=88&") -> "b88"
+                        url.contains("page=1&") -> "p1"
+                        else -> "p2"
+                    }
+                },
+                postForm = { nextFormResult() },
+            )
+            val events = mutableListOf<TopicListEvent>()
+            val job = scope.launch { vm.events.collect(events::add) }
+            drain()
+
+            vm.loadPage(1, TopicListParam().apply { favor = 1 })
+            drain()
+
+            // Failure preserves item & page error channel and allows pagination.
+            vm.removeFavoriteTopic(itemA)
+            drain()
+            assertEquals(listOf(entryA, entryB), vm.uiState.value.items.map { it.cacheEntry })
+            assertNull(vm.uiState.value.errorMessage)
+            assertFalse(events.filterIsInstance<TopicListEvent.RemovalResult>().last().success)
+
+            // Same-account refresh while removal is in flight still removes on success.
+            val inFlight = CompletableDeferred<String>()
+            nextFormResult = { inFlight.await() }
+            vm.removeFavoriteTopic(itemA)
+            drain()
+            vm.refresh()
+            drain()
+            inFlight.complete("操作成功")
+            drain()
+            assertEquals(listOf(entryB), vm.uiState.value.items.map { it.cacheEntry })
+
+            // Appending reinserts previously removed cache identity.
+            vm.loadNextPage()
+            drain()
+            assertEquals(listOf(entryB, entryA), vm.uiState.value.items.map { it.cacheEntry })
+
+            // Board switch fences late removal completion.
+            val oldBoardRemoval = CompletableDeferred<String>()
+            nextFormResult = { oldBoardRemoval.await() }
+            vm.removeFavoriteTopic(itemB)
+            drain()
+            vm.switchBoard(board(88))
+            drain()
+            events.clear()
+            oldBoardRemoval.complete("操作成功")
+            drain()
+            assertEquals(listOf(50), vm.uiState.value.items.map { it.tid })
+            assertTrue(events.filterIsInstance<TopicListEvent.RemovalResult>().isEmpty())
+
+            // Account switch blocks sending removal and fences late completion.
+            var postCalls = 0
+            nextFormResult = { postCalls++; "操作成功" }
+            account = "acc-2"
+            vm.removeFavoriteTopic(itemB)
+            drain()
+            assertEquals(0, postCalls)
+
+            // Cache removal failure stays out of page error state.
+            vm.setLocalItems(listOf(thread(71)))
+            vm.removeCacheTopic(thread(71), "acc-2")
+            drain()
+            assertEquals(listOf(71), vm.uiState.value.items.map { it.tid })
+            assertNull(vm.uiState.value.errorMessage)
+            assertFalse(events.filterIsInstance<TopicListEvent.RemovalResult>().last().success)
+
+            job.cancel()
+        } finally {
+            tempDir.deleteRecursively()
         }
-        drain()
-
-        vm.loadPage(1, TopicListParam().apply { favor = 1 })
-        drain()
-        assertEquals(listOf(501, 502), vm.uiState.value.items.map { it.tid })
-
-        // Failure case: item must stay and page error channel stays untouched.
-        vm.removeFavoriteTopic(item1)
-        drain()
-        assertEquals(listOf(501, 502), vm.uiState.value.items.map { it.tid })
-        assertEquals(0, vm.uiState.value.failedPage)
-        assertNull(vm.uiState.value.errorMessage)
-        assertTrue(events.any { it is TopicListEvent.RemovalResult && it.info == item1 && !it.success })
-        assertTrue(events.any { it is TopicListEvent.Toast && it.message == "操作失败!" })
-
-        // Success case: item is removed and success event + toast are emitted.
-        events.clear()
-        shouldSucceed = true
-        vm.removeFavoriteTopic(item1)
-        drain()
-        assertEquals(listOf(502), vm.uiState.value.items.map { it.tid })
-        assertTrue(events.any { it is TopicListEvent.RemovalResult && it.info == item1 && it.success })
-        assertTrue(events.any { it is TopicListEvent.Toast && it.message == "操作成功！" })
-
-        collectJob.cancel()
     }
 
     @Test
-    fun loadTwentyFourList_fetchesFivePages_ranksAndPaginatesLocally() = runVmTest { vmScope, dispatcher ->
+    fun twentyFourHotTopics_ranksAtomicallyPaginatesLocallyAndRetainsOnMidBatchFailure() = runVmTest { scope, disp ->
         val now = 200_000
-        val requestedUrls = mutableListOf<String>()
-        val pages = mutableMapOf<String, TopicListInfo>()
-        for (page in 1..TopicListViewModel.HOT_FETCH_PAGES) {
+        var failPageThree = false
+        val urls = mutableListOf<String>()
+        val pages = (1..TopicListViewModel.HOT_FETCH_PAGES).associate { p ->
             val items = (1..6).map { idx ->
-                val id = (page - 1) * 6 + idx
-                thread(
-                    tid = id,
-                    replies = id * 10,
-                    postDate = now - 3600,
-                )
+                val id = (p - 1) * 6 + idx
+                thread(id, replies = id * 10, postDate = now - 3600)
             } + listOf(
-                // Duplicate tid with lower reply count (must be deduped by tid keeping highest).
-                thread(tid = 30, replies = 1, postDate = now - 3600),
-                // Expired topic older than 24h (must be filtered out).
-                thread(tid = 900 + page, replies = 9999, postDate = now - 90_000),
+                thread(30, replies = 1, postDate = now - 3600),
+                thread(900 + p, replies = 9999, postDate = now - 90_000),
             )
-            pages["hot-$page"] = topicListInfo(
-                name = "24小时热帖",
-                items = items,
-                curTime = now,
-            )
+            "hot-$p" to page(name = "24小时热帖", items = items, curTime = now)
         }
-        val repository = fakeRepository(
-            pages = pages,
+        val vm = createVm(
+            scope,
+            disp,
+            pages,
             getString = { url ->
-                requestedUrls.add(url)
-                val pageNum = Regex("page=(\\d+)").find(url)!!.groupValues[1]
-                "hot-$pageNum"
+                urls += url
+                val p = Regex("page=(\\d+)").find(url)!!.groupValues[1].toInt()
+                if (failPageThree && p == 3) throw IOException("page 3 timeout")
+                "hot-$p"
             },
         )
-        val vm = TopicListViewModel(
-            repository = repository,
-            ioDispatcher = dispatcher,
-            accountOwnerProvider = { "user-1" },
-            externalScope = vmScope,
-        )
 
-        val param = TopicListParam().apply { fid = 7; twentyfour = 1 }
-        vm.loadPage(1, param)
+        vm.loadPage(1, TopicListParam().apply { fid = 7; twentyfour = 1 })
         drain()
+        assertEquals(TopicListViewModel.HOT_FETCH_PAGES, urls.size)
+        assertEquals(20, vm.uiState.value.items.size)
+        assertEquals(30, vm.uiState.value.items.first().tid)
+        assertTrue(vm.uiState.value.items.none { it.tid >= 900 })
 
-        assertEquals(TopicListViewModel.HOT_FETCH_PAGES, requestedUrls.size)
-        val firstState = vm.uiState.value
-        assertEquals(20, firstState.items.size)
-        assertEquals(30, firstState.items.first().tid)
-        assertEquals(11, firstState.items.last().tid)
-        assertTrue(firstState.hasNextPage)
-        assertTrue(firstState.items.none { it.tid >= 900 })
-
-        // Second page comes from local hot ranking without new network requests.
+        // Local page 2 needs no extra network calls.
         vm.loadNextPage()
         drain()
-        assertEquals(TopicListViewModel.HOT_FETCH_PAGES, requestedUrls.size)
-        val secondState = vm.uiState.value
-        assertEquals(30, secondState.items.size)
-        assertEquals(1, secondState.items.last().tid)
-        assertFalse(secondState.hasNextPage)
-        assertFalse(secondState.canAppend)
+        assertEquals(TopicListViewModel.HOT_FETCH_PAGES, urls.size)
+        assertEquals(30, vm.uiState.value.items.size)
+        assertFalse(vm.uiState.value.hasNextPage)
+
+        // Mid-batch refresh failure retains prior ranking instead of partial batch.
+        urls.clear()
+        failPageThree = true
+        vm.refresh()
+        drain()
+        assertEquals(3, urls.size)
+        assertEquals(1, vm.uiState.value.failedPage)
+        assertEquals("page 3 timeout", vm.uiState.value.errorMessage)
+        assertEquals(30, vm.uiState.value.items.size)
     }
 
     @Test
-    fun loadCache_andLocalHelpers_updateUiStateProperly() = runVmTest { vmScope, dispatcher ->
-        val tempDir: File = Files.createTempDirectory("topic-vm-cache-test").toFile()
+    fun cacheLoadAndLocalUiHelpers_updateState() = runVmTest { scope, disp ->
+        val tempDir = Files.createTempDirectory("topic-vm-cache").toFile()
         try {
             var cacheInvoked = false
-            val repository = fakeRepository(
-                pages = emptyMap(),
-                filesDirProvider = {
-                    cacheInvoked = true
-                    tempDir
-                },
-            )
-            val vm = TopicListViewModel(
-                repository = repository,
-                ioDispatcher = dispatcher,
-                accountOwnerProvider = { "user-cache" },
-                externalScope = vmScope,
-            )
+            val vm = createVm(scope, disp, emptyMap(), filesDirProvider = { cacheInvoked = true; tempDir })
 
             vm.loadPage(1, TopicListParam().apply { loadCache = true; title = "离线缓存" })
             drain()
-
             assertTrue(cacheInvoked)
-            val cacheState = vm.uiState.value
-            assertFalse(cacheState.isPageLoading)
-            assertFalse(cacheState.hasNextPage)
-            assertEquals(0, cacheState.failedPage)
-            assertNull(cacheState.errorMessage)
-            assertEquals("离线缓存", cacheState.boardName)
+            assertEquals("离线缓存", vm.uiState.value.boardName)
+            assertFalse(vm.uiState.value.hasNextPage)
 
-            val historyItems = listOf(thread(tid = 701), thread(tid = 702))
-            vm.setLocalItems(historyItems, localEmptyText = "暂无历史记录")
-            val localState = vm.uiState.value
-            assertTrue(localState.isLocalSource)
-            assertEquals("暂无历史记录", localState.localEmptyText)
-            assertEquals(listOf(701, 702), localState.items.map { it.tid })
-            assertFalse(localState.hasNextPage)
+            vm.setLocalItems(listOf(thread(701), thread(702)), localEmptyText = "暂无历史")
+            assertTrue(vm.uiState.value.isLocalSource)
+            assertEquals("暂无历史", vm.uiState.value.localEmptyText)
 
             val tabs = listOf(BoardSubTabs.Tab("fid=7", "主页", 7, 0, null))
             vm.updateSubBoardTabs(tabs, selectedKey = "fid=7", ownerToken = "owner-7")
             assertEquals(tabs, vm.uiState.value.subBoardTabs)
-            assertEquals("fid=7", vm.uiState.value.selectedTabKey)
             assertEquals("owner-7", vm.uiState.value.boardOwnerToken)
 
-            assertEquals(0, vm.uiState.value.scrollToTopSignal)
             vm.requestScrollToTop()
             assertEquals(1, vm.uiState.value.scrollToTopSignal)
         } finally {
@@ -512,32 +520,42 @@ class TopicListViewModelTest {
         }
     }
 
-    private fun fakeRepository(
+    private fun createVm(
+        scope: CoroutineScope,
+        dispatcher: CoroutineDispatcher,
         pages: Map<String, TopicListInfo>,
-        getString: suspend (String) -> String = { "" },
-        postForm: suspend (Map<String, String>) -> String = { "操作成功" },
+        accountProvider: () -> Any? = { "user-1" },
         filesDirProvider: () -> File = { File(".") },
-    ): TopicListRepository {
+        getString: suspend (String) -> String = { url -> "p${Regex("page=(\\d+)").find(url)!!.groupValues[1]}" },
+        postForm: suspend (Map<String, String>) -> String = { "操作成功" },
+    ): TopicListViewModel {
         val fakeFactory = object : TopicConvertFactory() {
             override fun getTopicListInfo(js: String?, page: Int): TopicListInfo? = pages[js]
         }
-        return TopicListRepository(
-            domainProvider = { "https://nga.test" },
-            getString = getString,
-            postForm = postForm,
-            filesDirProvider = filesDirProvider,
-            convertFactory = fakeFactory,
-            errorMapper = { it.message ?: "网络错误" },
-            bodyErrorMapper = { "解析失败" },
+        return TopicListViewModel(
+            repository = TopicListRepository(
+                domainProvider = { "https://nga.test" },
+                getString = getString,
+                postForm = postForm,
+                filesDirProvider = filesDirProvider,
+                convertFactory = fakeFactory,
+                errorMapper = { it.message.orEmpty() },
+                bodyErrorMapper = { "解析失败" },
+            ),
+            ioDispatcher = dispatcher,
+            accountOwnerProvider = accountProvider,
+            externalScope = scope,
         )
     }
 
-    private fun topicListInfo(
+    private fun board(fid: Int) = TopicListParam().apply { this.fid = fid }
+
+    private fun page(
         name: String? = null,
         items: List<ThreadPageInfo>,
         subBoards: List<SubBoard> = emptyList(),
         curTime: Int = 0,
-    ): TopicListInfo = TopicListInfo().apply {
+    ) = TopicListInfo().apply {
         this.name = name
         this.curTime = curTime
         this.threadPageList = items.toMutableList()
@@ -549,11 +567,14 @@ class TopicListViewModelTest {
         pid: Int = 0,
         replies: Int = 0,
         postDate: Int = 0,
-    ): ThreadPageInfo = ThreadPageInfo().apply {
+        subject: String = "Topic $tid",
+        cache: ArticleCacheEntry? = null,
+    ) = ThreadPageInfo().apply {
         this.tid = tid
         this.pid = pid
         this.replies = replies
         this.postDate = postDate
-        this.subject = "Topic $tid"
+        this.subject = subject
+        this.cacheEntry = cache
     }
 }

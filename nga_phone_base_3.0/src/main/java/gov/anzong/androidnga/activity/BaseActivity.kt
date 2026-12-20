@@ -1,10 +1,8 @@
 package gov.anzong.androidnga.activity
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -54,8 +52,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     private var mComposeEnabled: Boolean = false
 
-    private var mNaviBarHeight: Int = 0
-
     /** Title and options-menu state published to Miuix pages; unused by the classic UI. */
     final override val miuixChrome: MiuixChromeState = MiuixChromeState()
 
@@ -82,7 +78,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         super.onCreate(savedInstanceState)
         // First back callback, so page-specific callbacks added later still run before it.
         PredictiveBack.install(this)
-        ThemeManager.getInstance().initializeWebTheme(this)
 
         if (mNativeSplitTransition && Build.VERSION.SDK_INT >= 30) {
             // A client theme alone does not update system_server's ActivityRecord.
@@ -116,10 +111,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             },
         )
     }
-
-    protected open fun setSwipeBackEnable(enable: Boolean) = Unit
-
-    protected open fun setSwipeBackEnabled(enabled: Boolean) = Unit
 
     /**
      * Android 15 enforces edge-to-edge for targetSdk 35. Configure both the
@@ -222,21 +213,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     /**
-     * Sets [layoutId] as the content. On Miuix pages the layout's toolbar area is replaced by a
-     * Miuix top app bar and the view with [contentId] becomes the page body; every view of the
-     * layout stays inflated so findViewById and view bindings work unchanged.
-     */
-    protected open fun setClassicOrMiuixContentView(layoutId: Int, contentId: Int) {
-        val classic = layoutInflater.inflate(layoutId, null)
-        if (!isMiuixPage()) {
-            setContentView(classic)
-            return
-        }
-        val content = classic.findViewById<View>(contentId)
-        setContentView(miuixViewShell(this, classic, content ?: classic))
-    }
-
-    /**
      * The window background. In the Miuix appearance every page, including those whose content
      * is not a Miuix page (the Compose home screen), takes the Miuix surface: the system paints
      * the tablet split's drag veils and transitions with each pane's window background, which
@@ -278,7 +254,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
                 )
 
                 val navaBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-                mNaviBarHeight = navaBars.bottom
                 contentView.setPadding(
                     initialPaddingLeft,
                     initialPaddingTop,
@@ -286,25 +261,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
                     initialPaddingBottom + navaBars.bottom,
                 )
                 insets
-            }
-        }
-    }
-
-    // Android15上开启EdgeToEdge后adjustResize会失效，这里临时做下兼容
-    protected open fun compatActivityAdjustResize(activity: Activity) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            return
-        }
-        val content = (activity.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0)
-        val r = Rect()
-        content.viewTreeObserver.addOnGlobalLayoutListener {
-            content.getWindowVisibleDisplayFrame(r)
-            val screenHeight = content.rootView.height
-            val keyboardHeight = screenHeight - r.bottom - mNaviBarHeight
-            if (keyboardHeight > screenHeight / 4) { // 键盘高度超过屏幕1/4
-                content.setPadding(0, 0, 0, keyboardHeight)
-            } else {
-                content.setPadding(0, 0, 0, 0)
             }
         }
     }
@@ -332,31 +288,9 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         setupToolbar(findViewById(R.id.toolbar))
     }
 
-    open fun setupActionBar() {
-        if (mToolbarEnabled) {
-            setupToolbar()
-        } else {
-            supportActionBar?.apply {
-                setDisplayHomeAsUpEnabled(true)
-                setHomeButtonEnabled(true)
-            }
-        }
-    }
-
     protected open fun updateThemeUi() {
         val tm = ThemeManager.getInstance()
         setTheme(tm.getTheme(mToolbarEnabled))
-    }
-
-    @Deprecated("Use setupToolbar")
-    open fun setupActionBar(toolbar: Toolbar?) {
-        if (toolbar != null && supportActionBar == null) {
-            setSupportActionBar(toolbar)
-            supportActionBar?.apply {
-                setDisplayHomeAsUpEnabled(true)
-                setHomeButtonEnabled(true)
-            }
-        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

@@ -15,12 +15,10 @@ object LogUtils {
 
     private val sComputeCostMap = ThreadLocal<MutableMap<String, Long>>()
 
-    @JvmStatic
     fun setDebug(debug: Boolean) {
         sDebugMode = debug
     }
 
-    @JvmStatic
     fun v(tag: String?, msg: String?): Int {
         return if (sDebugMode) {
             Log.v(tag, msg ?: "null")
@@ -29,7 +27,6 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun d(tag: String?, msg: String?): Int {
         return if (sDebugMode) {
             Log.d(tag, msg ?: "null")
@@ -38,7 +35,6 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun i(tag: String?, msg: String?): Int {
         return if (sDebugMode) {
             Log.i(tag, msg ?: "null")
@@ -47,7 +43,6 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun w(tag: String?, msg: String?): Int {
         return if (sDebugMode) {
             Log.w(tag, msg ?: "null")
@@ -56,19 +51,16 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun e(tag: String?, msg: String?): Int {
         return Log.e(tag, msg ?: "null")
     }
 
-    @JvmStatic
     fun e(msg: String?) {
         if (msg != null) {
             Log.e(TAG, msg)
         }
     }
 
-    @JvmStatic
     fun e(tag: String?, msg: String?, throwable: Throwable?): Int {
         return if (sDebugMode) {
             Log.e(tag, msg, throwable)
@@ -77,13 +69,11 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun getStackTraceString(throwable: Throwable?): String {
         return Log.getStackTraceString(throwable)
     }
 
     // 可以打印行数
-    @JvmStatic
     fun d(msg: Any?) {
         if (sDebugMode) {
             val elements = Thread.currentThread().stackTrace
@@ -103,7 +93,6 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun print(throwable: Throwable?) {
         if (sDebugMode) {
             val msg = Log.getStackTraceString(throwable)
@@ -111,7 +100,6 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun d() {
         if (sDebugMode) {
             val elements = Thread.currentThread().stackTrace
@@ -131,7 +119,6 @@ object LogUtils {
         }
     }
 
-    @JvmStatic
     fun computeCost(tag: String) {
         if (!BuildConfig.DEBUG) {
             return

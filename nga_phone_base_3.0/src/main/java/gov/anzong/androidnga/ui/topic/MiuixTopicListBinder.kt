@@ -13,10 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import sp.phone.mvp.model.entity.ThreadPageInfo
 
-/**
- * Pure Compose binder connecting [TopicListUiState] / [TopicListChromeConfig] flows directly to
- * [MiuixTopicListState] and [miuixTopicListView] without any classic view or RecyclerView bridge.
- */
+/** Connects [TopicListUiState] / [TopicListChromeConfig] flows directly to [MiuixTopicListState]. */
 fun miuixTopicListFromState(
     activity: Activity,
     lifecycleOwner: LifecycleOwner,
@@ -46,12 +43,14 @@ fun miuixTopicListFromState(
         val shouldScrollToTop = uiState.scrollToTopSignal > lastScrollToTopSignal
         lastScrollToTopSignal = uiState.scrollToTopSignal
 
-        val sameItems = !forceRebuildRows && previous != null && isSameReferenceList(previous, items)
-        val appendOnly = !forceRebuildRows && previous != null && isTailAppend(previous, items)
+        val sameItems = !forceRebuildRows && previous != null &&
+            (previous === items || (previous.size == items.size && previous.indices.all { previous[it] === items[it] }))
+        val appendOnly = !forceRebuildRows && previous != null &&
+            previous.isNotEmpty() && items.size > previous.size && previous.indices.all { items[it] === previous[it] }
 
         val updatedRows = when {
             sameItems -> null
-            appendOnly -> rowCache.append(items.subList(previous!!.size, items.size))
+            appendOnly -> rowCache.append(items.subList(previous.size, items.size))
             else -> rowCache.rebuild(items, reuseRows = !forceRebuildRows && previous != null)
         }
         lastItems = items
@@ -59,9 +58,7 @@ fun miuixTopicListFromState(
         Snapshot.withMutableSnapshot {
             if (updatedRows != null) {
                 if (appendOnly) {
-                    if (updatedRows.isNotEmpty()) {
-                        miuixState.appendRows(updatedRows)
-                    }
+                    if (updatedRows.isNotEmpty()) miuixState.appendRows(updatedRows)
                 } else {
                     miuixState.rows = updatedRows
                 }
@@ -76,20 +73,12 @@ fun miuixTopicListFromState(
             miuixState.boardTabs = uiState.subBoardTabs
             miuixState.boardSelectedKey = uiState.selectedTabKey
             miuixState.boardOwnerToken = uiState.boardOwnerToken
-            if (shouldScrollToTop) {
-                miuixState.requestScrollToTop()
-            }
+            if (shouldScrollToTop) miuixState.requestScrollToTop()
         }
     }
 
     val scope = lifecycleOwner.lifecycleScope
-
-    scope.launch {
-        uiStateFlow.collect { uiState ->
-            applyUiState(uiState)
-        }
-    }
-
+    scope.launch { uiStateFlow.collect { applyUiState(it) } }
     scope.launch {
         configFlow.collect { config ->
             val replyListChanged = config.isReplyList != isReplyList
@@ -103,64 +92,26 @@ fun miuixTopicListFromState(
                 miuixState.removalActionText = config.removalActionText
                 miuixState.emptyText = config.emptyText
             }
-            if (replyListChanged) {
-                applyUiState(uiStateFlow.value, forceRebuildRows = true)
-            }
+            if (replyListChanged) applyUiState(uiStateFlow.value, forceRebuildRows = true)
         }
     }
-
-    scope.launch {
-        fabVisibleFlow.collect { visible ->
-            miuixState.fabVisible = visible
-        }
-    }
-
-    val miuixCallbacks = MiuixTopicListCallbacks(
-        onRefresh = {
-            if (miuixState.canRefresh && configFlow.value.refreshEnabled) {
-                callbacks.onRefresh()
-            }
-        },
-        onLoadNextPage = {
-            if (miuixState.canLoadNextPage && configFlow.value.refreshEnabled) {
-                callbacks.onLoadNextPage()
-            }
-        },
-        onClick = { callbacks.onItemClick(MiuixTopicRows.info(it)) },
-        deleteConfirmText = { callbacks.deleteConfirmText(MiuixTopicRows.info(it)) },
-        onDelete = { callbacks.onDelete(MiuixTopicRows.info(it)) },
-        onTitleClick = callbacks.onTitleClick,
-        fab = callbacks.onFabClick,
-        onScroll = callbacks.onScroll,
-        onBoardTabSelected = callbacks.onBoardTabSelected,
-        onRetry = {
-            if (miuixState.canRetry && configFlow.value.refreshEnabled) {
-                callbacks.onRetry()
-            }
-        },
-    )
+    scope.launch { fabVisibleFlow.collect { miuixState.fabVisible = it } }
 
     return miuixTopicListView(
         classicView = null,
         activity = activity,
         state = miuixState,
-        callbacks = miuixCallbacks,
+        callbacks = MiuixTopicListCallbacks(
+            onRefresh = { if (miuixState.canRefresh && configFlow.value.refreshEnabled) callbacks.onRefresh() },
+            onLoadNextPage = { if (miuixState.canLoadNextPage && configFlow.value.refreshEnabled) callbacks.onLoadNextPage() },
+            onClick = { callbacks.onItemClick(MiuixTopicRows.info(it)) },
+            deleteConfirmText = { callbacks.deleteConfirmText(MiuixTopicRows.info(it)) },
+            onDelete = { callbacks.onDelete(MiuixTopicRows.info(it)) },
+            onTitleClick = callbacks.onTitleClick,
+            fab = callbacks.onFabClick,
+            onScroll = callbacks.onScroll,
+            onBoardTabSelected = callbacks.onBoardTabSelected,
+            onRetry = { if (miuixState.canRetry && configFlow.value.refreshEnabled) callbacks.onRetry() },
+        ),
     )
-}
-
-private fun isSameReferenceList(a: List<ThreadPageInfo>, b: List<ThreadPageInfo>): Boolean {
-    if (a === b) return true
-    if (a.size != b.size) return false
-    for (i in a.indices) {
-        if (a[i] !== b[i]) return false
-    }
-    return true
-}
-
-private fun isTailAppend(previous: List<ThreadPageInfo>, current: List<ThreadPageInfo>): Boolean {
-    if (previous.isEmpty() || current.size <= previous.size) return false
-    for (i in previous.indices) {
-        if (current[i] !== previous[i]) return false
-    }
-    return true
 }

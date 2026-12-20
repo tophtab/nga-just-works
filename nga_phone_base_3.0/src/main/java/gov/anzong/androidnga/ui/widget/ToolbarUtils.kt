@@ -19,7 +19,6 @@ object ToolbarUtils {
      *
      * 只绑标题本身，不绑整个 Toolbar：空白区域和导航、菜单按钮都不该触发这个动作。
      */
-    @JvmStatic
     fun setOnTitleClickListener(toolbar: Toolbar?, listener: View.OnClickListener) {
         if (toolbar == null || bindTitleView(toolbar, listener)) {
             return

@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONObject
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.common.util.NgaImageHost
-import gov.anzong.androidnga.core.HtmlConvertFactory
+import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.AttachmentData
 import gov.anzong.androidnga.core.data.CommentData
 import gov.anzong.androidnga.core.data.HtmlData
@@ -39,7 +39,6 @@ object ArticleConvertFactory {
     private val REGEX_LEADING_ZERO_AUTHOR = Regex("\"author\":(0\\d+),")
     private val REGEX_EMPTY_ALTERINFO = Regex("\"alterinfo\":\"\\[(\\w|\\s)+\\]\\s+\",")
 
-    @JvmStatic
     fun getArticleInfo(js: String?): ThreadData? {
         return getArticleInfo(
             js,
@@ -48,7 +47,6 @@ object ArticleConvertFactory {
         )
     }
 
-    @JvmStatic
     fun getArticleInfo(
         js: String?,
         renderer: ArticleRowRenderer,
@@ -57,7 +55,6 @@ object ArticleConvertFactory {
         return parseJsonThreadPage(js, renderer, blacklist, false)
     }
 
-    @JvmStatic
     fun getScopedArticleInfo(
         js: String?,
         renderer: ArticleRowRenderer,
@@ -135,7 +132,6 @@ object ArticleConvertFactory {
     }
 
     /** 从当前 THREAD.PAGE 的 data 中提取并解析页面级附件前缀。 */
-    @JvmStatic
     fun resolveAttachmentsPrefix(data: JSONObject?): String {
         var serverAttachmentBaseView: String? = null
         if (data != null) {
@@ -151,16 +147,11 @@ object ArticleConvertFactory {
     }
 
     /** Source-neutral rendering seam. Normal-only WP preprocessing stays above this boundary. */
-    @JvmStatic
     fun renderRow(row: ThreadRowInfo, attachmentsPrefix: String?) {
-        val imageUrls = ArrayList<String>()
-        val ngaHtml = HtmlConvertFactory.convert(
-            buildHtmlData(row, attachmentsPrefix),
-            imageUrls,
-        )
+        val htmlData = buildHtmlData(row, attachmentsPrefix)
+        val document = ForumAstParser.buildFromHtmlData(htmlData.rawData, htmlData)
         row.imageUrls.clear()
-        row.imageUrls.addAll(imageUrls)
-        row.formattedHtmlData = ngaHtml
+        row.imageUrls.addAll(document.imageUrls)
     }
 
     private fun buildHtmlData(row: ThreadRowInfo, attachmentsPrefix: String?): HtmlData {
@@ -192,7 +183,6 @@ object ArticleConvertFactory {
     }
 
     /** Same projection for ordinary and App comments; does not require Android display settings. */
-    @JvmStatic
     fun buildCommentData(source: List<ThreadRowInfo>?): MutableList<CommentData> {
         val comments = ArrayList<CommentData>()
         for (value in source!!) {
@@ -213,7 +203,6 @@ object ArticleConvertFactory {
     }
 
     /** Exact production rendering projection, exposed for host verification without theme/context setup. */
-    @JvmStatic
     fun buildAttachmentData(source: Map<String, Attachment?>?): MutableList<AttachmentData> {
         val attachments = ArrayList<AttachmentData>()
         for (entry in source!!.entries) {
