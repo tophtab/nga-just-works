@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class ActiveFormatDialog { None, Collapse, Url, Roll }
@@ -80,18 +82,18 @@ internal fun rememberPostPanelColors(isMiuixStyle: Boolean): PostPanelColors = i
         divider = s.onSurfaceVariantSummary.copy(alpha = 0.16f),
     )
 } else {
-    val s = MaterialTheme.colorScheme
+    val c = LocalClassicColors.current
     PostPanelColors(
-        panelBg = s.surfaceContainerLow,
-        chipBg = s.surfaceContainerHigh,
-        chipBorder = s.outlineVariant,
-        selectedRowBg = s.primaryContainer.copy(alpha = 0.45f),
-        onSurface = s.onSurface,
-        secondaryText = s.onSurfaceVariant,
-        primary = s.primary,
-        onPrimary = s.onPrimary,
-        dialogBg = s.surfaceContainerHigh,
-        divider = s.outlineVariant,
+        panelBg = c.windowBackground,
+        chipBg = c.rowAlternate,
+        chipBorder = c.divider,
+        selectedRowBg = c.accent.copy(alpha = 0.16f),
+        onSurface = c.textPrimary,
+        secondaryText = c.textSecondary,
+        primary = c.accent,
+        onPrimary = c.toolbarText,
+        dialogBg = c.dialogSurface,
+        divider = c.divider,
     )
 }
 
@@ -252,7 +254,7 @@ fun PostFormatPanel(
         ActiveFormatDialog.None -> Unit
         ActiveFormatDialog.Collapse -> {
             var title by remember { mutableStateOf("") }
-            FormatInsertDialog("插入折叠", colors, close, {
+            FormatInsertDialog("插入折叠", isMiuixStyle, colors, close, {
                 close()
                 onTransform { BbCodeFormatInserter.collapse(it, title.ifBlank { null }) }
             }) {
@@ -262,7 +264,7 @@ fun PostFormatPanel(
         ActiveFormatDialog.Url -> {
             var href by remember { mutableStateOf("") }
             var label by remember { mutableStateOf("") }
-            FormatInsertDialog("插入链接", colors, close, {
+            FormatInsertDialog("插入链接", isMiuixStyle, colors, close, {
                 close()
                 onTransform { BbCodeFormatInserter.url(it, href, label.ifBlank { null }) }
             }) {
@@ -275,7 +277,7 @@ fun PostFormatPanel(
         }
         ActiveFormatDialog.Roll -> {
             var expression by remember { mutableStateOf("1d100") }
-            FormatInsertDialog("插入骰子", colors, close, {
+            FormatInsertDialog("插入骰子", isMiuixStyle, colors, close, {
                 close()
                 onTransform { BbCodeFormatInserter.roll(it, expression.ifBlank { "1d100" }) }
             }) {
@@ -293,21 +295,34 @@ private fun SectionLabel(text: String, color: Color) {
 @Composable
 private fun FormatInsertDialog(
     title: String,
+    isMiuixStyle: Boolean,
     colors: PostPanelColors,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     body: @Composable () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.dialogBg,
-        titleContentColor = colors.onSurface,
-        textContentColor = colors.onSurface,
-        title = { Text(title) },
-        text = body,
-        confirmButton = { TextButton(onClick = onConfirm) { Text("插入", color = colors.primary) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = colors.secondaryText) } },
-    )
+    if (isMiuixStyle) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = colors.dialogBg,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurface,
+            title = { Text(title) },
+            text = body,
+            confirmButton = { TextButton(onClick = onConfirm) { Text("插入", color = colors.primary) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = colors.secondaryText) } },
+        )
+    } else {
+        ClassicAlertDialog(
+            onDismissRequest = onDismiss,
+            title = title,
+            confirmText = "插入",
+            onConfirm = onConfirm,
+            dismissText = "取消",
+            onDismiss = onDismiss,
+            content = { body() },
+        )
+    }
 }
 
 @Composable

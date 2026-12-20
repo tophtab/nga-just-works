@@ -131,13 +131,14 @@ class AvatarChangePreviewSurface(
         val density = activity.resources.displayMetrics.density
         fun px(dp: Int) = (dp * density).toInt()
         val theme = ThemeManager.getInstance()
-        val foreground = ContextCompat.getColor(activity, theme.foregroundColor)
-        val background = ContextCompat.getColor(activity, theme.backgroundColor)
+        val isDark = theme.isNightMode()
+        val foreground = if (isDark) 0xFFCFCFCF.toInt() else 0xFF21201B.toInt()
+        val background = if (isDark) 0xFF424242.toInt() else 0xFFFFFFFF.toInt()
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             isSaveEnabled = false
-            setPadding(px(24), px(24), px(24), px(24))
-            this.background = GradientDrawable().apply { cornerRadius = px(24).toFloat(); setColor(background) }
+            setPadding(px(24), px(20), px(24), px(16))
+            this.background = GradientDrawable().apply { cornerRadius = px(3).toFloat(); setColor(background) }
         }
         val title = TextView(activity).apply {
             setText(R.string.avatar_change_title)

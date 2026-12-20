@@ -387,7 +387,11 @@ fun ForumBoardBookmarkContent(
 
     Column(Modifier.fillMaxSize()) {
         if (!miuix && singleAccount) {
-            Text(text = MULTI_ACCOUNT_HINT, modifier = Modifier.padding(8.dp))
+            Text(
+                text = MULTI_ACCOUNT_HINT,
+                color = com.justwen.androidnga.ui.compose.classic.LocalClassicColors.current.textPrimary,
+                modifier = Modifier.padding(8.dp),
+            )
         }
         LazyVerticalGrid(
             columns = boardGridColumns(),

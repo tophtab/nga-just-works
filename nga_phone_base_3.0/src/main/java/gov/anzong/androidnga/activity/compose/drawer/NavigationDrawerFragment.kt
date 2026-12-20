@@ -23,12 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.DrawerDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,12 +54,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Community
-import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Info
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -101,7 +98,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         if (isMiuixHost(activity)) {
                             MiuixHome()
                         } else {
-                            AppM3Theme {
+                            ClassicTheme {
                                 NavigationDrawerView()
                             }
                         }
@@ -284,59 +281,57 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         onClick: (() -> Unit)? = null,
         extra: String? = null
     ) {
-        NavigationDrawerItem(
-            label = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = label,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 16.sp,
-                        modifier = Modifier.alignByBaseline()
-                    )
-
-                    if (extra != null) {
-                        Text(
-                            text = extra,
-                            color = Color.Red,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            modifier = Modifier
-                                .alignByBaseline()
-                                .padding(start = 8.dp)
-                        )
-                    }
-                }
-
-            },
-            icon = {
-                if (iconId != null) {
-                    Box(modifier = Modifier.padding(start = 8.dp, end = 16.dp)) {
-                        Icon(
-                            modifier = Modifier.size(26.dp),
-                            painter = painterResource(iconId),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            contentDescription = ""
-                        )
-                    }
-                }
-            },
-            selected = false,
-            onClick = {
-                onClick?.invoke()
-            })
+        val colors = LocalClassicColors.current
+        val rowModifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .let { base -> if (onClick != null) base.clickable(onClick = onClick) else base }
+            .padding(horizontal = 16.dp)
+        Row(
+            modifier = rowModifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (iconId != null) {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    painter = painterResource(iconId),
+                    tint = colors.textPrimary,
+                    contentDescription = "",
+                )
+                Spacer(modifier = Modifier.size(24.dp))
+            }
+            Text(
+                text = label,
+                color = if (iconId == null) colors.textSecondary else colors.textPrimary,
+                fontWeight = FontWeight.Medium,
+                fontSize = if (iconId == null) 14.sp else 15.sp,
+                modifier = Modifier.alignByBaseline(),
+            )
+            if (extra != null) {
+                Text(
+                    text = extra,
+                    color = Color.Red,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .padding(start = 8.dp),
+                )
+            }
+        }
     }
 
     @Composable
     fun NavigationDrawerView() {
         val scope = rememberCoroutineScope()
         val drawerGestureState = remember { HomeDrawerGestureState() }
+        val colors = LocalClassicColors.current
         HomeNavigationDrawer(
             drawerWidth = 280.dp,
             gestureState = drawerGestureState,
             drawerContent = { _, isPersistent ->
                 ModalDrawerSheet(
-                    drawerShape = if (isPersistent) RectangleShape else DrawerDefaults.shape,
+                    drawerShape = RectangleShape,
                     drawerContainerColor = Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
                     windowInsets = if (isPersistent) {
@@ -347,11 +342,11 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 ) {
                     Column(
                         modifier = Modifier
-                            .background(MaterialTheme.colorScheme.background)
+                            .background(colors.rowPrimary)
                             .fillMaxHeight()
                     ) {
                         UserHeaderView(isPersistent = isPersistent)
-                        HorizontalDivider()
+                        ClassicDivider()
                         NavigationItem(label = "论坛功能")
                         NavigationItem(
                             label = "登录账号",
@@ -427,7 +422,7 @@ internal fun ClassicUserHeaderFrame(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primary)
+            .background(LocalClassicColors.current.primary)
             .then(if (isPersistent) Modifier.statusBarsPadding() else Modifier)
             .height(160.dp)
     ) {

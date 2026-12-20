@@ -2,6 +2,7 @@ package gov.anzong.androidnga.ui.about
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -20,11 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,9 +33,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.aboutItemInteraction(item: AboutItem): Modifier = when {
@@ -52,43 +53,47 @@ internal fun Modifier.aboutItemInteraction(item: AboutItem): Modifier = when {
 
 @Composable
 fun AboutScreen(sections: List<AboutSection>) {
+    val colors = LocalClassicColors.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.aboutWindowBackground),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(sections, key = { it.id }) { section ->
             AboutSectionCard(section)
         }
         item(key = "bottom_spacer") {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
 private fun AboutSectionCard(section: AboutSection) {
-    Card(
+    val colors = LocalClassicColors.current
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(2.dp),
+        color = colors.aboutCardBackground,
+        shadowElevation = 2.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        ) {
             if (!section.title.isNullOrEmpty()) {
                 Text(
                     text = section.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.accent,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
                 )
             }
-            section.items.forEachIndexed { index, item ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                }
+            section.items.forEach { item ->
                 AboutItemRow(item)
             }
         }
@@ -97,29 +102,30 @@ private fun AboutSectionCard(section: AboutSection) {
 
 @Composable
 private fun AboutItemRow(item: AboutItem) {
+    val colors = LocalClassicColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .aboutItemInteraction(item)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (item.iconRes != 0) {
             AboutItemIcon(item)
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(20.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 16.sp,
+                color = colors.aboutTitle,
             )
             if (!item.subtitle.isNullOrEmpty()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = item.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    color = colors.aboutSubtitle,
                 )
             }
         }
@@ -128,9 +134,9 @@ private fun AboutItemRow(item: AboutItem) {
 
 @Composable
 private fun AboutItemIcon(item: AboutItem) {
+    val colors = LocalClassicColors.current
     Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
         if (item.isAppIcon) {
-            // Adaptive launcher mipmaps cannot be loaded with painterResource(); rasterize via ContextCompat.
             val context = LocalContext.current
             val sizePx = with(LocalDensity.current) { 36.dp.roundToPx() }
             val bitmap = remember(item.iconRes, sizePx) {
@@ -145,7 +151,7 @@ private fun AboutItemIcon(item: AboutItem) {
             Icon(
                 painter = painterResource(item.iconRes),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = colors.aboutIcon,
                 modifier = Modifier.size(24.dp),
             )
         }

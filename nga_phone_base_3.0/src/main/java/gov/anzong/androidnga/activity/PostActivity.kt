@@ -19,8 +19,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.post.PostAccountChoiceSession
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -303,25 +305,21 @@ private fun DiscardDraftDialog(
             )
         }
     } else {
-        AppM3Theme {
-            AlertDialog(
+        ClassicTheme {
+            val colors = LocalClassicColors.current
+            ClassicAlertDialog(
                 onDismissRequest = onDismiss,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                title = { Text(text = "放弃编辑？") },
-                text = { Text(text = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？") },
-                confirmButton = {
-                    TextButton(onClick = onConfirmDiscard) {
-                        Text(text = "放弃")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(text = "继续编辑")
-                    }
-                },
-            )
+                title = "放弃编辑？",
+                confirmText = "放弃",
+                onConfirm = onConfirmDiscard,
+                dismissText = "继续编辑",
+                onDismiss = onDismiss,
+            ) {
+                Text(
+                    text = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？",
+                    color = colors.textPrimary,
+                )
+            }
         }
     }
 }

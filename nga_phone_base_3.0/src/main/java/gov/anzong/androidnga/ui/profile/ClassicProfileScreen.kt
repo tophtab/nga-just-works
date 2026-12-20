@@ -6,13 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,48 +21,61 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.justwen.androidnga.base.router.AppRouter
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
+import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
+import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.widget.OptionMenuData
+import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.ArticleListActivity
@@ -104,83 +116,362 @@ data class ClassicProfileCallbacks(
     val canNavigateSignature: () -> Boolean,
 )
 
+private val EXPANDED_HEADER_HEIGHT = 160.dp
+private val COLLAPSED_HEADER_HEIGHT = 56.dp
+
 @Composable
-fun ClassicProfileScreen(uiState: ClassicProfileUiState, callbacks: ClassicProfileCallbacks, modifier: Modifier = Modifier) {
-    val profile = uiState.profile
-    when {
-        profile == null && uiState.isLoading -> ProfileStatusBox(modifier) {
-            CircularProgressIndicator()
-            Text("正在读取个人资料…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        profile == null && uiState.errorMessage != null -> ProfileStatusBox(modifier.padding(32.dp)) {
-            Text(uiState.errorMessage, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            Button(onClick = callbacks.onRetry) { Text(stringResource(R.string.btn_reload)) }
-        }
-        profile == null -> Box(modifier = modifier.fillMaxSize())
-        else -> {
-            val adminForums = profile.adminForums.orEmpty()
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (uiState.isLoading) item(key = "loading-bar") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                item(key = "header") { ProfileHeaderCard(profile, uiState.avatarUrl, callbacks.onAvatarClick) }
-                item(key = "basic-info") { ProfileBasicInfoCard(profile) }
-                if (adminForums.isNotEmpty()) item(key = "admin-forums") { ProfileAdminForumsCard(adminForums, callbacks.onOpenAdminForum) }
-                item(key = "reputation") { ProfileReputationCard(profile) }
-                item(key = "signature") {
-                    ProfileSignatureCard(profile.sign.orEmpty(), uiState.isSelf, callbacks.onModifySignature, callbacks.canNavigateSignature)
+fun ClassicProfileScreen(
+    uiState: ClassicProfileUiState,
+    topAppBarData: TopAppBarData,
+    callbacks: ClassicProfileCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicColors.current
+    ClassicSystemBarsEffect()
+
+    val density = LocalDensity.current
+    val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - COLLAPSED_HEADER_HEIGHT).toPx() }
+    var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
+
+    val nestedScrollConnection = remember(maxCollapsePx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val delta = available.y
+                if (delta < 0f && collapseOffsetPx < maxCollapsePx) {
+                    val prev = collapseOffsetPx
+                    collapseOffsetPx = (collapseOffsetPx - delta).coerceIn(0f, maxCollapsePx)
+                    return Offset(0f, -(collapseOffsetPx - prev))
                 }
-                item(key = "bottom-spacer") { Spacer(Modifier.navigationBarsPadding().height(12.dp)) }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val delta = available.y
+                if (delta > 0f && collapseOffsetPx > 0f) {
+                    val prev = collapseOffsetPx
+                    collapseOffsetPx = (collapseOffsetPx - delta).coerceIn(0f, maxCollapsePx)
+                    return Offset(0f, -(collapseOffsetPx - prev))
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    val collapseFraction = if (maxCollapsePx > 0f) (collapseOffsetPx / maxCollapsePx).coerceIn(0f, 1f) else 0f
+    val currentHeightDp = EXPANDED_HEADER_HEIGHT - with(density) { collapseOffsetPx.toDp() }
+    val profile = uiState.profile
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.windowBackground)
+            .nestedScroll(nestedScrollConnection),
+    ) {
+        ClassicProfileCollapsingHeader(
+            profile = profile,
+            avatarUrl = uiState.avatarUrl,
+            topAppBarData = topAppBarData,
+            headerHeight = currentHeightDp,
+            collapseFraction = collapseFraction,
+            onAvatarClick = callbacks.onAvatarClick,
+        )
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                profile == null && uiState.isLoading -> ClassicLoadingView()
+                profile == null && uiState.errorMessage != null -> ClassicErrorView(
+                    text = uiState.errorMessage,
+                    retryText = stringResource(R.string.btn_reload),
+                    onRetry = callbacks.onRetry,
+                )
+                profile == null -> Box(Modifier.fillMaxSize())
+                else -> {
+                    val adminForums = profile.adminForums.orEmpty()
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        if (uiState.isLoading) {
+                            item(key = "loading-bar") {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = colors.accent,
+                                    trackColor = colors.divider,
+                                )
+                            }
+                        }
+                        item(key = "basic-info") { ProfileBasicInfoCard(profile) }
+                        item(key = "signature") {
+                            ProfileSignatureCard(
+                                signature = profile.sign.orEmpty(),
+                                isSelf = uiState.isSelf,
+                                onModifySignature = callbacks.onModifySignature,
+                                canNavigate = callbacks.canNavigateSignature,
+                            )
+                        }
+                        if (adminForums.isNotEmpty()) {
+                            item(key = "admin-forums") { ProfileAdminForumsCard(adminForums, callbacks.onOpenAdminForum) }
+                        }
+                        item(key = "reputation") { ProfileReputationCard(profile) }
+                        item(key = "bottom-spacer") { Spacer(Modifier.navigationBarsPadding().height(8.dp)) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ProfileStatusBox(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+private fun ClassicProfileCollapsingHeader(
+    profile: ProfileData?,
+    avatarUrl: String?,
+    topAppBarData: TopAppBarData,
+    headerHeight: Dp,
+    collapseFraction: Float,
+    onAvatarClick: () -> Unit,
+) {
+    val colors = LocalClassicColors.current
+    val context = LocalContext.current
+    val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
+    val displayTitle = profile?.userName?.takeIf(String::isNotBlank) ?: topAppBarData.title
+    val expandedAlpha = (1f - collapseFraction * 1.4f).coerceIn(0f, 1f)
+    val collapsedTitleAlpha = ((collapseFraction - 0.5f) * 2f).coerceIn(0f, 1f)
+
+    Surface(
+        color = colors.primary,
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(headerHeight),
+        ) {
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(avatarUrl).diskCachePolicy(CachePolicy.ENABLED).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.30f * (1f - collapseFraction)),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.primary.copy(alpha = 0.55f + 0.45f * collapseFraction)),
+            )
+
+            if (expandedAlpha > 0.01f) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = COLLAPSED_HEADER_HEIGHT, start = 16.dp, end = 16.dp)
+                        .alpha(expandedAlpha),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context).data(avatarUrl?.takeIf(String::isNotBlank)).diskCachePolicy(CachePolicy.ENABLED).build(),
+                        contentDescription = displayTitle,
+                        placeholder = fallback,
+                        error = fallback,
+                        fallback = fallback,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(65.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                            .clickable(enabled = profile != null, onClick = onAvatarClick),
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = displayTitle,
+                            color = colors.toolbarText,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (profile != null && !profile.uid.isNullOrBlank()) {
+                            Text(
+                                text = "用户ID : ${profile.uid}",
+                                color = colors.toolbarText.copy(alpha = 0.9f),
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(COLLAPSED_HEADER_HEIGHT)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { topAppBarData.navigationIconAction?.invoke() }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        tint = colors.toolbarText,
+                    )
+                }
+                Text(
+                    text = displayTitle,
+                    color = colors.toolbarText.copy(alpha = collapsedTitleAlpha),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+                ProfileToolbarActions(topAppBarData.optionMenuData.orEmpty())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
+    val colors = LocalClassicColors.current
+    val alwaysShow = menus.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW && (it.icon ?: 0) != 0 }
+    val overflow = menus.filterNot { it in alwaysShow }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    alwaysShow.forEach { item ->
+        val iconRes = item.icon ?: return@forEach
+        IconButton(onClick = { item.action?.invoke() }) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = item.title,
+                tint = colors.toolbarText,
+            )
+        }
+    }
+    if (overflow.isNotEmpty()) {
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = null,
+                    tint = colors.toolbarText,
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = colors.dialogSurface,
+            ) {
+                overflow.forEach { item ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = item.title.orEmpty(),
+                                color = colors.textPrimary,
+                                fontSize = 16.sp,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            item.action?.invoke()
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun ProfileCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        content = content,
+    val colors = LocalClassicColors.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(2.dp),
+        color = colors.profileCardBackground,
+        shadowElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ProfileCardTitle(text: String, modifier: Modifier = Modifier) {
+    val colors = LocalClassicColors.current
+    Text(
+        text = text,
+        color = colors.profileTitle,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier,
     )
 }
 
 @Composable
-private fun ProfileTwoColumnFields(fields: List<Pair<String, String>>) {
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    fields.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-            pair.forEach { (label, value) ->
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = labelColor, fontWeight = FontWeight.Medium)) { append("$label：") }
-                        append(value)
-                    },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+private fun ProfilePairRow(
+    leftLabel: String,
+    leftValue: String,
+    rightLabel: String,
+    rightValue: String,
+    rightValueColor: Color? = null,
+) {
+    val colors = LocalClassicColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(text = leftLabel, color = colors.profileLabel, fontSize = 14.sp)
+            Text(
+                text = leftValue,
+                color = colors.profileValue,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = rightLabel, color = colors.profileLabel, fontSize = 14.sp)
+            Text(
+                text = rightValue,
+                color = rightValueColor ?: colors.profileValue,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileHeaderCard(profile: ProfileData, avatarUrl: String?, onAvatarClick: () -> Unit) {
-    val context = LocalContext.current
-    val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
+private fun ProfileBasicInfoCard(profile: ProfileData) {
+    val colors = LocalClassicColors.current
+    val money = remember(profile.money) { profile.money?.toBigIntegerOrNull() ?: BigInteger.ZERO }
+    val hundred = BigInteger.valueOf(100)
+    val tenThousand = BigInteger.valueOf(10000)
+    val coins = listOf(
+        money.divide(tenThousand).toString() to R.drawable.gold,
+        money.remainder(tenThousand).divide(hundred).toString() to R.drawable.silver,
+        money.remainder(hundred).toString() to R.drawable.copper,
+    )
     val (stateLabel, stateColorRes) = when {
         profile.isMuted -> "已禁言" to R.color.color_state_muted
         profile.isNuked -> "NUKED(?)" to R.color.color_state_nuked
@@ -190,95 +481,130 @@ private fun ProfileHeaderCard(profile: ProfileData, avatarUrl: String?, onAvatar
     val mutedTime = profile.mutedTime.readableOrNull()?.takeUnless { it.trimStart().firstOrNull() in listOf('{', '[') }
 
     ProfileCard {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(avatarUrl?.takeIf(String::isNotBlank)).diskCachePolicy(CachePolicy.ENABLED).build(),
-                contentDescription = profile.userName.readable("用户头像"),
-                placeholder = fallback,
-                error = fallback,
-                fallback = fallback,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(64.dp).clip(CircleShape).clickable(onClick = onAvatarClick),
+        ProfileCardTitle(":: 基础信息 ::", modifier = Modifier.padding(bottom = 4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProfilePairRow(
+                leftLabel = "邮箱 : ",
+                leftValue = profile.emailAddress.readable("N/A"),
+                rightLabel = "Tel : ",
+                rightValue = profile.phoneNumber.readable("N/A"),
             )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(profile.userName.readable("UID ${profile.uid.orEmpty()}"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("用户ID : ${profile.uid.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    profile.memberGroup.readableOrNull()?.let { ProfileBadge(it, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) }
-                    ProfileBadge(stateLabel, stateColor, stateColor.copy(alpha = 0.14f))
+            ProfilePairRow(
+                leftLabel = "用户组 : ",
+                leftValue = profile.memberGroup.readable("N/A"),
+                rightLabel = "发帖数 : ",
+                rightValue = profile.postCount.readable("N/A"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "金钱 : ", color = colors.profileLabel, fontSize = 14.sp)
+                    coins.forEachIndexed { idx, (amount, iconRes) ->
+                        if (idx > 0) Spacer(Modifier.width(4.dp))
+                        Text(text = amount, color = colors.profileValue, fontSize = 14.sp)
+                        Image(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            modifier = Modifier.padding(start = 1.dp).size(13.dp),
+                        )
+                    }
                 }
-                if (profile.isMuted && mutedTime != null) {
-                    Text(mutedTime, style = MaterialTheme.typography.labelMedium, color = colorResource(R.color.color_state_muted))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "状态 : ", color = colors.profileLabel, fontSize = 14.sp)
+                    Text(text = stateLabel, color = stateColor, fontSize = 14.sp)
                 }
             }
+            if (profile.isMuted && mutedTime != null) {
+                Text(
+                    text = mutedTime,
+                    color = colorResource(R.color.color_state_muted),
+                    fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.End),
+                )
+            }
+            ProfilePairRow(
+                leftLabel = "注册日期 : ",
+                leftValue = profile.registerDate.readable("N/A"),
+                rightLabel = "属地： ",
+                rightValue = profile.ipLoc.readable("N/A"),
+            )
         }
     }
 }
 
 @Composable
-private fun ProfileBadge(text: String, textColor: Color, containerColor: Color) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(containerColor).padding(horizontal = 8.dp, vertical = 3.dp)) {
-        Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = textColor)
-    }
-}
-
-@Composable
-private fun ProfileBasicInfoCard(profile: ProfileData) {
-    val money = remember(profile.money) { profile.money?.toBigIntegerOrNull() ?: BigInteger.ZERO }
-    val hundred = BigInteger.valueOf(100)
-    val tenThousand = BigInteger.valueOf(10000)
-    val coins = listOf(
-        money.divide(tenThousand).toString() to R.drawable.gold,
-        money.remainder(tenThousand).divide(hundred).toString() to R.drawable.silver,
-        money.remainder(hundred).toString() to R.drawable.copper,
-    )
-    val fields = buildList {
-        add("发帖数" to profile.postCount.readable())
-        add("注册日期" to profile.registerDate.readable())
-        add("用户组" to profile.memberGroup.readable())
-        add("属地" to profile.ipLoc.readable())
-        profile.emailAddress.readableOrNull()?.let { add("邮箱" to it) }
-        profile.phoneNumber.readableOrNull()?.let { add("电话" to it) }
-    }
+private fun ProfileSignatureCard(
+    signature: String,
+    isSelf: Boolean,
+    onModifySignature: () -> Unit,
+    canNavigate: () -> Boolean,
+) {
+    val colors = LocalClassicColors.current
+    val tokens = rememberClassicPostBodyTokens(fontSizeSp = 14f, isDark = colors.isDark)
     ProfileCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("基础信息", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("金钱：", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                coins.forEachIndexed { idx, (amount, iconRes) ->
-                    if (idx > 0) Spacer(Modifier.width(8.dp))
-                    Text(amount, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.width(2.dp))
-                    Image(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(14.dp))
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ProfileCardTitle(":: 签名 ::")
+            if (isSelf) {
+                Text(
+                    text = "[更改签名]",
+                    color = colors.profileAction,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clickable(onClick = onModifySignature)
+                        .padding(2.dp),
+                )
             }
-            ProfileTwoColumnFields(fields)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, colors.divider, RoundedCornerShape(2.dp))
+                .padding(8.dp),
+        ) {
+            ProfileSignatureBody(signature = signature, tokens = tokens, canNavigate = canNavigate)
         }
     }
 }
 
 @Composable
 private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdminForum: (String) -> Unit) {
+    val colors = LocalClassicColors.current
     ProfileCard {
-        Column(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("管理权限", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                Text("在以下版面担任版主", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            adminForums.forEachIndexed { index, forum ->
-                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                val fid = forum.fid.orEmpty()
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = fid.isNotBlank()) { onOpenAdminForum(fid) }.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(forum.forumName.readable("未命名板块"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        if (fid.isNotBlank()) Text("FID $fid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        ProfileCardTitle(":: 管理权限 ::")
+        Text(
+            text = "在以下版面担任版主 ",
+            color = colors.profileValue,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        adminForums.forEachIndexed { index, forum ->
+            if (index > 0) ClassicDivider(horizontalInset = 0.dp)
+            val fid = forum.fid.orEmpty()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = fid.isNotBlank()) { onOpenAdminForum(fid) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = forum.forumName.readable("未命名板块"),
+                    color = colors.profileAction,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.profileValue,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -286,34 +612,26 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
 
 @Composable
 private fun ProfileReputationCard(profile: ProfileData) {
+    val colors = LocalClassicColors.current
     val fame = remember(profile.frame) {
-        profile.frame?.toBigDecimalOrNull()?.movePointLeft(1)?.stripTrailingZeros()?.toPlainString() ?: profile.frame.readable()
+        profile.frame?.toBigDecimalOrNull()?.movePointLeft(1)?.stripTrailingZeros()?.toPlainString() ?: profile.frame.readable("0")
     }
-    val entries = listOf("威望" to fame) + profile.reputationEntryList.orEmpty().map { it.name.readable("声望") to it.data.readable() }
+    val entries = listOf("威望" to fame) + profile.reputationEntryList.orEmpty().map { it.name.readable("声望") to it.data.readable("0") }
     ProfileCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("声望", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                Text("表示与 论坛/某版面/某用户 的关系", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            ProfileTwoColumnFields(entries)
-        }
-    }
-}
-
-@Composable
-private fun ProfileSignatureCard(signature: String, isSelf: Boolean, onModifySignature: () -> Unit, canNavigate: () -> Boolean) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val tokens = rememberClassicPostBodyTokens(fontSizeSp = 14f, isDark = isDark)
-    ProfileCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("签名", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                if (isSelf) {
-                    TextButton(onClick = onModifySignature, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("修改签名") }
+        ProfileCardTitle(":: 声望 ::")
+        Text(
+            text = "表示与 论坛/某版面/某用户 的关系 ",
+            color = colors.profileValue,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            entries.forEach { (name, value) ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "$name : ", color = colors.profileLabel, fontSize = 14.sp)
+                    Text(text = value, color = colors.profileValue, fontSize = 14.sp)
                 }
             }
-            ProfileSignatureBody(signature = signature, tokens = tokens, canNavigate = canNavigate)
         }
     }
 }

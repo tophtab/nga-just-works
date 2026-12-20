@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +16,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,21 +33,24 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
-import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
-import com.justwen.androidnga.ui.compose.widget.OptionMenuData
-import com.justwen.androidnga.ui.compose.widget.TopAppBarData
-import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.http.OnHttpCallBack
@@ -94,7 +103,7 @@ class SignPostActivity : BaseActivity() {
                     )
                 }
             } else {
-                AppM3Theme {
+                ClassicTheme {
                     ClassicSignPostScreen(
                         value = signText,
                         onValueChange = { signText = it },
@@ -221,23 +230,35 @@ private fun ClassicSignPostScreen(
     onBack: () -> Unit,
     onSend: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
     val commitTitle = stringResource(R.string.commit)
-    val topAppBarData = remember(commitTitle, onBack, onSend) {
-        TopAppBarData(title = "更改签名").apply {
-            navigationIcon = TopAppBarNavigationIcon.Back
-            showNavigationIcon = true
-            navigationIconAction = onBack
-            optionMenuData = listOf(
-                OptionMenuData(
-                    title = commitTitle,
-                    icon = R.drawable.btn_ic_send,
-                    action = onSend,
-                    type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
-                ),
-            )
-        }
-    }
-    M3ScaffoldApp(topAppBarData = topAppBarData) {
+    ClassicSystemBarsEffect(navigationBarColor = colors.editorBackground)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.editorBackground),
+    ) {
+        ClassicTopAppBar(
+            title = { Text(text = "更改签名") },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        tint = colors.toolbarText,
+                    )
+                }
+            },
+            actions = {
+                IconButton(onClick = onSend, enabled = !isPosting) {
+                    Icon(
+                        painter = painterResource(R.drawable.btn_ic_send),
+                        contentDescription = commitTitle,
+                        tint = colors.toolbarText,
+                    )
+                }
+            },
+        )
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(Unit) {
@@ -245,21 +266,35 @@ private fun ClassicSignPostScreen(
             focusRequester.requestFocus()
             keyboard?.show()
         }
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
+                .weight(1f)
+                .fillMaxWidth()
+                .background(colors.editorBackground)
                 .imePadding()
-                .focusRequester(focusRequester),
-            placeholder = { Text(text = stringResource(R.string.changesignhint)) },
-            enabled = !isPosting,
-            singleLine = false,
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = false,
-                imeAction = ImeAction.Default,
-            ),
-        )
+                .padding(16.dp),
+        ) {
+            if (value.text.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.changesignhint),
+                    color = colors.editorHint,
+                    fontSize = 15.sp,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = !isPosting,
+                textStyle = TextStyle(color = colors.editorText, fontSize = 15.sp),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(focusRequester),
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Default,
+                ),
+            )
+        }
     }
 }

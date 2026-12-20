@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +94,7 @@ fun DividerView() {
             end = dimensionResource(id = R.dimen.topic_list_item_padding)
         ),
         thickness = 0.5.dp,
-        color = Color(0xFFC4BEAE)
+        color = LocalClassicColors.current.divider,
     )
 }
 
@@ -105,14 +105,13 @@ private fun LazyItemScope.CircularProgressIndicatorView() {
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(70.dp),
-            color = com.justwen.androidnga.ui.compose.theme.PrimaryGreen,
-            strokeWidth = 6.dp
+            modifier = Modifier.size(56.dp),
+            color = LocalClassicColors.current.accent,
+            strokeWidth = 4.dp,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T : Any> PullRefreshColumn(
     columnItem: @Composable (T) -> Unit,
@@ -125,7 +124,7 @@ fun <T : Any> PullRefreshColumn(
 ) {
     val refreshing = lazyPagingItems.loadState.refresh is LoadState.Loading && lazyPagingItems.itemCount > 0
 
-    PullToRefreshBox(
+    ClassicPullRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),

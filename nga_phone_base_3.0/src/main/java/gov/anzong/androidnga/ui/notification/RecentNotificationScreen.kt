@@ -1,8 +1,8 @@
 package gov.anzong.androidnga.ui.notification
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,28 +15,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
+import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
+import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
+import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
+import sp.phone.common.PhoneConfiguration
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecentNotificationScreen(
     uiState: NotificationUiState,
@@ -45,63 +44,53 @@ fun RecentNotificationScreen(
     onConfirmClear: () -> Unit,
     onDismissClear: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
+    val useSolidBg = remember { PhoneConfiguration.getInstance().useSolidColorBackground() }
+
     if (uiState.showClearConfirmDialog) {
-        AlertDialog(
+        ClassicAlertDialog(
             onDismissRequest = onDismissClear,
-            text = { Text(text = stringResource(R.string.delete_recentreply_confirm_text)) },
-            confirmButton = {
-                TextButton(onClick = onConfirmClear) {
-                    Text(text = stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissClear) {
-                    Text(text = stringResource(android.R.string.cancel))
-                }
-            },
-        )
+            confirmText = stringResource(android.R.string.ok),
+            onConfirm = onConfirmClear,
+            dismissText = stringResource(android.R.string.cancel),
+            onDismiss = onDismissClear,
+        ) {
+            Text(
+                text = stringResource(R.string.delete_recentreply_confirm_text),
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+            )
+        }
     }
 
     if (uiState.isInitialLoading) {
         Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.windowBackground),
         ) {
-            CircularProgressIndicator()
+            ClassicLoadingView()
         }
         return
     }
 
-    PullToRefreshBox(
+    ClassicPullRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.windowBackground),
     ) {
         if (uiState.items.isEmpty()) {
-            val emptyMessage = uiState.errorMessage ?: NotificationViewModel.EMPTY_MESSAGE
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                item(key = "empty_state") {
-                    Column(
-                        modifier = Modifier
-                            .fillParentMaxSize()
-                            .padding(32.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = emptyMessage,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        if (uiState.errorMessage != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            TextButton(onClick = onRefresh) {
-                                Text(text = stringResource(R.string.btn_reload))
-                            }
-                        }
-                    }
-                }
+            val errorMessage = uiState.errorMessage
+            if (errorMessage != null) {
+                ClassicErrorView(
+                    text = errorMessage,
+                    retryText = stringResource(R.string.btn_reload),
+                    onRetry = onRefresh,
+                )
+            } else {
+                ClassicEmptyView(text = NotificationViewModel.EMPTY_MESSAGE)
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -110,12 +99,11 @@ fun RecentNotificationScreen(
                     key = { index, item -> "${item.tidStr}_${item.pidStr}_$index" },
                 ) { index, item ->
                     if (index > 0) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        )
+                        ClassicDivider(horizontalInset = 12.dp)
                     }
                     ClassicNotificationRow(
                         item = item,
+                        backgroundColor = if (useSolidBg || index % 2 == 0) colors.rowPrimary else colors.rowAlternate,
                         onClick = { onOpenItem(item) },
                     )
                 }
@@ -127,24 +115,25 @@ fun RecentNotificationScreen(
 @Composable
 private fun ClassicNotificationRow(
     item: RecentNotificationItem,
+    backgroundColor: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
     val weight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(backgroundColor)
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Image(
             painter = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar),
             contentDescription = null,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape),
+            modifier = Modifier.size(40.dp),
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -153,38 +142,38 @@ private fun ClassicNotificationRow(
                 Text(
                     text = item.userName,
                     modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 13.sp,
                     fontWeight = weight,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = colors.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = item.typeText,
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.sp,
                     fontWeight = weight,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.bodyLarge,
+                fontSize = 15.sp,
                 fontWeight = weight,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.timeText.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = item.timeText,
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.sp,
                     fontWeight = weight,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textDisabled,
                 )
             }
         }

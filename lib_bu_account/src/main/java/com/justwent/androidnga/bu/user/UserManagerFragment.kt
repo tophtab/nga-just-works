@@ -2,45 +2,50 @@ package com.justwent.androidnga.bu.user
 
 import android.os.Bundle
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.module.account.R
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwent.androidnga.bu.UserManager
 import sp.phone.common.User
@@ -54,14 +59,21 @@ class UserManagerFragment : BaseComposeFragment() {
 
     @Composable
     override fun ContentView() {
+        val colors = LocalClassicColors.current
         val accountState by UserManager.accountState.collectAsState()
         val userList = accountState.users
         Column(
-            modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.windowBackground)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AddAccountItem()
+            ClassicDivider(horizontalInset = 0.dp)
             LazyColumn(Modifier.selectableGroup()) {
                 items(userList.size) { index ->
+                    if (index > 0) ClassicDivider(horizontalInset = 0.dp)
                     AccountItem(userList[index], index, accountState.activeIndex)
                 }
             }
@@ -80,35 +92,39 @@ class UserManagerFragment : BaseComposeFragment() {
 
     @Composable
     private fun AddAccountItem() {
-        Box(modifier = Modifier.clickable {
-            AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context)
-        }) {
+        val colors = LocalClassicColors.current
+        Box(
+            modifier = Modifier.clickable {
+                AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context)
+            },
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "新增",
+                    tint = colors.accent,
                 )
-                Text(text = "登录新账号")
+                Text(text = "登录新账号", color = colors.textPrimary, fontSize = 16.sp)
             }
         }
-
     }
-
 
     @Composable
     private fun AccountItem(user: User, index: Int, activeIndex: Int) {
+        val colors = LocalClassicColors.current
         val selected = activeIndex == index
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+            modifier = Modifier.padding(vertical = 4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .selectable(selected = selected, role = Role.RadioButton) {
                         if (activeIndex != index && UserManager.getUserList().getOrNull(index) === user) {
@@ -116,41 +132,46 @@ class UserManagerFragment : BaseComposeFragment() {
                         }
                     }
                     .weight(1f)
-                    .padding(top = 4.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 val avatarPainter: Painter = rememberAsyncImagePainter(
                     model = user.avatarUrl ?: "",
                     error = painterResource(id = R.drawable.drawerdefaulticon),
                     placeholder = painterResource(id = R.drawable.drawerdefaulticon),
                 )
-                RadioButton(selected = selected, onClick = null)
-
+                RadioButton(
+                    selected = selected,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = colors.accent,
+                        unselectedColor = colors.textSecondary,
+                    ),
+                )
                 Image(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(36.dp)
                         .clip(shape = CircleShape),
                     painter = avatarPainter,
-                    contentDescription = null
+                    contentDescription = null,
                 )
                 Text(
                     text = user.mNickName.orEmpty(),
                     maxLines = 1,
-                    modifier = Modifier.padding(end = 32.dp)
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    modifier = Modifier.padding(end = 16.dp),
                 )
             }
-            Spacer(modifier = Modifier.width(32.dp))
-            IconButton(onClick = {
-                UserManager.removeUser(index)
-            }) {
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(onClick = { UserManager.removeUser(index) }) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    tint = Color.Gray,
+                    tint = colors.textSecondary,
                     contentDescription = stringResource(R.string.miuix_account_delete_title),
                 )
             }
-
         }
-
     }
 }

@@ -21,11 +21,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.justwen.androidnga.base.router.AppRouter
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
-import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
@@ -120,22 +119,19 @@ class ProfileActivity : BaseActivity() {
         }
 
         setContent {
-            AppM3Theme {
+            ClassicTheme {
                 val state = uiState
-                M3ScaffoldApp(topAppBarData = buildTopAppBarData(state)) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        ClassicProfileScreen(
-                            uiState = state,
-                            callbacks = ClassicProfileCallbacks(
-                                onAvatarClick = ::openAvatarDialog,
-                                onModifySignature = ::startChangeSignActivity,
-                                onOpenAdminForum = ::openAdminForum,
-                                onRetry = { refresh(true) },
-                                canNavigateSignature = ::hasCurrentProfile,
-                            ),
-                        )
-                    }
-                }
+                ClassicProfileScreen(
+                    uiState = state,
+                    topAppBarData = buildTopAppBarData(state),
+                    callbacks = ClassicProfileCallbacks(
+                        onAvatarClick = ::openAvatarDialog,
+                        onModifySignature = ::startChangeSignActivity,
+                        onOpenAdminForum = ::openAdminForum,
+                        onRetry = { refresh(true) },
+                        canNavigateSignature = ::hasCurrentProfile,
+                    ),
+                )
             }
         }
 

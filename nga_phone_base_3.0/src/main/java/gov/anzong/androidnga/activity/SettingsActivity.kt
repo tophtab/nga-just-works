@@ -7,22 +7,22 @@ import android.view.ViewAnimationUtils
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.SideEffect
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
-import com.justwen.androidnga.ui.compose.widget.M3TopAppBarEx
-import com.justwen.androidnga.ui.compose.widget.TopAppBarData
-import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
+import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ThemeUtils
 import sp.phone.ui.fragment.SettingsFragment
@@ -59,25 +59,21 @@ class SettingsActivity : BaseActivity() {
         val topBar = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AppM3Theme {
-                    val colorScheme = MaterialTheme.colorScheme
-                    val darkIconsForNav = colorScheme.background.luminance() > 0.5f
-                    SideEffect {
-                        @Suppress("DEPRECATION")
-                        window.statusBarColor = colorScheme.primary.toArgb()
-                        @Suppress("DEPRECATION")
-                        window.navigationBarColor = colorScheme.background.toArgb()
-                        WindowCompat.getInsetsController(window, window.decorView).apply {
-                            isAppearanceLightStatusBars = false
-                            isAppearanceLightNavigationBars = darkIconsForNav
-                        }
-                    }
-                    val topAppBarData = TopAppBarData(title = classicTitle).apply {
-                        navigationIcon = TopAppBarNavigationIcon.Back
-                        showNavigationIcon = true
-                        navigationIconAction = { onBackPressedDispatcher.onBackPressed() }
-                    }
-                    M3TopAppBarEx(topAppBarData = topAppBarData)
+                ClassicTheme {
+                    val colors = LocalClassicColors.current
+                    ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
+                    ClassicTopAppBar(
+                        title = { ClassicTopAppBarTitle(classicTitle) },
+                        navigationIcon = {
+                            IconButton(onClick = { onBackPressedDispatcher.onBackPressed() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = null,
+                                    tint = colors.toolbarText,
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }

@@ -4,7 +4,17 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.fragment.app.FragmentActivity
+import com.justwen.androidnga.base.router.ServiceRegistry
+import com.justwen.androidnga.base.service.api.IThemeManagerService
+import com.justwen.androidnga.ui.compose.classic.ClassicColors
+import com.justwen.androidnga.ui.compose.classic.ClassicScaffold
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.classicColorsFor
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
@@ -14,8 +24,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
-import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
@@ -25,6 +33,7 @@ internal fun NgaComposePage(
     topAppBarData: TopAppBarData,
     fabClick: (() -> Unit)? = null,
     largeTitle: Boolean = true,
+    classicContainerColor: (ClassicColors) -> Color = { it.rowPrimary },
     miuixContent: @Composable (MiuixPageContent) -> Unit,
     classicContent: @Composable () -> Unit,
 ) {
@@ -38,10 +47,11 @@ internal fun NgaComposePage(
             )
         }
     } else {
-        AppM3Theme {
-            M3ScaffoldApp(
+        ClassicTheme {
+            ClassicScaffold(
                 topAppBarData = topAppBarData,
                 fabClick = fabClick,
+                containerColor = classicContainerColor(LocalClassicColors.current),
                 appContent = classicContent,
             )
         }
@@ -55,8 +65,14 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
     final override var isMiuixStyle: Boolean = false
         private set
 
+    private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
+
     /** Controls whether the Miuix top bar uses a collapsible large title or a compact bar. */
     open val useMiuixLargeTitle: Boolean
+        get() = true
+
+    /** Controls whether 3-button-nav edge swipe-back is enabled in Classic mode. */
+    open val enableClassicSwipeBack: Boolean
         get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,8 +82,26 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
         PredictiveBack.install(this)
         if (isMiuixStyle) {
             MiuixTransitions.apply(this)
+        } else {
+            edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+                activity = this,
+                isMiuixStyle = false,
+                swipeBackEnabled = enableClassicSwipeBack,
+            )
         }
         buildContentView()
+    }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        edgeSwipeBackHelper?.let { helper ->
+            val tm = ServiceRegistry.getOrNull<IThemeManagerService>()
+            val bgColor = classicColorsFor(
+                darkTheme = tm?.isNightMode() == true,
+                themeIndex = tm?.getThemeIndex() ?: 2,
+            ).rowPrimary.toArgb()
+            helper.onPostCreate(bgColor)
+        }
     }
 
     override fun onResume() {
@@ -77,6 +111,8 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
         }
     }
 
+    open fun classicContainerColor(colors: ClassicColors): Color = colors.rowPrimary
+
     fun buildContentView() {
         setContent {
             NgaComposePage(
@@ -84,6 +120,7 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
                 topAppBarData = getTopAppBarData(),
                 fabClick = getFabClickAction(),
                 largeTitle = useMiuixLargeTitle,
+                classicContainerColor = ::classicContainerColor,
                 miuixContent = { MiuixContentView(it) },
                 classicContent = { ContentView() },
             )

@@ -39,6 +39,7 @@ open class MainActivity : BaseActivity() {
     }
 
     private var mIsNightMode = false
+    private var mThemeIndex = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
@@ -60,6 +61,7 @@ open class MainActivity : BaseActivity() {
         checkNewVersion()
         initView()
         mIsNightMode = ThemeManager.getInstance().isNightMode()
+        mThemeIndex = ThemeManager.getInstance().getThemeIndex()
         setTitle(R.string.start_title)
         fixMultiMainActivityIssue()
         GithubUpdateDialog.attach(this)
@@ -150,7 +152,8 @@ open class MainActivity : BaseActivity() {
     }
 
     override fun onResume() {
-        if (mIsNightMode != ThemeManager.getInstance().isNightMode()) {
+        val tm = ThemeManager.getInstance()
+        if (mIsNightMode != tm.isNightMode() || mThemeIndex != tm.getThemeIndex()) {
             // Preserve the real appearance-specific target instead of a disabled alias.
             val restart = Intent(intent).setClass(this, javaClass)
             finish()

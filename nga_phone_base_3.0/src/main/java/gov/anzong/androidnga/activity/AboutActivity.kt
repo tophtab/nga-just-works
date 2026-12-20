@@ -1,8 +1,10 @@
 package gov.anzong.androidnga.activity
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.classic.ClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.fragment.WebViewFragment
@@ -36,6 +38,8 @@ class AboutActivity : BaseComposeActivity() {
             ),
         )
     }
+
+    override fun classicContainerColor(colors: ClassicColors): Color = colors.aboutWindowBackground
 
     override fun getTopAppBarData(): TopAppBarData =
         TopAppBarData(title = getString(R.string.title_about)).apply {

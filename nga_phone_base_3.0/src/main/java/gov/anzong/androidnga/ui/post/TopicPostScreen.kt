@@ -29,7 +29,11 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +48,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +57,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -62,11 +68,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -181,10 +192,363 @@ fun TopicPostScreen(
             themedContent(isDark, rememberEditorPalette(miuix = true, isDark = isDark))
         }
     } else {
-        AppM3Theme {
-            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            themedContent(isDark, rememberEditorPalette(miuix = false, isDark = isDark))
+        ClassicTheme {
+            ClassicTopicPostScreen(
+                screenTitle = screenTitle,
+                state = state,
+                currentAccount = currentAccount,
+                onBack = onBack,
+                onSubmit = onSubmit,
+                onTitleChange = onTitleChange,
+                onBodyChange = onBodyChange,
+                onTransformBody = onTransformBody,
+                onInsertSnippet = onInsertSnippet,
+                onSelectCategory = onSelectCategory,
+                onRetryCategories = onRetryCategories,
+                onToggleAnonymous = onToggleAnonymous,
+                onTogglePanel = onTogglePanel,
+                onClosePanel = onClosePanel,
+                onSelectAccount = onSelectAccount,
+                onPickImage = onPickImage,
+                onInsertAttachment = onInsertAttachment,
+            )
         }
+    }
+}
+
+@Composable
+private fun ClassicTopicPostScreen(
+    screenTitle: String,
+    state: TopicPostUiState,
+    currentAccount: PostAccountItem?,
+    onBack: () -> Unit,
+    onSubmit: () -> Unit,
+    onTitleChange: (String) -> Unit,
+    onBodyChange: (TextFieldValue) -> Unit,
+    onTransformBody: ((TextFieldValue) -> TextFieldValue) -> Unit,
+    onInsertSnippet: (String) -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onRetryCategories: () -> Unit,
+    onToggleAnonymous: (Boolean) -> Unit,
+    onTogglePanel: (PostEditorPanel) -> Unit,
+    onClosePanel: () -> Unit,
+    onSelectAccount: (Int) -> Unit,
+    onPickImage: () -> Unit,
+    onInsertAttachment: (PostAttachmentItem) -> Unit,
+) {
+    val colors = LocalClassicColors.current
+    ClassicSystemBarsEffect()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var isVisualMode by remember { mutableStateOf(true) }
+    var accountMenuExpanded by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = colors.editorBackground,
+        topBar = {
+            ClassicTopAppBar(
+                title = {
+                    if (state.accounts.size > 1 && currentAccount != null) {
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clickable { accountMenuExpanded = true }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "$screenTitle (${currentAccount.nickName.ifBlank { currentAccount.userId }})",
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = accountMenuExpanded,
+                                onDismissRequest = { accountMenuExpanded = false },
+                                containerColor = colors.dialogSurface,
+                                shape = RoundedCornerShape(3.dp),
+                            ) {
+                                state.accounts.forEach { account ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = account.nickName.ifBlank { account.userId },
+                                                color = if (account.index == state.selectedAccountIndex) colors.accent else colors.textPrimary,
+                                                fontWeight = if (account.index == state.selectedAccountIndex) FontWeight.Bold else FontWeight.Normal,
+                                            )
+                                        },
+                                        onClick = {
+                                            accountMenuExpanded = false
+                                            onSelectAccount(account.index)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = screenTitle,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = Color.White)
+                    }
+                },
+                actions = {
+                    if (state.isSending) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                        }
+                    } else {
+                        IconButton(onClick = onSubmit) {
+                            Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = Color.White)
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.editorBackground)
+                .padding(innerPadding)
+                .imePadding()
+                .navigationBarsPadding(),
+        ) {
+            if (state.isPreparing || state.isUploading) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.rowAlternate)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.accent)
+                    Text(
+                        text = if (state.isUploading) "正在上传图片..." else "正在准备发帖环境...",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            if (state.showTitleField) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        BasicTextField(
+                            value = state.title,
+                            onValueChange = onTitleChange,
+                            singleLine = true,
+                            textStyle = TextStyle(color = colors.editorText, fontSize = 16.sp),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                                .onFocusChanged { if (it.isFocused) onClosePanel() },
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth()) {
+                                    if (state.title.isEmpty()) {
+                                        Text("标题", color = colors.editorHint, fontSize = 16.sp)
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                        ClassicDivider()
+                    }
+                    Row(
+                        modifier = Modifier.clickable { onToggleAnonymous(!state.isAnonymous) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = state.isAnonymous,
+                            onCheckedChange = onToggleAnonymous,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = colors.accent,
+                                uncheckedColor = colors.textSecondary,
+                                checkmarkColor = Color.White,
+                            ),
+                        )
+                        Text("匿名", color = colors.editorText, fontSize = 14.sp)
+                    }
+                }
+            }
+
+            val latestOnBodyChange by rememberUpdatedState(onBodyChange)
+            val latestOnClosePanel by rememberUpdatedState(onClosePanel)
+            val editorTextArgb = colors.editorText.toArgb()
+            val editorHintArgb = colors.editorHint.toArgb()
+            val accentArgb = colors.accent.toArgb()
+            AndroidView(
+                factory = { ctx ->
+                    ClassicInlineMediaEditText(ctx).apply {
+                        setCallbacks(
+                            onStateChange = { latestOnBodyChange(it) },
+                            onFocused = { latestOnClosePanel() },
+                        )
+                    }
+                },
+                update = { editText ->
+                    editText.setCallbacks(
+                        onStateChange = { latestOnBodyChange(it) },
+                        onFocused = { latestOnClosePanel() },
+                    )
+                    editText.applyColors(editorTextArgb, editorHintArgb, accentArgb)
+                    editText.syncState(state.body, isVisualMode, "回复内容")
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(8.dp),
+            )
+
+            // Classic 5-equal-column bottom toolbar in ?colorPrimary
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(colors.primary),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClassicBottomBarIconButton(
+                    iconRes = R.drawable.ic_subtitles_24dp,
+                    contentDescription = "主题分类",
+                    enabled = state.showTitleField,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (state.activePanel != PostEditorPanel.Category) {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    }
+                    onTogglePanel(PostEditorPanel.Category)
+                }
+                ClassicBottomBarIconButton(
+                    iconRes = R.drawable.btn_ic_text_fields,
+                    contentDescription = "文字格式",
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (state.activePanel != PostEditorPanel.Format) {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    }
+                    onTogglePanel(PostEditorPanel.Format)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clickable { isVisualMode = !isVisualMode },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isVisualMode) "源码" else "排版",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clickable {
+                            if (state.activePanel != PostEditorPanel.Attachment) {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            }
+                            onTogglePanel(PostEditorPanel.Attachment)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_image_24dp),
+                        contentDescription = "附件",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    if (state.attachments.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 14.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent)
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        ) {
+                            Text(state.attachments.size.toString(), color = Color.White, fontSize = 10.sp)
+                        }
+                    }
+                }
+                ClassicBottomBarIconButton(
+                    iconRes = R.drawable.btn_ic_insert_emoticon,
+                    contentDescription = "表情",
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (state.activePanel != PostEditorPanel.Emoticon) {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    }
+                    onTogglePanel(PostEditorPanel.Emoticon)
+                }
+            }
+
+            if (state.activePanel != PostEditorPanel.None) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .background(colors.rowPrimary),
+                ) {
+                    when (state.activePanel) {
+                        PostEditorPanel.Emoticon -> PostEmoticonPanel(false, onInsertSnippet, Modifier.fillMaxSize())
+                        PostEditorPanel.Format -> PostFormatPanel(false, onTransformBody, onInsertSnippet, Modifier.fillMaxSize())
+                        PostEditorPanel.Category -> PostCategoryPanel(state.categories, state.isLoadingCategories, false, onSelectCategory, onRetryCategories, Modifier.fillMaxSize())
+                        PostEditorPanel.Attachment -> PostAttachmentPanel(state.attachments, state.isUploading, false, onPickImage, onInsertAttachment, Modifier.fillMaxSize())
+                        PostEditorPanel.None -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicBottomBarIconButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = if (enabled) Color.White else Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

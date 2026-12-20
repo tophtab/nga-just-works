@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.cloud.CloudServerManager
+import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
@@ -61,6 +62,12 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     private var mNativeSplitTransition: Boolean = false
     private var mNotificationResumeGeneration: Int = 0
+    private var mSwipeBackEnabled: Boolean = true
+    private var mEdgeSwipeBackHelper: EdgeSwipeBackHelper? = null
+
+    protected open fun setSwipeBackEnable(enable: Boolean) {
+        mSwipeBackEnabled = enable
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         mConfig = PhoneConfiguration.getInstance()
@@ -79,6 +86,14 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         // First back callback, so page-specific callbacks added later still run before it.
         PredictiveBack.install(this)
 
+        mEdgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+            activity = this,
+            isMiuixStyle = isMiuixStyle,
+            nativeSplitTransition = mNativeSplitTransition,
+            swipeBackEnabled = mSwipeBackEnabled,
+            isRootActivity = this is MainActivity,
+        )
+
         if (mNativeSplitTransition && Build.VERSION.SDK_INT >= 30) {
             // A client theme alone does not update system_server's ActivityRecord.
             // Synchronize opacity, but leave all motion to native embedding alone.
@@ -94,6 +109,11 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             NLog.e("configure system bars exception occur: $e")
         }
         enableEdge2Edge()
+    }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        mEdgeSwipeBackHelper?.onPostCreate(ContextUtils.getColor(pageBackgroundColor()))
     }
 
     /** Only the reader toolbar uses this; system/gesture back keeps its existing owner. */
@@ -124,7 +144,9 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        window.decorView.setBackgroundColor(backgroundColor)
+        if (mEdgeSwipeBackHelper == null) {
+            window.decorView.setBackgroundColor(backgroundColor)
+        }
 
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightNavigationBars = !ThemeManager.getInstance().isNightMode()
