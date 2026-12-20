@@ -312,6 +312,7 @@ class TopicListViewModel(
         val deduped = deduplicateItems(existing = emptyList(), incoming = pageInfo.threadPageList)
         val hasNext = !param.loadCache &&
             pageInfo.threadPageList.isNotEmpty() &&
+            pageInfo.hasNextPage() &&
             pageInfo.hasMoreHotTopics()
 
         _uiState.update { state ->
@@ -335,7 +336,9 @@ class TopicListViewModel(
     private fun applyAppendedPage(page: Int, pageInfo: TopicListInfo) {
         _uiState.update { state ->
             val mergedItems = deduplicateItems(existing = state.items, incoming = pageInfo.threadPageList)
-            val hasNext = pageInfo.threadPageList.isNotEmpty() && pageInfo.hasMoreHotTopics()
+            val hasNext = pageInfo.threadPageList.isNotEmpty() &&
+                pageInfo.hasNextPage() &&
+                pageInfo.hasMoreHotTopics()
             state.copy(
                 items = mergedItems,
                 isInitialLoading = false,

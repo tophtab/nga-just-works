@@ -272,6 +272,85 @@ class TopicListViewModelTest {
     }
 
     @Test
+    fun favoriteSinglePage_stopsAppendingWithoutRequestingPageTwo() = runVmTest { vmScope, dispatcher ->
+        val requestedUrls = mutableListOf<String>()
+        val singlePage = topicListInfo(items = listOf(thread(tid = 801), thread(tid = 802))).apply {
+            setHasNextPage(false)
+        }
+        val repository = fakeRepository(
+            pages = mapOf("p1" to singlePage),
+            getString = { url ->
+                requestedUrls.add(url)
+                "p1"
+            },
+        )
+        val vm = TopicListViewModel(
+            repository = repository,
+            ioDispatcher = dispatcher,
+            accountOwnerProvider = { "user-1" },
+            externalScope = vmScope,
+        )
+
+        vm.loadPage(1, TopicListParam().apply { favor = 1 })
+        drain()
+
+        val state = vm.uiState.value
+        assertEquals(listOf(801, 802), state.items.map { it.tid })
+        assertFalse(state.hasNextPage)
+        assertFalse(state.canAppend)
+        assertEquals(0, state.failedPage)
+        assertNull(state.errorMessage)
+
+        vm.loadNextPage()
+        drain()
+        assertEquals(1, requestedUrls.size)
+    }
+
+    @Test
+    fun favoriteAppend_reachesNoMorePagesResponseWithoutAppendFailure() = runVmTest { vmScope, dispatcher ->
+        val converter = object : TopicConvertFactory() {
+            override fun filter(data: TopicListInfo) = Unit
+            override fun sort(listInfo: TopicListInfo) = Unit
+            override fun shouldFilterSubBoard(): Boolean = false
+        }
+        val repository = TopicListRepository(
+            domainProvider = { "https://nga.test" },
+            getString = { url ->
+                if (url.contains("page=1&")) {
+                    """{"data":{"__T":{"0":{"tid":901,"author":"甲","authorid":"1","subject":"收藏一"}}}}"""
+                } else {
+                    """window.script_muti_get_var_store={"data":{"__MESSAGE":{"0":"提示信息","1":"无此页"}}};"""
+                }
+            },
+            convertFactory = converter,
+            errorMapper = { it.message ?: "网络错误" },
+            bodyErrorMapper = { "已加载到最后一页" },
+        )
+        val vm = TopicListViewModel(
+            repository = repository,
+            ioDispatcher = dispatcher,
+            accountOwnerProvider = { "user-1" },
+            externalScope = vmScope,
+        )
+
+        vm.loadPage(1, TopicListParam().apply { favor = 1 })
+        drain()
+        assertEquals(listOf(901), vm.uiState.value.items.map { it.tid })
+        assertTrue(vm.uiState.value.hasNextPage)
+
+        vm.loadNextPage()
+        drain()
+
+        val state = vm.uiState.value
+        assertEquals(listOf(901), state.items.map { it.tid })
+        assertFalse(state.hasNextPage)
+        assertFalse(state.canAppend)
+        assertFalse(state.isPageLoading)
+        assertEquals(0, state.failedPage)
+        assertNull(state.errorMessage)
+    }
+
+    @Test
     fun removeFavoriteTopic_removesOnlyOnSuccess_andKeepsOnFailure() = runVmTest { vmScope, dispatcher ->
         var shouldSucceed = false
         val item1 = thread(tid = 501)

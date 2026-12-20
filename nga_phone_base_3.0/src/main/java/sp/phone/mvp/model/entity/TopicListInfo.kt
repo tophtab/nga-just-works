@@ -31,6 +31,14 @@ class TopicListInfo {
         moreHotTopics = more
     }
 
+    private var hasNextPage: Boolean = true
+
+    fun hasNextPage(): Boolean = hasNextPage
+
+    fun setHasNextPage(hasNext: Boolean) {
+        hasNextPage = hasNext
+    }
+
     @JvmField
     var curTime: Int = 0
 }

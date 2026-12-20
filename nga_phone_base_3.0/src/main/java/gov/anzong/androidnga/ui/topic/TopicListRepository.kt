@@ -2,6 +2,9 @@ package gov.anzong.androidnga.ui.topic
 
 import android.content.Context
 import android.net.Uri
+import com.alibaba.fastjson2.JSON
+import com.alibaba.fastjson2.JSONObject
+import com.alibaba.fastjson2.JSONReader
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.ForumUtils
@@ -31,6 +34,49 @@ sealed interface TopicRepoResult<out T> {
 }
 
 private val GBK: Charset = Charset.forName("GBK")
+
+private val NO_MORE_PAGES_MARKERS = listOf(
+    "无此页",
+    "没有符合条件的结果",
+    "找不到主题",
+    "没有主题",
+)
+
+internal fun isNoMorePagesResponse(js: String?): Boolean {
+    if (js.isNullOrBlank()) return false
+    val payload = TopicConvertFactory.stripScriptWrapper(js)
+    if (!payload.startsWith("{")) return false
+    val root = try {
+        JSON.parseObject(payload, JSONReader.Feature.DisableReferenceDetect)
+    } catch (_: RuntimeException) {
+        return false
+    } ?: return false
+
+    val messages = extractServerMessages(root)
+    if (messages.isEmpty()) return false
+    return messages.any { message ->
+        NO_MORE_PAGES_MARKERS.any { marker -> message.contains(marker) }
+    }
+}
+
+private fun extractServerMessages(root: JSONObject): List<String> {
+    val messages = ArrayList<String>(4)
+    fun collect(node: Any?) {
+        when (node) {
+            is String -> if (node.isNotBlank()) messages.add(node)
+            is JSONObject -> {
+                for (value in node.values) {
+                    if (value is String && value.isNotBlank()) {
+                        messages.add(value)
+                    }
+                }
+            }
+        }
+    }
+    collect(root.getJSONObject("data")?.get("__MESSAGE"))
+    collect(root["error"])
+    return messages
+}
 
 fun buildTopicListUrl(
     domain: String,
@@ -100,7 +146,12 @@ class TopicListRepository(
     suspend fun loadTopicList(page: Int, param: TopicListParam): TopicRepoResult<TopicListInfo> = safeCall {
         val js = getString(buildTopicListUrl(domainProvider(), page, param))
         val result = convertFactory.getTopicListInfo(js, page)
-        if (result != null) TopicRepoResult.Success(result) else TopicRepoResult.Failure(bodyErrorMapper(js))
+        when {
+            result != null -> TopicRepoResult.Success(result)
+            (page > 1 || param.favor != 0) && isNoMorePagesResponse(js) ->
+                TopicRepoResult.Success(TopicListInfo().apply { setHasNextPage(false) })
+            else -> TopicRepoResult.Failure(bodyErrorMapper(js))
+        }
     }
 
     /**

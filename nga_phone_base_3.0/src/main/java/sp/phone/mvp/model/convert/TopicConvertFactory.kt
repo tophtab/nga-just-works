@@ -1,7 +1,8 @@
 package sp.phone.mvp.model.convert
 
-import android.text.TextUtils
 import com.alibaba.fastjson2.JSON
+import com.alibaba.fastjson2.JSONArray
+import com.alibaba.fastjson2.JSONObject
 import com.alibaba.fastjson2.JSONReader
 import gov.anzong.androidnga.activity.compose.filter.FilterManager
 import gov.anzong.androidnga.common.util.ForumUtils
@@ -20,36 +21,35 @@ import java.util.Objects
 open class TopicConvertFactory {
 
     open fun getTopicListInfo(js: String?, page: Int): TopicListInfo? {
-        if (js == null) {
+        if (js.isNullOrBlank()) {
             return null
         }
-        var payload = js
-        if (payload.startsWith("window.script_muti_get_var_store=")) {
-            payload = payload.substring("window.script_muti_get_var_store=".length)
-        }
-
-        val topicListBean = decodeTopicList(payload)
-
+        val payload = stripScriptWrapper(js)
         return try {
+            val topicListBean = decodeNormalizedTopicList(payload)
+            val data = topicListBean?.data ?: return null
+            val topicMap = data.__T ?: return null
+
             val listInfo = TopicListInfo()
-            convertSubBoard(listInfo, topicListBean!!)
+            convertSubBoard(listInfo, topicListBean)
             convertTopic(listInfo, topicListBean, page)
             listInfo.curTime = topicListBean.time
-            listInfo.name = topicListBean.data!!.__F!!.name
+            listInfo.name = data.__F?.name
+            listInfo.setHasNextPage(computeHasNextPage(data, page, topicMap.size))
             sort(listInfo)
             filter(listInfo)
             listInfo
-        } catch (_: NullPointerException) {
+        } catch (_: RuntimeException) {
             NLog.e(TAG, "can not parse :\n$payload")
             null
         }
     }
 
-    private fun filter(data: TopicListInfo) {
+    protected open fun filter(data: TopicListInfo) {
         FilterManager.filterTopic(data.threadPageList)
     }
 
-    private fun sort(listInfo: TopicListInfo) {
+    protected open fun sort(listInfo: TopicListInfo) {
         val list = listInfo.threadPageList
         if (PhoneConfiguration.getInstance().needSortByPostOrder()) {
             list.sortWith(compareByDescending { it.postDate })
@@ -61,13 +61,16 @@ open class TopicConvertFactory {
         }
     }
 
+    protected open fun shouldFilterSubBoard(): Boolean =
+        PhoneConfiguration.getInstance().needFilterSubBoard()
+
     private fun convertSubBoard(listInfo: TopicListInfo, topicListBean: TopicListBean) {
         try {
-            val subForumsStr = topicListBean.data?.__F?.sub_forums.toString()
-            if (TextUtils.isEmpty(subForumsStr)) {
+            val subForumsStr = topicListBean.data?.__F?.sub_forums
+            if (subForumsStr.isNullOrEmpty()) {
                 return
             }
-            val subBoardMap = JSON.parseObject(subForumsStr, Map::class.java) as? Map<*, *> ?: return
+            val subBoardMap: Map<*, *> = JSON.parseObject(subForumsStr, Map::class.java) ?: return
             for ((rawKey, rawBoardMap) in subBoardMap) {
                 val key = rawKey as String
                 val boardMap = rawBoardMap as Map<*, *>
@@ -87,7 +90,7 @@ open class TopicConvertFactory {
                 } else {
                     board.type = 0
                 }
-                board.parentFidStr = topicListBean.data!!.__F!!.fid.toString()
+                board.parentFidStr = topicListBean.data?.__F?.fid?.toString()
                 board.name = boardMap["1"] as String?
                 board.description = boardMap["2"] as String?
                 if (boardMap.containsKey("4")) {
@@ -105,13 +108,21 @@ open class TopicConvertFactory {
     }
 
     private fun convertTopic(listInfo: TopicListInfo, topicListBean: TopicListBean, page: Int) {
-        val map = topicListBean.data!!.__T!!
-        var count = 0
-        while (count < map.size) {
-            val key = count.toString()
+        val map = topicListBean.data?.__T ?: return
+        val sortedKeys = map.keys
+            .mapNotNull { key -> key.toIntOrNull()?.let { it to key } }
+            .sortedBy { it.first }
+        for ((_, key) in sortedKeys) {
             val tBean = map[key]
             if (tBean == null || filterTopic(topicListBean, tBean)) {
-                count++
+                continue
+            }
+            var tid = tBean.tid
+            val tpcUrl = tBean.tpcurl
+            if (tpcUrl != null && tpcUrl.contains("tid")) {
+                tid = StringUtils.getUrlParameter(tpcUrl, "tid")
+            }
+            if (tid == 0 && tBean.subject.isNullOrEmpty()) {
                 continue
             }
             val pageInfo = ThreadPageInfo()
@@ -120,11 +131,11 @@ open class TopicConvertFactory {
             if (author != null && author.startsWith("#anony_")) {
                 pageInfo.isAnonymity = true
                 pageInfo.author = getAnonymityName(author)
-            } else if (!TextUtils.isEmpty(authorId) && authorId!!.startsWith("#anony_")) {
+            } else if (!authorId.isNullOrEmpty() && authorId.startsWith("#anony_")) {
                 pageInfo.isAnonymity = true
                 pageInfo.author = getAnonymityName(authorId)
             } else {
-                pageInfo.authorId = authorId!!.toInt()
+                pageInfo.authorId = authorId?.trim()?.toIntOrNull() ?: 0
                 pageInfo.author = tBean.author
             }
             pageInfo.lastPoster = tBean.lastposter
@@ -133,11 +144,6 @@ open class TopicConvertFactory {
             pageInfo.type = tBean.type
             pageInfo.topicMisc = tBean.topic_misc
             pageInfo.titleFont = tBean.titlefont
-            var tid = tBean.tid
-            val tpcUrl = tBean.tpcurl
-            if (tpcUrl != null && tpcUrl.contains("tid")) {
-                tid = StringUtils.getUrlParameter(tpcUrl, "tid")
-            }
             pageInfo.tid = tid
             pageInfo.page = page
             val pBean = tBean.__P
@@ -154,7 +160,7 @@ open class TopicConvertFactory {
             }
 
             val parent = tBean.parent
-            if (!TextUtils.isEmpty(parent)) {
+            if (!parent.isNullOrEmpty()) {
                 try {
                     val obj = JSON.parseObject(parent)
                     pageInfo.board = Objects.requireNonNull(obj["2"]).toString()
@@ -167,14 +173,13 @@ open class TopicConvertFactory {
 
             val topicMiscVar: Map<*, *>? = tBean.topic_misc_var
             if (topicMiscVar != null && pageInfo.isMirrorBoard) {
-                val obj = topicMiscVar["3"]
-                if (obj != null) {
-                    pageInfo.fid = obj.toString().toInt()
+                val parsedFid = topicMiscVar["3"]?.toString()?.toIntOrNull()
+                if (parsedFid != null) {
+                    pageInfo.fid = parsedFid
                 }
             }
 
             listInfo.addThreadPage(pageInfo)
-            count++
         }
     }
 
@@ -184,7 +189,7 @@ open class TopicConvertFactory {
     ): Boolean {
         val fBean = topicListBean.data?.__F
         return if (fBean != null &&
-            PhoneConfiguration.getInstance().needFilterSubBoard() &&
+            shouldFilterSubBoard() &&
             fBean.fid == -7 &&
             tBean.recommend > 9
         ) {
@@ -196,38 +201,117 @@ open class TopicConvertFactory {
     }
 
     private fun getAnonymityName(author: String): String {
+        if (author.length < 18) {
+            return author
+        }
         val prefix = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥"
         val suffix =
             "王李张刘陈杨黄吴赵周徐孙马朱胡林郭何高罗郑梁谢宋唐许邓冯韩曹曾彭萧蔡潘田董袁于余叶蒋杜苏魏程吕丁沈任姚卢傅钟姜崔谭廖范汪陆金石戴贾韦夏邱方侯邹熊孟秦白江阎薛尹段雷黎史龙陶贺顾毛郝龚邵万钱严赖覃洪武莫孔汤向常温康施文牛樊葛邢安齐易乔伍庞颜倪庄聂章鲁岳翟殷詹申欧耿关兰焦俞左柳甘祝包宁尚符舒阮柯纪梅童凌毕单季裴霍涂成苗谷盛曲翁冉骆蓝路游辛靳管柴蒙鲍华喻祁蒲房滕屈饶解牟艾尤阳时穆农司卓古吉缪简车项连芦麦褚娄窦戚岑景党宫费卜冷晏席卫米柏宗瞿桂全佟应臧闵苟邬边卞姬师和仇栾隋商刁沙荣巫寇桑郎甄丛仲虞敖巩明佘池查麻苑迟邝"
 
-        val sb = StringBuilder()
-        var i = 6
-        for (j in 0 until 6) {
-            var pos: Int
-            if (j == 0 || j == 3) {
-                pos = author.substring(i + 1, i + 2).toInt(16)
-                if (pos >= prefix.length) {
-                    pos = prefix.length - 1
-                } else if (pos < 0) {
-                    pos = 0
+        return try {
+            val sb = StringBuilder()
+            var i = 6
+            for (j in 0 until 6) {
+                var pos: Int
+                if (j == 0 || j == 3) {
+                    pos = author.substring(i + 1, i + 2).toInt(16)
+                    if (pos >= prefix.length) {
+                        pos = prefix.length - 1
+                    } else if (pos < 0) {
+                        pos = 0
+                    }
+                    sb.append(prefix[pos])
+                } else {
+                    pos = author.substring(i, i + 2).toInt(16)
+                    if (pos >= suffix.length) {
+                        pos = suffix.length - 1
+                    } else if (pos < 0) {
+                        pos = 0
+                    }
+                    sb.append(suffix[pos])
                 }
-                sb.append(prefix[pos])
-            } else {
-                pos = author.substring(i, i + 2).toInt(16)
-                if (pos >= suffix.length) {
-                    pos = suffix.length - 1
-                } else if (pos < 0) {
-                    pos = 0
-                }
-                sb.append(suffix[pos])
+                i += 2
             }
-            i += 2
+            sb.toString()
+        } catch (_: NumberFormatException) {
+            author
         }
-        return sb.toString()
     }
 
     companion object {
         private val TAG = TopicConvertFactory::class.java.simpleName
+        private const val SCRIPT_PREFIX = "window.script_muti_get_var_store="
+
+        internal fun stripScriptWrapper(js: String): String {
+            var payload = js.trim()
+            if (payload.startsWith(SCRIPT_PREFIX)) {
+                payload = payload.substring(SCRIPT_PREFIX.length).trim()
+            }
+            if (payload.endsWith(";")) {
+                payload = payload.substring(0, payload.length - 1).trim()
+            }
+            return payload
+        }
+
+        internal fun computeHasNextPage(
+            data: TopicListBean.DataBean,
+            page: Int,
+            topicCount: Int,
+        ): Boolean {
+            if (topicCount <= 0) {
+                return false
+            }
+            if (page <= 0) {
+                return true
+            }
+            val totalRows = data.__ROWS?.trim()?.toIntOrNull()
+            val rowsPerPage = data.__T__ROWS_PAGE
+            if (totalRows != null && totalRows > 0 && rowsPerPage > 0) {
+                return page.toLong() * rowsPerPage.toLong() < totalRows.toLong()
+            }
+            return true
+        }
+
+        private fun decodeNormalizedTopicList(payload: String): TopicListBean? {
+            val tree = JSON.parseObject(payload, JSONReader.Feature.DisableReferenceDetect) ?: return null
+            normalizePhpEmptyArrays(tree)
+            return tree.toJavaObject(
+                TopicListBean::class.java,
+                JSONReader.Feature.SupportSmartMatch,
+            )
+        }
+
+        private fun normalizePhpEmptyArrays(root: JSONObject) {
+            val data = root.getJSONObject("data") ?: return
+            if (data["__CU"] is JSONArray) {
+                data.remove("__CU")
+            }
+            if (data["__F"] is JSONArray) {
+                data.remove("__F")
+            }
+            val rawTopics = data["__T"]
+            val normalizedTopics: JSONObject? = when (rawTopics) {
+                is JSONObject -> rawTopics
+                is JSONArray -> JSONObject().also { obj ->
+                    for (i in 0 until rawTopics.size) {
+                        obj[i.toString()] = rawTopics[i]
+                    }
+                    data["__T"] = obj
+                }
+                else -> null
+            }
+            if (normalizedTopics != null) {
+                for (value in normalizedTopics.values) {
+                    val row = value as? JSONObject ?: continue
+                    if (row["topic_misc_var"] is JSONArray) {
+                        row.remove("topic_misc_var")
+                    }
+                    if (row["__P"] is JSONArray) {
+                        row.remove("__P")
+                    }
+                }
+            }
+        }
 
         /** Decode only; wrapper handling and display/filter policy remain with the caller. */
         @JvmStatic

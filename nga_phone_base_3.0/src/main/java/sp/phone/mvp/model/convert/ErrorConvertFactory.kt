@@ -18,7 +18,8 @@ object ErrorConvertFactory {
             js.contains("未登录") -> "请重新登录"
             js.contains("无此页") -> ContextUtils.getString(R.string.last_page_prompt)
             else -> try {
-                var obj = JSON.parse(js) as JSONObject
+                val payload = TopicConvertFactory.stripScriptWrapper(js)
+                var obj = JSON.parse(payload) as JSONObject
                 obj = obj["data"] as JSONObject
                 obj = obj["__MESSAGE"] as JSONObject
                 obj.getString("1")
