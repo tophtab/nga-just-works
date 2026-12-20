@@ -15,8 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,8 +61,9 @@ internal fun MiuixUserManagerPage(
     page: MiuixPageContent,
     onAddAccount: () -> Unit,
 ) {
-    val users by UserManager.getUserListLiveData().observeAsState(emptyList())
-    val activeIndex by UserManager.getActiveIndexLiveData().observeAsState()
+    val accountState by UserManager.accountState.collectAsState()
+    val users = accountState.users
+    val activeIndex = accountState.activeIndex
     val accountFallback = stringResource(R.string.miuix_account_name_fallback)
     var pendingRemoval by remember { mutableStateOf<AccountRemovalSession?>(null) }
     var showRemovalDialog by remember { mutableStateOf(false) }
@@ -107,8 +108,8 @@ internal fun MiuixUserManagerPage(
                                 title = user.mNickName.orEmpty().ifBlank { accountFallback },
                                 summary = "UID ${user.userId}",
                                 onClick = {
-                                    if (UserManager.getUserListLiveData().value?.getOrNull(index) === user &&
-                                        UserManager.getActiveIndexLiveData().value != index) {
+                                    if (UserManager.getUserList().getOrNull(index) === user &&
+                                        UserManager.getActiveIndex() != index) {
                                         UserManager.setActiveIndex(index)
                                     }
                                 },
@@ -189,7 +190,7 @@ internal fun MiuixUserManagerPage(
                         onDismiss = dismissRemoval,
                         confirmEnabled = showRemovalDialog && request.isOpen,
                         onConfirm = {
-                            val currentUsers = UserManager.getUserListLiveData().value.orEmpty()
+                            val currentUsers = UserManager.getUserList()
                             val currentIndex = request.confirm(currentUsers.map { it.userId }, currentUsers.map { it.cid })
                             if (currentIndex >= 0) UserManager.removeUser(currentIndex)
                             showRemovalDialog = false

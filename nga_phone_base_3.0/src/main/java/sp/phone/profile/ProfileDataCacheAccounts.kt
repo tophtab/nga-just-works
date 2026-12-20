@@ -2,7 +2,6 @@ package sp.phone.profile
 
 import android.os.Handler
 import android.os.Looper
-import androidx.lifecycle.Observer
 import com.justwent.androidnga.bu.UserManager as AccountUserManager
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ContextUtils
@@ -23,21 +22,17 @@ class ProfileDataCacheAccounts private constructor() {
     private val cache: ProfileDataCache = ProfileDataCache.getInstance()
     private val main = Handler(Looper.getMainLooper())
     private val listeners = ArrayList<WeakReference<Runnable>>()
-    private val indexObserver = Observer<Int> { accountSignal(true) }
-    private val usersObserver = Observer<List<User>> { accountSignal(false) }
     private val settle = Runnable { settleAccount() }
     private var snapshot: Snapshot
     private var heldSnapshot: Map<String, String> = HashMap()
-    private var initializing: Boolean = true
     private var pending: Boolean = false
 
     init {
         snapshot = readSnapshot(true)
         syncHeldAccounts()
         cache.onAccountChanged(snapshot.origin, snapshot.uid, snapshot.cid)
-        AccountUserManager.getActiveIndexLiveData().observeForever(indexObserver)
-        AccountUserManager.getUserListLiveData().observeForever(usersObserver)
-        initializing = false
+        AccountUserManager.observeActiveIndex { accountSignal(true) }
+        AccountUserManager.observeUserList { accountSignal(false) }
     }
 
     fun addListener(listener: Runnable?) {
@@ -75,7 +70,7 @@ class ProfileDataCacheAccounts private constructor() {
     fun isSelfTargetForRouting(query: String?): Boolean = getOwnedUid(query) != null
 
     fun getOwnedUid(query: String?): String? {
-        val users: List<User?> = AccountUserManager.getUserListLiveData().value ?: return null
+        val users: List<User?> = AccountUserManager.getUserList()
         for (user in users) {
             if (user != null && ProfileDataCache.validUid(user.userId) &&
                 validSession(user.cid) && isTarget(query, user)
@@ -87,7 +82,7 @@ class ProfileDataCacheAccounts private constructor() {
     }
 
     fun getHeldUser(uid: String?): User? {
-        val users: List<User?> = AccountUserManager.getUserListLiveData().value ?: return null
+        val users: List<User?> = AccountUserManager.getUserList()
         if (uid == null) return null
         for (user in users) {
             if (user != null && uid == user.userId && validSession(user.cid)) return user
@@ -96,7 +91,7 @@ class ProfileDataCacheAccounts private constructor() {
     }
 
     fun getOwnedIdentity(uid: String?): String? {
-        val users: List<User?> = AccountUserManager.getUserListLiveData().value ?: return null
+        val users: List<User?> = AccountUserManager.getUserList()
         val origin = ProfileDataCache.normalizeOrigin(Utils.getNGAHost()) ?: return null
         for (user in users) {
             if (user != null && uid != null && uid == user.userId && validSession(user.cid)) {
@@ -114,9 +109,9 @@ class ProfileDataCacheAccounts private constructor() {
 
     private fun syncHeldAccounts(): Boolean {
         val identities = HashMap<String, String>()
-        val users: List<User?>? = AccountUserManager.getUserListLiveData().value
+        val users: List<User?> = AccountUserManager.getUserList()
         val origin = ProfileDataCache.normalizeOrigin(Utils.getNGAHost())
-        if (users != null && origin != null) {
+        if (origin != null) {
             for (user in users) {
                 if (user != null && ProfileDataCache.validUid(user.userId) && validSession(user.cid)) {
                     val key = ProfileCacheStore.identityKey(origin, user.userId, user.cid)
@@ -135,7 +130,6 @@ class ProfileDataCacheAccounts private constructor() {
     }
 
     private fun accountSignal(selectionEvent: Boolean) {
-        if (initializing) return // observeForever replay is not a new login.
         val heldChanged = syncHeldAccounts()
         val next = readSnapshot(false)
         if (!selectionEvent && snapshot.sameSession(next)) {
@@ -212,9 +206,9 @@ class ProfileDataCacheAccounts private constructor() {
         }
 
         private fun readSnapshot(requireSettledCookie: Boolean): Snapshot {
-            val index = AccountUserManager.getActiveIndexLiveData().value
-            val list: List<User?>? = AccountUserManager.getUserListLiveData().value
-            val selected = if (list != null && index != null && index >= 0 && index < list.size) {
+            val index = AccountUserManager.getActiveIndex()
+            val list: List<User?> = AccountUserManager.getUserList()
+            val selected = if (index >= 0 && index < list.size) {
                 list[index]
             } else {
                 null

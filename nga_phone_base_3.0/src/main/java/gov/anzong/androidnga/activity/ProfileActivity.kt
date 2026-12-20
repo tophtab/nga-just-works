@@ -15,8 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -752,9 +752,8 @@ private fun MiuixSelfProfilePage(
     onBack: () -> Unit,
     onLogin: () -> Unit,
 ) {
-    val users by AccountUserManager.getUserListLiveData().observeAsState(emptyList())
-    val activeIndex by AccountUserManager.getActiveIndexLiveData().observeAsState(0)
-    val activeUser = users.getOrNull(activeIndex)
+    val accountState by AccountUserManager.accountState.collectAsState()
+    val activeUser = accountState.activeUser
     val pageTitle = activeUser?.nickName?.takeIf { it.isNotBlank() } ?: "个人资料"
     MiuixPage(
         title = pageTitle,

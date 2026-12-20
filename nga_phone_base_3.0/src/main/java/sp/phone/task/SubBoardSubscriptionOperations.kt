@@ -73,8 +73,6 @@ object SubBoardSubscriptionOperations {
     private var current: Session? = null
     private var epoch: Long = 0
     private var observingAccounts = false
-    private var indexInitialized = false
-    private var usersInitialized = false
     private var reconciliationPosted = false
 
     @JvmStatic
@@ -99,24 +97,16 @@ object SubBoardSubscriptionOperations {
         }
         if (!observingAccounts) {
             observingAccounts = true
-            UserManager.getActiveIndexLiveData().observeForever {
-                if (!indexInitialized) {
-                    indexInitialized = true
-                    return@observeForever
-                }
-                // setActiveIndex emits BEFORE activeUser assignment: fence immediately, including
-                // A -> B -> A within one main-loop turn, not just the eventual account snapshot.
+            UserManager.observeActiveIndex {
+                // Fence immediately, including A -> B -> A within one main-loop turn,
+                // not just the eventual account snapshot.
                 retireSession()
                 reconcileAfterAssignment()
             }
-            UserManager.getUserListLiveData().observeForever { users ->
-                if (!usersInitialized) {
-                    usersInitialized = true
-                    return@observeForever
-                }
+            UserManager.observeUserList { users ->
                 val index = UserManager.getActiveIndex()
-                val selectedUser = if (users != null && index >= 0 && index < users.size) users[index] else null
-                if (!sameAccount(current, selectedUser, selectedUser != null || !users.isNullOrEmpty())) {
+                val selectedUser = if (index >= 0 && index < users.size) users[index] else null
+                if (!sameAccount(current, selectedUser, selectedUser != null || users.isNotEmpty())) {
                     retireSession()
                 }
                 reconcileAfterAssignment()

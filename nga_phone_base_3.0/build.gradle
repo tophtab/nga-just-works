@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application'
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 def static getDate() {
@@ -147,6 +148,11 @@ dependencies {
     implementation "androidx.compose.ui:ui:$compose_ui_version"
     implementation "androidx.compose.ui:ui-tooling-preview:$compose_ui_version"
     debugImplementation "androidx.compose.ui:ui-tooling:$compose_ui_version"
+    implementation libs.kotlinx.serialization.json
+    implementation libs.androidx.navigation.compose
+    implementation libs.androidx.compose.adaptive
+    implementation libs.androidx.compose.adaptive.layout
+    implementation libs.androidx.compose.adaptive.navigation
 
     // retrofit
     // AI RequestBody.isOneShot() requires the version already resolved by the app runtime.

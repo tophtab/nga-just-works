@@ -10,7 +10,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Observer
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
@@ -19,7 +18,6 @@ import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import kotlinx.coroutines.Job
 import sp.phone.common.ProfileActionOwner
-import sp.phone.common.User
 import sp.phone.common.UserManagerImpl
 import sp.phone.task.AvatarFileUploadTask
 import sp.phone.task.TaskCoroutineBridge
@@ -55,18 +53,8 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
     private var postJob: Job? = null
 
     private val prepareTimeout = Runnable { fail(R.string.avatar_change_image_failed) }
-    private val accountIndex = Observer<Int?> { value ->
-        if (session.isActive() && (value == null || value != ownerIndex)) {
-            fail(R.string.avatar_change_account_changed)
-        }
-    }
-    private val accountUsers = Observer<List<User>?> { users ->
-        if (session.isActive() && (users == null || ownerIndex < 0 || ownerIndex >= users.size
-                || owner?.sameSession(users[ownerIndex]) != true)
-        ) {
-            fail(R.string.avatar_change_account_changed)
-        }
-    }
+    private var accountIndexSubscription: UserManager.Subscription? = null
+    private var accountUsersSubscription: UserManager.Subscription? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,10 +87,20 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
             return
         }
         session.prepare()
-        // Observe forever only for this lease: account A→B→A while the system picker is open is terminal.
+        // Observe for the full lease: account A→B→A while the system picker is open is terminal.
         watching = true
-        UserManager.getActiveIndexLiveData().observeForever(accountIndex)
-        UserManager.getUserListLiveData().observeForever(accountUsers)
+        accountIndexSubscription = UserManager.observeActiveIndex { value ->
+            if (session.isActive() && value != ownerIndex) {
+                fail(R.string.avatar_change_account_changed)
+            }
+        }
+        accountUsersSubscription = UserManager.observeUserList { users ->
+            if (session.isActive() && (ownerIndex < 0 || ownerIndex >= users.size
+                    || owner?.sameSession(users[ownerIndex]) != true)
+            ) {
+                fail(R.string.avatar_change_account_changed)
+            }
+        }
     }
 
     override fun onStart() {
@@ -366,8 +364,10 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
         }
         if (watching) {
             watching = false
-            UserManager.getActiveIndexLiveData().removeObserver(accountIndex)
-            UserManager.getUserListLiveData().removeObserver(accountUsers)
+            accountIndexSubscription?.close()
+            accountIndexSubscription = null
+            accountUsersSubscription?.close()
+            accountUsersSubscription = null
         }
         surface?.let {
             it.close()

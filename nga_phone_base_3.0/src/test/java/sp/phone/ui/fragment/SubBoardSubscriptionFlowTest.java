@@ -286,8 +286,8 @@ public class SubBoardSubscriptionFlowTest {
 
         String ops = compact(source("sp/phone/task/SubBoardSubscriptionOperations.kt"));
         assertTrue("Session must retire immediately on active index and user list updates",
-                ops.contains("UserManager.getActiveIndexLiveData().observeForever")
-                        && ops.contains("UserManager.getUserListLiveData().observeForever")
+                ops.contains("UserManager.observeActiveIndex")
+                        && ops.contains("UserManager.observeUserList")
                         && ops.contains("retireSession()"));
         assertTrue("Observers must be held weakly so destroyed UI is never retained",
                 ops.contains("WeakReference<Observer?>=WeakReference(observer)"));

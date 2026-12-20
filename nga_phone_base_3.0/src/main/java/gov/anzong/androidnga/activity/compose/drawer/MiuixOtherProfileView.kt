@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.rememberAsyncImagePainter
 
@@ -49,7 +48,6 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.ProfileActivity
 import com.justwent.androidnga.bu.UserManager
-import sp.phone.common.User
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -115,8 +113,6 @@ internal fun MiuixOtherProfileScreen(
     MiuixProfileActionEffects(stateHolder.value, true, started.value, actions::publish)
     DisposableEffect(lifecycleOwner, session, actions, target.query) {
         fence.onRevoked = actions::revoke
-        val users = UserManager.getUserListLiveData()
-        val activeIndex = UserManager.getActiveIndexLiveData()
         fun syncOwner() {
             val oldKey = stateHolder.value.ownerKey
             fence.revoke()
@@ -124,8 +120,11 @@ internal fun MiuixOtherProfileScreen(
             if (stateHolder.value.ownerKey !== oldKey) inlineEntries = emptyList()
             actions.publish()
         }
-        val userObserver = Observer<List<User>> { syncOwner() }
-        val indexObserver = Observer<Int> { syncOwner() }
+        val accountSubscription = UserManager.observeAccountChanges(
+            owner = lifecycleOwner,
+            onActiveIndexChanged = { syncOwner() },
+            onUserListChanged = { syncOwner() },
+        )
         fun start() {
             val oldKey = stateHolder.value.ownerKey
             started.value = true
@@ -137,11 +136,7 @@ internal fun MiuixOtherProfileScreen(
         }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> {
-                    users.observe(lifecycleOwner, userObserver)
-                    activeIndex.observe(lifecycleOwner, indexObserver)
-                    start()
-                }
+                Lifecycle.Event.ON_START -> start()
                 Lifecycle.Event.ON_PAUSE -> actions.dismissAi()
                 Lifecycle.Event.ON_STOP -> {
                     fence.setHost(active = true, started = false)
@@ -152,13 +147,11 @@ internal fun MiuixOtherProfileScreen(
                 else -> Unit
             }
         }
-        users.observe(lifecycleOwner, userObserver)
-        activeIndex.observe(lifecycleOwner, indexObserver)
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
         onDispose {
             fence.dispose(); actions.dispose()
-            users.removeObserver(userObserver); activeIndex.removeObserver(indexObserver)
+            accountSubscription.close()
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             session.dispose()
         }
@@ -243,7 +236,7 @@ internal fun MiuixOtherProfileScreen(
 }
 
 private fun targetViewerOwner(): MiuixMyProfileOwner? {
-    val index = UserManager.getActiveIndexLiveData().value
-    val user = MiuixMyProfileOwner.selected(UserManager.getUserListLiveData().value.orEmpty(), index)
+    val index = UserManager.getActiveIndex()
+    val user = MiuixMyProfileOwner.selected(UserManager.getUserList(), index)
     return user?.toMiuixProfileOwner() ?: MiuixMyProfileOwner.anonymous()
 }

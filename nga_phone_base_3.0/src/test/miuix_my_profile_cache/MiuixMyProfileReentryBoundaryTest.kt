@@ -6,11 +6,10 @@ import org.junit.Before
 import org.junit.Test
 import sp.phone.http.bean.ProfileData
 
-/** Offline boundary: real controller/session/adapter; only account LiveData and HTTP start are fakes. */
+/** Offline boundary: real controller/session/adapter; only account persistence and HTTP start are fakes. */
 class MiuixMyProfileReentryBoundaryTest {
     @Before fun resetAccounts() {
-        UserManager.getUserListLiveData().value = emptyList()
-        UserManager.getActiveIndexLiveData().value = 0
+        UserManager.clearUsersInMemory()
     }
 
     @Test fun logoutWhileDrawerIsDisposedInvalidatesEvenAReusedLoginCredential() {

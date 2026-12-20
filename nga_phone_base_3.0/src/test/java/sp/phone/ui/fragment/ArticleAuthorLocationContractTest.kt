@@ -30,8 +30,9 @@ class ArticleAuthorLocationContractTest {
     @Test
     fun accountSignalsInvalidateBeforeDeferredCaptureAndUseSettledListIndex() {
         val service = source("java/sp/phone/profile/AuthorLocationService.kt")
-        assertTrue(service.contains("getActiveIndexLiveData().observe(owner"))
-        assertTrue(service.contains("getUserListLiveData().observe(owner"))
+        assertTrue(service.contains("observeAccountChanges("))
+        assertTrue(service.contains("onActiveIndexChanged"))
+        assertTrue(service.contains("onUserListChanged"))
         assertFalse(service.contains("observeForever"))
         val signal = service.substringAfter("private fun invalidateAccountSignal()")
             .substringBefore("private fun captureSession()")

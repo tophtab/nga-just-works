@@ -52,17 +52,17 @@ class NotificationController private constructor() {
         // Observing a badge during the first composition must not initialize Retrofit
         // or a WebView User-Agent. Create the transport only for an eligible query.
         createNotificationChannel(ContextUtils.getContext())
-        // This singleton intentionally observes for the application lifetime. Index is emitted
-        // before UserManager assigns activeUser; snapshot the selected row immediately so even
-        // A -> B -> A in the same main-loop batch revokes both old request generations.
-        AccountUserManager.getActiveIndexLiveData().observeForever { index ->
+        syncAccount(UserManagerImpl.getInstance().activeUser)
+        // This singleton intentionally observes for the application lifetime. Snapshot the selected
+        // row immediately so even A -> B -> A in the same main-loop batch revokes both old request generations.
+        AccountUserManager.observeActiveIndex { index ->
             val users = AccountUserManager.getUserList()
             syncAccount(
-                if (index != null && index >= 0 && index < users.size) users[index] else null,
+                if (index >= 0 && index < users.size) users[index] else null,
             )
             settleAccount()
         }
-        AccountUserManager.getUserListLiveData().observeForever {
+        AccountUserManager.observeUserList {
             syncAccount(UserManagerImpl.getInstance().activeUser)
             settleAccount()
         }

@@ -8,7 +8,6 @@ import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.MutableLiveData
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwent.androidnga.bu.UserManager as AccountUserManager
 import gov.anzong.androidnga.common.PreferenceKey
@@ -91,26 +90,14 @@ class AuthorLocationService private constructor(context: Context) {
     }
 
     private fun observeAccount(owner: LifecycleOwner) {
-        // Each observer's first value is a replay, not an account mutation. It still gets a
-        // deferred consistency check, so opening a new page never restarts other pages' work.
-        var initialIndex = true
-        var initialList = true
-        AccountUserManager.getActiveIndexLiveData().observe(owner) {
-            if (initialIndex) {
-                initialIndex = false
-                main.post { repository.synchronizeSession() }
-            } else {
-                invalidateAccountSignal()
-            }
-        }
-        AccountUserManager.getUserListLiveData().observe(owner) {
-            if (initialList) {
-                initialList = false
-                main.post { repository.synchronizeSession() }
-            } else {
-                invalidateAccountSignal()
-            }
-        }
+        // Opening a new page schedules a deferred consistency check, so opening a new page
+        // never restarts other pages' work.
+        main.post { repository.synchronizeSession() }
+        AccountUserManager.observeAccountChanges(
+            owner = owner,
+            onActiveIndexChanged = { invalidateAccountSignal() },
+            onUserListChanged = { invalidateAccountSignal() },
+        )
     }
 
     private fun invalidateAccountSignal() {
@@ -177,14 +164,36 @@ class AuthorLocationService private constructor(context: Context) {
         private val service: AuthorLocationService,
         threadOwner: AuthorLocationRepository.Owner,
     ) : DefaultLifecycleObserver, AutoCloseable {
-        internal val updates = MutableLiveData<AuthorLocationPage.Delivery>()
+        private var deliveryOwner: LifecycleOwner? = null
+        private var onDelivery: ((AuthorLocationPage.Delivery) -> Unit)? = null
+        private var pendingDelivery: AuthorLocationPage.Delivery? = null
+        private var closed = false
         internal val controller = AuthorLocationPage(
             service.repository,
             { action -> service.whenSessionSettled(action) },
             LongSupplier { service.sessionSignal },
-            Consumer { delivery -> updates.value = delivery },
+            Consumer { delivery -> dispatchDelivery(delivery) },
             threadOwner,
         )
+
+        internal fun observeUpdates(
+            owner: LifecycleOwner,
+            listener: (AuthorLocationPage.Delivery) -> Unit,
+        ) {
+            deliveryOwner = owner
+            onDelivery = listener
+        }
+
+        private fun dispatchDelivery(delivery: AuthorLocationPage.Delivery) {
+            if (closed) return
+            val owner = deliveryOwner ?: return
+            if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                pendingDelivery = null
+                onDelivery?.invoke(delivery)
+            } else {
+                pendingDelivery = delivery
+            }
+        }
 
         /** Accepts fresh page data; READY replays only restore the current metadata. */
         fun deliver(data: ThreadData?, online: Boolean) {
@@ -193,6 +202,11 @@ class AuthorLocationService private constructor(context: Context) {
 
         override fun onStart(owner: LifecycleOwner) {
             service.repository.synchronizeSession()
+            val pending = pendingDelivery
+            pendingDelivery = null
+            if (!closed && pending != null) {
+                onDelivery?.invoke(pending)
+            }
             // Re-evaluate expiry after a long stop without turning a revisit into network work.
             controller.replay()
         }
@@ -202,6 +216,11 @@ class AuthorLocationService private constructor(context: Context) {
         }
 
         override fun close() {
+            if (closed) return
+            closed = true
+            pendingDelivery = null
+            onDelivery = null
+            deliveryOwner = null
             controller.close()
         }
     }
@@ -221,7 +240,7 @@ class AuthorLocationService private constructor(context: Context) {
         ): Page {
             val service = get(context)
             val page = Page(service, service.threadOwner(threadOwner))
-            page.updates.observe(owner) { delivery ->
+            page.observeUpdates(owner) { delivery ->
                 if (page.controller.isCurrent(delivery)) {
                     display.accept(delivery.snapshot)
                 }

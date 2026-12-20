@@ -33,12 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -108,7 +105,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
     @Composable
     private fun MiuixHome() {
         val activity = requireActivity()
-        val users by UserManager.getUserListLiveData().observeAsState(emptyList())
+        val accountState by UserManager.accountState.collectAsState()
+        val users = accountState.users
         val notificationCount by sp.phone.common.NotificationController.getInstance()
             .unreadReplyCount.collectAsState()
         // Accounts logged in on this device have no avatar until their profile is fetched.
@@ -226,12 +224,10 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
     @Composable
     fun UserHeaderView(isPersistent: Boolean = false) {
-        var activeIndex by remember { mutableIntStateOf(0) }
-        UserManager.getActiveIndexLiveData().observe(requireActivity()) {
-            activeIndex = it
-        }
-        val userList = UserManager.getUserListLiveData().observeAsState(emptyList())
-        val userCount = userList.value.size
+        val accountState by UserManager.accountState.collectAsState()
+        val activeIndex = accountState.activeIndex
+        val userList = accountState.users
+        val userCount = userList.size
 
         ClassicUserHeaderFrame(isPersistent = isPersistent) {
             AnimatedContent(
@@ -243,7 +239,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 Box(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp)) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (userCount > 0) {
-                            val user = userList.value[index % userCount]
+                            val user = userList[index % userCount]
                             UserAvatarView(user, userCount)
                         } else {
                             UserAvatarView()
@@ -258,7 +254,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         modifier = Modifier
                             .padding(end = 16.dp),
                         onClick = {
-                            activeIndex = UserManager.toggleUser(true)
+                            UserManager.toggleUser(true)
                         }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_action_next_item),
