@@ -1,43 +1,10 @@
 package com.justwen.androidnga.ui.compose.widget
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
-import androidx.core.view.WindowCompat
-import com.justwen.androidnga.ui.compose.miuix.findActivity
-import com.justwen.androidnga.ui.compose.theme.PrimaryNight
+import com.justwen.androidnga.ui.compose.classic.ClassicScaffold
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarEx
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 data class TopAppBarData(val title: String) {
     var navigationIconAction: (() -> Unit)? = null
@@ -65,80 +32,13 @@ data class OptionMenuData(
 }
 
 @Composable
-private fun M3OptionActionMenu(optionActions: List<OptionMenuData>? = null) {
-    if (optionActions.isNullOrEmpty()) return
-    val showItems = optionActions.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }
-    val hideItems = optionActions.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_HIDDEN }
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        showItems.forEach { item ->
-            val iconRes = item.icon ?: return@forEach
-            IconButton(onClick = { item.action() }) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = item.title,
-                    tint = Color.White,
-                )
-            }
-        }
-        if (hideItems.isNotEmpty()) {
-            var expanded by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "更多选项",
-                        tint = Color.White,
-                    )
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    hideItems.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(text = item.title.orEmpty()) },
-                            onClick = {
-                                expanded = false
-                                item.action()
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 fun M3TopAppBarEx(
     topAppBarData: TopAppBarData,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = LocalClassicColors.current.primary,
 ) {
-    TopAppBar(
-        windowInsets = WindowInsets.statusBars,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = containerColor,
-            titleContentColor = Color.White,
-            navigationIconContentColor = Color.White,
-            actionIconContentColor = Color.White,
-        ),
-        title = {
-            topAppBarData.customTopBar?.invoke() ?: Text(text = topAppBarData.title, color = Color.White)
-        },
-        navigationIcon = {
-            if (topAppBarData.showNavigationIcon) {
-                IconButton(onClick = { topAppBarData.navigationIconAction?.invoke() }) {
-                    Icon(
-                        imageVector = when (topAppBarData.navigationIcon) {
-                            TopAppBarNavigationIcon.Back -> Icons.AutoMirrored.Filled.ArrowBack
-                            TopAppBarNavigationIcon.Menu -> Icons.Default.Menu
-                        },
-                        tint = Color.White,
-                        contentDescription = topAppBarData.navigationIcon.contentDescription,
-                    )
-                }
-            }
-        },
-        actions = { M3OptionActionMenu(optionActions = topAppBarData.optionMenuData) },
+    ClassicTopAppBarEx(
+        topAppBarData = topAppBarData,
+        containerColor = containerColor,
     )
 }
 
@@ -148,43 +48,9 @@ fun M3ScaffoldApp(
     fabClick: (() -> Unit)? = null,
     appContent: @Composable (() -> Unit)? = null,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.luminance() < 0.5f
-    val topBarColor = if (isDark) PrimaryNight else colorScheme.primary
-    val view = LocalView.current
-    val activity = remember(view) { view.context.findActivity() }
-    SideEffect {
-        val window = activity?.window ?: return@SideEffect
-        @Suppress("DEPRECATION")
-        window.statusBarColor = topBarColor.toArgb()
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = colorScheme.background.toArgb()
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = !isDark
-        }
-    }
-    Scaffold(
-        containerColor = colorScheme.background,
-        topBar = { M3TopAppBarEx(topAppBarData = topAppBarData, containerColor = topBarColor) },
-        floatingActionButton = {
-            if (fabClick != null) {
-                FloatingActionButton(
-                    containerColor = colorScheme.primary,
-                    contentColor = Color.White,
-                    onClick = fabClick,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add")
-                }
-            }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            appContent?.invoke()
-        }
-    }
+    ClassicScaffold(
+        topAppBarData = topAppBarData,
+        fabClick = fabClick,
+        appContent = appContent,
+    )
 }

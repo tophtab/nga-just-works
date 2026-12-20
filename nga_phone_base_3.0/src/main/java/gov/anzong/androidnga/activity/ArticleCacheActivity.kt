@@ -102,6 +102,7 @@ class ArticleCacheActivity : BaseActivity() {
             showAvatars = showAvatars,
             showSignatures = showSignatures,
             isMiuixStyle = isMiuixPage(),
+            isDark = isDark,
         )
 
         val callbacks = ArticleReaderCallbacks(

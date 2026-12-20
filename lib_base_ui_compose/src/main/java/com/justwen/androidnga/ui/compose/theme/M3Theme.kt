@@ -7,10 +7,13 @@ import androidx.compose.material3.Typography as M3Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.classicColorsFor
 
 private val ClassicLightBackground = Color(0xFFFFF8E7)
 private val ClassicLightSurfaceVariant = Color(0xFFF3EAD3)
@@ -98,11 +101,15 @@ fun AppM3Theme(
 ) {
     val themeManager = remember { ServiceRegistry.getOrNull<IThemeManagerService>() }
     val useDark = resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
-    val colorScheme = ngaM3ColorScheme(useDark, themeManager?.getThemeIndex() ?: 0)
+    val themeIndex = themeManager?.getThemeIndex() ?: 2
+    val colorScheme = ngaM3ColorScheme(useDark, themeIndex)
+    val classicColors = classicColorsFor(useDark, themeIndex)
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = M3Typography(),
-        content = content,
-    )
+    CompositionLocalProvider(LocalClassicColors provides classicColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = M3Typography(),
+            content = content,
+        )
+    }
 }

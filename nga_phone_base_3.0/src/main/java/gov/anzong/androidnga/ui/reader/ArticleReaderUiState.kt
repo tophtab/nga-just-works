@@ -24,6 +24,7 @@ data class ArticleFloorItem(
     val isSignatureVisible: Boolean,
     val isPinned: Boolean,
     val hasAlterInfo: Boolean,
+    val classicHtml: String? = null,
 )
 
 sealed interface ArticlePageState {

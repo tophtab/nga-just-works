@@ -13,6 +13,7 @@ class TopicCacheActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
+        setComposeEnabled(true)
         super.onCreate(savedInstanceState)
         val param = TopicListParam().apply {
             loadCache = true

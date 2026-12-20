@@ -7,6 +7,7 @@ import android.os.Process
 import android.webkit.WebView
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
@@ -105,6 +106,9 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .bitmapConfig(Bitmap.Config.ARGB_8888)
+            .components {
+                add(ImageDecoderDecoder.Factory())
+            }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(IMAGE_MEMORY_CACHE_PERCENT)

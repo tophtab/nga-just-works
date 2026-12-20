@@ -1,0 +1,487 @@
+package com.justwen.androidnga.ui.compose.classic
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Classic Material 2 TabLayout bar matching TabLayoutEx:
+ * - Equal-width when [tabs].size <= [fixedMaxCount] (default 5), scrollable otherwise
+ * - 40dp height for article/sub-board bars, 48dp for primary bars
+ * - 2dp white bottom indicator
+ * - Optional 5-second hold-to-refresh on the currently selected tab
+ */
+@Composable
+fun ClassicTabBar(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 40.dp,
+    fixedMaxCount: Int = 5,
+    containerColor: Color = LocalClassicColors.current.primary,
+    indicatorColor: Color = if (LocalClassicColors.current.isDark) LocalClassicColors.current.accent else Color.White,
+    onSelectedTabLongPressRepeat: (() -> Unit)? = null,
+    repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
+) {
+    if (tabs.isEmpty()) return
+    val useFixed = tabs.size <= fixedMaxCount
+    val safeSelected = selectedIndex.coerceIn(0, tabs.lastIndex)
+    val scope = rememberCoroutineScope()
+    val currentLongPress by rememberUpdatedState(onSelectedTabLongPressRepeat)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = containerColor,
+        contentColor = Color.White,
+        shadowElevation = 4.dp,
+    ) {
+        if (useFixed) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height),
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val selected = index == safeSelected
+                    ClassicTabItem(
+                        label = label,
+                        selected = selected,
+                        indicatorColor = indicatorColor,
+                        onClick = { onSelectTab(index) },
+                        onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
+                            { currentLongPress?.invoke() }
+                        } else {
+                            null
+                        },
+                        repeatIntervalMs = repeatIntervalMs,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+            }
+        } else {
+            val scrollState = rememberScrollState()
+            val tabOffsets = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
+            var viewportWidth by remember { mutableIntStateOf(0) }
+
+            LaunchedEffect(safeSelected, viewportWidth, tabs.size) {
+                val (left, width) = tabOffsets[safeSelected] ?: return@LaunchedEffect
+                if (viewportWidth <= 0) return@LaunchedEffect
+                val target = (left - (viewportWidth - width) / 2).coerceIn(0, scrollState.maxValue)
+                scrollState.animateScrollTo(target)
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .onSizeChanged { viewportWidth = it.width }
+                    .horizontalScroll(scrollState),
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val selected = index == safeSelected
+                    ClassicTabItem(
+                        label = label,
+                        selected = selected,
+                        indicatorColor = indicatorColor,
+                        onClick = { onSelectTab(index) },
+                        onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
+                            { currentLongPress?.invoke() }
+                        } else {
+                            null
+                        },
+                        repeatIntervalMs = repeatIntervalMs,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .widthIn(min = 64.dp)
+                            .onGloballyPositioned { coords ->
+                                tabOffsets[index] = coords.positionInParent().x.roundToInt() to coords.size.width
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicTabItem(
+    label: String,
+    selected: Boolean,
+    indicatorColor: Color,
+    onClick: () -> Unit,
+    onLongPressRepeat: (() -> Unit)?,
+    repeatIntervalMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val currentClick by rememberUpdatedState(onClick)
+    val currentLongPress by rememberUpdatedState(onLongPressRepeat)
+
+    val clickModifier = if (onLongPressRepeat != null) {
+        Modifier.pointerInput(repeatIntervalMs) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var triggered = false
+                val job = scope.launch {
+                    delay(repeatIntervalMs)
+                    while (true) {
+                        triggered = true
+                        currentLongPress?.invoke()
+                        delay(repeatIntervalMs)
+                    }
+                }
+                val up = waitForUpOrCancellation()
+                job.cancel()
+                if (up != null && !triggered) {
+                    currentClick()
+                }
+            }
+        }
+    } else {
+        Modifier.clickable(role = Role.Tab, onClick = onClick)
+    }
+
+    Box(
+        modifier = modifier
+            .then(clickModifier)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(indicatorColor),
+            )
+        }
+    }
+}
+
+@Composable
+fun ClassicDivider(
+    modifier: Modifier = Modifier,
+    horizontalInset: Dp = 0.dp,
+    thickness: Dp = 0.5.dp,
+    color: Color = LocalClassicColors.current.divider,
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(horizontal = horizontalInset),
+        thickness = thickness,
+        color = color,
+    )
+}
+
+/**
+ * Compact AppCompat SwitchCompat visual equivalent (36x14dp track + 20dp circular elevated thumb).
+ */
+@Composable
+fun ClassicSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = LocalClassicColors.current
+    val thumbColor = when {
+        !enabled -> colors.textDisabled
+        checked -> colors.accent
+        colors.isDark -> Color(0xFFBDBDBD)
+        else -> Color(0xFFFAFAFA)
+    }
+    val trackColor = when {
+        !enabled -> colors.textDisabled.copy(alpha = 0.3f)
+        checked -> colors.accent.copy(alpha = 0.45f)
+        colors.isDark -> Color(0x4DFFFFFF)
+        else -> Color(0x42000000)
+    }
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 18.dp else 0.dp,
+        label = "classicSwitchThumb",
+    )
+
+    Box(
+        modifier = modifier
+            .width(38.dp)
+            .height(24.dp)
+            .then(
+                if (onCheckedChange != null) {
+                    Modifier.clickable(
+                        enabled = enabled,
+                        role = Role.Switch,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onCheckedChange(!checked) },
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp)
+                .height(14.dp)
+                .clip(CircleShape)
+                .background(trackColor),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(20.dp)
+                .shadow(elevation = 2.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(thumbColor),
+        )
+    }
+}
+
+/**
+ * Material 2 SeekBar visual equivalent (2dp thin track + 16dp circular thumb).
+ */
+@Composable
+fun ClassicSeekBar(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val colors = LocalClassicColors.current
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-4f)
+    val clampedFraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val currentOnChange by rememberUpdatedState(onValueChange)
+    val currentOnFinish by rememberUpdatedState(onValueChangeFinished)
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+    val thumbRadiusPx = with(LocalDensity.current) { 8.dp.toPx() }
+
+    fun updateFromX(x: Float) {
+        val usable = (trackWidthPx - thumbRadiusPx * 2).coerceAtLeast(1f)
+        val fraction = ((x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+        currentOnChange(valueRange.start + fraction * span)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(valueRange) {
+                detectTapGestures { offset ->
+                    updateFromX(offset.x)
+                    currentOnFinish?.invoke()
+                }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { currentOnFinish?.invoke() },
+                    onDragCancel = { currentOnFinish?.invoke() },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        updateFromX(change.position.x)
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerY = size.height / 2f
+            val startX = thumbRadiusPx
+            val endX = (size.width - thumbRadiusPx).coerceAtLeast(startX)
+            val thumbX = startX + clampedFraction * (endX - startX)
+            val stroke = 2.dp.toPx()
+
+            drawLine(
+                color = colors.textDisabled.copy(alpha = 0.6f),
+                start = Offset(startX, centerY),
+                end = Offset(endX, centerY),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = colors.accent,
+                start = Offset(startX, centerY),
+                end = Offset(thumbX, centerY),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(
+                color = colors.accent,
+                radius = thumbRadiusPx,
+                center = Offset(thumbX, centerY),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClassicPullRefreshBox(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colors = LocalClassicColors.current
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        state = state,
+        modifier = modifier,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = if (colors.isDark) Color(0xFF424242) else Color.White,
+                color = colors.accent,
+            )
+        },
+        content = content,
+    )
+}
+
+@Composable
+fun ClassicLoadingView(modifier: Modifier = Modifier) {
+    val colors = LocalClassicColors.current
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(48.dp),
+            color = colors.accent,
+            strokeWidth = 4.dp,
+        )
+    }
+}
+
+@Composable
+fun ClassicEmptyView(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicColors.current
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = colors.textSecondary,
+            fontSize = 15.sp,
+        )
+    }
+}
+
+@Composable
+fun ClassicErrorView(
+    text: String,
+    retryText: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicColors.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = text, color = colors.textPrimary, fontSize = 15.sp)
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .clickable(role = Role.Button, onClick = onRetry)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = retryText,
+                color = colors.accent,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}

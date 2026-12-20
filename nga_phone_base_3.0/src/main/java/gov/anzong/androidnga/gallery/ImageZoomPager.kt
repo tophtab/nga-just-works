@@ -1,6 +1,8 @@
 package gov.anzong.androidnga.gallery
 
+import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -47,12 +50,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private const val MIN_SCALE = 1f
-private const val MAX_SCALE = 5f
-private const val DOUBLE_TAP_SCALE = 2.5f
+private const val MAX_SCALE = 10f
+private const val DOUBLE_TAP_MID_SCALE = 2.5f
+private const val DOUBLE_TAP_HIGH_SCALE = 5f
 private const val ZOOM_ACTIVE_THRESHOLD = 1.01f
 private const val ZOOM_SNAP_THRESHOLD = 1.02f
 private const val EDGE_EPSILON = 1f
 private const val DOUBLE_TAP_ANIM_DURATION_MS = 220
+private const val FLING_MIN_VELOCITY = 120f
 
 /**
  * Pure Compose zoomable gallery pager powered by Coil and [HorizontalPager].
@@ -143,9 +148,12 @@ private fun ZoomableImagePage(
             }
             .pointerInput(url) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     zoomAnimationJob?.cancel()
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
                     var pastTouchSlop = false
+                    var didPanWhileZoomed = false
                     val touchSlop = viewConfiguration.touchSlop
                     var zoomAcc = 1f
                     var panAcc = Offset.Zero
@@ -157,6 +165,14 @@ private fun ZoomableImagePage(
                             val pointerCount = event.changes.count { it.pressed }
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
+
+                            if (pointerCount == 1) {
+                                event.changes.firstOrNull { it.pressed }?.let { active ->
+                                    velocityTracker.addPosition(active.uptimeMillis, active.position)
+                                }
+                            } else {
+                                velocityTracker.resetTracking()
+                            }
 
                             if (!pastTouchSlop) {
                                 zoomAcc *= zoomChange
@@ -172,6 +188,7 @@ private fun ZoomableImagePage(
                             if (pastTouchSlop) {
                                 val isPinching = pointerCount > 1 || abs(zoomChange - 1f) > 0.001f
                                 if (isPinching) {
+                                    didPanWhileZoomed = false
                                     val oldScale = scale
                                     val newScale = (oldScale * zoomChange).coerceIn(MIN_SCALE, MAX_SCALE)
                                     val centroid = event.calculateCentroid(useCurrent = false)
@@ -209,6 +226,7 @@ private fun ZoomableImagePage(
                                     if (isMostlyHorizontal && (atLeftEdgeDraggingRight || atRightEdgeDraggingLeft)) {
                                         // Leave unconsumed so HorizontalPager can swipe to the adjacent page.
                                     } else {
+                                        didPanWhileZoomed = true
                                         offset = clampOffset(offset + panChange, containerSize, imageSize, scale)
                                         event.changes.forEach { change ->
                                             if (change.positionChanged()) change.consume()
@@ -224,6 +242,40 @@ private fun ZoomableImagePage(
                     if (scale < ZOOM_SNAP_THRESHOLD) {
                         scale = MIN_SCALE
                         offset = Offset.Zero
+                    } else if (didPanWhileZoomed) {
+                        val velocity = velocityTracker.calculateVelocity()
+                        if (abs(velocity.x) > FLING_MIN_VELOCITY || abs(velocity.y) > FLING_MIN_VELOCITY) {
+                            val currentScale = scale
+                            val decay = FloatExponentialDecaySpec(frictionMultiplier = 1.6f)
+                            zoomAnimationJob = coroutineScope.launch {
+                                launch {
+                                    var prevX = offset.x
+                                    animateDecay(prevX, velocity.x, decay) { value, _ ->
+                                        val deltaX = value - prevX
+                                        prevX = value
+                                        offset = clampOffset(
+                                            Offset(offset.x + deltaX, offset.y),
+                                            containerSize,
+                                            imageSize,
+                                            currentScale,
+                                        )
+                                    }
+                                }
+                                launch {
+                                    var prevY = offset.y
+                                    animateDecay(prevY, velocity.y, decay) { value, _ ->
+                                        val deltaY = value - prevY
+                                        prevY = value
+                                        offset = clampOffset(
+                                            Offset(offset.x, offset.y + deltaY),
+                                            containerSize,
+                                            imageSize,
+                                            currentScale,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -233,19 +285,21 @@ private fun ZoomableImagePage(
                         zoomAnimationJob?.cancel()
                         val startScale = scale
                         val startOffset = offset
-                        val targetScale: Float
-                        val targetOffset: Offset
-                        if (startScale > ZOOM_ACTIVE_THRESHOLD) {
-                            targetScale = MIN_SCALE
-                            targetOffset = Offset.Zero
+                        val targetScale = when {
+                            startScale < DOUBLE_TAP_MID_SCALE - 0.1f -> DOUBLE_TAP_MID_SCALE
+                            startScale < DOUBLE_TAP_HIGH_SCALE - 0.2f -> DOUBLE_TAP_HIGH_SCALE
+                            else -> MIN_SCALE
+                        }
+                        val targetOffset = if (targetScale <= ZOOM_ACTIVE_THRESHOLD) {
+                            Offset.Zero
                         } else {
-                            targetScale = DOUBLE_TAP_SCALE
                             val center = Offset(
                                 x = containerSize.width / 2f,
                                 y = containerSize.height / 2f,
                             )
-                            val rawOffset = (center - tapOffset) * (targetScale - 1f)
-                            targetOffset = clampOffset(rawOffset, containerSize, imageSize, targetScale)
+                            val scaleFactor = if (startScale > 0f) targetScale / startScale else targetScale
+                            val rawOffset = startOffset * scaleFactor + (tapOffset - center) * (1f - scaleFactor)
+                            clampOffset(rawOffset, containerSize, imageSize, targetScale)
                         }
                         zoomAnimationJob = coroutineScope.launch {
                             animate(

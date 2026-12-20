@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -14,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.classic.ClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -29,6 +31,8 @@ class ImageZoomActivity : BaseComposeActivity() {
 
     override val useMiuixLargeTitle: Boolean
         get() = false
+
+    override fun classicContainerColor(colors: ClassicColors): Color = Color.Black
 
     private val viewModel: ImageZoomViewModel by lazy {
         val (urls, startIndex) = resolveInitialGalleryState(

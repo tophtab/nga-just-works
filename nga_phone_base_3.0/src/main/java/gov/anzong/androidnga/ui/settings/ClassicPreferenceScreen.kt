@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,24 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -42,10 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 private sealed interface ClassicPreferenceDialog {
     data class ListChoice(val item: SettingsItem.Choice) : ClassicPreferenceDialog
@@ -57,34 +53,34 @@ private sealed interface ClassicPreferenceDialog {
 internal fun ClassicSettingsSection(
     title: String?,
     modifier: Modifier = Modifier,
+    showTopDivider: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier) {
+    val colors = LocalClassicColors.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showTopDivider) {
+            ClassicDivider(horizontalInset = 0.dp)
+        }
         if (!title.isNullOrEmpty()) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.accent,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
             )
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-            content = content,
-        )
+        content()
     }
 }
 
 /**
- * Material 3 Compose renderer for Classic settings screens backed by [SettingsSection], sharing
- * the same pure settings schema as [gov.anzong.androidnga.ui.miuix.MiuixPreferenceScreen].
+ * Classic flat AndroidX-Preference style Compose renderer backed by [SettingsSection],
+ * sharing the same pure settings schema as [gov.anzong.androidnga.ui.miuix.MiuixPreferenceScreen].
  */
 @Composable
 internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
+    val colors = LocalClassicColors.current
     val visibleSections = sections.filter { it.items.isNotEmpty() }
     var activeDialog by remember { mutableStateOf<ClassicPreferenceDialog?>(null) }
 
@@ -123,33 +119,26 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.windowBackground),
+        contentPadding = PaddingValues(bottom = 16.dp),
     ) {
         itemsIndexed(
             items = visibleSections,
             key = { index, section -> "section:$index:${section.title.orEmpty()}" },
-        ) { _, section ->
+        ) { sectionIndex, section ->
             ClassicSettingsSection(
                 title = section.title,
-                modifier = Modifier.padding(bottom = 14.dp),
+                showTopDivider = sectionIndex > 0,
             ) {
-                section.items.forEachIndexed { index, item ->
-                    if (index > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
-                    }
+                section.items.forEach { item ->
                     ClassicPreferenceRow(
                         item = item,
                         onOpenDialog = { activeDialog = it },
                     )
                 }
             }
-        }
-        item(key = "classic_pref_bottom_spacer") {
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -171,7 +160,7 @@ private fun ClassicPreferenceRow(
                         role = Role.Switch,
                         onValueChange = item.onCheckedChange,
                     )
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
                     .alpha(if (item.enabled) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -181,10 +170,10 @@ private fun ClassicPreferenceRow(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                Switch(
+                ClassicSwitch(
                     checked = item.checked,
-                    enabled = item.enabled,
                     onCheckedChange = null,
+                    enabled = item.enabled,
                 )
             }
         }
@@ -196,7 +185,6 @@ private fun ClassicPreferenceRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
-                showChevron = false,
                 onClick = {
                     if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
                         item.onClick?.invoke()
@@ -213,7 +201,6 @@ private fun ClassicPreferenceRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
-                showChevron = false,
                 onClick = {
                     if (item.useCustomDialog) {
                         item.onClick?.invoke()
@@ -230,7 +217,6 @@ private fun ClassicPreferenceRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
-                showChevron = item.showChevron,
                 onClick = item.onClick,
             )
         }
@@ -243,18 +229,19 @@ private fun ClassicRowText(
     summary: String?,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalClassicColors.current
     Column(modifier = modifier) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 16.sp,
+            color = colors.textPrimary,
         )
         if (summary != null) {
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                color = colors.textSecondary,
             )
         }
     }
@@ -265,7 +252,6 @@ private fun ClassicClickableRow(
     title: String,
     summary: String?,
     enabled: Boolean,
-    showChevron: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -277,14 +263,6 @@ private fun ClassicClickableRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ClassicRowText(title = title, summary = summary, modifier = Modifier.weight(1f))
-        if (showChevron) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
@@ -294,39 +272,42 @@ private fun ClassicListChoiceDialog(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
-    AlertDialog(
+    val colors = LocalClassicColors.current
+    ClassicAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = item.dialogTitle.ifEmpty { item.title }) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                item.entries.forEachIndexed { index, entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = index == item.selectedIndex,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(index) },
-                            )
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = index == item.selectedIndex,
-                            onClick = null,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = entry, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
+        title = item.dialogTitle.ifEmpty { item.title },
+        dismissText = stringResource(android.R.string.cancel),
+        onDismiss = onDismiss,
+    ) {
+        item.entries.forEachIndexed { index, entry ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(
+                        selected = index == item.selectedIndex,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(index) },
+                    )
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = index == item.selectedIndex,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = colors.accent,
+                        unselectedColor = colors.textSecondary,
+                    ),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = entry,
+                    fontSize = 16.sp,
+                    color = colors.textPrimary,
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(android.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -335,37 +316,38 @@ private fun ClassicTextEditDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
+    val colors = LocalClassicColors.current
     var draft by remember(item) { mutableStateOf(item.currentValue) }
-    AlertDialog(
+    ClassicAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = item.dialogTitle.ifEmpty { item.title }) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (!item.dialogMessage.isNullOrEmpty()) {
-                    Text(
-                        text = item.dialogMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                }
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = false,
+        title = item.dialogTitle.ifEmpty { item.title },
+        confirmText = stringResource(android.R.string.ok),
+        onConfirm = { onConfirm(draft) },
+        dismissText = stringResource(android.R.string.cancel),
+        onDismiss = onDismiss,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (!item.dialogMessage.isNullOrEmpty()) {
+                Text(
+                    text = item.dialogMessage,
+                    fontSize = 14.sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(draft) }) {
-                Text(text = stringResource(android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(android.R.string.cancel))
-            }
-        },
-    )
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.divider,
+                    cursorColor = colors.accent,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
+                ),
+            )
+        }
+    }
 }

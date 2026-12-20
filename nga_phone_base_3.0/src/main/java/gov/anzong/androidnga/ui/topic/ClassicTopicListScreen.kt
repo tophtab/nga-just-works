@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -19,42 +21,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -66,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -74,17 +66,26 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicFab
+import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.miuix.MiuixTopicRow
 import gov.anzong.androidnga.ui.miuix.MiuixTopicRows
@@ -92,6 +93,7 @@ import gov.anzong.androidnga.ui.miuix.TopicPageGate
 import gov.anzong.androidnga.ui.miuix.rememberTopicFabScrollConnection
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.ui.fragment.BoardSubTabs
 import sp.phone.util.StringUtils
@@ -115,11 +117,10 @@ fun classicTopicListView(
         val state by uiStateFlow.collectAsState()
         val config by configFlow.collectAsState()
         val fabVisible by fabVisibleFlow.collectAsState()
-        AppM3Theme { ClassicTopicListScreen(activity, state, config, fabVisible, callbacks) }
+        ClassicTheme { ClassicTopicListScreen(activity, state, config, fabVisible, callbacks) }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClassicTopicListScreen(
     activity: Activity,
@@ -128,10 +129,18 @@ fun ClassicTopicListScreen(
     fabVisible: Boolean,
     callbacks: TopicListScreenCallbacks,
 ) {
+    val colors = LocalClassicColors.current
+    ClassicSystemBarsEffect(
+        statusBarColor = colors.primaryDark,
+        navigationBarColor = colors.rowPrimary,
+        darkTheme = colors.isDark,
+    )
+
     val listState = rememberLazyListState()
     val rowCache = remember(config.isReplyList) { MiuixTopicRows.RowCache(config.isReplyList) }
     val rows = remember(rowCache, state.items) { rowCache.rebuild(state.items, reuseRows = true) }
-    val titleSizeSp = remember(state.items) { MiuixTopicRows.titleSize() }
+    val titleSizeDp = remember(state.items) { MiuixTopicRows.titleSize() }
+    val useSolidBg = remember(state.items) { PhoneConfiguration.getInstance().useSolidColorBackground() }
     var pendingDelete by remember { mutableStateOf<Pair<ThreadPageInfo, String>?>(null) }
 
     LaunchedEffect(state.scrollToTopSignal) { if (state.scrollToTopSignal > 0) listState.scrollToItem(0) }
@@ -156,12 +165,14 @@ fun ClassicTopicListScreen(
     val swipeModifier = rememberClassicBoardSwipeModifier(state, callbacks.onBoardTabSelected)
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.rowPrimary,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (config.showTopBar) {
                 ClassicTopicTopAppBar(
                     activity = activity,
                     title = config.title.ifEmpty { state.boardName.orEmpty() },
+                    elevation = if (state.subBoardTabs.size > 1) 0.dp else 4.dp,
                     onNavigateUp = {
                         callbacks.onNavigateUp?.invoke()
                             ?: (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
@@ -174,33 +185,41 @@ fun ClassicTopicListScreen(
         floatingActionButton = {
             callbacks.onFabClick?.let { onFabClick ->
                 AnimatedVisibility(visible = fabVisible, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-                    FloatingActionButton(
+                    ClassicFab(
                         onClick = onFabClick,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) { Icon(Icons.Rounded.Edit, contentDescription = null) }
+                        onLongPressRepeat = if (config.refreshEnabled) callbacks.onRefresh else null,
+                        modifier = Modifier.navigationBarsPadding(),
+                        containerColor = colors.accent,
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.btn_ic_create),
+                                contentDescription = null,
+                                tint = Color.White,
+                            )
+                        },
+                    )
                 }
             }
         },
     ) { innerPadding ->
-        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+        ) {
             if (state.subBoardTabs.size > 1) {
                 val selectedIndex = BoardSubTabs.selectedIndex(state.subBoardTabs, state.selectedTabKey)
                     .coerceIn(0, state.subBoardTabs.lastIndex)
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedIndex,
-                    edgePadding = 12.dp,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ) {
-                    state.subBoardTabs.forEachIndexed { index, tab ->
-                        Tab(
-                            selected = index == selectedIndex,
-                            onClick = { callbacks.onBoardTabSelected(state.boardOwnerToken, tab.key) },
-                            text = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
+                ClassicTabBar(
+                    tabs = state.subBoardTabs.map { it.title },
+                    selectedIndex = selectedIndex,
+                    onSelectTab = { idx ->
+                        callbacks.onBoardTabSelected(state.boardOwnerToken, state.subBoardTabs[idx].key)
+                    },
+                    height = 40.dp,
+                    onSelectedTabLongPressRepeat = if (config.refreshEnabled) callbacks.onRefresh else null,
+                )
             }
 
             val contentModifier = Modifier.weight(1f).fillMaxWidth().then(swipeModifier).nestedScroll(nestedScrollConnection)
@@ -208,45 +227,50 @@ fun ClassicTopicListScreen(
                 when {
                     rows.isEmpty() && state.isInitialLoading -> CenteredScrollableState {
                         val tipRes = remember { LoadingTipCatalog.eligibleTips(false).randomOrNull() }
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = colors.accent, strokeWidth = 3.5.dp)
                         Text(
                             text = tipRes?.let { stringResource(it) } ?: "正在加载…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp,
+                            color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
                     }
                     rows.isEmpty() && state.failedPage > 0 && !state.isPageLoading -> CenteredScrollableState {
                         Text(
                             text = stringResource(if (state.isLocalSource) R.string.topic_cache_failed else R.string.miuix_topic_first_load_failed),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
-                        if (!state.isLocalSource) Button(onClick = callbacks.onRetry) { Text("重试") }
+                        if (!state.isLocalSource) {
+                            TextButton(onClick = callbacks.onRetry) {
+                                Text("重试", color = colors.accent, fontSize = 15.sp)
+                            }
+                        }
                     }
                     rows.isEmpty() -> CenteredScrollableState {
                         Text(
                             text = state.localEmptyText ?: config.emptyText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
                     }
                     else -> LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = if (callbacks.onFabClick != null) 88.dp else 16.dp),
+                        contentPadding = PaddingValues(bottom = if (callbacks.onFabClick != null) 80.dp else 12.dp),
                     ) {
-                        items(items = rows, key = { it.key }) { row ->
+                        itemsIndexed(items = rows, key = { _, row -> row.key }) { index, row ->
                             val info = MiuixTopicRows.info(row)
+                            val rowBg = if (useSolidBg || index % 2 == 0) colors.rowPrimary else colors.rowAlternate
                             val onLongClick = { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
                             if (config.isReplyList) {
-                                ClassicReplyRow(row, info, { callbacks.onItemClick(info) }, onLongClick)
+                                ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
                             } else {
-                                ClassicTopicRow(row, titleSizeSp, { callbacks.onItemClick(info) }, onLongClick)
+                                ClassicTopicRow(row, info, titleSizeDp, rowBg, { callbacks.onItemClick(info) }, onLongClick)
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            ClassicDivider(horizontalInset = 12.dp, thickness = 0.5.dp)
                         }
                         if (state.isAppending || (state.failedPage > 1 && !state.isPageLoading)) {
                             item(key = APPEND_FOOTER_KEY) { ClassicAppendFooter(state.isAppending, state.isLocalSource, callbacks.onRetry) }
@@ -256,7 +280,9 @@ fun ClassicTopicListScreen(
             }
 
             if (config.refreshEnabled) {
-                PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = callbacks.onRefresh, modifier = contentModifier) { listContent() }
+                ClassicPullRefreshBox(isRefreshing = state.isRefreshing, onRefresh = callbacks.onRefresh, modifier = contentModifier) {
+                    listContent()
+                }
             } else {
                 Box(modifier = contentModifier) { listContent() }
             }
@@ -264,17 +290,16 @@ fun ClassicTopicListScreen(
     }
 
     pendingDelete?.let { (info, message) ->
-        AlertDialog(
+        ClassicAlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = config.removalTitle.takeIf { it.isNotEmpty() }?.let { t -> { Text(t) } },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { pendingDelete = null; callbacks.onDelete(info) }) {
-                    Text(config.removalActionText.ifEmpty { "确定" })
-                }
-            },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(android.R.string.cancel)) } },
-        )
+            title = config.removalTitle.takeIf { it.isNotEmpty() },
+            confirmText = config.removalActionText.ifEmpty { "确定" },
+            dismissText = stringResource(android.R.string.cancel),
+            onConfirm = { pendingDelete = null; callbacks.onDelete(info) },
+            onDismiss = { pendingDelete = null },
+        ) {
+            Text(text = message, color = colors.textPrimary, fontSize = 15.sp)
+        }
     }
 }
 
@@ -322,26 +347,50 @@ private fun rememberClassicBoardSwipeModifier(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClassicTopicTopAppBar(activity: Activity, title: String, onNavigateUp: () -> Unit, onTitleClick: () -> Unit) {
+private fun ClassicTopicTopAppBar(
+    activity: Activity,
+    title: String,
+    elevation: androidx.compose.ui.unit.Dp,
+    onNavigateUp: () -> Unit,
+    onTitleClick: () -> Unit,
+) {
+    val colors = LocalClassicColors.current
     val menuEntries = rememberHostOptionsMenu(activity)
     val promoted = remember(menuEntries) { menuEntries.filter { it.asAction && it.icon != null }.take(2) }
     val overflow = remember(menuEntries, promoted) { menuEntries.filterNot { it in promoted } }
     var overflowExpanded by remember { mutableStateOf(false) }
 
-    TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable(onClick = onTitleClick)) },
-        navigationIcon = { IconButton(onClick = onNavigateUp) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null) } },
+    ClassicTopAppBar(
+        elevation = elevation,
+        title = {
+            ClassicTopAppBarTitle(
+                text = title,
+                modifier = Modifier.clickable(onClick = onTitleClick),
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onNavigateUp) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
+            }
+        },
         actions = {
             promoted.forEach { entry -> ClassicHostActionIconButton(entry) { activity.performHostMenuItem(entry.item) } }
             if (overflow.isNotEmpty()) {
                 Box {
-                    IconButton(onClick = { overflowExpanded = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = null) }
-                    DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
+                    IconButton(onClick = { overflowExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "更多选项", tint = Color.White)
+                    }
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        shape = RoundedCornerShape(3.dp),
+                        containerColor = colors.dialogSurface,
+                        shadowElevation = 8.dp,
+                    ) {
                         overflow.forEach { entry ->
                             DropdownMenuItem(
-                                text = { Text(entry.title) },
+                                text = { Text(entry.title, color = colors.textPrimary, fontSize = 15.sp) },
                                 enabled = entry.enabled,
                                 onClick = { overflowExpanded = false; activity.performHostMenuItem(entry.item) },
                             )
@@ -350,12 +399,6 @@ private fun ClassicTopicTopAppBar(activity: Activity, title: String, onNavigateU
                 }
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-            titleContentColor = MaterialTheme.colorScheme.onPrimary,
-            actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
     )
 }
 
@@ -366,50 +409,141 @@ private fun ClassicHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Un
         entry.icon?.let { (it.constantState?.newDrawable()?.mutate() ?: it).toBitmap(iconSizePx, iconSizePx).asImageBitmap() }
     }
     IconButton(onClick = onClick, enabled = entry.enabled) {
-        if (bitmap != null) Icon(bitmap, contentDescription = entry.title, modifier = Modifier.size(24.dp))
+        if (bitmap != null) Icon(bitmap, contentDescription = entry.title, modifier = Modifier.size(24.dp), tint = Color.White)
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ClassicTopicRow(row: MiuixTopicRow, titleSizeSp: Float, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val subtleColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val styledTitle = row.styledTitle(subtle = subtleColor, accent = MaterialTheme.colorScheme.primary)
-    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(text = styledTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = titleSizeSp.sp, lineHeight = (titleSizeSp * 1.35f).sp)
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(row.people, style = MaterialTheme.typography.bodySmall, color = subtleColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            row.replies?.takeIf { it.isNotEmpty() }?.let { replyCount ->
+private fun ClassicTopicRow(
+    row: MiuixTopicRow,
+    info: ThreadPageInfo,
+    titleSizeDp: Float,
+    rowBackground: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val colors = LocalClassicColors.current
+    val titleFontSize = with(LocalDensity.current) { titleSizeDp.dp.toSp() }
+    val styledTitle = row.styledTitle(subtle = colors.textDisabled, accent = colors.accent)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBackground)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(12.dp),
+    ) {
+        Text(
+            text = styledTitle,
+            color = colors.textPrimary,
+            fontSize = titleFontSize,
+            lineHeight = titleFontSize * 1.28f,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_person),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = info.author.orEmpty(),
+                color = colors.link,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            val lastPoster = info.lastPoster.orEmpty()
+            if (lastPoster.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                    Text(replyCount, style = MaterialTheme.typography.labelSmall, color = subtleColor, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                }
+                Text(
+                    text = lastPoster,
+                    color = colors.link,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                )
             }
+            Spacer(Modifier.width(8.dp))
+            Image(
+                painter = painterResource(R.drawable.replies_icon),
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = info.replies.toString(),
+                color = colors.link,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ClassicReplyRow(row: MiuixTopicRow, info: ThreadPageInfo, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ClassicReplyRow(
+    row: MiuixTopicRow,
+    info: ThreadPageInfo,
+    rowBackground: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val colors = LocalClassicColors.current
     val replyInfo = info.replyInfo
     val subject = replyInfo?.subject?.takeIf { it.isNotEmpty() } ?: info.subject.orEmpty()
     val replyBody = row.title.toString().ifEmpty { replyInfo?.content.orEmpty() }
-    val postDate = replyInfo?.postDate?.let { StringUtils.timeStamp2Date2(it) }
-    val meta = remember(info.author, postDate, row.summary) {
-        listOfNotNull(info.author?.takeIf { it.isNotEmpty() }, postDate?.takeIf { it.isNotEmpty() })
-            .joinToString(" · ").ifEmpty { row.summary.orEmpty() }
-    }
-    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        if (subject.isNotEmpty()) {
-            Text(subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp))
-        }
-        Text(replyBody, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        if (meta.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val postDate = replyInfo?.postDate?.let { StringUtils.timeStamp2Date2(it) }.orEmpty()
+    val highlightColor = if (colors.isDark) colors.accent else colors.primary
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBackground)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(16.dp),
+    ) {
+        Text(
+            text = "回复 : ",
+            color = highlightColor,
+            fontSize = 17.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = replyBody,
+                color = highlightColor,
+                fontSize = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subject.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = subject,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (postDate.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = postDate,
+                    color = colors.textDisabled,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -423,13 +557,14 @@ private fun CenteredScrollableState(content: @Composable () -> Unit) {
 
 @Composable
 private fun ClassicAppendFooter(isAppending: Boolean, isLocalSource: Boolean, onRetry: () -> Unit) {
+    val colors = LocalClassicColors.current
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
         if (isAppending) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accent, strokeWidth = 2.5.dp)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.miuix_topic_append_load_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!isLocalSource) TextButton(onClick = onRetry) { Text("重试") }
+                Text(stringResource(R.string.miuix_topic_append_load_failed), fontSize = 14.sp, color = colors.textSecondary)
+                if (!isLocalSource) TextButton(onClick = onRetry) { Text("重试", color = colors.accent) }
             }
         }
     }

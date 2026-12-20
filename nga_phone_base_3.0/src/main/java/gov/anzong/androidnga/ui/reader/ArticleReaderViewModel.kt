@@ -2,6 +2,10 @@ package gov.anzong.androidnga.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
+import gov.anzong.androidnga.Utils
+import gov.anzong.androidnga.common.util.suspendRunCatching
+import gov.anzong.androidnga.core.HtmlConvertFactory
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.HtmlData
 import kotlinx.coroutines.CoroutineDispatcher
@@ -70,10 +74,14 @@ class ArticleReaderViewModel(
         showAvatars: Boolean = true,
         showSignatures: Boolean = false,
         isMiuixStyle: Boolean = false,
-    ) = resetSession(
-        cloneParam(param).apply { page = page.coerceAtLeast(1) },
-        emptyList(), 1, initialTitle, fontSizeSp, showImages, showAvatars, showSignatures, isMiuixStyle,
-    )
+        isDark: Boolean = false,
+    ) {
+        isDarkMode = isDark
+        resetSession(
+            cloneParam(param).apply { page = page.coerceAtLeast(1) },
+            emptyList(), 1, initialTitle, fontSizeSp, showImages, showAvatars, showSignatures, isMiuixStyle,
+        )
+    }
 
     fun initializeCached(
         param: ArticleListParam,
@@ -84,7 +92,9 @@ class ArticleReaderViewModel(
         showAvatars: Boolean = true,
         showSignatures: Boolean = false,
         isMiuixStyle: Boolean = false,
+        isDark: Boolean = false,
     ) {
+        isDarkMode = isDark
         val resolvedPages = pages.filter { it >= 1 }.distinct().ifEmpty { listOf(1) }
         val snapshot = cloneParam(param).apply {
             page = if (resolvedPages.contains(param.page)) param.page else resolvedPages.first()
@@ -298,7 +308,14 @@ class ArticleReaderViewModel(
             }
             val deviceSummary = formatDeviceSummary(row.fromClient, row.fromClientModel)
             val document = ForumAstParser.buildFromHtmlData(rawBody, htmlData, deviceSummary.ifBlank { null })
+            val htmlImages = mutableListOf<String>()
+            val classicHtml = if (!_uiState.value.isMiuixStyle) {
+                HtmlConvertFactory.convert(htmlData, htmlImages)
+            } else {
+                null
+            }
             val allImageUrls = buildList {
+                addAll(htmlImages)
                 addAll(document.imageUrls)
                 document.attachments.filter { it.isImage }.forEach { add(it.fullUrl) }
                 addAll(row.imageUrls)
@@ -322,6 +339,7 @@ class ArticleReaderViewModel(
                 isSignatureVisible = showSignatures && document.signature.isNotEmpty(),
                 isPinned = hasFloor && row.lou == 0 && effectivePage > 1,
                 hasAlterInfo = !row.alterinfo.isNullOrBlank(),
+                classicHtml = classicHtml,
             )
         }
     }

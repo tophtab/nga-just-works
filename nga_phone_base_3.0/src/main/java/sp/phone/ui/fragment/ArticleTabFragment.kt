@@ -85,7 +85,8 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             val prefs = readDisplayPrefs()
             readerViewModel.initialize(
                 requestParam, requestParam.title.orEmpty(),
-                prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures, isMiuixHost(activity),
+                prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures,
+                isMiuixHost(activity), ThemeManager.getInstance().isNightMode(),
             )
         }
         if (!requestParam.loadCache) {

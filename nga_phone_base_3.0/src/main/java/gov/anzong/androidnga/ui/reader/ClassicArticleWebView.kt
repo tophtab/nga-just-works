@@ -1,0 +1,180 @@
+package gov.anzong.androidnga.ui.reader
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import gov.anzong.androidnga.core.ast.LinkKind
+import java.net.URLDecoder
+
+private val IMAGE_SUFFIXES = arrayOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
+
+@SuppressLint("SetJavaScriptEnabled")
+internal class ClassicLocalWebView(context: Context) : WebView(context), DownloadListener {
+
+    private var loadedHtml: String? = null
+    private var emotionSizeCss: String = "50px"
+    private var imageUrls: List<String> = emptyList()
+    private var callbacks: ArticleReaderCallbacks = ArticleReaderCallbacks()
+
+    init {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        isFocusable = false
+        isFocusableInTouchMode = false
+        isLongClickable = false
+        setBackgroundColor(Color.TRANSPARENT)
+        setDownloadListener(this)
+
+        runCatching {
+            settings.javaScriptEnabled = true
+            settings.disabledActionModeMenuItems =
+                WebSettings.MENU_ITEM_SHARE or WebSettings.MENU_ITEM_PROCESS_TEXT
+            settings.blockNetworkImage = true
+            addJavascriptInterface(this, "action")
+        }
+
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                handleUrl(request.url.toString())
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                handleUrl(url)
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                view.settings.blockNetworkImage = false
+                super.onPageFinished(view, url)
+            }
+        }
+    }
+
+    fun bind(
+        html: String,
+        images: List<String>,
+        textZoom: Int,
+        emotionSizePx: Int,
+        readerCallbacks: ArticleReaderCallbacks,
+    ) {
+        imageUrls = images
+        callbacks = readerCallbacks
+        emotionSizeCss = "${emotionSizePx}px"
+        if (settings.textZoom != textZoom) {
+            settings.textZoom = textZoom
+        }
+        if (loadedHtml != html) {
+            loadedHtml = html
+            settings.blockNetworkImage = true
+            loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        }
+    }
+
+    fun resetForReuse() {
+        loadedHtml = null
+        imageUrls = emptyList()
+        stopLoading()
+        loadUrl("about:blank")
+    }
+
+    @JavascriptInterface
+    fun getEmotionSize(): String = emotionSizeCss
+
+    override fun onDownloadStart(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        contentLength: Long,
+    ) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    private fun handleUrl(rawUrl: String): Boolean {
+        val url = if (!rawUrl.startsWith("http") && !rawUrl.startsWith("market")) "http://$rawUrl" else rawUrl
+        val lower = url.lowercase()
+
+        if (lower.contains("/read.php?")) {
+            callbacks.onLinkClick(url, LinkKind.Topic)
+            return true
+        }
+        if (lower.contains("/thread.php?")) {
+            callbacks.onLinkClick(url, LinkKind.Web)
+            return true
+        }
+        if (IMAGE_SUFFIXES.any { lower.substringBefore('?').endsWith(it) }) {
+            val gallery = imageUrls.ifEmpty { listOf(url) }
+            callbacks.onImageClick(url, gallery)
+            return true
+        }
+        if (lower.contains("/nuke.php?func=ucp")) {
+            val uri = Uri.parse(url)
+            val uid = uri.getQueryParameter("uid")
+            val username = uri.getQueryParameter("username")?.let {
+                runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+            }
+            if (!uid.isNullOrBlank() || !username.isNullOrBlank()) {
+                callbacks.onAuthorClick(uid, username)
+                return true
+            }
+        }
+        callbacks.onLinkClick(url, LinkKind.Web)
+        return true
+    }
+}
+
+@Composable
+fun ClassicArticleWebView(
+    html: String,
+    imageUrls: List<String>,
+    textZoom: Int,
+    emotionSizePx: Int,
+    callbacks: ArticleReaderCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val latestCallbacks by rememberUpdatedState(callbacks)
+    AndroidView(
+        factory = { context -> ClassicLocalWebView(context) },
+        update = { webView ->
+            webView.bind(
+                html = html,
+                images = imageUrls,
+                textZoom = textZoom,
+                emotionSizePx = emotionSizePx,
+                readerCallbacks = latestCallbacks,
+            )
+        },
+        onReset = { webView -> webView.resetForReuse() },
+        onRelease = { webView ->
+            webView.stopLoading()
+            webView.destroy()
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp),
+    )
+}

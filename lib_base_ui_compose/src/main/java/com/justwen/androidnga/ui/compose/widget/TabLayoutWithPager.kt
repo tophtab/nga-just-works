@@ -9,12 +9,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -286,26 +286,29 @@ fun TabLayoutWithPager(
 
     val tabsHeader: @Composable () -> Unit = {
         val rowModifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() }
+        val classicPrimary = LocalClassicColors.current.primary
         when {
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
             fixed -> PrimaryTabRow(
                 selectedTabIndex = logicalSelectedIndex, modifier = rowModifier,
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White,
+                containerColor = classicPrimary, contentColor = Color.White,
                 indicator = {
                     if (logicalSelectedIndex in tabs.indices) {
-                        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), color = Color.White)
+                        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), height = 2.dp, color = Color.White)
                     }
                 },
+                divider = {},
                 tabs = tabRowItems,
             )
             else -> PrimaryScrollableTabRow(
                 selectedTabIndex = rowSelectedIndex, modifier = rowModifier,
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White, edgePadding = 0.dp,
+                containerColor = classicPrimary, contentColor = Color.White, edgePadding = 0.dp,
                 indicator = {
                     if (logicalSelectedIndex in tabs.indices) {
-                        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), color = Color.White)
+                        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), height = 2.dp, color = Color.White)
                     }
                 },
+                divider = {},
                 tabs = tabRowItems,
             )
         }

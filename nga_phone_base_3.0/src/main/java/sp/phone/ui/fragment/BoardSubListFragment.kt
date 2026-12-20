@@ -6,8 +6,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,10 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +42,13 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.justwen.androidnga.base.router.AppRouter
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
@@ -54,7 +57,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
 import gov.anzong.androidnga.arouter.ARouterConstants
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.SubBoard
@@ -133,7 +135,11 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
                         MiuixPage(pageTitle, navIcon = MiuixNavIcon.Back, onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() }) { body(it) }
                     }
                 } else {
-                    AppM3Theme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { body(null) } }
+                    ClassicTheme {
+                        Box(Modifier.fillMaxSize().background(LocalClassicColors.current.windowBackground)) {
+                            body(null)
+                        }
+                    }
                 }
             }
         }
@@ -343,7 +349,7 @@ private fun SubBoardListContent(
             item(key = "sub_board_order_hint_footer", contentType = "order_hint") {
                 val hintModifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
                 if (miuixStyle) MiuixText("上下拖动以排序子板块", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = hintModifier)
-                else Text("上下拖动以排序子板块", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = hintModifier)
+                else Text("上下拖动以排序子板块", fontSize = 14.sp, color = LocalClassicColors.current.textSecondary, modifier = hintModifier)
             }
         }
     }
@@ -374,10 +380,11 @@ private fun SubBoardRow(
                         MiuixText(summary, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                 } else {
-                    Text(name, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    val classicColors = LocalClassicColors.current
+                    Text(name, fontSize = 16.sp, color = if (enabled) classicColors.textPrimary else classicColors.textDisabled)
                     if (!summary.isNullOrEmpty()) {
                         Spacer(Modifier.height(2.dp))
-                        Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(summary, fontSize = 14.sp, color = classicColors.textSecondary)
                     }
                 }
             }
@@ -386,10 +393,10 @@ private fun SubBoardRow(
                 val onToggle: (Boolean) -> Unit = { target -> if (enabled && target != checked) onToggleSubscription() }
                 val desc = Modifier.semantics { contentDescription = board.name.orEmpty() }
                 if (miuixStyle) Switch(checked, onToggle, enabled = enabled, modifier = Modifier.sizeIn(minWidth = 49.dp, minHeight = 28.dp).then(desc))
-                else M3Switch(checked, onToggle, enabled = enabled, modifier = desc)
+                else ClassicSwitch(checked = checked, onCheckedChange = onToggle, enabled = enabled, modifier = desc)
             }
         }
     }
     if (miuixStyle) MiuixGroupCard(modifier = modifier.fillMaxWidth()) { rowContent() }
-    else Column(modifier.fillMaxWidth()) { rowContent(); HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+    else Column(modifier.fillMaxWidth()) { rowContent(); ClassicDivider(horizontalInset = 0.dp) }
 }

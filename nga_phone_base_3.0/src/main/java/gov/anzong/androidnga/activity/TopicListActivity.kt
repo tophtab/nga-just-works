@@ -76,6 +76,7 @@ open class TopicListActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
+        setComposeEnabled(true)
         mRequestParam = getRequestParam()
         super.onCreate(savedInstanceState)
         if (mRequestParam != null) {

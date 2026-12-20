@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
+import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
@@ -36,6 +37,8 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     final override var isMiuixStyle: Boolean = false
         private set
 
+    private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
         initTheme()
@@ -44,12 +47,22 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         PredictiveBack.install(this)
         if (isMiuixStyle) {
             MiuixTransitions.apply(this)
+        } else {
+            edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+                activity = this,
+                isMiuixStyle = false,
+            )
         }
         initContentView()
         initHandleBackEvent()
         initEdgeToEdge()
         initStatusBar()
         initNavigationBar()
+    }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        edgeSwipeBackHelper?.onPostCreate(resolveWindowBackgroundColor())
     }
 
     private fun initHandleBackEvent() {
@@ -75,19 +88,25 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         controller.isAppearanceLightStatusBars = false
     }
 
-    private fun initNavigationBar() {
+    private fun resolveWindowBackgroundColor(): Int {
         val background = TypedValue()
         theme.resolveAttribute(android.R.attr.colorBackground, background, true)
-        val backgroundColor = if (background.resourceId != 0) {
+        return if (background.resourceId != 0) {
             ContextCompat.getColor(this, background.resourceId)
         } else {
             background.data
         }
+    }
+
+    private fun initNavigationBar() {
+        val backgroundColor = resolveWindowBackgroundColor()
         window.navigationBarColor = backgroundColor
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        window.decorView.setBackgroundColor(backgroundColor)
+        if (edgeSwipeBackHelper == null) {
+            window.decorView.setBackgroundColor(backgroundColor)
+        }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightNavigationBars =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
