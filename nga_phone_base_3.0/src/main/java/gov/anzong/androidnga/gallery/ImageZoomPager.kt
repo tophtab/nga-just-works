@@ -154,6 +154,7 @@ private fun ZoomableImagePage(
                     velocityTracker.addPosition(down.uptimeMillis, down.position)
                     var pastTouchSlop = false
                     var didPanWhileZoomed = false
+                    var wasCanceled = false
                     val touchSlop = viewConfiguration.touchSlop
                     var zoomAcc = 1f
                     var panAcc = Offset.Zero
@@ -161,7 +162,9 @@ private fun ZoomableImagePage(
                     do {
                         val event = awaitPointerEvent()
                         val canceled = event.changes.any { it.isConsumed }
-                        if (!canceled) {
+                        if (canceled) {
+                            wasCanceled = true
+                        } else {
                             val pointerCount = event.changes.count { it.pressed }
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
@@ -237,12 +240,12 @@ private fun ZoomableImagePage(
                                 // so HorizontalPager swipes between images without interference.
                             }
                         }
-                    } while (!canceled && event.changes.any { it.pressed })
+                    } while (!wasCanceled && event.changes.any { it.pressed })
 
                     if (scale < ZOOM_SNAP_THRESHOLD) {
                         scale = MIN_SCALE
                         offset = Offset.Zero
-                    } else if (didPanWhileZoomed) {
+                    } else if (!wasCanceled && didPanWhileZoomed) {
                         val velocity = velocityTracker.calculateVelocity()
                         if (abs(velocity.x) > FLING_MIN_VELOCITY || abs(velocity.y) > FLING_MIN_VELOCITY) {
                             val currentScale = scale

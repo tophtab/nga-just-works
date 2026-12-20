@@ -81,12 +81,17 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         shareViewModel.initializeReader(requestParam)
         readerViewModel = ViewModelProvider(this)[ArticleReaderViewModel::class.java]
 
+        val prefs = readDisplayPrefs()
+        val isDark = ThemeManager.getInstance().isNightMode()
         if (readerViewModel.uiState.value.requestParam.readerGeneration == 0L) {
-            val prefs = readDisplayPrefs()
             readerViewModel.initialize(
                 requestParam, requestParam.title.orEmpty(),
                 prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures,
-                isMiuixHost(activity), ThemeManager.getInstance().isNightMode(),
+                isMiuixHost(activity), isDark,
+            )
+        } else {
+            readerViewModel.updateDisplayPrefs(
+                prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures, isDark,
             )
         }
         if (!requestParam.loadCache) {
@@ -136,7 +141,10 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         shareViewModel.replyNavigation.onReaderResumed()
         readerViewModel.onReaderResumed()
         val prefs = readDisplayPrefs()
-        readerViewModel.updateDisplayPrefs(prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures)
+        readerViewModel.updateDisplayPrefs(
+            prefs.fontSizeSp, prefs.showImages, prefs.showAvatars, prefs.showSignatures,
+            ThemeManager.getInstance().isNightMode(),
+        )
     }
 
     private data class DisplayPrefs(val fontSizeSp: Float, val showImages: Boolean, val showAvatars: Boolean, val showSignatures: Boolean)

@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.core.ast.LinkKind
 import java.net.URLDecoder
 
@@ -78,7 +79,9 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
     ) {
         imageUrls = images
         callbacks = readerCallbacks
-        emotionSizeCss = "${emotionSizePx}px"
+        val nextEmotionCss = "${emotionSizePx}px"
+        val emotionChanged = emotionSizeCss != nextEmotionCss
+        emotionSizeCss = nextEmotionCss
         if (settings.textZoom != textZoom) {
             settings.textZoom = textZoom
         }
@@ -86,6 +89,8 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
             loadedHtml = html
             settings.blockNetworkImage = true
             loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        } else if (emotionChanged) {
+            evaluateJavascript("if(typeof modifyEmotionSize==='function'){modifyEmotionSize();}", null)
         }
     }
 
@@ -115,11 +120,24 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
     }
 
     private fun handleUrl(rawUrl: String): Boolean {
-        val url = if (!rawUrl.startsWith("http") && !rawUrl.startsWith("market")) "http://$rawUrl" else rawUrl
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("javascript:", ignoreCase = true)) return true
+        val url = when {
+            listOf("http://", "https://", "market://", "nga://", "mailto:").any { trimmed.startsWith(it, ignoreCase = true) } -> trimmed
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("/") -> Utils.getNGAHost().trimEnd('/') + trimmed
+            else -> "https://$trimmed"
+        }
         val lower = url.lowercase()
 
         if (lower.contains("/read.php?")) {
-            callbacks.onLinkClick(url, LinkKind.Topic)
+            val uri = Uri.parse(url)
+            val pid = uri.getQueryParameter("pid")
+            if (!pid.isNullOrBlank()) {
+                callbacks.onQuoteJump(pid, uri.getQueryParameter("tid"))
+            } else {
+                callbacks.onLinkClick(url, LinkKind.Topic)
+            }
             return true
         }
         if (lower.contains("/thread.php?")) {

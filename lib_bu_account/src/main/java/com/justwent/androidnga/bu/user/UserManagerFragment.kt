@@ -27,8 +27,12 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,11 +43,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.module.account.R
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
@@ -62,6 +70,27 @@ class UserManagerFragment : BaseComposeFragment() {
         val colors = LocalClassicColors.current
         val accountState by UserManager.accountState.collectAsState()
         val userList = accountState.users
+        val accountFallback = stringResource(R.string.miuix_account_name_fallback)
+        var pendingRemoval by remember { mutableStateOf<AccountRemovalSession?>(null) }
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) {
+                    pendingRemoval?.cancel()
+                    pendingRemoval = null
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                pendingRemoval?.cancel()
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+        val dismissRemoval = {
+            pendingRemoval?.cancel()
+            pendingRemoval = null
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -74,8 +103,43 @@ class UserManagerFragment : BaseComposeFragment() {
             LazyColumn(Modifier.selectableGroup()) {
                 items(userList.size) { index ->
                     if (index > 0) ClassicDivider(horizontalInset = 0.dp)
-                    AccountItem(userList[index], index, accountState.activeIndex)
+                    val user = userList[index]
+                    AccountItem(
+                        user = user,
+                        index = index,
+                        activeIndex = accountState.activeIndex,
+                        onRequestDelete = {
+                            pendingRemoval?.cancel()
+                            pendingRemoval = AccountRemovalSession(user.userId, user.cid, user.mNickName.orEmpty())
+                        },
+                    )
                 }
+            }
+        }
+
+        pendingRemoval?.let { request ->
+            ClassicAlertDialog(
+                onDismissRequest = dismissRemoval,
+                title = stringResource(R.string.miuix_account_delete_title),
+                confirmText = stringResource(R.string.miuix_account_delete_action),
+                onConfirm = {
+                    val currentUsers = UserManager.getUserList()
+                    val currentIndex = request.confirm(currentUsers.map { it.userId }, currentUsers.map { it.cid })
+                    if (currentIndex >= 0) UserManager.removeUser(currentIndex)
+                    pendingRemoval = null
+                },
+                dismissText = stringResource(android.R.string.cancel),
+                onDismiss = dismissRemoval,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.miuix_account_delete_message,
+                        request.nickname.ifBlank { accountFallback },
+                        request.userId,
+                    ),
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                )
             }
         }
     }
@@ -116,7 +180,7 @@ class UserManagerFragment : BaseComposeFragment() {
     }
 
     @Composable
-    private fun AccountItem(user: User, index: Int, activeIndex: Int) {
+    private fun AccountItem(user: User, index: Int, activeIndex: Int, onRequestDelete: () -> Unit) {
         val colors = LocalClassicColors.current
         val selected = activeIndex == index
         Row(
@@ -165,7 +229,7 @@ class UserManagerFragment : BaseComposeFragment() {
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            IconButton(onClick = { UserManager.removeUser(index) }) {
+            IconButton(onClick = onRequestDelete) {
                 Icon(
                     imageVector = Icons.Default.Delete,
                     tint = colors.textSecondary,

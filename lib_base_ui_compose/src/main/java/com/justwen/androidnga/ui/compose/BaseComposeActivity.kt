@@ -94,21 +94,27 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        edgeSwipeBackHelper?.let { helper ->
-            val tm = ServiceRegistry.getOrNull<IThemeManagerService>()
-            val bgColor = classicColorsFor(
-                darkTheme = tm?.isNightMode() == true,
-                themeIndex = tm?.getThemeIndex() ?: 2,
-            ).rowPrimary.toArgb()
-            helper.onPostCreate(bgColor)
-        }
+        edgeSwipeBackHelper?.onPostCreate(resolveClassicContainerArgb())
     }
 
     override fun onResume() {
         super.onResume()
         if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && isMiuixStyle != NgaUiStyle.isMiuix()) {
             recreate()
+            return
         }
+        if (!isMiuixStyle) {
+            edgeSwipeBackHelper?.setContentBackgroundColor(resolveClassicContainerArgb())
+        }
+    }
+
+    private fun resolveClassicContainerArgb(): Int {
+        val tm = ServiceRegistry.getOrNull<IThemeManagerService>()
+        val colors = classicColorsFor(
+            darkTheme = tm?.isNightMode() == true,
+            themeIndex = tm?.getThemeIndex() ?: 2,
+        )
+        return classicContainerColor(colors).toArgb()
     }
 
     open fun classicContainerColor(colors: ClassicColors): Color = colors.rowPrimary

@@ -159,6 +159,7 @@ private class ClassicFormatSpans {
 class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) {
     private var adjustingSelection = false
     private var syncingFromCompose = false
+    private var changingText = false
     private var visualMode = true
     private var accentColor = Color.parseColor("#128F80")
     private var bodyModel = ClassicPostBody.parse("")
@@ -186,12 +187,18 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
         setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) onFocused?.invoke()
         }
+        setOnClickListener {
+            onFocused?.invoke()
+        }
 
         addTextChangedListener(object : TextWatcher {
             private var editStart = 0
             private var editRemoved = 0
 
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
+                if (!syncingFromCompose) {
+                    changingText = true
+                }
                 editStart = start
                 editRemoved = count
             }
@@ -206,6 +213,7 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
 
             override fun afterTextChanged(s: Editable) {
                 if (syncingFromCompose) return
+                changingText = false
                 val source = if (visualMode) bodyModel.source() else s.toString()
                 lastSyncedSource = source
                 if (visualMode) {
@@ -262,7 +270,22 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
             }
         } finally {
             syncingFromCompose = false
+            changingText = false
         }
+    }
+
+    fun applyVisualFormat(open: String, close: String): Boolean {
+        if (!visualMode) return false
+        val kind = close.removePrefix("[/").removeSuffix("]").lowercase()
+        if (kind !in VISUAL_MARK_KINDS) return false
+        val anchor = selectionStart.coerceAtLeast(0)
+        val focus = selectionEnd.coerceAtLeast(0)
+        bodyModel.format(anchor, focus, open, close)
+        formatSpans.apply(this, bodyModel, accentColor)
+        val source = bodyModel.source()
+        lastSyncedSource = source
+        emitState(source)
+        return true
     }
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
@@ -277,7 +300,7 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
             }
         }
         super.onSelectionChanged(selStart, selEnd)
-        if (!syncingFromCompose && selStart >= 0 && selEnd >= 0) {
+        if (!syncingFromCompose && !changingText && selStart >= 0 && selEnd >= 0) {
             if (visualMode) bodyModel.moveCursor(selStart, selEnd)
             emitState(if (visualMode) bodyModel.source() else currentText?.toString().orEmpty())
         }
@@ -292,8 +315,8 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
         val selStart = selectionStart.coerceAtLeast(0)
         val selEnd = selectionEnd.coerceAtLeast(0)
         val sourceRange = if (visualMode) {
-            val s = bodyModel.toSource(selStart, right = selStart == selEnd).coerceIn(0, source.length)
-            val e = bodyModel.toSource(selEnd, right = true).coerceIn(0, source.length)
+            val s = bodyModel.toSource(selStart, right = selStart <= selEnd).coerceIn(0, source.length)
+            val e = bodyModel.toSource(selEnd, right = selEnd <= selStart).coerceIn(0, source.length)
             TextRange(s, e)
         } else {
             TextRange(selStart.coerceIn(0, source.length), selEnd.coerceIn(0, source.length))
@@ -367,6 +390,8 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
     }
 
     companion object {
+        private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "collapse", "color", "size")
+
         private fun displayedRanges(spanned: Spanned): List<IntRange> =
             spanned.getSpans(0, spanned.length, ImageSpan::class.java)
                 .map { spanned.getSpanStart(it)..spanned.getSpanEnd(it) }

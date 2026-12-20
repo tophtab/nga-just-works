@@ -329,7 +329,6 @@ fun ClassicScaffold(
                 ClassicFab(
                     onClick = fabClick,
                     modifier = Modifier.navigationBarsPadding(),
-                    containerColor = colors.primary,
                 )
             }
         },

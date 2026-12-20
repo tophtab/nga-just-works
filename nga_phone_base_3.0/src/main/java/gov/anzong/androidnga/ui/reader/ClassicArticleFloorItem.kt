@@ -46,6 +46,7 @@ import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.core.HtmlConvertFactory
 import gov.anzong.androidnga.core.data.HtmlData
@@ -150,8 +151,9 @@ private fun ClassicFloorHeader(
     val context = LocalContext.current
     val density = LocalDensity.current
     val row = floor.row
-    val avatarSizeDp = remember(density) {
-        with(density) { PhoneConfiguration.getInstance().avatarSize.coerceAtLeast(1).toDp() }
+    val avatarSizePx = PhoneConfiguration.getInstance().avatarSize.coerceAtLeast(1)
+    val avatarSizeDp = remember(density, avatarSizePx) {
+        with(density) { avatarSizePx.toDp() }
     }
     val userKnown = ArticleRowPresentation.hasUser(row)
     val hasFloor = ArticleRowPresentation.hasFloor(row)
@@ -371,8 +373,14 @@ private fun ClassicFloorFooter(
                 if (!isCacheMode && isCurrentUser) {
                     FloorMenuEntry("编辑", colors.textPrimary) { menuExpanded = false; callbacks.onEditFloor(floor) }
                 }
-                if (ArticleRowPresentation.hasUser(row) && !floor.isAnonymous) {
+                if (!isCacheMode && ArticleRowPresentation.hasUser(row) && !floor.isAnonymous) {
                     FloorMenuEntry("只看TA", colors.textPrimary) { menuExpanded = false; callbacks.onToggleOnlyAuthor(floor) }
+                }
+                if (!isCacheMode && !row.vote.isNullOrEmpty()) {
+                    FloorMenuEntry("投票/投注", colors.textPrimary) {
+                        menuExpanded = false
+                        callbacks.onVoteSubmit(floor.tid.toString(), emptyList())
+                    }
                 }
                 FloorMenuEntry("复制内容", colors.textPrimary) { menuExpanded = false; callbacks.onCopyFloorText(floor) }
                 FloorMenuEntry("分享", colors.textPrimary) { menuExpanded = false; callbacks.onShareFloor(floor) }
@@ -471,7 +479,7 @@ private fun buildFallbackClassicHtml(
         pid = row.pid.toString()
         tid = row.tid.toString()
         uid = row.authorid.toString()
-        setNGAHost("https://bbs.nga.cn/")
+        setNGAHost(Utils.getNGAHost())
         row.attachs?.let { attachmentList = ArticleConvertFactory.buildAttachmentData(it) }
         row.comments?.let { commentList = ArticleConvertFactory.buildCommentData(it) }
     }

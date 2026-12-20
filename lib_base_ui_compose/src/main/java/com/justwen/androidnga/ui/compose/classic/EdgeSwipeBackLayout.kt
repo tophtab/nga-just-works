@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.customview.widget.ViewDragHelper
 import gov.anzong.androidnga.base.util.DeviceUtils
@@ -141,13 +142,26 @@ class EdgeSwipeBackLayout(
         decor.removeView(decorChild)
         addView(decorChild, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         contentView = decorChild
-        decor.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        decor.addView(this, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         decor.background = null
     }
 
     fun setContentBackgroundColor(color: Int) {
         contentView?.setBackgroundColor(color)
+    }
+
+    fun resetToRest() {
+        finishing = false
+        activeEdge = 0
+        contentLeft = 0
+        scrollPercent = 0f
+        contentView?.let { child ->
+            if (child.left != 0) {
+                child.offsetLeftAndRight(-child.left)
+            }
+        }
+        invalidate()
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = try {
@@ -213,9 +227,20 @@ class EdgeSwipeBackHelper(private val activity: Activity) {
             context = activity,
             onEdgeDragStart = { setWindowTranslucent(true) },
             onSwipeBackFinish = {
-                activity.finish()
-                @Suppress("DEPRECATION")
-                activity.overridePendingTransition(0, 0)
+                if (activity is ComponentActivity) {
+                    activity.onBackPressedDispatcher.onBackPressed()
+                    if (activity.isFinishing) {
+                        @Suppress("DEPRECATION")
+                        activity.overridePendingTransition(0, 0)
+                    } else {
+                        layout?.resetToRest()
+                        setWindowTranslucent(false)
+                    }
+                } else {
+                    activity.finish()
+                    @Suppress("DEPRECATION")
+                    activity.overridePendingTransition(0, 0)
+                }
             },
             onDragSettledCancelled = { setWindowTranslucent(false) },
         )

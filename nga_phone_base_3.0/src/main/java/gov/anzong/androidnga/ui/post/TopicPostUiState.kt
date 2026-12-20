@@ -31,7 +31,6 @@ data class TopicPostUiState(
     val title: String = "",
     val body: TextFieldValue = TextFieldValue(""),
     val isAnonymous: Boolean = false,
-    val isHidden: Boolean = false,
     val isPrepared: Boolean = false,
     val isPreparing: Boolean = false,
     val isSending: Boolean = false,
