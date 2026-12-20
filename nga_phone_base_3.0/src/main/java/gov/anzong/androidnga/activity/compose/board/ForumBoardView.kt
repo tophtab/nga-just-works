@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.activity.compose.board
 
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
@@ -45,7 +44,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -67,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
 import coil.compose.rememberAsyncImagePainter
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
@@ -245,7 +244,7 @@ private fun homeFillsScreen(): Boolean {
 }
 
 @Composable
-fun ForumBoardGroupView(board: BoardEntity, context: Context = ContextUtils.getContext()) {
+fun ForumBoardGroupView(board: BoardEntity) {
     if (isMiuixComposition) {
         SmallTitle(text = board.name)
         return
@@ -254,7 +253,7 @@ fun ForumBoardGroupView(board: BoardEntity, context: Context = ContextUtils.getC
         Image(painterResource(R.drawable.default_board_icon), contentDescription = "", modifier = Modifier.size(24.dp))
         Text(
             text = board.name,
-            color = Color(context.resources.getColor(R.color.text_color, null)),
+            color = LocalClassicColors.current.textPrimary,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
@@ -266,7 +265,6 @@ private fun ForumBoardGridItemView(
     forumBoardViewModel: ForumBoardViewModel,
     modifier: Modifier = Modifier,
     clickEnabled: Boolean = true,
-    context: Context = ContextUtils.getContext(),
 ) {
     val miuix = isMiuixComposition
     val sourceActivity = LocalActivity.current
@@ -290,7 +288,7 @@ private fun ForumBoardGridItemView(
         Image(painter = painter, contentDescription = "", modifier = Modifier.size(48.dp))
         Text(
             text = child.name,
-            color = if (miuix) miuixBoardTextColor() else Color(context.resources.getColor(R.color.text_color, null)),
+            color = if (miuix) miuixBoardTextColor() else LocalClassicColors.current.textPrimary,
             maxLines = if (miuix) 1 else Int.MAX_VALUE,
             overflow = if (miuix) TextOverflow.Ellipsis else TextOverflow.Clip,
             modifier = Modifier.padding(vertical = 4.dp).then(if (miuix) Modifier.padding(horizontal = 8.dp) else Modifier),
@@ -381,7 +379,8 @@ fun ForumBoardBookmarkContent(
     }
 
     val miuix = isMiuixComposition
-    val singleAccount = UserManager.getUserList().size == 1
+    val accountState by UserManager.accountState.collectAsState()
+    val singleAccount = accountState.users.size == 1
     val inlineAccountHint = miuix && singleAccount
     val gridItemOffset = (if (miuix) 1 else 0) + (if (inlineAccountHint) 1 else 0)
 
@@ -389,7 +388,7 @@ fun ForumBoardBookmarkContent(
         if (!miuix && singleAccount) {
             Text(
                 text = MULTI_ACCOUNT_HINT,
-                color = com.justwen.androidnga.ui.compose.classic.LocalClassicColors.current.textPrimary,
+                color = LocalClassicColors.current.textPrimary,
                 modifier = Modifier.padding(8.dp),
             )
         }

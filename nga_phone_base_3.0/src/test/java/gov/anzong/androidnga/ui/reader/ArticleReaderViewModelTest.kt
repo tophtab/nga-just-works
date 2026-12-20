@@ -259,6 +259,12 @@ class ArticleReaderViewModelTest {
             val page1 = state.pages[1] as ArticlePageState.Content
             assertTrue(page1.floors.first().isSignatureVisible)
             assertTrue(page1.floors.first().document.signature.any { it is PostBlock.Paragraph })
+            assertTrue(page1.floors.first().classicHtml.orEmpty().contains("style_light.css"))
+
+            vm.updateDisplayPrefs(isDark = true)
+            drain()
+            val darkPage1 = vm.uiState.value.pages[1] as ArticlePageState.Content
+            assertTrue(darkPage1.floors.first().classicHtml.orEmpty().contains("style_dark.css"))
         } finally {
             collector.cancel()
         }

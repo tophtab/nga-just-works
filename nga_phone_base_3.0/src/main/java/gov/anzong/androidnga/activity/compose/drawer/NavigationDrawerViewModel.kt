@@ -3,7 +3,6 @@ package gov.anzong.androidnga.activity.compose.drawer
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import androidx.core.app.ActivityCompat.startActivityForResult
 import androidx.core.content.ContextCompat.startActivity
 import androidx.fragment.app.Fragment
@@ -17,11 +16,6 @@ import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.TopicCacheActivity
 
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.PreferenceUtils
-import gov.anzong.androidnga.common.PreferenceKey
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import sp.phone.common.User
 import sp.phone.param.ParamKey
 
@@ -45,27 +39,6 @@ class NavigationDrawerViewModel : ViewModel() {
         if (!isMiuixHost(fragment.activity)) {
             BoardSettingsActions.show(fragment, key)
         }
-    }
-
-    private val _replyCount = MutableStateFlow(PreferenceUtils.getData(PreferenceKey.KEY_REPLY_COUNT, 0))
-    val replyCount: StateFlow<Int> = _replyCount.asStateFlow()
-
-    private val preferenceListener =
-        SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
-            if (key == PreferenceKey.KEY_REPLY_COUNT) {
-                _replyCount.value = sharedPreferences.getInt(key, 0)
-            }
-        }
-
-    init {
-        PreferenceUtils.getDefaultPreferences()
-            .registerOnSharedPreferenceChangeListener(preferenceListener)
-    }
-
-    override fun onCleared() {
-        PreferenceUtils.getDefaultPreferences()
-            .unregisterOnSharedPreferenceChangeListener(preferenceListener)
-        super.onCleared()
     }
 
     fun startLoginPage(activity: Activity) {

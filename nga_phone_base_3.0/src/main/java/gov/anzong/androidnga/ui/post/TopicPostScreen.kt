@@ -100,7 +100,6 @@ fun TopicPostScreen(
     onSelectCategory: (String) -> Unit,
     onRetryCategories: () -> Unit,
     onToggleAnonymous: (Boolean) -> Unit,
-    onToggleHidden: (Boolean) -> Unit,
     onTogglePreview: () -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
@@ -116,7 +115,7 @@ fun TopicPostScreen(
         val body: @Composable (Dp) -> Unit = { topPadding ->
             TopicPostEditorBody(
                 topPadding, state, isDark, palette, onTitleChange, onBodyChange, onTransformBody,
-                onInsertSnippet, onSelectCategory, onRetryCategories, onToggleAnonymous, onToggleHidden,
+                onInsertSnippet, onSelectCategory, onRetryCategories, onToggleAnonymous,
                 onTogglePreview, onTogglePanel, onClosePanel, onPickImage, onInsertAttachment,
             )
         }
@@ -239,9 +238,9 @@ private fun ClassicTopicPostScreen(
     val colors = LocalClassicColors.current
     ClassicSystemBarsEffect()
     val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     var isVisualMode by remember { mutableStateOf(true) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
+    var editTextRef by remember { mutableStateOf<ClassicInlineMediaEditText?>(null) }
 
     Scaffold(
         containerColor = colors.editorBackground,
@@ -404,15 +403,20 @@ private fun ClassicTopicPostScreen(
                             onStateChange = { latestOnBodyChange(it) },
                             onFocused = { latestOnClosePanel() },
                         )
+                        editTextRef = this
                     }
                 },
                 update = { editText ->
+                    editTextRef = editText
                     editText.setCallbacks(
                         onStateChange = { latestOnBodyChange(it) },
                         onFocused = { latestOnClosePanel() },
                     )
                     editText.applyColors(editorTextArgb, editorHintArgb, accentArgb)
                     editText.syncState(state.body, isVisualMode, "回复内容")
+                },
+                onRelease = { editText ->
+                    if (editTextRef === editText) editTextRef = null
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -436,7 +440,6 @@ private fun ClassicTopicPostScreen(
                 ) {
                     if (state.activePanel != PostEditorPanel.Category) {
                         keyboardController?.hide()
-                        focusManager.clearFocus()
                     }
                     onTogglePanel(PostEditorPanel.Category)
                 }
@@ -447,7 +450,6 @@ private fun ClassicTopicPostScreen(
                 ) {
                     if (state.activePanel != PostEditorPanel.Format) {
                         keyboardController?.hide()
-                        focusManager.clearFocus()
                     }
                     onTogglePanel(PostEditorPanel.Format)
                 }
@@ -471,7 +473,6 @@ private fun ClassicTopicPostScreen(
                         .clickable {
                             if (state.activePanel != PostEditorPanel.Attachment) {
                                 keyboardController?.hide()
-                                focusManager.clearFocus()
                             }
                             onTogglePanel(PostEditorPanel.Attachment)
                         },
@@ -503,7 +504,6 @@ private fun ClassicTopicPostScreen(
                 ) {
                     if (state.activePanel != PostEditorPanel.Emoticon) {
                         keyboardController?.hide()
-                        focusManager.clearFocus()
                     }
                     onTogglePanel(PostEditorPanel.Emoticon)
                 }
@@ -518,7 +518,15 @@ private fun ClassicTopicPostScreen(
                 ) {
                     when (state.activePanel) {
                         PostEditorPanel.Emoticon -> PostEmoticonPanel(false, onInsertSnippet, Modifier.fillMaxSize())
-                        PostEditorPanel.Format -> PostFormatPanel(false, onTransformBody, onInsertSnippet, Modifier.fillMaxSize())
+                        PostEditorPanel.Format -> PostFormatPanel(
+                            isMiuixStyle = false,
+                            onTransform = onTransformBody,
+                            onInsertSnippet = onInsertSnippet,
+                            modifier = Modifier.fillMaxSize(),
+                            onFormatTags = if (isVisualMode) { open, close ->
+                                editTextRef?.applyVisualFormat(open, close) == true
+                            } else null,
+                        )
                         PostEditorPanel.Category -> PostCategoryPanel(state.categories, state.isLoadingCategories, false, onSelectCategory, onRetryCategories, Modifier.fillMaxSize())
                         PostEditorPanel.Attachment -> PostAttachmentPanel(state.attachments, state.isUploading, false, onPickImage, onInsertAttachment, Modifier.fillMaxSize())
                         PostEditorPanel.None -> Unit
@@ -642,7 +650,6 @@ private fun TopicPostEditorBody(
     onSelectCategory: (String) -> Unit,
     onRetryCategories: () -> Unit,
     onToggleAnonymous: (Boolean) -> Unit,
-    onToggleHidden: (Boolean) -> Unit,
     onTogglePreview: () -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
@@ -695,7 +702,6 @@ private fun TopicPostEditorBody(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OptionToggleChip("匿名", state.isAnonymous, palette) { onToggleAnonymous(!state.isAnonymous) }
-            OptionToggleChip("隐藏", state.isHidden, palette) { onToggleHidden(!state.isHidden) }
             Spacer(Modifier.weight(1f))
             OptionToggleChip(if (state.showPreview) "返回编辑" else "预览", state.showPreview, palette) {
                 if (!state.showPreview) {
@@ -707,7 +713,7 @@ private fun TopicPostEditorBody(
             }
         }
         EditorBottomToolbar(state.activePanel, state.showTitleField, state.attachments.size, state.isMiuixStyle, palette, { panel ->
-            if (state.activePanel != panel) { keyboardController?.hide(); focusManager.clearFocus() }
+            if (state.activePanel != panel) { keyboardController?.hide() }
             onTogglePanel(panel)
         }, onClosePanel)
         if (state.activePanel != PostEditorPanel.None) {

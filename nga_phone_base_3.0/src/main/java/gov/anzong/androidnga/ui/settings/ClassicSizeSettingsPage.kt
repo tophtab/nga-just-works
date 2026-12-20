@@ -194,14 +194,19 @@ private fun ClassicAdjustSizeWebPreview(
                 setBackgroundColor(AndroidColor.TRANSPARENT)
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
-                settings.textZoom = textZoom.coerceAtLeast(10)
+                settings.textZoom = textZoom.coerceAtLeast(1)
+                tag = html
                 loadDataWithBaseURL("file:///android_asset/html/", html, "text/html", "utf-8", null)
             }
         },
         update = { webView ->
-            val targetZoom = textZoom.coerceAtLeast(10)
+            val targetZoom = textZoom.coerceAtLeast(1)
             if (webView.settings.textZoom != targetZoom) {
                 webView.settings.textZoom = targetZoom
+            }
+            if (webView.tag != html) {
+                webView.tag = html
+                webView.loadDataWithBaseURL("file:///android_asset/html/", html, "text/html", "utf-8", null)
             }
         },
         onRelease = { webView ->

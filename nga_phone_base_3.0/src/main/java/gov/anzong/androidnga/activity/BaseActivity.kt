@@ -67,6 +67,9 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     protected open fun setSwipeBackEnable(enable: Boolean) {
         mSwipeBackEnabled = enable
+        if (!enable) {
+            mEdgeSwipeBackHelper = null
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,7 +79,8 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         if (this is MainActivity) {
             theme.applyStyle(R.style.NgaOpaqueRootWindow, true)
         }
-        mNativeSplitTransition = isMiuixStyle && TabletSplit.ownsPageTransition(this)
+        val tabletSplit = TabletSplit.ownsPageTransition(this)
+        mNativeSplitTransition = isMiuixStyle && tabletSplit
         if (mNativeSplitTransition) {
             // Be opaque before window creation, rather than converting an already
             // launched translucent surface while the system starts its first split.
@@ -89,7 +93,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         mEdgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
             activity = this,
             isMiuixStyle = isMiuixStyle,
-            nativeSplitTransition = mNativeSplitTransition,
+            nativeSplitTransition = tabletSplit,
             swipeBackEnabled = mSwipeBackEnabled,
             isRootActivity = this is MainActivity,
         )

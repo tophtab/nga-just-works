@@ -366,16 +366,11 @@ class TopicPostViewModelTest {
         vm.togglePreview()
         assertFalse(vm.uiState.value.showPreview)
 
-        // setAnonymous and setHidden.
+        // setAnonymous.
         vm.setAnonymous(true)
         assertTrue(vm.uiState.value.isAnonymous)
         vm.setAnonymous(false)
         assertFalse(vm.uiState.value.isAnonymous)
-
-        vm.setHidden(true)
-        assertTrue(vm.uiState.value.isHidden)
-        vm.setHidden(false)
-        assertFalse(vm.uiState.value.isHidden)
 
         // selectAccount updates valid index and ignores out-of-range indices.
         vm.selectAccount(1)

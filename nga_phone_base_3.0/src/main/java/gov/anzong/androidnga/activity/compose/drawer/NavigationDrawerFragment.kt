@@ -214,7 +214,12 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             }
             Text(
                 text = msg,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .then(
+                        if (userCount > 1) Modifier.clickable { UserManager.toggleUser(true) }
+                        else Modifier
+                    ),
                 color = Color.White,
                 fontSize = 14.sp
             )
@@ -234,6 +239,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         val activeIndex = accountState.activeIndex
         val userList = accountState.users
         val userCount = userList.size
+        LaunchedEffect(userList.map { it.userId to it.avatarUrl }) { DrawerAvatarLoader.loadMissing() }
 
         ClassicUserHeaderFrame(isPersistent = isPersistent) {
             AnimatedContent(
@@ -367,7 +373,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                             iconId = R.drawable.ic_action_warning,
                             onClick = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) })
 
-                        val replyCount by viewModel.replyCount.collectAsState()
+                        val replyCount by sp.phone.common.NotificationController.getInstance()
+                            .unreadReplyCount.collectAsState()
                         val extra = if (replyCount > 0) replyCount.toString() else null
                         NavigationItem(
                             label = "最近被喷",

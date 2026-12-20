@@ -30,6 +30,16 @@ class ClassicPostBodyTest {
         body.format(0, 5, "[b]", "[/b]")
         assertEquals("[b]Hello[/b] world", body.source())
 
+        // Non-empty selection inside [b]Hello[/b] maps start with right=true and end with right=false -> "Hello".
+        val source = body.source()
+        assertEquals("Hello", source.substring(body.toSource(0, right = true), body.toSource(5, right = false)))
+
+        // Collapsed format activates typing style for subsequent inserted text.
+        val typing = ClassicPostBody.parse("Hi ")
+        typing.format(3, 3, "[i]", "[/i]")
+        typing.replace(3, 0, "NGA")
+        assertEquals("Hi [i]NGA[/i]", typing.source())
+
         body.format(0, 5, "[b]", "[/b]")
         assertEquals("Hello world", body.source())
 

@@ -220,10 +220,6 @@ class TopicPostViewModel(
         _uiState.update { it.copy(isAnonymous = enabled) }
     }
 
-    fun setHidden(enabled: Boolean) {
-        _uiState.update { it.copy(isHidden = enabled) }
-    }
-
     fun togglePreview() {
         _uiState.update { it.copy(showPreview = !it.showPreview) }
     }

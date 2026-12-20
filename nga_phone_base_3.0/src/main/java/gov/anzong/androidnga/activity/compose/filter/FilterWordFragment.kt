@@ -202,7 +202,7 @@ class FilterWordFragment : BaseComposeFragment() {
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onLongClick = { onRequestDelete(dataStr) },
+                    onLongClick = if (filterState.removeAction != null) ({ onRequestDelete(dataStr) }) else null,
                     onClick = { filterState.showAction?.invoke(data) },
                 )
                 .padding(vertical = 12.dp),

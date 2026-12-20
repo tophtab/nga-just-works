@@ -2,9 +2,6 @@ package gov.anzong.androidnga.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
-import gov.anzong.androidnga.Utils
-import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.HtmlConvertFactory
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.HtmlData
@@ -256,10 +253,15 @@ class ArticleReaderViewModel(
         showImages: Boolean? = null,
         showAvatars: Boolean? = null,
         showSignatures: Boolean? = null,
+        isDark: Boolean? = null,
     ) {
         val before = _uiState.value
         val nextShowImages = showImages ?: before.showImages
         val nextShowSignatures = showSignatures ?: before.showSignatures
+        val darkChanged = isDark != null && isDark != isDarkMode
+        if (isDark != null) {
+            isDarkMode = isDark
+        }
         _uiState.update {
             it.copy(
                 fontSizeSp = fontSizeSp ?: it.fontSizeSp,
@@ -268,7 +270,7 @@ class ArticleReaderViewModel(
                 showSignatures = nextShowSignatures,
             )
         }
-        if (nextShowImages == before.showImages && nextShowSignatures == before.showSignatures) return
+        if (nextShowImages == before.showImages && nextShowSignatures == before.showSignatures && !darkChanged) return
         val expectedGeneration = generation
         val loadedContentPages = _uiState.value.pages.filterValues { it is ArticlePageState.Content }
         if (loadedContentPages.isEmpty()) return
@@ -302,7 +304,7 @@ class ArticleReaderViewModel(
                 alertInfo = row.alterinfo; signature = if (showSignatures) row.signature else null
                 vote = row.vote; subject = row.subject
                 pid = row.pid.toString(); tid = row.tid.toString(); uid = row.authorid.toString()
-                setNGAHost(DEFAULT_NGA_HOST)
+                setNGAHost(repository.origin().trimEnd('/') + "/")
                 row.attachs?.let { attachmentList = ArticleConvertFactory.buildAttachmentData(it) }
                 row.comments?.let { commentList = ArticleConvertFactory.buildCommentData(it) }
             }
@@ -682,7 +684,6 @@ class ArticleReaderViewModel(
 
     companion object {
         private const val DEFAULT_PAGE_SIZE = 20
-        private const val DEFAULT_NGA_HOST = "https://bbs.nga.cn"
 
         internal fun formatDeviceSummary(fromClient: String?, fromClientModel: String?): String {
             val raw = fromClient?.trim().orEmpty()

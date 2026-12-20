@@ -71,7 +71,7 @@ fun <T : Any> LazyColumnEx(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
-                                color = com.justwen.androidnga.ui.compose.theme.PrimaryGreen,
+                                color = LocalClassicColors.current.accent,
                                 strokeWidth = 3.dp,
                             )
                         }

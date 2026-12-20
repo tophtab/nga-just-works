@@ -102,6 +102,7 @@ import sp.phone.view.LoadingTipCatalog
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private const val REFRESH_ERROR_HEADER_KEY = "__classic_topic_refresh_error__"
 private const val APPEND_FOOTER_KEY = "__classic_topic_append_footer__"
 private const val PREFETCH_THRESHOLD = 3
 
@@ -139,8 +140,8 @@ fun ClassicTopicListScreen(
     val listState = rememberLazyListState()
     val rowCache = remember(config.isReplyList) { MiuixTopicRows.RowCache(config.isReplyList) }
     val rows = remember(rowCache, state.items) { rowCache.rebuild(state.items, reuseRows = true) }
-    val titleSizeDp = remember(state.items) { MiuixTopicRows.titleSize() }
-    val useSolidBg = remember(state.items) { PhoneConfiguration.getInstance().useSolidColorBackground() }
+    val titleSizeDp = MiuixTopicRows.titleSize()
+    val useSolidBg = PhoneConfiguration.getInstance().useSolidColorBackground()
     var pendingDelete by remember { mutableStateOf<Pair<ThreadPageInfo, String>?>(null) }
 
     LaunchedEffect(state.scrollToTopSignal) { if (state.scrollToTopSignal > 0) listState.scrollToItem(0) }
@@ -188,7 +189,7 @@ fun ClassicTopicListScreen(
                     ClassicFab(
                         onClick = onFabClick,
                         onLongPressRepeat = if (config.refreshEnabled) callbacks.onRefresh else null,
-                        modifier = Modifier.navigationBarsPadding(),
+                        modifier = if (config.showTopBar) Modifier.navigationBarsPadding() else Modifier,
                         containerColor = colors.accent,
                         icon = {
                             Icon(
@@ -206,7 +207,7 @@ fun ClassicTopicListScreen(
             Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding(),
+                .then(if (config.showTopBar) Modifier.navigationBarsPadding() else Modifier),
         ) {
             if (state.subBoardTabs.size > 1) {
                 val selectedIndex = BoardSubTabs.selectedIndex(state.subBoardTabs, state.selectedTabKey)
@@ -236,13 +237,14 @@ fun ClassicTopicListScreen(
                         )
                     }
                     rows.isEmpty() && state.failedPage > 0 && !state.isPageLoading -> CenteredScrollableState {
+                        val isNonRetryable = state.isLocalSource || !config.refreshEnabled
                         Text(
-                            text = stringResource(if (state.isLocalSource) R.string.topic_cache_failed else R.string.miuix_topic_first_load_failed),
+                            text = stringResource(if (isNonRetryable) R.string.topic_cache_failed else R.string.miuix_topic_first_load_failed),
                             fontSize = 15.sp,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
-                        if (!state.isLocalSource) {
+                        if (!isNonRetryable) {
                             TextButton(onClick = callbacks.onRetry) {
                                 Text("重试", color = colors.accent, fontSize = 15.sp)
                             }
@@ -261,6 +263,14 @@ fun ClassicTopicListScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = if (callbacks.onFabClick != null) 80.dp else 12.dp),
                     ) {
+                        if (state.failedPage == 1 && !state.isPageLoading && state.localEmptyText == null) {
+                            item(key = REFRESH_ERROR_HEADER_KEY) {
+                                ClassicRefreshErrorBanner(
+                                    canRetry = !state.isLocalSource && config.refreshEnabled,
+                                    onRetry = callbacks.onRetry,
+                                )
+                            }
+                        }
                         itemsIndexed(items = rows, key = { _, row -> row.key }) { index, row ->
                             val info = MiuixTopicRows.info(row)
                             val rowBg = if (useSolidBg || index % 2 == 0) colors.rowPrimary else colors.rowAlternate
@@ -273,7 +283,13 @@ fun ClassicTopicListScreen(
                             ClassicDivider(horizontalInset = 12.dp, thickness = 0.5.dp)
                         }
                         if (state.isAppending || (state.failedPage > 1 && !state.isPageLoading)) {
-                            item(key = APPEND_FOOTER_KEY) { ClassicAppendFooter(state.isAppending, state.isLocalSource, callbacks.onRetry) }
+                            item(key = APPEND_FOOTER_KEY) {
+                                ClassicAppendFooter(
+                                    isAppending = state.isAppending,
+                                    canRetry = !state.isLocalSource && config.refreshEnabled,
+                                    onRetry = callbacks.onRetry,
+                                )
+                            }
                         }
                     }
                 }
@@ -556,7 +572,31 @@ private fun CenteredScrollableState(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ClassicAppendFooter(isAppending: Boolean, isLocalSource: Boolean, onRetry: () -> Unit) {
+private fun ClassicRefreshErrorBanner(canRetry: Boolean, onRetry: () -> Unit) {
+    val colors = LocalClassicColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.rowAlternate)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.miuix_topic_first_load_failed),
+            fontSize = 14.sp,
+            color = colors.textSecondary,
+        )
+        if (canRetry) {
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = onRetry) { Text("重试", color = colors.accent) }
+        }
+    }
+    ClassicDivider(horizontalInset = 0.dp, thickness = 0.5.dp)
+}
+
+@Composable
+private fun ClassicAppendFooter(isAppending: Boolean, canRetry: Boolean, onRetry: () -> Unit) {
     val colors = LocalClassicColors.current
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
         if (isAppending) {
@@ -564,7 +604,7 @@ private fun ClassicAppendFooter(isAppending: Boolean, isLocalSource: Boolean, on
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.miuix_topic_append_load_failed), fontSize = 14.sp, color = colors.textSecondary)
-                if (!isLocalSource) TextButton(onClick = onRetry) { Text("重试", color = colors.accent) }
+                if (canRetry) TextButton(onClick = onRetry) { Text("重试", color = colors.accent) }
             }
         }
     }

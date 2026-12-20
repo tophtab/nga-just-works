@@ -108,7 +108,6 @@ class PostActivity : BaseActivity() {
                     }
                     viewModel.setAnonymous(enabled)
                 },
-                onToggleHidden = viewModel::setHidden,
                 onTogglePreview = viewModel::togglePreview,
                 onTogglePanel = viewModel::togglePanel,
                 onClosePanel = viewModel::closePanel,

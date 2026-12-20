@@ -130,6 +130,8 @@ internal fun PostActionChip(
 
 private data class BasicStyleAction(
     val label: String,
+    val openTag: String,
+    val closeTag: String,
     val fontWeight: FontWeight = FontWeight.Normal,
     val fontStyle: FontStyle = FontStyle.Normal,
     val textDecoration: TextDecoration? = null,
@@ -137,14 +139,14 @@ private data class BasicStyleAction(
 )
 
 private val BASIC_STYLE_ACTIONS = listOf(
-    BasicStyleAction("加粗", fontWeight = FontWeight.Bold, transform = BbCodeFormatInserter::bold),
-    BasicStyleAction("斜体", fontStyle = FontStyle.Italic, transform = BbCodeFormatInserter::italic),
-    BasicStyleAction("下划线", textDecoration = TextDecoration.Underline, transform = BbCodeFormatInserter::underline),
-    BasicStyleAction("删除线", textDecoration = TextDecoration.LineThrough, transform = BbCodeFormatInserter::delete),
-    BasicStyleAction("引用", transform = BbCodeFormatInserter::quote),
-    BasicStyleAction("标题", fontWeight = FontWeight.SemiBold, transform = BbCodeFormatInserter::heading),
-    BasicStyleAction("代码", transform = BbCodeFormatInserter::code),
-    BasicStyleAction("隐藏", transform = { BbCodeFormatInserter.wrapSelection(it, "[crypt]", "[/crypt]") }),
+    BasicStyleAction("加粗", "[b]", "[/b]", fontWeight = FontWeight.Bold, transform = BbCodeFormatInserter::bold),
+    BasicStyleAction("斜体", "[i]", "[/i]", fontStyle = FontStyle.Italic, transform = BbCodeFormatInserter::italic),
+    BasicStyleAction("下划线", "[u]", "[/u]", textDecoration = TextDecoration.Underline, transform = BbCodeFormatInserter::underline),
+    BasicStyleAction("删除线", "[del]", "[/del]", textDecoration = TextDecoration.LineThrough, transform = BbCodeFormatInserter::delete),
+    BasicStyleAction("引用", "[quote]", "[/quote]", transform = BbCodeFormatInserter::quote),
+    BasicStyleAction("标题", "[h]", "[/h]", fontWeight = FontWeight.SemiBold, transform = BbCodeFormatInserter::heading),
+    BasicStyleAction("代码", "[code]", "[/code]", transform = BbCodeFormatInserter::code),
+    BasicStyleAction("隐藏", "[crypt]", "[/crypt]", transform = { BbCodeFormatInserter.wrapSelection(it, "[crypt]", "[/crypt]") }),
 )
 
 private val FORMAT_COLOR_SWATCHES = listOf(
@@ -173,9 +175,15 @@ fun PostFormatPanel(
     onTransform: ((TextFieldValue) -> TextFieldValue) -> Unit,
     onInsertSnippet: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onFormatTags: ((open: String, close: String) -> Boolean)? = null,
 ) {
     val colors = rememberPostPanelColors(isMiuixStyle)
     var activeDialog by remember { mutableStateOf(ActiveFormatDialog.None) }
+    val applyWrap: (String, String, (TextFieldValue) -> TextFieldValue) -> Unit = { open, close, fallback ->
+        if (onFormatTags?.invoke(open, close) != true) {
+            onTransform(fallback)
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth().height(248.dp).background(colors.panelBg)) {
         HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
@@ -197,7 +205,7 @@ fun PostFormatPanel(
                         fontWeight = action.fontWeight,
                         fontStyle = action.fontStyle,
                         textDecoration = action.textDecoration,
-                        onClick = { onTransform(action.transform) },
+                        onClick = { applyWrap(action.openTag, action.closeTag, action.transform) },
                     )
                 }
             }
@@ -231,7 +239,7 @@ fun PostFormatPanel(
                             .background(swatchColor)
                             .border(1.dp, colors.chipBorder, CircleShape)
                             .semantics { role = Role.Button; contentDescription = label }
-                            .clickable { onTransform { BbCodeFormatInserter.color(it, name) } },
+                            .clickable { applyWrap("[color=$name]", "[/color]") { BbCodeFormatInserter.color(it, name) } },
                     )
                 }
             }
@@ -243,7 +251,9 @@ fun PostFormatPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FONT_SIZE_PERCENTS.forEach { percent ->
-                    PostActionChip("$percent%", colors) { onTransform { BbCodeFormatInserter.size(it, percent) } }
+                    PostActionChip("$percent%", colors) {
+                        applyWrap("[size=$percent%]", "[/size]") { BbCodeFormatInserter.size(it, percent) }
+                    }
                 }
             }
         }
@@ -256,7 +266,9 @@ fun PostFormatPanel(
             var title by remember { mutableStateOf("") }
             FormatInsertDialog("插入折叠", isMiuixStyle, colors, close, {
                 close()
-                onTransform { BbCodeFormatInserter.collapse(it, title.ifBlank { null }) }
+                val trimmed = title.trim()
+                val openTag = if (trimmed.isEmpty()) "[collapse]" else "[collapse=$trimmed]"
+                applyWrap(openTag, "[/collapse]") { BbCodeFormatInserter.collapse(it, title.ifBlank { null }) }
             }) {
                 FormatDialogField(title, { title = it }, "折叠标题（可选）", null, colors)
             }

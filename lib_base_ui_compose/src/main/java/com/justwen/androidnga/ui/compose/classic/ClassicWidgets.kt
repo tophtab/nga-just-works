@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -128,9 +129,10 @@ fun ClassicTabBar(
             val scrollState = rememberScrollState()
             val tabOffsets = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
             var viewportWidth by remember { mutableIntStateOf(0) }
+            val selectedTabBounds = tabOffsets[safeSelected]
 
-            LaunchedEffect(safeSelected, viewportWidth, tabs.size) {
-                val (left, width) = tabOffsets[safeSelected] ?: return@LaunchedEffect
+            LaunchedEffect(safeSelected, selectedTabBounds, viewportWidth, tabs.size) {
+                val (left, width) = selectedTabBounds ?: return@LaunchedEffect
                 if (viewportWidth <= 0) return@LaunchedEffect
                 val target = (left - (viewportWidth - width) / 2).coerceIn(0, scrollState.maxValue)
                 scrollState.animateScrollTo(target)
@@ -281,12 +283,13 @@ fun ClassicSwitch(
             .height(24.dp)
             .then(
                 if (onCheckedChange != null) {
-                    Modifier.clickable(
+                    Modifier.toggleable(
+                        value = checked,
                         enabled = enabled,
                         role = Role.Switch,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = { onCheckedChange(!checked) },
+                        onValueChange = onCheckedChange,
                     )
                 } else {
                     Modifier
