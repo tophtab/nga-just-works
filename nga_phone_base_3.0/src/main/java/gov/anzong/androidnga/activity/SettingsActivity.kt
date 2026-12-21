@@ -14,6 +14,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
@@ -23,8 +24,10 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.classicColorsFor
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ThemeUtils
+import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.SettingsFragment
 import kotlin.math.hypot
 
@@ -90,8 +93,11 @@ class SettingsActivity : BaseActivity() {
             )
             insets
         }
+        val tm = ThemeManager.getInstance()
+        val settingsBg = classicColorsFor(tm.isNightMode(), tm.getThemeIndex()).windowBackground.toArgb()
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(settingsBg)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,

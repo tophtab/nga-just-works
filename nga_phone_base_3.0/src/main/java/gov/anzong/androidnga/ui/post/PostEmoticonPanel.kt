@@ -2,6 +2,7 @@ package gov.anzong.androidnga.ui.post
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -27,10 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,13 +41,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
@@ -58,6 +65,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Immutable
 private data class EmoticonEntry(
+    val rawIndex: Int,
     val code: String,
     val name: String,
     val assetUri: String,
@@ -66,6 +74,7 @@ private data class EmoticonEntry(
 
 @Immutable
 private data class EmoticonGroupData(
+    val groupIndex: Int,
     val key: String,
     val label: String,
     val items: List<EmoticonEntry>,
@@ -77,24 +86,12 @@ fun PostEmoticonPanel(
     onInsertEmoticon: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val groups = remember { loadOrderedEmoticonGroups() }
-    if (isMiuixStyle) {
-        MiuixPostEmoticonPanel(groups = groups, onInsertEmoticon = onInsertEmoticon, modifier = modifier)
-    } else {
-        ClassicPostEmoticonPanel(groups = groups, onInsertEmoticon = onInsertEmoticon, modifier = modifier)
+    val initialGroups = remember { loadOrderedEmoticonGroups() }
+    val mutableGroups = remember(initialGroups) {
+        initialGroups.map { group -> mutableStateListOf<EmoticonEntry>().apply { addAll(group.items) } }
     }
-}
-
-@Composable
-private fun ClassicPostEmoticonPanel(
-    groups: List<EmoticonGroupData>,
-    onInsertEmoticon: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalClassicColors.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pageCount = groups.size.coerceAtLeast(1)
+    val pageCount = initialGroups.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0) { pageCount }
     val tabScrollState = rememberScrollState()
 
@@ -105,13 +102,27 @@ private fun ClassicPostEmoticonPanel(
         }
     }
 
+    val panelBg: Color
+    val isDark: Boolean
+    val dividerColor: Color
+    if (isMiuixStyle) {
+        panelBg = MiuixTheme.colorScheme.surface
+        isDark = panelBg.luminance() < 0.5f
+        dividerColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.16f)
+    } else {
+        val c = LocalClassicColors.current
+        panelBg = c.windowBackground
+        isDark = c.isDark
+        dividerColor = c.divider
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(260.dp)
-            .background(colors.windowBackground),
+            .background(panelBg),
     ) {
-        ClassicDivider()
+        if (isMiuixStyle) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+        else ClassicDivider()
 
         HorizontalPager(
             state = pagerState,
@@ -119,92 +130,89 @@ private fun ClassicPostEmoticonPanel(
                 .fillMaxWidth()
                 .weight(1f),
         ) { pageIndex ->
-            val group = groups.getOrNull(pageIndex) ?: return@HorizontalPager
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(4.dp),
+            val group = initialGroups.getOrNull(pageIndex) ?: return@HorizontalPager
+            val entries = mutableGroups.getOrNull(pageIndex) ?: return@HorizontalPager
+            ReorderableEmoticonGrid(
+                groupIndex = group.groupIndex,
+                entries = entries,
+                isMiuix = isMiuixStyle,
+                isDark = isDark,
+                onInsertEmoticon = onInsertEmoticon,
+            )
+        }
+
+        if (isMiuixStyle) {
+            HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+            val scheme = MiuixTheme.colorScheme
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(scheme.surfaceContainer)
+                    .horizontalScroll(tabScrollState)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(
-                    items = group.items,
-                    key = { it.code },
-                ) { entry ->
-                    val cellBg = if (colors.isDark && entry.needsLightBackdropInDark) {
-                        Color.White
-                    } else {
-                        Color.Transparent
-                    }
+                initialGroups.forEachIndexed { index, group ->
+                    val isSelected = index == pagerState.currentPage
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(72.dp)
-                            .clickable { onInsertEmoticon(entry.code) }
-                            .padding(10.dp),
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) scheme.primary else Color.Transparent)
+                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(cellBg)
-                                .padding(if (cellBg != Color.Transparent) 2.dp else 0.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AsyncImage(
-                                model = remember(entry.assetUri, context) {
-                                    ImageRequest.Builder(context)
-                                        .data(entry.assetUri)
-                                        .crossfade(false)
-                                        .build()
-                                },
-                                contentDescription = entry.name,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        Text(
+                            text = group.label,
+                            color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariantSummary,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-        }
-
-        ClassicDivider()
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .background(colors.windowBackground)
-                .horizontalScroll(tabScrollState),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            groups.forEachIndexed { index, group ->
-                val isSelected = index == pagerState.currentPage
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .drawBehind {
-                            if (isSelected) {
-                                val h = 2.dp.toPx()
-                                drawRect(
-                                    color = colors.accent,
-                                    topLeft = Offset(0f, size.height - h),
-                                    size = Size(size.width, h),
-                                )
+        } else {
+            val classic = LocalClassicColors.current
+            ClassicDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .background(classic.windowBackground)
+                    .horizontalScroll(tabScrollState),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                initialGroups.forEachIndexed { index, group ->
+                    val isSelected = index == pagerState.currentPage
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .drawBehind {
+                                if (isSelected) {
+                                    val h = 2.dp.toPx()
+                                    drawRect(
+                                        color = classic.accent,
+                                        topLeft = Offset(0f, size.height - h),
+                                        size = Size(size.width, h),
+                                    )
+                                }
                             }
-                        }
-                        .clickable {
-                            scope.launch { pagerState.animateScrollToPage(index) }
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = group.label,
-                        color = if (isSelected) colors.accent else colors.textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = group.label,
+                            color = if (isSelected) classic.accent else classic.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -212,116 +220,135 @@ private fun ClassicPostEmoticonPanel(
 }
 
 @Composable
-private fun MiuixPostEmoticonPanel(
-    groups: List<EmoticonGroupData>,
+private fun ReorderableEmoticonGrid(
+    groupIndex: Int,
+    entries: MutableList<EmoticonEntry>,
+    isMiuix: Boolean,
+    isDark: Boolean,
     onInsertEmoticon: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val panelSurface = MiuixTheme.colorScheme.surface
-    val tabBarSurface = MiuixTheme.colorScheme.surfaceContainer
-    val selectedTabBg = MiuixTheme.colorScheme.primary
-    val selectedTabText = MiuixTheme.colorScheme.onPrimary
-    val unselectedTabText = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val dividerColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.16f)
-    val isDark = panelSurface.luminance() < 0.5f
-
-    var selectedGroupIndex by rememberSaveable { mutableIntStateOf(0) }
-    val safeGroupIndex = selectedGroupIndex.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
-    val activeGroup = groups.getOrNull(safeGroupIndex)
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val gridState = rememberLazyGridState()
+    var draggingIndex by remember(groupIndex) { mutableStateOf<Int?>(null) }
+    var dragOffset by remember(groupIndex) { mutableStateOf(Offset.Zero) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(252.dp)
-            .background(panelSurface),
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        state = gridState,
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(groupIndex) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { startOffset ->
+                        val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                            startOffset.x >= item.offset.x &&
+                                startOffset.x <= item.offset.x + item.size.width &&
+                                startOffset.y >= item.offset.y &&
+                                startOffset.y <= item.offset.y + item.size.height
+                        }
+                        if (hit != null && hit.index in entries.indices) {
+                            draggingIndex = hit.index
+                            dragOffset = Offset.Zero
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    },
+                    onDrag = { change, amount ->
+                        val currentIdx = draggingIndex ?: return@detectDragGesturesAfterLongPress
+                        change.consume()
+                        dragOffset += amount
+                        val currentItem = gridState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == currentIdx } ?: return@detectDragGesturesAfterLongPress
+                        val centerX = currentItem.offset.x + currentItem.size.width / 2f + dragOffset.x
+                        val centerY = currentItem.offset.y + currentItem.size.height / 2f + dragOffset.y
+                        val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                            item.index != currentIdx &&
+                                centerX >= item.offset.x &&
+                                centerX <= item.offset.x + item.size.width &&
+                                centerY >= item.offset.y &&
+                                centerY <= item.offset.y + item.size.height
+                        }
+                        if (target != null && target.index in entries.indices) {
+                            val moved = entries.removeAt(currentIdx)
+                            entries.add(target.index, moved)
+                            dragOffset = Offset(
+                                x = dragOffset.x + (currentItem.offset.x - target.offset.x),
+                                y = dragOffset.y + (currentItem.offset.y - target.offset.y),
+                            )
+                            draggingIndex = target.index
+                        }
+                    },
+                    onDragEnd = {
+                        if (draggingIndex != null) {
+                            persistEmoticonOrder(groupIndex, entries)
+                        }
+                        draggingIndex = null
+                        dragOffset = Offset.Zero
+                    },
+                    onDragCancel = {
+                        draggingIndex = null
+                        dragOffset = Offset.Zero
+                    },
+                )
+            },
+        contentPadding = PaddingValues(if (isMiuix) 8.dp else 4.dp),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
-
-        Row(
-            modifier = Modifier
+        itemsIndexed(
+            items = entries,
+            key = { _, item -> item.code },
+        ) { index, entry ->
+            val isDragging = draggingIndex == index
+            val cellBg = if (isDark && entry.needsLightBackdropInDark) {
+                Color.White.copy(alpha = if (isMiuix) 0.92f else 1f)
+            } else {
+                Color.Transparent
+            }
+            val cellModifier = Modifier
                 .fillMaxWidth()
-                .background(tabBarSurface)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            groups.forEachIndexed { index, group ->
-                val isSelected = index == safeGroupIndex
+                .height(if (isMiuix) 64.dp else 72.dp)
+                .zIndex(if (isDragging) 1f else 0f)
+                .graphicsLayer {
+                    if (isDragging) {
+                        translationX = dragOffset.x
+                        translationY = dragOffset.y
+                        scaleX = 1.12f
+                        scaleY = 1.12f
+                        alpha = 0.9f
+                    }
+                }
+                .then(if (isMiuix) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
+                .clickable(enabled = draggingIndex == null) { onInsertEmoticon(entry.code) }
+                .padding(if (isMiuix) 6.dp else 10.dp)
+
+            Box(modifier = cellModifier, contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) selectedTabBg else Color.Transparent)
-                        .clickable { selectedGroupIndex = index }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .size(48.dp)
+                        .then(if (isMiuix) Modifier.clip(RoundedCornerShape(8.dp)) else Modifier)
+                        .background(cellBg)
+                        .padding(if (cellBg != Color.Transparent) 2.dp else 0.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = group.label,
-                        color = if (isSelected) selectedTabText else unselectedTabText,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    AsyncImage(
+                        model = remember(entry.assetUri, context) {
+                            ImageRequest.Builder(context)
+                                .data(entry.assetUri)
+                                .crossfade(false)
+                                .build()
+                        },
+                        contentDescription = entry.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
         }
+    }
+}
 
-        HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
-
-        if (activeGroup != null) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 52.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(
-                    items = activeGroup.items,
-                    key = { it.code },
-                ) { entry ->
-                    val cellBg = if (isDark && entry.needsLightBackdropInDark) {
-                        Color.White.copy(alpha = 0.92f)
-                    } else {
-                        Color.Transparent
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onInsertEmoticon(entry.code) }
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(cellBg)
-                                .padding(2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AsyncImage(
-                                model = remember(entry.assetUri, context) {
-                                    ImageRequest.Builder(context)
-                                        .data(entry.assetUri)
-                                        .crossfade(false)
-                                        .build()
-                                },
-                                contentDescription = entry.name,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+private fun persistEmoticonOrder(groupIndex: Int, entries: List<EmoticonEntry>) {
+    runCatching {
+        EmoticonOrderStore.saveOrder(groupIndex, IntArray(entries.size) { entries[it].rawIndex })
     }
 }
 
@@ -344,6 +371,7 @@ private fun loadOrderedEmoticonGroups(): List<EmoticonGroupData> {
                 val fileName = tuple[1].substringAfterLast('/')
                 add(
                     EmoticonEntry(
+                        rawIndex = rawIndex,
                         code = "[s:$groupKey:$name]",
                         name = name,
                         assetUri = "file:///android_asset/$groupKey/$fileName",
@@ -353,6 +381,7 @@ private fun loadOrderedEmoticonGroups(): List<EmoticonGroupData> {
             }
         }
         EmoticonGroupData(
+            groupIndex = groupIndex,
             key = groupKey,
             label = groupLabel,
             items = entries,
@@ -361,18 +390,13 @@ private fun loadOrderedEmoticonGroups(): List<EmoticonGroupData> {
 }
 
 private fun loadOrderSafely(groupIndex: Int, fallbackSize: Int): IntArray {
-    return try {
+    return runCatching {
         val loaded = EmoticonOrderStore.loadOrder(groupIndex)
-        if (loaded.isNotEmpty()) {
-            loaded
-        } else {
+        if (loaded.isNotEmpty()) loaded
+        else EmoticonOrderResolver.resolve(EmoticonUtils.getFileNames(groupIndex), null)
+    }.getOrElse {
+        runCatching {
             EmoticonOrderResolver.resolve(EmoticonUtils.getFileNames(groupIndex), null)
-        }
-    } catch (_: Throwable) {
-        try {
-            EmoticonOrderResolver.resolve(EmoticonUtils.getFileNames(groupIndex), null)
-        } catch (_: Throwable) {
-            IntArray(fallbackSize) { it }
-        }
+        }.getOrElse { IntArray(fallbackSize) { it } }
     }
 }

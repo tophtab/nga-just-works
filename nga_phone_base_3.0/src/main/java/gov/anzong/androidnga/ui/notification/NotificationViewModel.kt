@@ -18,12 +18,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.common.ApiConstants
+import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.RecentReplyInfo
 import sp.phone.util.StringUtils
 
 data class RecentNotificationItem(
     val pidStr: String,
     val tidStr: String,
+    val userId: String = "",
+    val avatarUrl: String = "",
     val userName: String,
     val title: String,
     val typeText: String,
@@ -58,6 +61,7 @@ class NotificationViewModel(
     initialUnreadPids: Set<String> = emptySet(),
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val timeFormatter: (String?) -> String = { StringUtils.timeStamp2Date1(it) },
+    private val avatarUrlResolver: (String?) -> String = { uid -> UserManagerImpl.getInstance().getAvatarUrl(uid) },
     private val scopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -98,9 +102,12 @@ class NotificationViewModel(
                     val (replies, discoveredUnread) = result.data
                     unreadPids.addAll(discoveredUnread)
                     val mapped = replies.asReversed().map { info ->
+                        val uid = info.userId.orEmpty()
                         RecentNotificationItem(
                             pidStr = info.pidStr.orEmpty(),
                             tidStr = info.tidStr.orEmpty(),
+                            userId = uid,
+                            avatarUrl = avatarUrlResolver(uid),
                             userName = info.userName.orEmpty(),
                             title = info.title.orEmpty(),
                             typeText = notificationTypeLabel(info.type),

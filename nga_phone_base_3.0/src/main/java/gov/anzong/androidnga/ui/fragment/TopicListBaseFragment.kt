@@ -12,6 +12,7 @@ import gov.anzong.androidnga.ui.topic.TopicListViewModel
 import gov.anzong.androidnga.ui.topic.topicListComposeView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
@@ -30,6 +31,8 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
 
     protected val fabVisibleFlow = MutableStateFlow(true)
 
+    private var observedActiveUid: String? = null
+
     /** Whether rows are reply search results (shown with the reply text). */
     protected open val isReplyList: Boolean
         get() = (mRequestParam?.searchPost ?: 0) > 0
@@ -38,6 +41,7 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
+        observedActiveUid = UserManagerImpl.getInstance().userId
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]
         configFlow.update { it.copy(isReplyList = isReplyList) }
     }
@@ -66,6 +70,18 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
             !state.isPageLoading
         ) {
             viewModel.loadPage(1, param)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val currentUid = UserManagerImpl.getInstance().userId
+        val param = mRequestParam
+        if (observedActiveUid != currentUid) {
+            observedActiveUid = currentUid
+            if (param != null && !param.loadCache && viewModel.requestParam != null) {
+                viewModel.loadPage(1, param)
+            }
         }
     }
 

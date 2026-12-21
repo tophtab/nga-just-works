@@ -10,7 +10,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +64,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -187,29 +193,43 @@ private fun ClassicTabItem(
     val scope = rememberCoroutineScope()
     val currentClick by rememberUpdatedState(onClick)
     val currentLongPress by rememberUpdatedState(onLongPressRepeat)
+    val interactionSource = remember { MutableInteractionSource() }
 
     val clickModifier = if (onLongPressRepeat != null) {
-        Modifier.pointerInput(repeatIntervalMs) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                var triggered = false
-                val job = scope.launch {
-                    delay(repeatIntervalMs)
-                    while (true) {
-                        triggered = true
-                        currentLongPress?.invoke()
+        Modifier
+            .semantics { role = Role.Tab }
+            .indication(interactionSource, ripple(bounded = true, color = Color.White))
+            .pointerInput(repeatIntervalMs) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = PressInteraction.Press(down.position)
+                    interactionSource.tryEmit(press)
+                    var triggered = false
+                    val job = scope.launch {
                         delay(repeatIntervalMs)
+                        while (true) {
+                            triggered = true
+                            currentLongPress?.invoke()
+                            delay(repeatIntervalMs)
+                        }
+                    }
+                    val up = waitForUpOrCancellation()
+                    job.cancel()
+                    if (up != null) {
+                        interactionSource.tryEmit(PressInteraction.Release(press))
+                        if (!triggered) currentClick()
+                    } else {
+                        interactionSource.tryEmit(PressInteraction.Cancel(press))
                     }
                 }
-                val up = waitForUpOrCancellation()
-                job.cancel()
-                if (up != null && !triggered) {
-                    currentClick()
-                }
             }
-        }
     } else {
-        Modifier.clickable(role = Role.Tab, onClick = onClick)
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = ripple(bounded = true, color = Color.White),
+            role = Role.Tab,
+            onClick = onClick,
+        )
     }
 
     Box(
@@ -427,17 +447,32 @@ fun ClassicPullRefreshBox(
 }
 
 @Composable
-fun ClassicLoadingView(modifier: Modifier = Modifier) {
+fun ClassicLoadingView(
+    modifier: Modifier = Modifier,
+    tipText: String? = null,
+) {
     val colors = LocalClassicColors.current
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(48.dp),
             color = colors.accent,
             strokeWidth = 4.dp,
         )
+        if (!tipText.isNullOrBlank()) {
+            Text(
+                text = tipText,
+                color = colors.textPrimary,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
     }
 }
 

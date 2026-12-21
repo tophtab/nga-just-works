@@ -60,4 +60,5 @@ data class TopicListChromeConfig(
     val removalTitle: String = "",
     val removalActionText: String = "",
     val emptyText: String = "暂无内容",
+    val swipeToDelete: Boolean = false,
 )

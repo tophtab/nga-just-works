@@ -103,6 +103,7 @@ class SearchActivity : BaseComposeActivity() {
         topAppBarData.optionMenuData = getOptionMenuData()
         topAppBarData.navigationIconAction = { finish() }
         topAppBarData.customTopBar = { SearchEditView() }
+        topAppBarData.elevation = 0.dp
         return topAppBarData
     }
 
@@ -252,10 +253,11 @@ class SearchActivity : BaseComposeActivity() {
     @Composable
     fun SearchHistoryItemView(text: String = "搜索记录", deleteMode: Boolean = false) {
         val colors = LocalClassicColors.current
+        val chipBackground = if (colors.isDark) Color(0xFF2B2B2B) else colors.rowAlternate
         Box(modifier = Modifier.padding(top = 4.dp, bottom = 4.dp, end = 4.dp)) {
             Row(
                 Modifier
-                    .background(colors.rowAlternate, shape = RoundedCornerShape(4.dp))
+                    .background(chipBackground, shape = RoundedCornerShape(4.dp))
                     .height(30.dp)
                     .clickable(onClick = { viewModel.query(text) })
                     .padding(all = 4.dp),
@@ -278,7 +280,7 @@ class SearchActivity : BaseComposeActivity() {
                         .size(14.dp)
                         .background(colors.textSecondary, shape = RoundedCornerShape(7.dp))
                         .clickable(onClick = { viewModel.deleteHistory(text) }),
-                    tint = colors.rowAlternate,
+                    tint = chipBackground,
                     imageVector = Icons.Default.Close,
                     contentDescription = "",
                 )

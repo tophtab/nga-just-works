@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.param.SignPostParam
 import java.net.URLEncoder
-import java.nio.charset.Charset
 
 /**
  * 签名修改任务（协程版，移除 RxJava2）。
@@ -36,7 +35,7 @@ class SignPostTask(
             "lite" to "js",
             "charset" to "gbk",
             "uid" to postParam.uid.orEmpty(),
-            "sign" to URLEncoder.encode(postParam.sign.orEmpty(), Charset.forName("GBK")),
+            "sign" to URLEncoder.encode(postParam.sign.orEmpty(), "GBK"),
         )
         var launchedJob: Job? = null
         launchedJob = scope.launch {

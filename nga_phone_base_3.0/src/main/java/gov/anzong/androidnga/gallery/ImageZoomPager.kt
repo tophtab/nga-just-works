@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
+import sp.phone.theme.ThemeManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -338,7 +340,11 @@ private fun ZoomableImagePage(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    if (ThemeManager.getInstance().isMiuixStyle()) {
+                        MiuixLoading()
+                    } else {
+                        CircularProgressIndicator(color = Color.White)
+                    }
                 }
             },
             error = {
@@ -348,7 +354,7 @@ private fun ZoomableImagePage(
                 ) {
                     Text(
                         text = "图片加载失败",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.White.copy(alpha = 0.72f),
                     )
                 }
             },

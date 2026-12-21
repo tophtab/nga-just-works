@@ -22,10 +22,14 @@ import java.util.concurrent.ConcurrentHashMap
 
 interface ArticleReaderEnvironment {
     fun isCompatEnabled(): Boolean
+    fun isWebViewFallbackEnabled(): Boolean = true
     fun accountFingerprint(): String
     fun captureAccount(): ArticleAccount
     fun currentOwner(): String?
     fun userAgent(): String
+    fun cookie(): String = ""
+    fun isBlacklisted(authorId: String): Boolean = false
+    fun toggleBlacklist(authorName: String?, authorId: String): Boolean = false
 }
 
 object DefaultArticleReaderEnvironment : ArticleReaderEnvironment {
@@ -34,11 +38,33 @@ object DefaultArticleReaderEnvironment : ArticleReaderEnvironment {
         false,
     )
 
+    override fun isWebViewFallbackEnabled(): Boolean = PreferenceUtils.getData(
+        ContextUtils.getString(gov.anzong.androidnga.common.R.string.pref_show_with_webview),
+        true,
+    )
+
     override fun accountFingerprint(): String = ArticleAccounts.fingerprint()
     override fun captureAccount(): ArticleAccount = ArticleAccounts.capture()
     override fun currentOwner(): String? = ArticleAccounts.currentOwner()
     override fun userAgent(): String = RetrofitHelper.getInstance().userAgent.orEmpty()
+    override fun cookie(): String = UserManagerImpl.getInstance().cookie
+
+    override fun isBlacklisted(authorId: String): Boolean =
+        authorId.isNotBlank() && UserManagerImpl.getInstance().checkBlackList(authorId)
+
+    override fun toggleBlacklist(authorName: String?, authorId: String): Boolean {
+        val manager = UserManagerImpl.getInstance()
+        return if (manager.checkBlackList(authorId)) {
+            manager.removeFromBlackList(authorId)
+            false
+        } else {
+            manager.addToBlackList(authorName.orEmpty(), authorId)
+            true
+        }
+    }
 }
+
+data class VoteOutcome(val message: String, val delta: Int)
 
 interface ArticlePageRepository {
     fun origin(): String = "https://bbs.nga.cn"
@@ -47,7 +73,7 @@ interface ArticlePageRepository {
         Result.failure(UnsupportedOperationException("Scoped page loading is not configured"))
 
     suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean>
-    suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<String>
+    suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
     suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData? = null): Result<Unit>
 }
 
@@ -86,7 +112,7 @@ class DefaultArticlePageRepository(
             }
         }
 
-    override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<String> =
+    override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome> =
         withContext(ioDispatcher) {
             suspendRunCatching {
                 val fields = mapOf(
@@ -99,7 +125,7 @@ class DefaultArticlePageRepository(
                 val payload = RetrofitHelper.getInstance().serviceKt.postString(headerMap = headers, fieldMap = fields)
                 val delta = LikeTask.decodeDelta(payload)
                 val message = runCatching { LikeTask.decodeResult(payload) }.getOrNull()?.trim()
-                if (delta != null && !message.isNullOrEmpty()) message
+                if (delta != null && !message.isNullOrEmpty()) VoteOutcome(message, delta)
                 else throw IllegalStateException(message?.ifEmpty { null } ?: "投票失败")
             }
         }

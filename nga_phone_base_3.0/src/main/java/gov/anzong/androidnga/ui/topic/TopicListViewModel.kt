@@ -96,13 +96,14 @@ class TopicListViewModel(
             hotCursor = 0
 
             val clearExisting = isBoardSwitch || sourceChanged
+            val isCache = paramSnapshot.loadCache
             _uiState.update { state ->
                 val effectiveItems = if (clearExisting) emptyList() else state.items
                 val initial = isBoardSwitch || effectiveItems.isEmpty()
                 state.copy(
                     items = effectiveItems,
                     isInitialLoading = initial,
-                    isRefreshing = !initial,
+                    isRefreshing = !initial && !isCache,
                     isAppending = false,
                     failedPage = 0,
                     errorMessage = null,
@@ -110,8 +111,8 @@ class TopicListViewModel(
                     nextPage = if (clearExisting) 1 else state.nextPage,
                     boardName = if (clearExisting) paramSnapshot.title else state.boardName,
                     subBoards = if (clearExisting) emptyList() else state.subBoards,
-                    isLocalSource = false,
-                    localEmptyText = null,
+                    isLocalSource = isCache,
+                    localEmptyText = if (isCache) CACHE_EMPTY_TEXT else null,
                 )
             }
 
@@ -284,12 +285,14 @@ class TopicListViewModel(
     private fun applyFirstPage(param: TopicListParam, rawPageInfo: TopicListInfo) {
         val pageInfo = if (param.twentyfour == 1) replaceHotRanking(rawPageInfo) else rawPageInfo
         val deduped = deduplicateItems(existing = emptyList(), incoming = pageInfo.threadPageList)
-        val hasNext = !param.loadCache &&
+        val isCache = param.loadCache
+        val hasNext = !isCache &&
             pageInfo.threadPageList.isNotEmpty() &&
             pageInfo.hasNextPage() &&
             pageInfo.hasMoreHotTopics()
 
         _uiState.update { state ->
+            val replacedExisting = state.items.isNotEmpty()
             state.copy(
                 items = deduped,
                 isInitialLoading = false,
@@ -301,8 +304,9 @@ class TopicListViewModel(
                 nextPage = 2,
                 boardName = pageInfo.name?.takeIf { it.isNotEmpty() } ?: param.title ?: state.boardName,
                 subBoards = pageInfo.subBoardList.toList(),
-                isLocalSource = false,
-                localEmptyText = null,
+                scrollToTopSignal = if (replacedExisting) state.scrollToTopSignal + 1 else state.scrollToTopSignal,
+                isLocalSource = isCache,
+                localEmptyText = if (isCache && deduped.isEmpty()) CACHE_EMPTY_TEXT else null,
             )
         }
     }
@@ -327,6 +331,7 @@ class TopicListViewModel(
     }
 
     private fun applyFailure(page: Int, rawMessage: String?) {
+        val isCache = currentParam?.loadCache == true
         val message = rawMessage?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_ERROR_MESSAGE
         _uiState.update { state ->
             state.copy(
@@ -335,6 +340,8 @@ class TopicListViewModel(
                 isAppending = false,
                 failedPage = page,
                 errorMessage = message,
+                isLocalSource = isCache || state.isLocalSource,
+                localEmptyText = if (isCache) CACHE_FAILED_TEXT else state.localEmptyText,
             )
         }
     }
@@ -457,5 +464,7 @@ class TopicListViewModel(
         internal const val HOT_PAGE_SIZE = 20
         private const val HOT_WINDOW_SECONDS = 86_400L
         private const val DEFAULT_ERROR_MESSAGE = "加载失败"
+        internal const val CACHE_EMPTY_TEXT = "还没有缓存的帖子"
+        internal const val CACHE_FAILED_TEXT = "读取本机缓存失败"
     }
 }

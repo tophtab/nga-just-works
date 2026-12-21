@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -359,12 +360,12 @@ class TopicPostViewModelTest {
         vm.closePanel()
         assertEquals(PostEditorPanel.None, vm.uiState.value.activePanel)
 
-        // togglePreview flips boolean.
-        assertFalse(vm.uiState.value.showPreview)
-        vm.togglePreview()
-        assertTrue(vm.uiState.value.showPreview)
-        vm.togglePreview()
-        assertFalse(vm.uiState.value.showPreview)
+        // toggleWysiwyg / setWysiwyg flips boolean (defaults to true).
+        assertTrue(vm.uiState.value.isWysiwyg)
+        vm.toggleWysiwyg()
+        assertFalse(vm.uiState.value.isWysiwyg)
+        vm.setWysiwyg(true)
+        assertTrue(vm.uiState.value.isWysiwyg)
 
         // setAnonymous.
         vm.setAnonymous(true)
@@ -379,6 +380,29 @@ class TopicPostViewModelTest {
         assertEquals(1, vm.uiState.value.selectedAccountIndex)
         vm.selectAccount(99)
         assertEquals(1, vm.uiState.value.selectedAccountIndex)
+    }
+
+    @Test
+    fun savedStateHandleRestoresDraftAcrossRecreation() = runVmTest { vmScope ->
+        val handle = SavedStateHandle()
+        val param = createParam(action = "new", fid = 7)
+        val first = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined, handle)
+        first.initialize(param, initialTitle = "旧标题", initialBody = "旧正文")
+        drain()
+        first.updateTitle("草稿标题")
+        first.updateBody(TextFieldValue("草稿正文", TextRange(2, 4)))
+        first.setAnonymous(true)
+        first.setWysiwyg(false)
+
+        val recreated = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined, handle)
+        recreated.initialize(param, initialTitle = "旧标题", initialBody = "旧正文")
+        drain()
+
+        assertEquals("草稿标题", recreated.uiState.value.title)
+        assertEquals("草稿正文", recreated.uiState.value.body.text)
+        assertEquals(TextRange(2, 4), recreated.uiState.value.body.selection)
+        assertTrue(recreated.uiState.value.isAnonymous)
+        assertFalse(recreated.uiState.value.isWysiwyg)
     }
 
     @Test

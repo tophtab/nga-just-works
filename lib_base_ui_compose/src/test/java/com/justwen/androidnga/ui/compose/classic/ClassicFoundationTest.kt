@@ -40,19 +40,21 @@ class ClassicFoundationTest {
     }
 
     @Test
-    fun edgeSwipeBackPolicyRequiresClassicThreeButtonNonRoot() {
-        assertTrue(
-            EdgeSwipeBackPolicy.shouldEnable(
-                isMiuixStyle = false,
-                nativeSplitTransition = false,
-                swipeBackEnabled = true,
-                isRootActivity = false,
-                hasNavigationButtons = true,
-            ),
-        )
+    fun edgeSwipeBackPolicyRequiresThreeButtonNonRootForBothAppearances() {
+        listOf(false, true).forEach { isMiuix ->
+            assertTrue(
+                EdgeSwipeBackPolicy.shouldEnable(
+                    isMiuixStyle = isMiuix,
+                    nativeSplitTransition = false,
+                    swipeBackEnabled = true,
+                    isRootActivity = false,
+                    hasNavigationButtons = true,
+                ),
+            )
+        }
         listOf(
-            EdgeSwipeBackPolicy.shouldEnable(true, false, true, false, true),
             EdgeSwipeBackPolicy.shouldEnable(false, true, true, false, true),
+            EdgeSwipeBackPolicy.shouldEnable(true, true, true, false, true),
             EdgeSwipeBackPolicy.shouldEnable(false, false, false, false, true),
             EdgeSwipeBackPolicy.shouldEnable(false, false, true, true, true),
             EdgeSwipeBackPolicy.shouldEnable(false, false, true, false, false),

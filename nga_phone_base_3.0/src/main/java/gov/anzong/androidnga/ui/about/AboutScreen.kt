@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -42,12 +40,9 @@ import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.aboutItemInteraction(item: AboutItem): Modifier = when {
-    item.onClick != null && item.onLongClick != null ->
-        combinedClickable(onClick = item.onClick, onLongClick = item.onLongClick)
+    item.onLongClick != null ->
+        combinedClickable(onClick = item.onClick ?: {}, onLongClick = item.onLongClick)
     item.onClick != null -> clickable(onClick = item.onClick)
-    item.onLongClick != null -> pointerInput(item.onLongClick) {
-        detectTapGestures(onLongPress = { item.onLongClick.invoke() })
-    }
     else -> this
 }
 

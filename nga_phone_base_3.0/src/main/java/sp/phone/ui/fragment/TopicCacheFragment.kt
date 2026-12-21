@@ -49,6 +49,8 @@ class TopicCacheFragment : TopicSearchFragment() {
 
     override fun initialLoadOnViewCreated(): Boolean = false
 
+    override fun onCreateTitle(): String = "我的缓存"
+
     override fun onResume() {
         super.onResume()
         val owner = currentCacheOwner()

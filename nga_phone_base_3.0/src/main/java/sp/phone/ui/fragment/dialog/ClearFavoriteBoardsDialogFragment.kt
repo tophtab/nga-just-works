@@ -2,10 +2,10 @@ package sp.phone.ui.fragment.dialog
 
 import android.app.Dialog
 import android.os.Bundle
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 
 /** Classic appearance keeps an M3 confirmation; no mutation happens while opening it. */
@@ -29,7 +29,7 @@ class ClearFavoriteBoardsDialogFragment : BaseDialogFragment() {
                 Text(
                     text = stringResource(R.string.board_tools_clear_confirmation),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = AlertDialogDefaults.textContentColor,
+                    color = LocalClassicColors.current.textPrimary,
                 )
             }
         }

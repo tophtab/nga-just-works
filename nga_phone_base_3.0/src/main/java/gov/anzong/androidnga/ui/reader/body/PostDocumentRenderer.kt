@@ -41,8 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -108,13 +111,6 @@ fun PostDocumentRenderer(
                 if (document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
                 if (document.comments.isNotEmpty()) CommentSection(document.comments)
                 if (showSignature && document.signature.isNotEmpty()) SignatureSection(document.signature)
-                document.clientTail?.takeIf { it.isNotBlank() }?.let { tail ->
-                    BasicText(
-                        text = tail,
-                        style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.78f).coerceAtLeast(11f).sp),
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
             }
         }
     }
@@ -168,7 +164,27 @@ private fun PostBlockNode(block: PostBlock, textAlign: TextAlign) {
         is PostBlock.VideoLink -> MediaCardView(block.provider?.takeIf { it.isNotBlank() } ?: "视频", block.title?.takeIf { it.isNotBlank() } ?: "打开视频链接", block.url) {
             env.callbacks.onVideoClick(block.url, block.title)
         }
+        is PostBlock.Notice -> NoticeBlockView(block)
         PostBlock.Divider -> PostHairline(tokens.dividerColor, Modifier.padding(vertical = 4.dp))
+    }
+}
+
+@Composable
+private fun NoticeBlockView(block: PostBlock.Notice) {
+    val tokens = LocalPostBodyEnv.current.tokens
+    val warningBorder = Color(0xFFB63F32)
+    val warningTitle = if (tokens.isDark) Color(0xFFEE8A9E) else Color(0xFFB63F32)
+    Column(
+        modifier = Modifier
+            .postCard(tokens, background = warningBorder.copy(alpha = if (tokens.isDark) 0.14f else 0.06f), borderColor = warningBorder)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BasicText(
+            text = block.title,
+            style = TextStyle(color = warningTitle, fontSize = (tokens.fontSizeSp * 0.88f).coerceAtLeast(12f).sp, fontWeight = FontWeight.Medium),
+        )
+        if (block.children.isNotEmpty()) PostBlockList(block.children)
     }
 }
 
@@ -260,31 +276,136 @@ private fun ListBlockView(block: PostBlock.ListBlock) {
     }
 }
 
+private data class PlacedTableCell(
+    val cell: gov.anzong.androidnga.core.ast.TableCell,
+    val row: Int,
+    val col: Int,
+    val rowSpan: Int,
+    val colSpan: Int,
+    val isHeader: Boolean,
+)
+
+private data class TableGridLayout(
+    val placedCells: List<PlacedTableCell>,
+    val rowCount: Int,
+    val colCount: Int,
+)
+
+private fun buildTableGrid(block: PostBlock.Table): TableGridLayout {
+    val occupied = HashSet<Long>()
+    fun key(r: Int, c: Int) = (r.toLong() shl 32) or (c.toLong() and 0xFFFFFFFFL)
+    val placed = mutableListOf<PlacedTableCell>()
+    var maxCols = 0
+    var maxRows = block.rows.size
+    block.rows.forEachIndexed { r, row ->
+        var c = 0
+        val isHeader = r == 0 && block.rows.size > 1
+        for (cell in row.cells) {
+            while (key(r, c) in occupied) c++
+            val colSpan = cell.colSpan.coerceIn(1, 24)
+            val rowSpan = cell.rowSpan.coerceIn(1, 24)
+            for (dr in 0 until rowSpan) {
+                for (dc in 0 until colSpan) {
+                    occupied.add(key(r + dr, c + dc))
+                }
+            }
+            placed.add(PlacedTableCell(cell, r, c, rowSpan, colSpan, isHeader))
+            maxCols = maxOf(maxCols, c + colSpan)
+            maxRows = maxOf(maxRows, r + rowSpan)
+            c += colSpan
+        }
+    }
+    return TableGridLayout(placed, maxRows, maxCols)
+}
+
 @Composable
 private fun TableBlockView(block: PostBlock.Table) {
     if (block.rows.isEmpty()) return
+    val grid = remember(block) { buildTableGrid(block) }
+    if (grid.placedCells.isEmpty() || grid.colCount == 0) return
     val tokens = LocalPostBodyEnv.current.tokens
+    val density = LocalDensity.current
     val shape = RoundedCornerShape((tokens.cornerRadiusDp - 2f).coerceAtLeast(6f).dp)
     val cellTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.9f).coerceAtLeast(12f)) }
+    val defaultColWidthPx = with(density) { 96.dp.roundToPx() }
+    val minColWidthPx = with(density) { 72.dp.roundToPx() }
+    val maxColWidthPx = with(density) { 260.dp.roundToPx() }
+    val borderPx = with(density) { 1.dp.roundToPx().coerceAtLeast(1) }
+
+    val colWidthsPx = remember(grid, defaultColWidthPx, minColWidthPx, maxColWidthPx) {
+        IntArray(grid.colCount) { defaultColWidthPx }.also { widths ->
+            for (item in grid.placedCells) {
+                val pct = item.cell.widthPercent ?: continue
+                if (item.colSpan == 1) {
+                    widths[item.col] = (pct * 3.2f * density.density).roundToInt().coerceIn(minColWidthPx, maxColWidthPx)
+                }
+            }
+        }
+    }
+
     WithTokens(cellTokens) {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Column(Modifier.clip(shape).border(BorderStroke(1.dp, tokens.tableBorderColor), shape)) {
-                block.rows.forEachIndexed { rowIndex, tableRow ->
-                    val isHeader = rowIndex == 0 && block.rows.size > 1
-                    Row(Modifier.height(IntrinsicSize.Min).background(if (isHeader) tokens.tableHeaderBackground else tokens.collapseBackground.copy(alpha = 0.25f))) {
-                        tableRow.cells.forEachIndexed { colIndex, cell ->
-                            val minWidth = when {
-                                cell.widthPercent != null -> (cell.widthPercent!! * 3.2f).coerceIn(72f, 260f).dp
-                                cell.colSpan > 1 -> (96 * cell.colSpan).coerceAtMost(320).dp
-                                else -> 96.dp
-                            }
-                            Box(Modifier.widthIn(min = minWidth, max = 280.dp).fillMaxHeight().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                                PostBlockList(cell.children)
-                            }
-                            if (colIndex < tableRow.cells.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.tableBorderColor))
+            Layout(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(tokens.tableBorderColor)
+                    .border(BorderStroke(1.dp, tokens.tableBorderColor), shape),
+                content = {
+                    for (item in grid.placedCells) {
+                        Box(
+                            modifier = Modifier
+                                .background(if (item.isHeader) tokens.tableHeaderBackground else tokens.collapseBackground)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            PostBlockList(item.cell.children)
                         }
                     }
-                    if (rowIndex < block.rows.lastIndex) PostHairline(tokens.tableBorderColor)
+                },
+            ) { measurables, _ ->
+                val colOffsets = IntArray(grid.colCount + 1)
+                for (c in 0 until grid.colCount) {
+                    colOffsets[c + 1] = colOffsets[c] + colWidthsPx[c] + borderPx
+                }
+                val totalWidth = (colOffsets[grid.colCount] - borderPx).coerceAtLeast(0)
+
+                val rowHeights = IntArray(grid.rowCount) { with(density) { 32.dp.roundToPx() } }
+                val firstPass = measurables.mapIndexed { idx, measurable ->
+                    val item = grid.placedCells[idx]
+                    val spanW = (colOffsets[item.col + item.colSpan] - colOffsets[item.col] - borderPx).coerceAtLeast(1)
+                    val placeable = measurable.measure(Constraints(minWidth = spanW, maxWidth = spanW))
+                    if (item.rowSpan == 1) {
+                        rowHeights[item.row] = maxOf(rowHeights[item.row], placeable.height)
+                    }
+                    placeable
+                }
+                for (idx in grid.placedCells.indices) {
+                    val item = grid.placedCells[idx]
+                    if (item.rowSpan > 1) {
+                        var existing = (item.rowSpan - 1) * borderPx
+                        for (r in item.row until item.row + item.rowSpan) existing += rowHeights[r]
+                        val needed = firstPass[idx].height - existing
+                        if (needed > 0) rowHeights[item.row + item.rowSpan - 1] += needed
+                    }
+                }
+                val rowOffsets = IntArray(grid.rowCount + 1)
+                for (r in 0 until grid.rowCount) {
+                    rowOffsets[r + 1] = rowOffsets[r] + rowHeights[r] + borderPx
+                }
+                val totalHeight = (rowOffsets[grid.rowCount] - borderPx).coerceAtLeast(0)
+
+                val finalPlaceables = measurables.mapIndexed { idx, measurable ->
+                    val item = grid.placedCells[idx]
+                    val spanW = (colOffsets[item.col + item.colSpan] - colOffsets[item.col] - borderPx).coerceAtLeast(1)
+                    val spanH = (rowOffsets[item.row + item.rowSpan] - rowOffsets[item.row] - borderPx).coerceAtLeast(1)
+                    val p = firstPass[idx]
+                    if (p.height == spanH && p.width == spanW) p
+                    else measurable.measure(Constraints.fixed(spanW, spanH))
+                }
+                layout(totalWidth, totalHeight) {
+                    finalPlaceables.forEachIndexed { idx, placeable ->
+                        val item = grid.placedCells[idx]
+                        placeable.placeRelative(colOffsets[item.col], rowOffsets[item.row])
+                    }
                 }
             }
         }
@@ -443,15 +564,13 @@ private fun VoteBlockView(block: PostBlock.Vote) {
                 }
             }
         }
-        if (block.options.isNotEmpty()) {
-            Box(
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .background(if (selected.isNotEmpty()) tokens.accentColor else tokens.dividerColor)
-                    .clickable(enabled = selected.isNotEmpty()) { env.callbacks.onVoteSubmit(block.voteId, selected.toList()) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                BasicText("提交投票", style = TextStyle(color = if (selected.isNotEmpty()) Color.White else tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-            }
+        Box(
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                .background(tokens.accentColor)
+                .clickable { env.callbacks.onVoteSubmit(block.voteId, selected.toList()) }
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+        ) {
+            BasicText("参与投票/投注", style = TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium))
         }
     }
 }
@@ -474,6 +593,9 @@ private fun MediaCardView(badge: String, title: String, subtitle: String, onClic
     }
 }
 
+private val AUDIO_EXTENSIONS = setOf("mp3", "wav", "aac", "ogg", "m4a", "flac")
+private val VIDEO_EXTENSIONS = setOf("mp4", "webm", "mkv", "mov")
+
 @Composable
 private fun AttachmentSection(attachments: List<AttachmentItem>) {
     val env = LocalPostBodyEnv.current
@@ -481,10 +603,16 @@ private fun AttachmentSection(attachments: List<AttachmentItem>) {
     Column(Modifier.postCard(tokens).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicText("附件 (${attachments.size})", style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp, fontWeight = FontWeight.SemiBold))
         for (item in attachments) {
-            if (item.isImage) {
-                ImageBlockView(PostBlock.ImageBlock(item.url, item.fullUrl, item.name.takeIf { it.isNotBlank() }))
-            } else {
-                Row(
+            val ext = item.name.substringAfterLast('.', "").lowercase()
+            when {
+                item.isImage -> CollapsibleImageAttachment(item)
+                ext in AUDIO_EXTENSIONS -> MediaCardView("音频附件", item.name.ifBlank { "播放音频" }, item.fullUrl) {
+                    env.callbacks.onAudioClick(item.fullUrl, item.name)
+                }
+                ext in VIDEO_EXTENSIONS -> MediaCardView("视频附件", item.name.ifBlank { "播放视频" }, item.fullUrl) {
+                    env.callbacks.onVideoClick(item.fullUrl, item.name)
+                }
+                else -> Row(
                     modifier = Modifier.postCard(tokens, background = tokens.quoteBackground, borderColor = null, radiusDp = 8f)
                         .clickable { env.callbacks.onAttachmentClick(item) }.padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -499,13 +627,49 @@ private fun AttachmentSection(attachments: List<AttachmentItem>) {
 }
 
 @Composable
+private fun CollapsibleImageAttachment(item: AttachmentItem) {
+    val env = LocalPostBodyEnv.current
+    val tokens = env.tokens
+    var expanded by rememberSaveable(item.fullUrl) { mutableStateOf(false) }
+    val targetList = remember(item.fullUrl, env.allImages) {
+        if (env.allImages.contains(item.fullUrl)) env.allImages else listOf(item.fullUrl)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .postCard(tokens, background = tokens.quoteBackground, borderColor = null, radiusDp = 8f)
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = "${if (expanded) "▾ 隐藏附件" else "▸ 点击显示附件"}${item.name.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
+                style = TextStyle(color = tokens.accentColor, fontSize = (tokens.fontSizeSp * 0.88f).sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            BasicText(
+                text = "大图",
+                style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp),
+                modifier = Modifier.clickable { env.callbacks.onImageClick(item.fullUrl, targetList) },
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            ImageBlockView(PostBlock.ImageBlock(item.url, item.fullUrl, caption = null))
+        }
+    }
+}
+
+@Composable
 private fun CommentSection(comments: List<CommentItem>) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
     val commentTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.88f).coerceAtLeast(12f)) }
     val context = LocalContext.current
     Column(Modifier.postCard(tokens, background = tokens.quoteBackground, borderColor = null).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText("评论 (${comments.size})", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+        BasicText("贴条 (${comments.size})", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
         WithTokens(commentTokens) {
             comments.forEachIndexed { idx, comment ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

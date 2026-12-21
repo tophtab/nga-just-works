@@ -511,7 +511,7 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
     val colors = MiuixTheme.colorScheme
     val summaryColor = colors.onSurfaceVariantSummary
     val title = row.styledTitle(summaryColor, colors.primary)
-    val titleFontSize = with(LocalDensity.current) { titleSizeSp.dp.toSp() }
+    val titleFontSize = titleSizeSp.sp
     var titleLayout by remember(title, titleSizeSp) { mutableStateOf<TextLayoutResult?>(null) }
     Column(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),

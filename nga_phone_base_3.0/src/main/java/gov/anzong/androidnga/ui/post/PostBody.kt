@@ -10,9 +10,9 @@ import java.util.regex.Pattern
 
 /**
  * Editable UTF-16 text plus matched BBCode mark ranges.
- * Only matched forum tags are projected out of the displayed text so source round-tripping stays lossless.
+ * Only matched forum tags are projected out of displayed text so source round-tripping stays lossless.
  */
-class ClassicPostBody {
+class PostBody {
     private val text = StringBuilder()
     private val marks = ArrayList<Mark>()
     private val typing = ArrayList<Mark>()
@@ -209,9 +209,11 @@ class ClassicPostBody {
         private val COLOR_ARG = Regex("=(?:[a-zA-Z]+|#[0-9a-fA-F]{6})")
         private val REPLY_PREFIX = Regex("(?i)(?:回复|回应|Reply\\s+to)\\s*")
         private val REPLY_CAPTION = Regex("(?i)回复|Reply")
+        private val NON_INHERITED_KINDS = setOf("quote", "collapse", "url", "pid", "tid", "uid")
 
-        fun parse(source: String): ClassicPostBody {
-            val body = ClassicPostBody()
+        /** Hide matched empty metadata only for Miuix projection; retain its source atoms losslessly. */
+        fun parse(source: String, hideEmptyMetadata: Boolean = false): PostBody {
+            val body = PostBody()
             val matcher = TOKEN.matcher(source)
             val stack = ArrayList<Mark>()
             val pairs = TreeMap<Int, Mark>()
@@ -226,7 +228,9 @@ class ClassicPostBody {
                         val endTag = "[/$kind]"
                         while (matcher.find()) {
                             if (!matcher.group().equals(endTag, ignoreCase = true)) continue
-                            if (kind == "img" || kind == "code" || arg == null || !ID_ARG.matches(arg) || matcher.start() == inside) {
+                            if (kind == "img" || kind == "code" || arg == null || !ID_ARG.matches(arg) ||
+                                (matcher.start() == inside && !hideEmptyMetadata)
+                            ) {
                                 break
                             }
                             if (kind == "pid" && stack.isNotEmpty()) {
@@ -287,8 +291,6 @@ class ClassicPostBody {
         private fun inherits(m: Mark, at: Int): Boolean =
             m.start < at && (m.end > at || (m.end == at && m.kind !in NON_INHERITED_KINDS))
 
-        private val NON_INHERITED_KINDS = setOf("quote", "collapse", "url", "pid", "tid", "uid")
-
         private fun setStyle(ranges: MutableList<Mark>, style: Mark, cursor: Boolean) {
             var remove = false
             val outside = ArrayList<Mark>()
@@ -313,33 +315,61 @@ class ClassicPostBody {
     }
 }
 
-data class ClassicInlineMediaToken(
+data class InlineMediaToken(
     val start: Int,
     val end: Int,
     val source: String,
     val resource: String,
     val isImage: Boolean,
+    val isLocalPreview: Boolean = false,
+    val emoticonAssetPath: String? = null,
 )
 
-object ClassicInlineMediaSource {
+object InlineMediaSource {
     private val TOKEN = Pattern.compile(
         "\\[s:([^:\\[\\]\\s]+):([^\\[\\]\\r\\n]+)]|\\[img]([^\\[\\]]+)\\[/img]",
         Pattern.CASE_INSENSITIVE,
     )
 
-    fun parse(source: String, attachmentsPrefix: String = NgaImageHost.attachmentsPrefix()): List<ClassicInlineMediaToken> {
-        val result = ArrayList<ClassicInlineMediaToken>()
+    fun parse(
+        source: String,
+        attachmentsPrefix: String = NgaImageHost.attachmentsPrefix(),
+        localPreviews: Map<String, String> = emptyMap(),
+    ): List<InlineMediaToken> {
+        val result = ArrayList<InlineMediaToken>()
         val matcher = TOKEN.matcher(source)
         while (matcher.find()) {
             val isImage = matcher.group(3) != null
-            val resource = if (isImage) {
-                resolveImageUrl(matcher.group(3)?.trim().orEmpty(), attachmentsPrefix)
+            if (isImage) {
+                val rawImg = matcher.group(3)?.trim().orEmpty()
+                val local = lookupLocalPreview(rawImg, attachmentsPrefix, localPreviews)
+                val resource = local ?: resolveImageUrl(rawImg, attachmentsPrefix)
+                if (resource != null) {
+                    result.add(
+                        InlineMediaToken(
+                            start = matcher.start(),
+                            end = matcher.end(),
+                            source = matcher.group(),
+                            resource = resource,
+                            isImage = true,
+                            isLocalPreview = local != null,
+                        ),
+                    )
+                }
             } else {
                 val asset = EmoticonUtils.resolveAssetPath(matcher.group(1), matcher.group(2))
-                asset?.let { "file:///android_asset/$it" }
-            }
-            if (resource != null) {
-                result.add(ClassicInlineMediaToken(matcher.start(), matcher.end(), matcher.group(), resource, isImage))
+                if (asset != null) {
+                    result.add(
+                        InlineMediaToken(
+                            start = matcher.start(),
+                            end = matcher.end(),
+                            source = matcher.group(),
+                            resource = "file:///android_asset/$asset",
+                            isImage = false,
+                            emoticonAssetPath = asset,
+                        ),
+                    )
+                }
             }
         }
         return result
@@ -355,6 +385,15 @@ object ClassicInlineMediaSource {
             }
         }
         return if (start <= end) intArrayOf(low, high) else intArrayOf(high, low)
+    }
+
+    private fun lookupLocalPreview(raw: String, prefix: String, localPreviews: Map<String, String>): String? {
+        if (localPreviews.isEmpty() || raw.isEmpty()) return null
+        localPreviews[raw]?.let { return it }
+        val normalized = resolveImageUrl(raw, prefix)
+        if (normalized != null) localPreviews[normalized]?.let { return it }
+        val withoutDot = raw.removePrefix("./")
+        return localPreviews[withoutDot] ?: localPreviews["./$withoutDot"]
     }
 
     private fun resolveImageUrl(raw: String, prefix: String): String? {

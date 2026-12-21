@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import sp.phone.common.ApiConstants
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.TopicHistoryManager
+import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.thread.ArticleNavigation
 import sp.phone.param.ParamKey
@@ -48,12 +49,14 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     private var fabScrollController: FabScrollController? = null
     private var fabScrollPreferenceBinding: FabScrollPreferenceBinding? = null
+    private var observedActiveUid: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         @Suppress("DEPRECATION")
         setHasOptionsMenu(true)
         @Suppress("DEPRECATION")
         mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
+        observedActiveUid = UserManagerImpl.getInstance().userId
         super.onCreate(savedInstanceState)
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]
         configFlow.update {
@@ -181,6 +184,18 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
             !viewModel.uiState.value.isPageLoading
         ) {
             viewModel.loadPage(1, param)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val currentUid = UserManagerImpl.getInstance().userId
+        val param = mRequestParam
+        if (observedActiveUid != currentUid) {
+            observedActiveUid = currentUid
+            if (param != null && !param.loadCache && viewModel.requestParam != null) {
+                viewModel.loadPage(1, param)
+            }
         }
     }
 

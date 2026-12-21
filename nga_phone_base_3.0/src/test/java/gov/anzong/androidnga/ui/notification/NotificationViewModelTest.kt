@@ -39,15 +39,17 @@ class NotificationViewModelTest {
         }
     }
 
-    private fun reply(pid: String, unread: Boolean = false) =
+    private fun reply(pid: String, unread: Boolean = false, uid: String = "uid-$pid") =
         RecentReplyInfo(ApiConstants.NGA_NOTIFICATION_TYPE_TOPIC_REPLY, "User$pid", "Topic $pid", pid, "100").apply {
             timeStamp = "1700000000"
             isUnread = unread
+            userId = uid
         }
 
     private fun withVm(
         source: RecentNotificationDataSource,
         initialUnreadPids: Set<String> = emptySet(),
+        avatarUrlResolver: (String?) -> String = { uid -> if (uid.isNullOrBlank()) "" else "https://img.test/$uid.png" },
         block: (NotificationViewModel, CoroutineScope) -> Unit,
     ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -57,6 +59,7 @@ class NotificationViewModelTest {
                 initialUnreadPids = initialUnreadPids,
                 workDispatcher = Dispatchers.Unconfined,
                 timeFormatter = { "T:$it" },
+                avatarUrlResolver = avatarUrlResolver,
                 scopeOverride = scope,
             )
             block(vm, scope)
@@ -73,6 +76,8 @@ class NotificationViewModelTest {
             assertFalse(state.isInitialLoading)
             assertEquals(listOf("2", "1"), state.items.map { it.pidStr })
             assertEquals(listOf(true, false), state.items.map { it.isUnread })
+            assertEquals(listOf("uid-2", "uid-1"), state.items.map { it.userId })
+            assertEquals(listOf("https://img.test/uid-2.png", "https://img.test/uid-1.png"), state.items.map { it.avatarUrl })
             assertEquals("T:1700000000", state.items[0].timeText)
         }
     }

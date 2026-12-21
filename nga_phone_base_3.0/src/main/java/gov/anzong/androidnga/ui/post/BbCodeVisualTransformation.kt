@@ -167,8 +167,9 @@ object BbCodeFormatInserter {
         } else {
             val selected = text.substring(start, end)
             val newText = text.substring(0, start) + openTag + selected + closeTag + text.substring(end)
-            val cursor = start + openTag.length + selected.length + closeTag.length
-            value.copy(text = newText, selection = TextRange(cursor), composition = null)
+            val innerStart = start + openTag.length
+            val innerEnd = innerStart + selected.length
+            value.copy(text = newText, selection = TextRange(innerStart, innerEnd), composition = null)
         }
     }
 

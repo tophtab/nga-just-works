@@ -5,10 +5,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.BuildConfig
 import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.R
@@ -91,7 +91,7 @@ open class VersionUpgradeDialogFragment : BaseDialogFragment() {
                     Text(
                         text = tip,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AlertDialogDefaults.textContentColor,
+                        color = LocalClassicColors.current.textPrimary,
                     )
                 }
             }

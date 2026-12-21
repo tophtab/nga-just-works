@@ -104,7 +104,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             setTranslucent(false)
         }
         if (isMiuixStyle && !mNativeSplitTransition && this !is MainActivity) {
-            MiuixTransitions.apply(this, true)
+            MiuixTransitions.apply(this, mEdgeSwipeBackHelper == null)
         }
 
         try {

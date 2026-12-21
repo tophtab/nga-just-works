@@ -13,6 +13,13 @@ import sp.phone.param.ArticleListParam
 fun bodyFontSizeFromZoom(webViewTextZoom: Int): Float =
     (24f * (webViewTextZoom.coerceAtLeast(1) / 100f)).coerceIn(12f, 32f)
 
+data class ArticleScrollAnchor(
+    val page: Int,
+    val pid: Int = 0,
+    val floor: Int? = null,
+    val token: Long = 0L,
+)
+
 data class ArticleFloorItem(
     val row: ThreadRowInfo,
     val lou: Int,
@@ -25,8 +32,11 @@ data class ArticleFloorItem(
     val postDate: String,
     val floorLabel: String,
     val score: Int,
+    val voteState: Int = 0,
     val deviceSummary: String,
     val avatarUrl: String?,
+    val authorLocation: String? = null,
+    val isInBlackList: Boolean = false,
     val document: PostDocument,
     val allImageUrls: List<String>,
     val isSignatureVisible: Boolean,
@@ -66,7 +76,9 @@ data class ArticleReaderUiState(
     val isAuthorOnly: Boolean = false,
     val targetPid: Int = 0,
     val highlightPid: Int = 0,
+    val pendingAnchor: ArticleScrollAnchor? = null,
     val isSingleReplyMode: Boolean = false,
+    val isDark: Boolean = false,
     val fontSizeSp: Float = bodyFontSizeFromZoom(Constants.WEBVIEW_DEFAULT_TEXT_ZOOM),
     val webViewTextZoom: Int = Constants.WEBVIEW_DEFAULT_TEXT_ZOOM,
     val avatarSizePx: Int = Constants.AVATAR_SIZE_DEFAULT,
@@ -97,4 +109,6 @@ sealed interface ArticleReaderEvent {
         val action: String,
         val prefix: String? = null,
     ) : ArticleReaderEvent
+
+    data class FallbackToWebView(val url: String) : ArticleReaderEvent
 }

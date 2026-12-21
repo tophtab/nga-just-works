@@ -6,10 +6,7 @@ import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.post.PostAccountChoiceSession
@@ -35,7 +33,6 @@ import kotlinx.coroutines.launch
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.function.IntConsumer
 
 class PostActivity : BaseActivity() {
@@ -45,6 +42,7 @@ class PostActivity : BaseActivity() {
     private var initialTitle: String = ""
     private var initialBody: String = ""
     private var showDiscardDialog by mutableStateOf(false)
+    private var closePanelRestoreImeTick by mutableStateOf(0)
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -94,6 +92,7 @@ class PostActivity : BaseActivity() {
             val uiState by viewModel.uiState.collectAsState()
             TopicPostScreen(
                 state = uiState,
+                restoreImeTick = closePanelRestoreImeTick,
                 onBack = ::handleBackNavigation,
                 onSubmit = { viewModel.submitPost() },
                 onTitleChange = viewModel::updateTitle,
@@ -103,12 +102,10 @@ class PostActivity : BaseActivity() {
                 onSelectCategory = viewModel::prependTitle,
                 onRetryCategories = { viewModel.loadCategories(force = true) },
                 onToggleAnonymous = { enabled ->
-                    if (enabled) {
-                        ToastUtils.info(ANONYMOUS_WARNING_TEXT)
-                    }
+                    if (enabled) ToastUtils.info(ANONYMOUS_WARNING_TEXT)
                     viewModel.setAnonymous(enabled)
                 },
-                onTogglePreview = viewModel::togglePreview,
+                onToggleWysiwyg = viewModel::setWysiwyg,
                 onTogglePanel = viewModel::togglePanel,
                 onClosePanel = viewModel::closePanel,
                 onSelectAccount = ::selectAccount,
@@ -117,16 +114,15 @@ class PostActivity : BaseActivity() {
                     viewModel.insertSnippet(TopicPostViewModel.formatImageTag(attachment.url))
                 },
             )
-            if (showDiscardDialog) {
-                DiscardDraftDialog(
-                    isMiuixStyle = uiState.isMiuixStyle,
-                    onDismiss = { showDiscardDialog = false },
-                    onConfirmDiscard = {
-                        showDiscardDialog = false
-                        finishWithBackNavigation()
-                    },
-                )
-            }
+            DiscardDraftDialog(
+                show = showDiscardDialog,
+                isMiuixStyle = uiState.isMiuixStyle,
+                onDismiss = { showDiscardDialog = false },
+                onConfirmDiscard = {
+                    showDiscardDialog = false
+                    finishWithBackNavigation()
+                },
+            )
         }
     }
 
@@ -138,16 +134,13 @@ class PostActivity : BaseActivity() {
                 viewModel.events.collect { event ->
                     when (event) {
                         is TopicPostEvent.PostSucceeded -> {
-                            if (event.message.isNotBlank()) {
-                                ToastUtils.success(event.message)
-                            }
+                            if (event.message.isNotBlank()) ToastUtils.success(event.message)
                             val replyTid = event.replyRefreshTid
                             if (replyTid != null && replyTid > 0) {
-                                val resultIntent = Intent().putExtra(
-                                    PostParam.EXTRA_REPLY_REFRESH_TID,
-                                    replyTid,
+                                setResult(
+                                    Activity.RESULT_OK,
+                                    Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID, replyTid),
                                 )
-                                setResult(Activity.RESULT_OK, resultIntent)
                             } else {
                                 setResult(Activity.RESULT_OK)
                             }
@@ -155,16 +148,10 @@ class PostActivity : BaseActivity() {
                         }
 
                         is TopicPostEvent.ShowMessage -> {
-                            if (event.isError) {
-                                ToastUtils.error(event.message)
-                            } else {
-                                ToastUtils.info(event.message)
-                            }
+                            if (event.isError) ToastUtils.error(event.message) else ToastUtils.info(event.message)
                         }
 
-                        is TopicPostEvent.UploadFailed -> {
-                            ToastUtils.error(event.message)
-                        }
+                        is TopicPostEvent.UploadFailed -> ToastUtils.error(event.message)
                     }
                 }
             }
@@ -179,10 +166,7 @@ class PostActivity : BaseActivity() {
         val state = viewModel.uiState.value
         if (state.activePanel != PostEditorPanel.None) {
             viewModel.closePanel()
-            return
-        }
-        if (state.showPreview) {
-            viewModel.togglePreview()
+            closePanelRestoreImeTick++
             return
         }
         if (hasUnsavedChanges()) {
@@ -211,13 +195,9 @@ class PostActivity : BaseActivity() {
             index,
             IntConsumer { chosen ->
                 val changed = chosen != manager.activeUserIndex
-                if (changed) {
-                    manager.setActiveUser(chosen)
-                }
+                if (changed) manager.setActiveUser(chosen)
                 viewModel.selectAccount(chosen)
-                if (changed) {
-                    viewModel.preparePost()
-                }
+                if (changed) viewModel.preparePost()
             },
         )
     }
@@ -233,11 +213,7 @@ class PostActivity : BaseActivity() {
                 avatarUrl = user.avatarUrl,
             )
         }
-        val selectedIndex = if (items.isEmpty()) {
-            0
-        } else {
-            manager.activeUserIndex.coerceIn(0, items.lastIndex)
-        }
+        val selectedIndex = if (items.isEmpty()) 0 else manager.activeUserIndex.coerceIn(0, items.lastIndex)
         return items to selectedIndex
     }
 
@@ -277,33 +253,25 @@ class PostActivity : BaseActivity() {
 
 @Composable
 private fun DiscardDraftDialog(
+    show: Boolean,
     isMiuixStyle: Boolean,
     onDismiss: () -> Unit,
     onConfirmDiscard: () -> Unit,
 ) {
     if (isMiuixStyle) {
         NgaMiuixTheme {
-            val scheme = MiuixTheme.colorScheme
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                containerColor = scheme.surfaceContainer,
-                titleContentColor = scheme.onSurface,
-                textContentColor = scheme.onSurfaceVariantSummary,
-                title = { Text(text = "放弃编辑？") },
-                text = { Text(text = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？") },
-                confirmButton = {
-                    TextButton(onClick = onConfirmDiscard) {
-                        Text(text = "放弃", color = scheme.primary)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(text = "继续编辑", color = scheme.onSurfaceVariantSummary)
-                    }
-                },
+            MiuixConfirmationDialog(
+                show = show,
+                title = "放弃编辑？",
+                message = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？",
+                confirmText = "放弃",
+                cancelText = "继续编辑",
+                onConfirm = onConfirmDiscard,
+                onNegative = onDismiss,
+                onCancel = onDismiss,
             )
         }
-    } else {
+    } else if (show) {
         ClassicTheme {
             val colors = LocalClassicColors.current
             ClassicAlertDialog(

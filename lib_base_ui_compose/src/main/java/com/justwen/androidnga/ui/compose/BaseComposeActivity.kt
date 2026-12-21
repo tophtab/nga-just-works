@@ -77,24 +77,24 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
+        ServiceRegistry.getOrNull<IThemeManagerService>()?.getTheme()?.takeIf { it != 0 }?.let(::setTheme)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         PredictiveBack.install(this)
+        edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+            activity = this,
+            isMiuixStyle = isMiuixStyle,
+            swipeBackEnabled = enableClassicSwipeBack,
+        )
         if (isMiuixStyle) {
-            MiuixTransitions.apply(this)
-        } else {
-            edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
-                activity = this,
-                isMiuixStyle = false,
-                swipeBackEnabled = enableClassicSwipeBack,
-            )
+            MiuixTransitions.apply(this, edgeSwipeBackHelper == null)
         }
         buildContentView()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        edgeSwipeBackHelper?.onPostCreate(resolveClassicContainerArgb())
+        edgeSwipeBackHelper?.onPostCreate(resolveContainerBackgroundArgb())
     }
 
     override fun onResume() {
@@ -103,15 +103,17 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
             recreate()
             return
         }
-        if (!isMiuixStyle) {
-            edgeSwipeBackHelper?.setContentBackgroundColor(resolveClassicContainerArgb())
-        }
+        edgeSwipeBackHelper?.setContentBackgroundColor(resolveContainerBackgroundArgb())
     }
 
-    private fun resolveClassicContainerArgb(): Int {
+    private fun resolveContainerBackgroundArgb(): Int {
         val tm = ServiceRegistry.getOrNull<IThemeManagerService>()
+        val isDark = tm?.isNightMode() == true
+        if (isMiuixStyle) {
+            return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+        }
         val colors = classicColorsFor(
-            darkTheme = tm?.isNightMode() == true,
+            darkTheme = isDark,
             themeIndex = tm?.getThemeIndex() ?: 2,
         )
         return classicContainerColor(colors).toArgb()

@@ -388,4 +388,58 @@ class ForumAstParserTest {
         assertEquals(1, deepDoc.blocks.size)
         assertTrue(deepDoc.blocks[0] is PostBlock.Quote)
     }
+
+    @Test
+    fun parsesNgaExtensionsTablesHiddenBlacklistedAndCommentHeaders() {
+        // Blacklist & empty/hidden post placeholders
+        val blacklisted = ForumAstParser.buildFromHtmlData(
+            rawContent = "secret",
+            htmlData = HtmlData("secret").apply { isInBackList = true },
+        )
+        val blacklistText = (blacklisted.blocks.single() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Styled>().single().children
+            .filterIsInstance<PostInline.Text>().single().text
+        assertEquals("[屏蔽]", blacklistText)
+
+        val hidden = ForumAstParser.buildFromHtmlData(rawContent = "", htmlData = HtmlData(""))
+        val hiddenText = (hidden.blocks.single() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Styled>().single().children
+            .filterIsInstance<PostInline.Text>().single().text
+        assertEquals("[隐藏]", hiddenText)
+
+        // Floor subject, lessernuke, numeric emoticon [s:1], [item]/[hip], standalone Reply to, NGA td attrs, game score, comment header strip
+        val raw = """
+            [b]Reply to [pid=100,200,1]Reply[/pid] Post by [uid=9]Alice[/uid] (2026-01-01 10:00)[/b]
+            [lessernuke]核弹处罚[/lessernuke]
+            [s:1] [item=123]神装[/item] [hip]装备[/hip]
+            [table][tr][td colspan2 width30]左[/td][td rowspan2]右[/td][/tr][/table]
+            [randomblock]评分：${'$'}votedata_voteavgvalue (${'$'}votedata_usernum人)[/randomblock]
+        """.trimIndent()
+        val htmlData = HtmlData(raw).apply {
+            subject = "回复副标题"
+            vote = "1~总评~_1~10,85~type~2~max~10"
+            commentList = listOf(
+                CommentData().apply {
+                    author = "C1"
+                    content = "[b]Reply to [pid=1,2,1]Reply[/pid] Post by [uid=3]Bob[/uid] (2026-01-01 09:00)[/b]<br/>贴条正文"
+                },
+            )
+        }
+        val doc = ForumAstParser.buildFromHtmlData(rawContent = raw, htmlData = htmlData)
+
+        assertTrue(doc.blocks.first() is PostBlock.Heading)
+        assertTrue(doc.blocks.any { it is PostBlock.Quote && it.header?.pid == "100" && it.header?.author == "Alice" })
+        val table = doc.blocks.filterIsInstance<PostBlock.Table>().single()
+        assertEquals(2, table.rows.single().cells[0].colSpan)
+        assertEquals(30, table.rows.single().cells[0].widthPercent)
+        assertEquals(2, table.rows.single().cells[1].rowSpan)
+        val allParagraphText = doc.blocks.filterIsInstance<PostBlock.Paragraph>()
+            .flatMap { it.inlines }.filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertTrue(allParagraphText.contains("8.5"))
+        assertTrue(allParagraphText.contains("10人"))
+        val commentText = (doc.comments.single().blocks.single() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertFalse(commentText.contains("Reply to"))
+        assertTrue(commentText.contains("贴条正文"))
+    }
 }

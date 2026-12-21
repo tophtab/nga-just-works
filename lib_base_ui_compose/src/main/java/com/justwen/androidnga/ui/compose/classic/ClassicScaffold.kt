@@ -8,7 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +61,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -90,7 +94,7 @@ fun Drawable.toOpaqueIconBitmap(sizePx: Int): ImageBitmap {
 
 @Composable
 fun ClassicSystemBarsEffect(
-    statusBarColor: Color = LocalClassicColors.current.primaryDark,
+    statusBarColor: Color = LocalClassicColors.current.primary,
     navigationBarColor: Color = LocalClassicColors.current.rowPrimary,
     darkTheme: Boolean = LocalClassicColors.current.isDark,
 ) {
@@ -185,13 +189,30 @@ fun ClassicOptionActionMenu(optionActions: List<OptionMenuData>? = null) {
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         showItems.forEach { item ->
-            val iconRes = item.icon ?: return@forEach
-            IconButton(onClick = item.action) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = item.title,
-                    tint = Color.White,
-                )
+            val iconRes = item.icon
+            if (iconRes != null) {
+                IconButton(onClick = item.action) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = item.title,
+                        tint = Color.White,
+                    )
+                }
+            } else if (!item.title.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable(onClick = item.action)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = item.title.orEmpty(),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
         if (hideItems.isNotEmpty()) {
@@ -236,7 +257,7 @@ fun ClassicOptionActionMenu(optionActions: List<OptionMenuData>? = null) {
 fun ClassicTopAppBarEx(
     topAppBarData: TopAppBarData,
     containerColor: Color = LocalClassicColors.current.primary,
-    elevation: Dp = 4.dp,
+    elevation: Dp = topAppBarData.elevation,
 ) {
     ClassicTopAppBar(
         containerColor = containerColor,
@@ -287,25 +308,33 @@ fun ClassicFab(
     val interactionSource = remember { MutableInteractionSource() }
 
     val gestureModifier = if (onLongPressRepeat != null) {
-        Modifier.pointerInput(repeatIntervalMs) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                var triggeredLongPress = false
-                val repeatJob = scope.launch {
-                    delay(repeatIntervalMs)
-                    while (true) {
-                        triggeredLongPress = true
-                        currentLongPress?.invoke()
+        Modifier
+            .semantics { role = Role.Button }
+            .indication(interactionSource, ripple(bounded = true, color = Color.White))
+            .pointerInput(repeatIntervalMs) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = PressInteraction.Press(down.position)
+                    interactionSource.tryEmit(press)
+                    var triggeredLongPress = false
+                    val repeatJob = scope.launch {
                         delay(repeatIntervalMs)
+                        while (true) {
+                            triggeredLongPress = true
+                            currentLongPress?.invoke()
+                            delay(repeatIntervalMs)
+                        }
+                    }
+                    val up = waitForUpOrCancellation()
+                    repeatJob.cancel()
+                    if (up != null) {
+                        interactionSource.tryEmit(PressInteraction.Release(press))
+                        if (!triggeredLongPress) currentClick()
+                    } else {
+                        interactionSource.tryEmit(PressInteraction.Cancel(press))
                     }
                 }
-                val up = waitForUpOrCancellation()
-                repeatJob.cancel()
-                if (up != null && !triggeredLongPress) {
-                    currentClick()
-                }
             }
-        }
     } else {
         Modifier.clickable(
             interactionSource = interactionSource,
@@ -333,12 +362,13 @@ fun ClassicScaffold(
     topAppBarData: TopAppBarData = TopAppBarData("App"),
     fabClick: (() -> Unit)? = null,
     containerColor: Color = LocalClassicColors.current.rowPrimary,
+    consumeNavigationBarPadding: Boolean = true,
     appContent: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalClassicColors.current
     ClassicSystemBarsEffect(
-        statusBarColor = colors.primaryDark,
-        navigationBarColor = containerColor,
+        statusBarColor = colors.primary,
+        navigationBarColor = if (consumeNavigationBarPadding) containerColor else Color.Transparent,
         darkTheme = colors.isDark,
     )
     Scaffold(
@@ -358,7 +388,7 @@ fun ClassicScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding(),
+                .then(if (consumeNavigationBarPadding) Modifier.navigationBarsPadding() else Modifier),
         ) {
             appContent?.invoke()
         }

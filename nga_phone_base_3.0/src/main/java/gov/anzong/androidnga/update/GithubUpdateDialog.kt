@@ -15,6 +15,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,18 +25,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,7 +50,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,7 +62,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -296,16 +312,33 @@ class GithubUpdateSheetFragment : DialogFragment() {
         val current = release ?: return super.onCreateDialog(savedInstanceState)
         val activity = requireActivity()
         val publishedDate = DateFormat.getMediumDateFormat(activity).format(Date.from(current.publishedAt))
-        return ClassicComposeDialogHost.createDialog(activity, cancelable = true, onDismiss = ::markDismissed) { dismiss ->
-            ClassicGithubUpdateDialogContent(
-                release = current,
-                publishedDate = publishedDate,
-                onUpdate = { open(current.apkUrl, dismiss) },
-                onOpenReleasePage = { open(current.releasePageUrl, dismiss) },
-                onSkip = { if (skipRelease(current)) { markDismissed(); dismiss() } },
-                onCancel = { markDismissed(); dismiss() },
-            )
+        val dialog = BottomSheetDialog(activity)
+        val composeView = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                ClassicTheme {
+                    ClassicGithubUpdateDialogContent(
+                        release = current,
+                        publishedDate = publishedDate,
+                        onUpdate = { open(current.apkUrl) { dialog.dismiss() } },
+                        onOpenReleasePage = { open(current.releasePageUrl) { dialog.dismiss() } },
+                        onSkip = { if (skipRelease(current)) { markDismissed(); dialog.dismiss() } },
+                        onCancel = { markDismissed(); dialog.dismiss() },
+                    )
+                }
+            }
         }
+        dialog.setContentView(composeView)
+        dialog.setOnShowListener {
+            val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            sheet?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            dialog.behavior.apply {
+                state = BottomSheetBehavior.STATE_EXPANDED
+                skipCollapsed = true
+            }
+        }
+        dialog.setOnDismissListener { markDismissed() }
+        return dialog
     }
 
     override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View? {
@@ -410,66 +443,132 @@ private fun ClassicGithubUpdateDialogContent(
     onSkip: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
     var moreExpanded by remember { mutableStateOf(false) }
     val emptyNotes = stringResource(R.string.github_updater_empty_notes)
     val lines = remember(release.notes, emptyNotes) { GithubReleaseNotes.parse(release.notes.ifBlank { emptyNotes }) }
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
+    val updateTextColor = if (colors.accent.luminance() > 0.5f) Color.Black else Color.White
+    val menuContainerColor = if (colors.isDark) colors.dialogSurface else Color.White
 
-    ClassicM3DialogCard(
-        confirmText = stringResource(R.string.github_updater_update),
-        dismissText = stringResource(R.string.github_updater_cancel),
-        scrollableBody = false,
-        onConfirm = onUpdate,
-        onDismiss = onCancel,
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = maxSheetHeight),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = colors.dialogSurface,
+        contentColor = colors.textPrimary,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.github_updater_title, release.version.tag),
-                style = MaterialTheme.typography.headlineSmall,
-                color = AlertDialogDefaults.titleContentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            Box {
-                IconButton(onClick = { moreExpanded = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_github_updater_more), stringResource(R.string.github_updater_more_actions), tint = MaterialTheme.colorScheme.onSurface)
-                }
-                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.github_updater_view_release)) }, onClick = { moreExpanded = false; onOpenReleasePage() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.github_updater_skip)) }, onClick = { moreExpanded = false; onSkip() })
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.github_updater_date, publishedDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.github_updater_notes_heading),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-            lines.forEach { line ->
-                when (line.kind) {
-                    GithubReleaseNoteKind.HEADING -> Text(
-                        text = line.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
-                    )
-                    GithubReleaseNoteKind.BULLET -> Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                        Text("•", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.width(8.dp))
-                        Text(line.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.github_updater_title, release.version.tag),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                Box {
+                    IconButton(onClick = { moreExpanded = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_github_updater_more),
+                            stringResource(R.string.github_updater_more_actions),
+                            tint = colors.textPrimary,
+                        )
                     }
-                    GithubReleaseNoteKind.TEXT -> Text(line.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    DropdownMenu(
+                        expanded = moreExpanded,
+                        onDismissRequest = { moreExpanded = false },
+                        modifier = Modifier.background(menuContainerColor),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.github_updater_view_release), color = colors.textPrimary) },
+                            onClick = { moreExpanded = false; onOpenReleasePage() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.github_updater_skip), color = colors.textPrimary) },
+                            onClick = { moreExpanded = false; onSkip() },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.github_updater_date, publishedDate),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.github_updater_notes_heading),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                lines.forEach { line ->
+                    when (line.kind) {
+                        GithubReleaseNoteKind.HEADING -> Text(
+                            text = line.text,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp).semantics { heading() },
+                        )
+                        GithubReleaseNoteKind.BULLET -> Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            Text("•", fontSize = 14.sp, color = colors.textPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            Text(line.text, fontSize = 14.sp, color = colors.textPrimary)
+                        }
+                        GithubReleaseNoteKind.TEXT -> Text(
+                            line.text,
+                            fontSize = 14.sp,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 14.dp), color = colors.divider)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.divider),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                ) {
+                    Text(stringResource(R.string.github_updater_cancel), fontSize = 15.sp)
+                }
+                Button(
+                    onClick = onUpdate,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = updateTextColor,
+                    ),
+                ) {
+                    Text(stringResource(R.string.github_updater_update), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(top = 12.dp))
     }
 }
