@@ -180,6 +180,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     }
 
     override fun onPause() {
+        readerViewModel.onReaderPaused()
         aiSummaryDialog?.dismiss()
         aiSummaryDialog = null
         super.onPause()

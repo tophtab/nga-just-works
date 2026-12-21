@@ -27,7 +27,6 @@ interface ArticleReaderEnvironment {
     fun captureAccount(): ArticleAccount
     fun currentOwner(): String?
     fun userAgent(): String
-    fun cookie(): String = ""
     fun isBlacklisted(authorId: String): Boolean = false
     fun toggleBlacklist(authorName: String?, authorId: String): Boolean = false
 }
@@ -47,7 +46,6 @@ object DefaultArticleReaderEnvironment : ArticleReaderEnvironment {
     override fun captureAccount(): ArticleAccount = ArticleAccounts.capture()
     override fun currentOwner(): String? = ArticleAccounts.currentOwner()
     override fun userAgent(): String = RetrofitHelper.getInstance().userAgent.orEmpty()
-    override fun cookie(): String = UserManagerImpl.getInstance().cookie
 
     override fun isBlacklisted(authorId: String): Boolean =
         authorId.isNotBlank() && UserManagerImpl.getInstance().checkBlackList(authorId)

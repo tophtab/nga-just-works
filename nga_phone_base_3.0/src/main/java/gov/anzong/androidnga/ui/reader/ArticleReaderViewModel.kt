@@ -40,6 +40,10 @@ import sp.phone.mvp.model.thread.ArticleSourceText
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.mvp.viewmodel.ArticlePagePrefetchPlanner
 import sp.phone.param.ArticleListParam
+import sp.phone.profile.AuthorLocationClient
+import sp.phone.profile.AuthorLocationOwner
+import sp.phone.profile.AuthorLocationPageHandle
+import sp.phone.profile.AuthorLocationRepository
 import sp.phone.profile.AuthorLocationService
 import sp.phone.replycontext.ReplyContextResolver
 import sp.phone.util.FunctionUtils
@@ -50,7 +54,7 @@ class ArticleReaderViewModel(
     private val repository: ArticlePageRepository = DefaultArticlePageRepository(),
     private val environment: ArticleReaderEnvironment = DefaultArticleReaderEnvironment,
     private val voteStore: PostVoteStore = PostVoteStore(),
-    private val authorLocationService: AuthorLocationService = AuthorLocationService.shared,
+    private val locationClient: AuthorLocationClient = AuthorLocationService.defaultClient,
     private val externalScope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -68,6 +72,9 @@ class ArticleReaderViewModel(
     private var readerSession: ArticleReaderSession? = null
     private val pageJobs = mutableMapOf<Int, Job>()
     private val enrichmentJobs = mutableMapOf<String, Job>()
+    private val locationOwner: AuthorLocationOwner = locationClient.openOwner()
+    private val locationPages = mutableMapOf<Int, AuthorLocationPageHandle>()
+    private val locationSnapshots = mutableMapOf<Int, AuthorLocationRepository.Snapshot>()
     private var topicOwnerName: String? = null
     private var isDarkMode = false
 
@@ -168,6 +175,9 @@ class ArticleReaderViewModel(
     }
 
     fun onReaderResumed() {
+        locationOwner.synchronizeSession()
+        locationOwner.setForeground(true)
+        locationPages.values.forEach { it.replay() }
         val state = _uiState.value
         val session = readerSession ?: return
         if (state.isCacheMode || session.isUnbound()) return
@@ -179,6 +189,10 @@ class ArticleReaderViewModel(
                 resetForEnvironmentChange(session)
             }
         }
+    }
+
+    fun onReaderPaused() {
+        locationOwner.setForeground(false)
     }
 
     fun selectPage(page: Int, forceRefresh: Boolean = false) {
@@ -392,9 +406,9 @@ class ArticleReaderViewModel(
 
         coroutineScope.launch {
             val rebuiltPages = withContext(defaultDispatcher) {
-                loadedContentPages.mapValues { (_, pageState) ->
+                loadedContentPages.mapValues { (pageNum, pageState) ->
                     val content = pageState as ArticlePageState.Content
-                    content.copy(floors = buildFloorItems(content.pageData, nextShowImages, nextShowSignatures, isDarkMode))
+                    content.copy(floors = buildFloorItems(content.pageData, nextShowImages, nextShowSignatures, isDarkMode, pageNum))
                 }
             }
             if (expectedGeneration != generation) return@launch
@@ -406,16 +420,24 @@ class ArticleReaderViewModel(
         }
     }
 
-    fun buildFloorItems(data: ThreadData, showImages: Boolean, showSignatures: Boolean, isDark: Boolean): List<ArticleFloorItem> {
+    fun buildFloorItems(
+        data: ThreadData,
+        showImages: Boolean,
+        showSignatures: Boolean,
+        isDark: Boolean,
+        page: Int = data.pagingInfo?.effectivePage ?: 1,
+    ): List<ArticleFloorItem> {
         val rows = data.rowList.orEmpty()
         if (rows.isEmpty()) return emptyList()
         val resolvedOwner = topicOwnerName ?: resolveOwnerName(data)
-        val effectivePage = data.pagingInfo?.effectivePage ?: 1
+        val effectivePage = data.pagingInfo?.effectivePage ?: page
         val origin = repository.origin()
         val accountKey = environment.currentOwner() ?: environment.accountFingerprint()
         voteStore.setAccountOwner(accountKey)
         val pageTid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 }
             ?: data.threadInfo?.tid?.takeIf { it > 0 } ?: _uiState.value.tid
+        val pageSnapshot = locationSnapshots[effectivePage]
+        val now = locationClient.now()
 
         return rows.map { row ->
             val rowTid = row.tid.takeIf { it > 0 } ?: pageTid
@@ -453,7 +475,7 @@ class ArticleReaderViewModel(
                 else -> ""
             }
             val cachedLoc = if (!row.isanonymous && row.authorid > 0) {
-                authorLocationService.getCached(origin.trimEnd('/'), accountKey, row.authorid)
+                pageSnapshot?.location(row.authorid, now)
             } else null
             ArticleFloorItem(
                 row = row, lou = row.lou, pid = row.pid, tid = rowTid,
@@ -508,7 +530,7 @@ class ArticleReaderViewModel(
                 result.onSuccess { data ->
                     if (topicOwnerName == null) topicOwnerName = resolveOwnerName(data)
                     val prefs = _uiState.value
-                    val floors = withContext(defaultDispatcher) { buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode) }
+                    val floors = withContext(defaultDispatcher) { buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode, page) }
                     if (expectedGeneration != generation) return@launch
                     var updatedTotalPages = 1
                     _uiState.update { state ->
@@ -517,6 +539,7 @@ class ArticleReaderViewModel(
                         updatedTotalPages = resolvedTotal
                         applyPageContent(state, page, page, data, floors, resolvedTotal, retireOtherPages = false)
                     }
+                    deliverPageLocations(page, data, online = !prefs.isCacheMode)
                     if (!isPrefetch) {
                         schedulePrefetch(page, updatedTotalPages, expectedGeneration)
                         schedulePageEnrichment(page, data, expectedGeneration)
@@ -580,7 +603,9 @@ class ArticleReaderViewModel(
                         val data = outcome.data
                         if (topicOwnerName == null) topicOwnerName = resolveOwnerName(data)
                         val prefs = _uiState.value
-                        val floors = withContext(defaultDispatcher) { buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode) }
+                        val floors = withContext(defaultDispatcher) {
+                            buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode, data.pagingInfo?.effectivePage ?: page)
+                        }
                         if (!isScopedCurrent(key, fingerprint)) return@launch
                         if (anchor != null && outcome.layoutChanged && !isPrefetch) {
                             data.pagingInfo?.effectivePage?.let { effective ->
@@ -596,7 +621,10 @@ class ArticleReaderViewModel(
                             generation = sessionState.generation
                         }
                         val sourceOrSizeChanged = key.source != paging.source || key.pageSize != paging.pageSize
-                        if (sourceOrSizeChanged) cancelOtherPageJobs(page, currentJob)
+                        if (sourceOrSizeChanged) {
+                            cancelOtherPageJobs(page, currentJob)
+                            retireOtherLocationPages(paging.effectivePage)
+                        }
                         var updatedTotalPages = 1
                         _uiState.update { state ->
                             val baseTotal = if (sourceOrSizeChanged) 1 else state.totalPages
@@ -626,6 +654,7 @@ class ArticleReaderViewModel(
                                 },
                             )
                         }
+                        deliverPageLocations(paging.effectivePage, data, online = !prefs.isCacheMode)
                         if (!isPrefetch) {
                             compatNotice(key, data, anchor)?.let { _events.tryEmit(ArticleReaderEvent.ShowMessage(it)) }
                             schedulePageEnrichment(paging.effectivePage, data, generation)
@@ -838,25 +867,6 @@ class ArticleReaderViewModel(
         val rows = pageData.rowList.orEmpty()
         if (rows.isEmpty()) return
 
-        if (!state.isCacheMode) {
-            val locKey = "loc:$page"
-            enrichmentJobs.remove(locKey)?.cancel()
-            val origin = repository.origin()
-            val accountKey = environment.currentOwner() ?: environment.accountFingerprint()
-            val cookie = environment.cookie()
-            val userAgent = environment.userAgent()
-            enrichmentJobs[locKey] = coroutineScope.launch {
-                try {
-                    authorLocationService.resolveForRows(rows, origin, accountKey, cookie, userAgent) { uid, location ->
-                        if (expectedGeneration != generation) return@resolveForRows
-                        applyAuthorLocation(page, uid.toString(), location)
-                    }
-                } finally {
-                    enrichmentJobs.remove(locKey)
-                }
-            }
-        }
-
         val rcKey = "rc:$page"
         enrichmentJobs.remove(rcKey)?.cancel()
         val loadedPages = state.pages.values.filterIsInstance<ArticlePageState.Content>().map { it.pageData }
@@ -880,18 +890,53 @@ class ArticleReaderViewModel(
         }
     }
 
-    private fun applyAuthorLocation(page: Int, uid: String, location: String) {
+    private fun deliverPageLocations(page: Int, data: ThreadData, online: Boolean) {
+        var handle = locationPages[page]
+        if (handle == null) {
+            lateinit var created: AuthorLocationPageHandle
+            created = locationOwner.bindPage { snapshot ->
+                if (locationPages[page] === created) {
+                    applyPageLocationSnapshot(page, snapshot)
+                }
+            }
+            locationPages[page] = created
+            handle = created
+        }
+        handle.deliver(data, online)
+    }
+
+    private fun applyPageLocationSnapshot(page: Int, snapshot: AuthorLocationRepository.Snapshot) {
+        locationSnapshots[page] = snapshot
+        val now = locationClient.now()
         _uiState.update { state ->
             val content = state.pages[page] as? ArticlePageState.Content ?: return@update state
             var changed = false
             val updated = content.floors.map { floor ->
-                if (!floor.isAnonymous && floor.authorId == uid && floor.authorLocation != location) {
+                val resolved = if (!floor.isAnonymous && floor.row.authorid > 0) {
+                    snapshot.location(floor.row.authorid, now)
+                } else null
+                if (floor.authorLocation != resolved) {
                     changed = true
-                    floor.copy(authorLocation = location)
+                    floor.copy(authorLocation = resolved)
                 } else floor
             }
             if (!changed) state else state.copy(pages = state.pages + (page to content.copy(floors = updated)))
         }
+    }
+
+    private fun retireOtherLocationPages(keepPage: Int) {
+        val others = locationPages.keys.filter { it != keepPage }
+        for (page in others) {
+            locationPages.remove(page)?.close()
+            locationSnapshots.remove(page)
+        }
+    }
+
+    private fun closeAllLocationPages() {
+        val pages = locationPages.values.toList()
+        locationPages.clear()
+        locationSnapshots.clear()
+        pages.forEach { it.close() }
     }
 
     private suspend fun applyReplyContexts(
@@ -950,10 +995,15 @@ class ArticleReaderViewModel(
         pageJobs.clear()
         enrichmentJobs.clear()
         jobs.forEach { it.cancel() }
+        closeAllLocationPages()
     }
 
     private fun cloneParam(param: ArticleListParam): ArticleListParam = param.clone() as ArticleListParam
-    override fun onCleared() { super.onCleared(); cancelAllPageJobs() }
+    override fun onCleared() {
+        super.onCleared()
+        cancelAllPageJobs()
+        locationOwner.close()
+    }
 
     private sealed interface ScopedLoadOutcome {
         data object Stale : ScopedLoadOutcome
