@@ -177,6 +177,42 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
     }
 
 @Composable
+internal fun SizeSettingsSplitLayout(
+    draft: MiuixSizeDraft,
+    modifier: Modifier = Modifier,
+    previewMaxHeight: Dp = 324.dp,
+    previewHeightFraction: Float = 0.52f,
+    controlsScrollModifier: Modifier = Modifier,
+    between: @Composable () -> Unit = {},
+    preview: @Composable (sample: SizeSample, anchors: Map<MiuixSizeOption, BringIntoViewRequester>) -> Unit,
+    controls: @Composable () -> Unit,
+) {
+    val previewScroll = rememberScrollState()
+    val controlsScroll = rememberScrollState()
+    val anchors = remember { MiuixSizeOption.entries.associateWith { BringIntoViewRequester() } }
+    val target = draft.lastChanged
+
+    LaunchedEffect(target, draft.revision, previewScroll.maxValue, previewScroll.viewportSize) {
+        if (target != null && previewScroll.viewportSize > 0) {
+            anchors.getValue(target).bringIntoView()
+        }
+    }
+
+    BoxWithConstraints(modifier) {
+        val previewHeight = minOf(previewMaxHeight, maxHeight * previewHeightFraction)
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth().height(previewHeight).verticalScroll(previewScroll)) {
+                preview(draft.sample(LocalDensity.current.density), anchors)
+            }
+            between()
+            Column(Modifier.fillMaxWidth().weight(1f).then(controlsScrollModifier).verticalScroll(controlsScroll)) {
+                controls()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SizeSettingsContent(
     items: List<MiuixSizeItem>,
     visuals: SizeSettingsVisuals,
@@ -192,34 +228,23 @@ internal fun SizeSettingsContent(
     ) -> Unit,
 ) {
     val draft = remember(items) { MiuixSizeDraft(items) }
-    val previewScroll = rememberScrollState()
-    val controlsScroll = rememberScrollState()
-    val anchors = remember { MiuixSizeOption.entries.associateWith { BringIntoViewRequester() } }
-    val target = draft.lastChanged
-
-    LaunchedEffect(target, draft.revision, previewScroll.maxValue, previewScroll.viewportSize) {
-        if (target != null && previewScroll.viewportSize > 0) {
-            anchors.getValue(target).bringIntoView()
-        }
-    }
-
-    BoxWithConstraints(modifier) {
-        val previewHeight = minOf(visuals.previewMaxHeight, maxHeight * visuals.previewHeightFraction)
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxWidth().height(previewHeight).verticalScroll(previewScroll)) {
-                SizePreview(draft.sample(LocalDensity.current.density), anchors, visuals, section)
-            }
-            if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(visuals.sectionGap))
-            Column(Modifier.fillMaxWidth().weight(1f).then(controlsScrollModifier).verticalScroll(controlsScroll)) {
-                section(stringResource(R.string.miuix_size_controls)) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = if (visuals.sectionGap > 0.dp) 6.dp else 0.dp)) {
-                        items.forEach { SizeRow(it, draft, visuals, slider) }
-                    }
+    SizeSettingsSplitLayout(
+        draft = draft,
+        modifier = modifier,
+        previewMaxHeight = visuals.previewMaxHeight,
+        previewHeightFraction = visuals.previewHeightFraction,
+        controlsScrollModifier = controlsScrollModifier,
+        between = { if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(visuals.sectionGap)) },
+        preview = { sample, anchors -> SizePreview(sample, anchors, visuals, section) },
+        controls = {
+            section(stringResource(R.string.miuix_size_controls)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = if (visuals.sectionGap > 0.dp) 6.dp else 0.dp)) {
+                    items.forEach { SizeRow(it, draft, visuals, slider) }
                 }
-                if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(16.dp))
             }
-        }
-    }
+            if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(16.dp))
+        },
+    )
 }
 
 @Composable
