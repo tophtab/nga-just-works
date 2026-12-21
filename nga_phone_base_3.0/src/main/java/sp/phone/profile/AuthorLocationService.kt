@@ -1,275 +1,346 @@
 package sp.phone.profile
 
-import com.alibaba.fastjson2.JSON
-import com.alibaba.fastjson2.JSONObject
-import com.alibaba.fastjson2.JSONReader
-import gov.anzong.androidnga.common.util.suspendRunCatching
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import sp.phone.http.bean.ThreadRowInfo
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
+import com.justwent.androidnga.bu.UserManager
+import gov.anzong.androidnga.base.util.ContextUtils
+import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.common.util.ForumUtils
+import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.thread.ArticleRowPresentation
-import java.io.ByteArrayOutputStream
-import java.nio.charset.Charset
-import java.util.LinkedHashMap
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import java.io.File
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-/**
- * Pure Kotlin + Coroutines author IP location resolver for reader pages.
- * Includes bounded LRU cache, in-flight UID deduplication, and safe __UCPUSER extraction.
- */
-class AuthorLocationService(
-    private val fetcher: suspend (origin: String, uid: Int, cookie: String, userAgent: String) -> String? = ::defaultFetchHtml,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val clock: () -> Long = System::currentTimeMillis,
-) {
-    private data class CacheEntry(val location: String?, val timestampMs: Long)
+interface AuthorLocationClient {
+    fun openOwner(): AuthorLocationOwner
+    fun now(): Long = System.currentTimeMillis()
+}
 
-    private val cacheLock = Any()
-    private val cache = object : LinkedHashMap<String, CacheEntry>(MAX_CACHE_SIZE + 1, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?): Boolean = size > MAX_CACHE_SIZE
+interface AuthorLocationOwner : AutoCloseable {
+    fun setForeground(foreground: Boolean)
+    fun bindPage(onSnapshot: (AuthorLocationRepository.Snapshot) -> Unit): AuthorLocationPageHandle
+    fun synchronizeSession()
+    override fun close()
+}
+
+interface AuthorLocationPageHandle : AutoCloseable {
+    fun deliver(data: ThreadData?, online: Boolean)
+    fun replay()
+    override fun close()
+}
+
+/** View-owned metadata delivery, independent of Android scheduling and lifecycle classes. */
+internal class AuthorLocationPage(
+    private val repository: AuthorLocationRepository,
+    private val whenSessionSettled: Executor,
+    private val sessionSignal: () -> Long,
+    private val display: (Delivery) -> Unit,
+    private val threadOwner: AuthorLocationRepository.Owner? = null,
+) : AutoCloseable {
+
+    data class Delivery(
+        val generation: Long,
+        val snapshot: AuthorLocationRepository.Snapshot,
+    )
+
+    private var subscription: AuthorLocationRepository.Subscription? = null
+    private var lastDeliveredData: ThreadData? = null
+    private var latest: Delivery? = null
+    private var pendingSequence: Long = 0L
+    private var generation: Long = 0L
+    private var closed: Boolean = false
+
+    fun deliver(data: ThreadData?, online: Boolean) {
+        if (closed) return
+        if (data != null && data === lastDeliveredData) {
+            // READY replay retains the original online/cache-only intent, even while pending.
+            replay()
+            return
+        }
+        lastDeliveredData = data
+        val sequence = ++pendingSequence
+        if (data == null) {
+            clear()
+            return
+        }
+        val signal = sessionSignal()
+        val authors = AuthorLocationService.extractAuthorIds(data)
+        // Keep the active consumer alive so invalidation still publishes before handoff.
+        val owner = WeakReference(this)
+        whenSessionSettled.execute {
+            owner.get()?.replace(sequence, signal, authors, online)
+        }
     }
-    private val inFlight = ConcurrentHashMap<String, Deferred<String?>>()
-    private val concurrencyLimit = Semaphore(MAX_CONCURRENT_REQUESTS)
 
-    fun extractAuthorIds(rows: List<ThreadRowInfo>): List<Int> = rows
-        .asSequence()
-        .filter { ArticleRowPresentation.hasUser(it) && !it.isanonymous && it.authorid > 0 }
-        .map { it.authorid }
-        .distinct()
-        .toList()
+    private fun replace(sequence: Long, signal: Long, authors: Set<Int>, online: Boolean) {
+        if (closed || pendingSequence != sequence) return
+        if (sessionSignal() != signal) {
+            clear()
+            return
+        }
+        val version = ++generation
+        val previous = subscription
+        subscription = null
+        val replacement = repository.subscribe(
+            authors = authors,
+            online = online,
+            owner = threadOwner,
+            listener = DeliverySink(this, version, previous),
+            onRegistered = { registered ->
+                if (!closed && generation == version) subscription = registered else registered.close()
+            },
+        )
+        if (closed || generation != version) replacement.close()
+    }
 
-    fun getCached(origin: String, accountKey: String, uid: Int): String? {
-        val key = cacheKey(origin, accountKey, uid)
-        val now = clock()
-        synchronized(cacheLock) {
-            val entry = cache[key] ?: return null
-            if (now - entry.timestampMs > CACHE_TTL_MS) {
-                cache.remove(key)
-                return null
+    fun replay() {
+        val current = latest
+        if (isCurrent(current)) display(current!!)
+    }
+
+    fun isCurrent(delivery: Delivery?): Boolean =
+        !closed && delivery != null && delivery.generation == generation
+
+    private fun accept(version: Long, snapshot: AuthorLocationRepository.Snapshot) {
+        if (!closed && generation == version) {
+            val delivery = Delivery(version, snapshot)
+            latest = delivery
+            display(delivery)
+        }
+    }
+
+    private fun clear() {
+        generation++
+        closeSubscription()
+        accept(generation, AuthorLocationRepository.Snapshot.empty())
+    }
+
+    private fun closeSubscription() {
+        subscription?.close()
+        subscription = null
+    }
+
+    override fun close() {
+        closed = true
+        lastDeliveredData = null
+        latest = null
+        pendingSequence++
+        generation++
+        closeSubscription()
+    }
+
+    /** The app repository must not retain a page or its view callback. */
+    private class DeliverySink(
+        owner: AuthorLocationPage,
+        private val generation: Long,
+        private var previous: AuthorLocationRepository.Subscription?,
+    ) : (AuthorLocationRepository.Snapshot) -> Unit {
+        private val ownerRef = WeakReference(owner)
+
+        override fun invoke(snapshot: AuthorLocationRepository.Snapshot) {
+            // Retire old consumer synchronously during handoff so removed authors cannot start.
+            previous?.close()
+            previous = null
+            ownerRef.get()?.accept(generation, snapshot)
+        }
+    }
+}
+
+/** App-scoped cache/transport with view-scoped, lifecycle-aware delivery. */
+class AuthorLocationService private constructor(context: Context) {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val disk: ExecutorService = Executors.newSingleThreadExecutor()
+    private val repository: AuthorLocationRepository
+    private val awaitingSession = ArrayList<Runnable>()
+    private val preferences: SharedPreferences
+    // SharedPreferences keeps listeners weakly; keep this app-only listener alive.
+    private val preferenceListener: SharedPreferences.OnSharedPreferenceChangeListener
+    @Suppress("unused")
+    private val activeIndexSubscription: UserManager.Subscription
+    @Suppress("unused")
+    private val userListSubscription: UserManager.Subscription
+    private var sessionPending: Boolean = false
+    private var sessionSignal: Long = 0L
+
+    init {
+        val app = context.applicationContext
+        preferences = app.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        // Initializes the established browser compatibility UA, without issuing a request.
+        RetrofitHelper.getInstance()
+        val store = AuthorLocationStore(File(app.cacheDir, "author-locations-v1.json"))
+        repository = AuthorLocationRepository(
+            transport = ProfileLocationTransport(),
+            clock = System::currentTimeMillis,
+            elapsedClock = SystemClock::elapsedRealtime,
+            sessionSource = ::captureSession,
+            completionExecutor = Executor { main.post(it) },
+            scheduler = AuthorLocationRepository.Scheduler { action, delayMillis ->
+                main.postDelayed(action, delayMillis)
+                AuthorLocationRepository.Cancellation { main.removeCallbacks(action) }
+            },
+            persist = { entries -> disk.execute { store.write(entries) } },
+        )
+        preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (PreferenceKey.KEY_NGA_DOMAIN == key || PreferenceKey.USER_AGENT == key) {
+                runOnMain(::invalidateAccountSignal)
             }
-            return entry.location
+        }
+        preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
+        activeIndexSubscription = UserManager.observeActiveIndex { runOnMain(::invalidateAccountSignal) }
+        userListSubscription = UserManager.observeUserList { runOnMain(::invalidateAccountSignal) }
+        disk.execute {
+            val entries = store.read()
+            main.post { repository.restore(entries) }
         }
     }
 
-    suspend fun resolveForRows(
-        rows: List<ThreadRowInfo>,
-        origin: String,
-        accountKey: String,
-        cookie: String,
-        userAgent: String,
-        onLocationResolved: (uid: Int, location: String) -> Unit,
-    ) {
-        val uids = extractAuthorIds(rows)
-        if (uids.isEmpty()) return
-        val normalizedOrigin = origin.trimEnd('/')
-        coroutineScope {
-            for (uid in uids) {
-                val key = cacheKey(normalizedOrigin, accountKey, uid)
-                val cachedEntry = synchronized(cacheLock) {
-                    cache[key]?.takeIf { clock() - it.timestampMs <= CACHE_TTL_MS }
-                }
-                if (cachedEntry != null) {
-                    cachedEntry.location?.let { onLocationResolved(uid, it) }
-                    continue
-                }
-                val deferred = inFlight.computeIfAbsent(key) {
-                    async(ioDispatcher) {
-                        concurrencyLimit.withPermit {
-                            val result = suspendRunCatching {
-                                fetcher(normalizedOrigin, uid, cookie, userAgent)
-                            }.getOrNull()
-                            val parsed = if (result != null) parseLocation(result, uid) else ParseOutcome.Failed
-                            if (parsed is ParseOutcome.Resolved) {
-                                synchronized(cacheLock) {
-                                    cache[key] = CacheEntry(parsed.location, clock())
-                                }
-                                parsed.location
-                            } else {
-                                null
-                            }
-                        }
-                    }
-                }
-                launchResult(uid, key, deferred, onLocationResolved)
+    fun openOwner(): AuthorLocationOwner = ServiceOwner()
+
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() === Looper.getMainLooper()) action() else main.post(action)
+    }
+
+    private fun invalidateAccountSignal() {
+        // UserManager may emit the index before updating the selected account. Stop old work
+        // immediately, then read settled values on the next main-loop turn.
+        repository.invalidateSession()
+        sessionSignal++
+        if (sessionPending) return
+        sessionPending = true
+        main.post {
+            sessionPending = false
+            repository.synchronizeSession()
+            val ready = awaitingSession.toList()
+            awaitingSession.clear()
+            ready.forEach(Runnable::run)
+        }
+    }
+
+    private fun captureSession(): ProfileSession? {
+        if (sessionPending) return null
+        val users = UserManager.getUserList()
+        val index = UserManager.getActiveIndex()
+        var uid: String? = null
+        var cid: String? = null
+        if (users.isNotEmpty()) {
+            val user = users.getOrNull(index) ?: return null
+            uid = user.userId
+            cid = user.cid
+        }
+        val ua = preferences.getString(PreferenceKey.USER_AGENT, RetrofitHelper.getInstance().userAgent)
+        return try {
+            ProfileSession.create(ForumUtils.getAvailableDomain(), uid, cid, ua)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun whenSessionSettled(action: Runnable) {
+        main.post {
+            if (sessionPending) awaitingSession.add(action) else action.run()
+        }
+    }
+
+    private inner class ServiceOwner : AuthorLocationOwner {
+        private val owner: AuthorLocationRepository.Owner = repository.createOwner()
+
+        override fun setForeground(foreground: Boolean) = runOnMain { owner.setForeground(foreground) }
+
+        override fun bindPage(onSnapshot: (AuthorLocationRepository.Snapshot) -> Unit): AuthorLocationPageHandle {
+            lateinit var page: AuthorLocationPage
+            page = AuthorLocationPage(
+                repository = repository,
+                whenSessionSettled = Executor(::whenSessionSettled),
+                sessionSignal = { sessionSignal },
+                display = { delivery -> if (page.isCurrent(delivery)) onSnapshot(delivery.snapshot) },
+                threadOwner = owner,
+            )
+            return object : AuthorLocationPageHandle {
+                override fun deliver(data: ThreadData?, online: Boolean) = runOnMain { page.deliver(data, online) }
+                override fun replay() = runOnMain { page.replay() }
+                override fun close() = runOnMain { page.close() }
             }
         }
-    }
 
-    private suspend fun launchResult(
-        uid: Int,
-        key: String,
-        deferred: Deferred<String?>,
-        onLocationResolved: (Int, String) -> Unit,
-    ) {
-        val location = try {
-            deferred.await()
-        } finally {
-            inFlight.remove(key, deferred)
-        }
-        if (!location.isNullOrBlank()) {
-            onLocationResolved(uid, location)
-        }
-    }
+        override fun synchronizeSession() = runOnMain { repository.synchronizeSession() }
 
-    private fun cacheKey(origin: String, accountKey: String, uid: Int): String = "$origin|$accountKey|$uid"
-
-    sealed interface ParseOutcome {
-        data class Resolved(val location: String?) : ParseOutcome
-        data object Failed : ParseOutcome
+        override fun close() = runOnMain { owner.close() }
     }
 
     companion object {
-        private const val MAX_CACHE_SIZE = 256
-        private const val CACHE_TTL_MS = 15L * 60L * 1000L
-        private const val MAX_CONCURRENT_REQUESTS = 3
-        private const val MAX_RESPONSE_BYTES = 256 * 1024
-        private const val MAX_LOCATION_LENGTH = 80
-        private val GBK: Charset = Charset.forName("GBK")
-        private val REJECTED_VALUES = setOf("null", "undefined", "unknown", "n/a", "未知", "暂无", "不详", "-", "--")
+        @Volatile
+        private var instance: AuthorLocationService? = null
 
-        val shared: AuthorLocationService by lazy { AuthorLocationService() }
-
-        private val httpClient: Call.Factory by lazy {
-            OkHttpClient.Builder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .retryOnConnectionFailure(false)
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .callTimeout(20, TimeUnit.SECONDS)
-                .build()
-        }
-
-        private suspend fun defaultFetchHtml(origin: String, uid: Int, cookie: String, userAgent: String): String? =
-            withContext(Dispatchers.IO) {
-                val url = "$origin/nuke.php?func=ucp&uid=$uid"
-                val request = Request.Builder()
-                    .url(url)
-                    .header("Referer", url)
-                    .apply {
-                        if (cookie.isNotBlank()) header("Cookie", cookie)
-                        if (userAgent.isNotBlank()) header("User-Agent", userAgent)
-                    }
-                    .header("X-User-Agent", "Nga_Official")
-                    .get()
-                    .build()
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext null
-                    val stream = response.body?.byteStream() ?: return@withContext null
-                    val out = ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val read = stream.read(buf)
-                        if (read <= 0) break
-                        total += read
-                        if (total > MAX_RESPONSE_BYTES) return@withContext null
-                        out.write(buf, 0, read)
-                    }
-                    String(out.toByteArray(), GBK)
-                }
+        fun get(context: Context): AuthorLocationService =
+            instance ?: synchronized(this) {
+                instance ?: AuthorLocationService(context).also { instance = it }
             }
 
-        /** Safely extracts `__UCPUSER = { ... }` from web profile HTML without executing JS. */
-        fun parseLocation(html: String?, requestedUid: Int): ParseOutcome {
-            if (html.isNullOrBlank() || requestedUid <= 0) return ParseOutcome.Failed
-            val user = extractUcpUserObject(html) ?: return ParseOutcome.Failed
-            if (user.containsKey("error")) return ParseOutcome.Failed
-            if (user.containsKey("uid")) {
-                val uidVal = user["uid"]
-                if (uidVal !is String && uidVal !is Number) return ParseOutcome.Failed
-                if (uidVal.toString() != requestedUid.toString()) return ParseOutcome.Failed
-            } else {
-                val username = user["username"] as? String
-                if (username.isNullOrBlank() || !(user.containsKey("posts") || user.containsKey("group") || user.containsKey("regdate"))) {
-                    return ParseOutcome.Failed
-                }
+        /** Copies all eligible delivered authors, including floors that have never rendered. */
+        fun extractAuthorIds(page: ThreadData?): Set<Int> {
+            val rows = page?.rowList ?: return emptySet()
+            val authors = LinkedHashSet<Int>()
+            for (row in rows) {
+                if (ArticleRowPresentation.hasUser(row)) authors.add(row.authorid)
             }
-            val rawLoc = user["ipLoc"] ?: return ParseOutcome.Resolved(null)
-            if (rawLoc !is String) return ParseOutcome.Failed
-            val cleaned = rawLoc.trim()
-            if (cleaned.isEmpty()) return ParseOutcome.Resolved(null)
-            return if (isDisplayableLocation(cleaned)) ParseOutcome.Resolved(cleaned) else ParseOutcome.Failed
+            return authors
         }
 
-        internal fun isDisplayableLocation(location: String): Boolean {
-            if (location.isEmpty() || location.codePointCount(0, location.length) > MAX_LOCATION_LENGTH) return false
-            if (location.lowercase(Locale.ROOT) in REJECTED_VALUES) return false
-            var hasLetter = false
-            var offset = 0
-            while (offset < location.length) {
-                val cp = location.codePointAt(offset)
-                offset += Character.charCount(cp)
-                when {
-                    Character.isLetter(cp) -> hasLetter = true
-                    cp == 0x2028 || cp == 0x2029 -> return false
-                    Character.isSpaceChar(cp) -> Unit
-                    Character.getType(cp) == Character.NON_SPACING_MARK.toInt() -> Unit
-                    Character.getType(cp) == Character.COMBINING_SPACING_MARK.toInt() -> Unit
-                    cp in ALLOWED_PUNCTUATION -> Unit
-                    else -> return false
-                }
+        val defaultClient: AuthorLocationClient = object : AuthorLocationClient {
+            override fun openOwner(): AuthorLocationOwner {
+                val ctx = runCatching { ContextUtils.getContext() }.getOrNull() ?: return NoopOwner
+                return get(ctx).openOwner()
             }
-            return hasLetter
         }
 
-        private val ALLOWED_PUNCTUATION = setOf(
-            '-'.code, '·'.code, '\''.code, '’'.code, '('.code, ')'.code,
-            '（'.code, '）'.code, ','.code, '，'.code, '、'.code, '.'.code,
-        )
-
-        private fun extractUcpUserObject(html: String): JSONObject? {
-            val varIdx = html.indexOf("__UCPUSER")
-            if (varIdx < 0) return null
-            val eqIdx = html.indexOf('=', varIdx + "__UCPUSER".length)
-            if (eqIdx < 0) return null
-            var objStart = eqIdx + 1
-            while (objStart < html.length && html[objStart].isWhitespace()) objStart++
-            if (objStart >= html.length || html[objStart] != '{') return null
-            val objEnd = findBalancedObjectEnd(html, objStart) ?: return null
-            val json = html.substring(objStart, objEnd)
-            val decoded = runCatching {
-                JSON.parse(
-                    json,
-                    JSONReader.Feature.AllowUnQuotedFieldNames,
-                    JSONReader.Feature.DisableReferenceDetect,
-                    JSONReader.Feature.DisableSingleQuote,
-                )
-            }.getOrNull()
-            return decoded as? JSONObject
-        }
-
-        private fun findBalancedObjectEnd(source: String, start: Int): Int? {
-            var depth = 0
-            var inString = false
-            var escaped = false
-            for (i in start until source.length) {
-                val c = source[i]
-                if (inString) {
-                    if (c.code < 0x20) return null
-                    if (escaped) escaped = false
-                    else if (c == '\\') escaped = true
-                    else if (c == '"') inString = false
-                } else {
-                    when (c) {
-                        '"' -> inString = true
-                        '{' -> if (++depth > 48) return null
-                        '}' -> if (--depth == 0) return i + 1
+        internal fun clientFor(
+            repository: AuthorLocationRepository,
+            clock: () -> Long = System::currentTimeMillis,
+            whenSessionSettled: Executor = Executor { it.run() },
+            sessionSignal: () -> Long = { 0L },
+        ): AuthorLocationClient = object : AuthorLocationClient {
+            override fun now(): Long = clock()
+            override fun openOwner(): AuthorLocationOwner = object : AuthorLocationOwner {
+                private val owner = repository.createOwner()
+                override fun setForeground(foreground: Boolean) = owner.setForeground(foreground)
+                override fun synchronizeSession() = repository.synchronizeSession()
+                override fun close() = owner.close()
+                override fun bindPage(onSnapshot: (AuthorLocationRepository.Snapshot) -> Unit): AuthorLocationPageHandle {
+                    lateinit var page: AuthorLocationPage
+                    page = AuthorLocationPage(
+                        repository = repository,
+                        whenSessionSettled = whenSessionSettled,
+                        sessionSignal = sessionSignal,
+                        display = { delivery -> if (page.isCurrent(delivery)) onSnapshot(delivery.snapshot) },
+                        threadOwner = owner,
+                    )
+                    return object : AuthorLocationPageHandle {
+                        override fun deliver(data: ThreadData?, online: Boolean) = page.deliver(data, online)
+                        override fun replay() = page.replay()
+                        override fun close() = page.close()
                     }
                 }
             }
-            return null
+        }
+
+        private object NoopOwner : AuthorLocationOwner {
+            private val noopPage = object : AuthorLocationPageHandle {
+                override fun deliver(data: ThreadData?, online: Boolean) = Unit
+                override fun replay() = Unit
+                override fun close() = Unit
+            }
+            override fun setForeground(foreground: Boolean) = Unit
+            override fun bindPage(onSnapshot: (AuthorLocationRepository.Snapshot) -> Unit): AuthorLocationPageHandle = noopPage
+            override fun synchronizeSession() = Unit
+            override fun close() = Unit
         }
     }
 }

@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
@@ -116,6 +117,7 @@ class ArticleCacheActivity : BaseActivity() {
             avatarSizePx = config.avatarSize,
             emoticonSizePx = config.emoticonSize,
         )
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) viewModel.onReaderResumed()
 
         val callbacks = ArticleReaderCallbacks(
             onBack = { navigateBackFromReaderToolbar() },
@@ -285,6 +287,7 @@ class ArticleCacheActivity : BaseActivity() {
             return
         }
         readerViewModel?.let { vm ->
+            vm.onReaderResumed()
             val config = PhoneConfiguration.getInstance()
             vm.updateDisplayPrefs(
                 fontSizeSp = bodyFontSizeFromZoom(config.webViewTextZoom),
@@ -300,6 +303,7 @@ class ArticleCacheActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        readerViewModel?.onReaderPaused()
         aiSummaryDialog?.dismiss()
         aiSummaryDialog = null
         super.onPause()
