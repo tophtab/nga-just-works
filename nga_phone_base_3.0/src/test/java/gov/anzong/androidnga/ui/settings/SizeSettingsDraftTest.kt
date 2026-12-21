@@ -3,10 +3,24 @@ package gov.anzong.androidnga.ui.settings
 import gov.anzong.androidnga.ui.miuix.MiuixSizeDraft
 import gov.anzong.androidnga.ui.miuix.MiuixSizeItem
 import gov.anzong.androidnga.ui.miuix.MiuixSizeOption
+import gov.anzong.androidnga.ui.miuix.formatSizeValue
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SizeSettingsDraftTest {
+
+    @Test
+    fun formatSizeValue_appendsPercentOnlyForBodyFontSize() {
+        listOf(
+            Triple(MiuixSizeOption.TOPIC, 20f, "20"),
+            Triple(MiuixSizeOption.AVATAR, 100f, "100"),
+            Triple(MiuixSizeOption.EMOTICON, 60f, "60"),
+            Triple(MiuixSizeOption.BODY, 80f, "80%"),
+            Triple(MiuixSizeOption.BODY, 99.6f, "100%"),
+        ).forEach { (option, value, expected) ->
+            assertEquals(expected, formatSizeValue(option, value))
+        }
+    }
 
     @Test
     fun sizeDraft_clampsBoundsComputesSampleAndCommitsRoundedValues() {
