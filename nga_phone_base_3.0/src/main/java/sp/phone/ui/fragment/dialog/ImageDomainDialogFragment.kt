@@ -6,15 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -29,13 +25,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import com.justwen.androidnga.ui.compose.classic.ClassicRadioOptionRow
+import com.justwen.androidnga.ui.compose.classic.classicRadioButtonColors
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.PreferenceUtils
@@ -179,7 +177,7 @@ class ImageDomainDialogFragment : BaseDialogFragment() {
                 }
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.setting_image_domain),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -198,46 +196,28 @@ class ImageDomainDialogFragment : BaseDialogFragment() {
                     for (index in 0 until OPTION_COUNT) {
                         if (index != NgaImageHost.MODE_CUSTOM) {
                             val label = if (index < entries.size) entries[index] else ""
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .selectable(
-                                        selected = mSelectedIndex == index,
-                                        role = Role.RadioButton,
-                                        onClick = { select(index, focusCustomInput = false) },
-                                    )
-                                    .semantics(mergeDescendants = true) {},
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = mSelectedIndex == index,
-                                    onClick = null,
-                                    modifier = Modifier.clearAndSetSemantics {},
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
+                            ClassicRadioOptionRow(
+                                text = label,
+                                selected = mSelectedIndex == index,
+                                onClick = { select(index, focusCustomInput = false) },
+                            )
                         } else {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 4.dp),
+                                    .padding(top = ClassicDimens.spaceXS),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(
                                     selected = mSelectedIndex == NgaImageHost.MODE_CUSTOM,
                                     onClick = { select(NgaImageHost.MODE_CUSTOM, focusCustomInput = true) },
+                                    colors = classicRadioButtonColors(),
                                     modifier = Modifier.semantics {
                                         contentDescription = customOptionDesc
                                     },
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                OutlinedTextField(
+                                Spacer(modifier = Modifier.width(ClassicDimens.spaceXS))
+                                ClassicOutlinedTextField(
                                     value = mCustomText,
                                     onValueChange = {
                                         mCustomText = it
@@ -254,9 +234,7 @@ class ImageDomainDialogFragment : BaseDialogFragment() {
                                                 select(NgaImageHost.MODE_CUSTOM, focusCustomInput = false)
                                             }
                                         },
-                                    placeholder = {
-                                        Text(text = stringResource(R.string.setting_image_domain_custom_hint))
-                                    },
+                                    placeholder = stringResource(R.string.setting_image_domain_custom_hint),
                                     singleLine = true,
                                     isError = mCustomError != null,
                                     supportingText = mCustomError?.let { error ->

@@ -2,10 +2,9 @@ package sp.phone.ui.fragment.dialog
 
 import android.app.Dialog
 import android.os.Bundle
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
-import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import gov.anzong.androidnga.R
 
 /** Classic appearance keeps an M3 confirmation; no mutation happens while opening it. */
@@ -15,7 +14,7 @@ class ClearFavoriteBoardsDialogFragment : BaseDialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         submitted = savedInstanceState != null && savedInstanceState.getBoolean(STATE_SUBMITTED)
         return ClassicComposeDialogHost.createDialog(this) { dismiss ->
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.board_tools_clear_title),
                 confirmText = stringResource(R.string.ok),
                 dismissText = stringResource(R.string.cancel),
@@ -26,11 +25,7 @@ class ClearFavoriteBoardsDialogFragment : BaseDialogFragment() {
                 },
                 onDismiss = dismiss,
             ) {
-                Text(
-                    text = stringResource(R.string.board_tools_clear_confirmation),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalClassicColors.current.textPrimary,
-                )
+                ClassicDialogBodyText(text = stringResource(R.string.board_tools_clear_confirmation))
             }
         }
     }

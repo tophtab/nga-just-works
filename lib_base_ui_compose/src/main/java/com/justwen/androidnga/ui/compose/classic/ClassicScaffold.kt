@@ -5,14 +5,12 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -25,14 +23,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,8 +43,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,19 +53,21 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.WindowCompat
@@ -77,11 +75,9 @@ import com.justwen.androidnga.ui.compose.miuix.findActivity
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 const val CLASSIC_LONG_PRESS_REPEAT_MS = 5_000L
-val ClassicToolbarHeight = 56.dp
+val ClassicToolbarHeight = ClassicDimens.toolbarHeight
 
 /**
  * Rasterizes a menu [Drawable] with an opaque white tint so XML drawables tinted with
@@ -126,7 +122,7 @@ fun ClassicTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     containerColor: Color = LocalClassicColors.current.primary,
     statusBarColor: Color = LocalClassicColors.current.primaryDark,
-    elevation: Dp = 4.dp,
+    elevation: Dp = ClassicDimens.toolbarElevation,
     applyStatusBarsPadding: Boolean = true,
     endPadding: Dp = 0.dp,
 ) {
@@ -209,17 +205,91 @@ fun ClassicOverflowIconButton(
 fun ClassicOverflowDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    overlapAnchor: Boolean = true,
+    minWidth: Dp = ClassicDimens.menuMinWidth,
+    offset: DpOffset = DpOffset(x = (-4).dp, y = 0.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!expanded) return
     val colors = LocalClassicColors.current
-    DropdownMenu(
-        expanded = expanded,
+    val density = LocalDensity.current
+    val positionProvider = remember(overlapAnchor, offset, density) {
+        val offsetXPx = with(density) { offset.x.roundToPx() }
+        val offsetYPx = with(density) { offset.y.roundToPx() }
+        val edgeMarginPx = with(density) { 4.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val desiredX = if (layoutDirection == LayoutDirection.Ltr) {
+                    anchorBounds.right - popupContentSize.width + offsetXPx
+                } else {
+                    anchorBounds.left - offsetXPx
+                }
+                val maxX = (windowSize.width - popupContentSize.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                val x = desiredX.coerceIn(edgeMarginPx, maxX)
+
+                val rawY = if (overlapAnchor) {
+                    anchorBounds.top + offsetYPx
+                } else {
+                    val below = anchorBounds.bottom + offsetYPx
+                    if (below + popupContentSize.height <= windowSize.height - edgeMarginPx) {
+                        below
+                    } else {
+                        anchorBounds.top - popupContentSize.height - offsetYPx
+                    }
+                }
+                val maxY = (windowSize.height - popupContentSize.height - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                val y = rawY.coerceIn(edgeMarginPx, maxY)
+                return IntOffset(x, y)
+            }
+        }
+    }
+    Popup(
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        offset = DpOffset(x = (-12).dp, y = 0.dp),
-        shape = RoundedCornerShape(3.dp),
-        containerColor = colors.dialogSurface,
-        shadowElevation = 8.dp,
-        content = content,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Surface(
+            shape = ClassicShapes.menu,
+            color = colors.dialogSurface,
+            shadowElevation = ClassicDimens.menuElevation,
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = minWidth)
+                    .padding(vertical = ClassicDimens.spaceSM)
+                    .verticalScroll(rememberScrollState()),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+fun ClassicOverflowMenuItem(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val colors = LocalClassicColors.current
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = text,
+                color = if (enabled) colors.textPrimary else colors.textDisabled,
+                style = ClassicTextStyles.itemTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = ClassicDimens.spaceLG),
+        onClick = onClick,
     )
 }
 
@@ -231,8 +301,7 @@ fun ClassicTopAppBarTitle(
     Text(
         text = text,
         color = Color.White,
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Medium,
+        style = ClassicTextStyles.toolbarTitle,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
@@ -271,8 +340,7 @@ fun ClassicOptionActionMenu(
                     Text(
                         text = item.title.orEmpty(),
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = ClassicTextStyles.button,
                     )
                 }
             }
@@ -294,16 +362,17 @@ fun ClassicOptionActionMenu(
                 ClassicOverflowDropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
+                    overlapAnchor = compactOverflow,
+                    minWidth = if (compactOverflow) 196.dp else 112.dp,
+                    offset = if (compactOverflow) {
+                        DpOffset(x = (-4).dp, y = 0.dp)
+                    } else {
+                        DpOffset(x = (-12).dp, y = 0.dp)
+                    },
                 ) {
                     hideItems.forEach { item ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = item.title.orEmpty(),
-                                    color = colors.textPrimary,
-                                    fontSize = 15.sp,
-                                )
-                            },
+                        ClassicOverflowMenuItem(
+                            text = item.title.orEmpty(),
                             onClick = {
                                 expanded = false
                                 item.action()
@@ -382,9 +451,9 @@ fun ClassicFab(
 
     Box(
         modifier = modifier
-            .size(56.dp)
-            .shadow(elevation = 6.dp, shape = CircleShape)
-            .clip(CircleShape)
+            .size(ClassicDimens.fabSize)
+            .shadow(elevation = ClassicDimens.fabElevation, shape = ClassicShapes.pill)
+            .clip(ClassicShapes.pill)
             .background(containerColor)
             .then(gestureModifier),
         contentAlignment = Alignment.Center,

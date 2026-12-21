@@ -276,6 +276,7 @@ class InlineMediaEditText(
         if (!visualMode) return false
         val kind = close.removePrefix("[/").removeSuffix("]").lowercase()
         if (kind !in VISUAL_MARK_KINDS) return false
+        if (!hasFocus()) requestFocus()
         val anchor = selectionStart.coerceAtLeast(0)
         val focus = selectionEnd.coerceAtLeast(0)
         bodyModel.format(anchor, focus, open, close)

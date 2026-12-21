@@ -9,21 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,12 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicCheckboxRow
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicInlineRadioOption
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import gov.anzong.androidnga.R
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
@@ -76,7 +69,7 @@ class SearchDialogFragment : DialogFragment() {
                 handleSearch(query, mode, withContent)
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.search_hint),
                 confirmText = "搜索",
                 dismissText = "取消",
@@ -87,7 +80,7 @@ class SearchDialogFragment : DialogFragment() {
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedTextField(
+                    ClassicOutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
@@ -101,32 +94,14 @@ class SearchDialogFragment : DialogFragment() {
                             .focusRequester(focusRequester),
                     )
                     if (showWithContent) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .toggleable(
-                                    value = withContent,
-                                    role = Role.Checkbox,
-                                    onValueChange = { withContent = it },
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = withContent,
-                                onCheckedChange = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.withcontent),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
+                        ClassicCheckboxRow(
+                            text = stringResource(R.string.withcontent),
+                            checked = withContent,
+                            onCheckedChange = { withContent = it },
+                            compact = true,
+                            textStyle = ClassicTextStyles.subtitle.copy(fontWeight = FontWeight.Bold),
+                        )
                     }
                 }
 
@@ -138,25 +113,25 @@ class SearchDialogFragment : DialogFragment() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SearchModeOption(
-                        label = stringResource(R.string.search_topic),
+                    ClassicInlineRadioOption(
+                        text = stringResource(R.string.search_topic),
                         selected = mode == SearchMode.TOPIC,
-                        onSelect = { selectedModeIndex = SearchMode.TOPIC.ordinal },
+                        onClick = { selectedModeIndex = SearchMode.TOPIC.ordinal },
                     )
-                    SearchModeOption(
-                        label = stringResource(R.string.search_alltopic),
+                    ClassicInlineRadioOption(
+                        text = stringResource(R.string.search_alltopic),
                         selected = mode == SearchMode.ALL_TOPIC,
-                        onSelect = { selectedModeIndex = SearchMode.ALL_TOPIC.ordinal },
+                        onClick = { selectedModeIndex = SearchMode.ALL_TOPIC.ordinal },
                     )
-                    SearchModeOption(
-                        label = stringResource(R.string.search_user_topic),
+                    ClassicInlineRadioOption(
+                        text = stringResource(R.string.search_user_topic),
                         selected = mode == SearchMode.USER_TOPIC,
-                        onSelect = { selectedModeIndex = SearchMode.USER_TOPIC.ordinal },
+                        onClick = { selectedModeIndex = SearchMode.USER_TOPIC.ordinal },
                     )
-                    SearchModeOption(
-                        label = stringResource(R.string.search_user_apply),
+                    ClassicInlineRadioOption(
+                        text = stringResource(R.string.search_user_apply),
                         selected = mode == SearchMode.USER_REPLY,
-                        onSelect = { selectedModeIndex = SearchMode.USER_REPLY.ordinal },
+                        onClick = { selectedModeIndex = SearchMode.USER_REPLY.ordinal },
                     )
                 }
             }
@@ -240,39 +215,5 @@ class SearchDialogFragment : DialogFragment() {
             putExtra("table", getString(R.string.largesttablenum))
         }
         startActivity(intent)
-    }
-}
-
-@Composable
-private fun SearchModeOption(
-    label: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .heightIn(min = 40.dp)
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onSelect,
-            )
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            maxLines = 1,
-            softWrap = false,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
     }
 }

@@ -6,8 +6,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +17,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.DialogFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.http.OnHttpCallBack
@@ -74,7 +74,7 @@ class ReportDialogFragment : DialogFragment() {
                 focusRequester.requestFocus()
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.reportdialog_description),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -84,13 +84,13 @@ class ReportDialogFragment : DialogFragment() {
                 },
                 onDismiss = dismiss,
             ) {
-                OutlinedTextField(
+                ClassicOutlinedTextField(
                     value = mReason,
                     onValueChange = { mReason = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
-                    label = { Text(text = stringResource(R.string.input_dialog_report_reason)) },
+                    label = stringResource(R.string.input_dialog_report_reason),
                     minLines = 3,
                     maxLines = 6,
                 )

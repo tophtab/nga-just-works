@@ -62,6 +62,8 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.common.util.EmoticonOrderResolver
 import gov.anzong.androidnga.common.util.EmoticonOrderStore
@@ -199,7 +201,7 @@ fun PostEmoticonPanel(
                             .widthIn(min = 72.dp)
                             .drawBehind {
                                 if (isSelected) {
-                                    val h = 2.dp.toPx()
+                                    val h = ClassicDimens.tabIndicatorHeight.toPx()
                                     drawRect(
                                         color = classic.accent,
                                         topLeft = Offset(0f, size.height - h),
@@ -208,14 +210,13 @@ fun PostEmoticonPanel(
                                 }
                             }
                             .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = ClassicDimens.spaceMD),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = group.label,
                             color = if (isSelected) classic.accent else classic.textSecondary,
-                            fontSize = 14.sp,
-                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                            style = if (isSelected) ClassicTextStyles.sectionHeader else ClassicTextStyles.subtitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

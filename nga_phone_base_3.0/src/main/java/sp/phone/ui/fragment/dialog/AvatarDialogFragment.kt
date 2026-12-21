@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -23,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.gallery.ImageZoomActivity
 import sp.phone.util.ImageUtils
@@ -95,7 +99,7 @@ class AvatarDialogFragment : BaseDialogFragment() {
         val url = args.getString("url")
         val title = getString(R.string.miuix_remaining_avatar_title, name)
         return ClassicComposeDialogHost.createDialog(this) { dismiss ->
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = title,
                 confirmText = getString(R.string.miuix_remaining_close),
                 scrollableBody = false,
@@ -152,6 +156,7 @@ private fun ClassicAvatarContent(
     val imageModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = 120.dp, max = 320.dp)
+        .clip(ClassicShapes.surface)
         .let { base ->
             if (!url.isNullOrEmpty()) {
                 base.clickable { onOpenZoom(url) }
@@ -163,7 +168,7 @@ private fun ClassicAvatarContent(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = ClassicDimens.spaceLG),
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(

@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,7 +63,11 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -167,22 +170,22 @@ private fun ClassicPostCategoryPanel(
                     .clickable(onClick = onRetry),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("加载失败，请点击重试！", color = classic.textPrimary, fontSize = 15.sp)
+                Text("加载失败，请点击重试！", color = classic.textPrimary, style = ClassicTextStyles.body)
             }
             else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 itemsIndexed(categories, key = { index, item -> "${index}_$item" }) { index, category ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = ClassicDimens.touchTargetSize)
                             .clickable { onSelectCategory(category) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = ClassicDimens.spaceLG, vertical = ClassicDimens.spaceMD),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = category,
                             color = classic.textPrimary,
-                            fontSize = 15.sp,
+                            style = ClassicTextStyles.body,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -205,8 +208,8 @@ fun PostAttachmentPanel(
 ) {
     val colors = rememberPostPanelColors(isMiuixStyle)
     val context = LocalContext.current
-    val buttonShape = RoundedCornerShape(if (isMiuixStyle) 20.dp else 2.dp)
-    val thumbShape = RoundedCornerShape(if (isMiuixStyle) 10.dp else 2.dp)
+    val buttonShape = if (isMiuixStyle) RoundedCornerShape(20.dp) else ClassicShapes.surface
+    val thumbShape = if (isMiuixStyle) RoundedCornerShape(10.dp) else ClassicShapes.surface
     val gridColumns = if (isMiuixStyle) GridCells.Adaptive(minSize = 84.dp) else GridCells.Fixed(4)
 
     Column(
@@ -310,18 +313,22 @@ fun PostAccountPickerDialog(
     val listBody: @Composable () -> Unit = {
         val context = LocalContext.current
         if (accounts.isEmpty()) {
-            Text("暂无可用账号", color = colors.secondaryText, fontSize = 14.sp)
+            ClassicDialogBodyText(
+                text = "暂无可用账号",
+                color = colors.secondaryText,
+                style = ClassicTextStyles.subtitle,
+            )
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
             ) {
                 accounts.forEach { account ->
                     val isSelected = account.index == selectedIndex
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(if (isMiuixStyle) 12.dp else 4.dp))
+                            .clip(ClassicShapes.chip)
                             .background(if (isSelected) colors.selectedRowBg else Color.Transparent)
                             .clickable {
                                 onSelect(account.index)
@@ -331,7 +338,7 @@ fun PostAccountPickerDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier.size(34.dp).clip(CircleShape).background(colors.chipBg),
+                            modifier = Modifier.size(34.dp).clip(ClassicShapes.pill).background(colors.chipBg),
                             contentAlignment = Alignment.Center,
                         ) {
                             val avatar = account.avatarUrl?.takeIf { it.isNotBlank() }
@@ -345,24 +352,24 @@ fun PostAccountPickerDialog(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
-                                Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(ClassicDimens.spaceXL))
                             }
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(ClassicDimens.spaceMD))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = account.nickName.ifBlank { "UID ${account.userId}" },
                                 color = colors.onSurface,
-                                fontSize = 14.sp,
+                                style = ClassicTextStyles.subtitle,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text("UID: ${account.userId}", color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("UID: ${account.userId}", color = colors.secondaryText, style = ClassicTextStyles.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (isSelected) {
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Rounded.Check, contentDescription = "已选中", tint = colors.primary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(ClassicDimens.spaceSM))
+                            Icon(Icons.Rounded.Check, contentDescription = "已选中", tint = colors.primary, modifier = Modifier.size(ClassicDimens.spaceXL))
                         }
                     }
                 }

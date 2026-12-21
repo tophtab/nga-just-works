@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +30,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import sp.phone.ai.AiConfigStore
@@ -267,8 +272,13 @@ private fun ClassicAiSummaryContent(
     onCopy: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
+    val buttonColors = ButtonDefaults.textButtonColors(
+        contentColor = colors.accent,
+        disabledContentColor = colors.textDisabled,
+    )
     val result = state.result
-    ClassicM3DialogCard(
+    ClassicDialogSurface(
         title = title,
         scrollableBody = false,
     ) {
@@ -282,18 +292,19 @@ private fun ClassicAiSummaryContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp),
+                        .padding(bottom = ClassicDimens.spaceMD),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(ClassicDimens.spaceXL),
+                        color = colors.accent,
                         strokeWidth = 2.dp,
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(ClassicDimens.spaceMD))
                     Text(
                         text = stringResource(R.string.ai_summary_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = ClassicTextStyles.subtitle,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -308,6 +319,7 @@ private fun ClassicAiSummaryContent(
                 )
                 TextButton(
                     onClick = { state.toggleReasoning() },
+                    colors = buttonColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics { stateDescription = description },
@@ -320,17 +332,18 @@ private fun ClassicAiSummaryContent(
                                 R.string.ai_summary_show_reasoning
                             },
                         ),
+                        style = ClassicTextStyles.button,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (state.reasoningExpanded) {
-                    Text(
+                    ClassicDialogBodyText(
                         text = result?.reasoning.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = ClassicTextStyles.subtitle,
+                        color = colors.textSecondary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = ClassicDimens.spaceMD),
                     )
                 }
             }
@@ -339,57 +352,54 @@ private fun ClassicAiSummaryContent(
                 val answer = result?.answer.orEmpty()
                 if (state.canCopy) {
                     SelectionContainer {
-                        Text(
+                        ClassicDialogBodyText(
                             text = answer,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 } else {
-                    Text(
+                    ClassicDialogBodyText(
                         text = answer,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
             if (!result?.errorMessage.isNullOrEmpty()) {
-                Text(
+                ClassicDialogBodyText(
                     text = result?.errorMessage.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.error,
+                    color = colors.error,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .padding(top = ClassicDimens.spaceMD),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(ClassicDimens.spaceXL))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.ai_summary_close))
+            TextButton(onClick = onClose, colors = buttonColors) {
+                Text(text = stringResource(R.string.ai_summary_close), style = ClassicTextStyles.button)
             }
             Spacer(modifier = Modifier.weight(1f))
             TextButton(
                 onClick = onRetry,
                 enabled = state.canRetry,
+                colors = buttonColors,
             ) {
-                Text(text = stringResource(R.string.ai_summary_retry))
+                Text(text = stringResource(R.string.ai_summary_retry), style = ClassicTextStyles.button)
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
             TextButton(
                 onClick = onCopy,
                 enabled = state.canCopy,
+                colors = buttonColors,
             ) {
-                Text(text = stringResource(R.string.ai_summary_copy))
+                Text(text = stringResource(R.string.ai_summary_copy), style = ClassicTextStyles.button)
             }
         }
     }

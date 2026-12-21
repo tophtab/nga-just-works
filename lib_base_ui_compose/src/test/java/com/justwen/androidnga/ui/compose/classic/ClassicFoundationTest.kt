@@ -1,7 +1,11 @@
 package com.justwen.androidnga.ui.compose.classic
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.theme.PrimaryBlack
 import com.justwen.androidnga.ui.compose.theme.PrimaryBrown
 import com.justwen.androidnga.ui.compose.theme.PrimaryGreen
@@ -20,6 +24,8 @@ class ClassicFoundationTest {
         assertEquals(Color(0xFFFFF1CD), brown.rowAlternate)
         assertEquals(Color(0x1F000000), brown.divider)
         assertEquals(Color(0xFFFFF5D7), brown.profileCardBackground)
+        assertEquals(Color(0xFFD32F2F), brown.error)
+        assertEquals(brown.error, brown.toM3ColorScheme().error)
 
         val green = classicColorsFor(darkTheme = false, themeIndex = 1)
         assertEquals(PrimaryGreen, green.primary)
@@ -38,6 +44,8 @@ class ClassicFoundationTest {
             assertEquals(Color(0xFF080C10), night.rowPrimary)
             assertEquals(Color(0xFF080C10), night.rowAlternate)
             assertEquals(Color(0xFF2B3035), night.profileCardBackground)
+            assertEquals(Color(0xFFEF5350), night.error)
+            assertEquals(night.error, night.toM3ColorScheme().error)
         }
     }
 
@@ -64,17 +72,70 @@ class ClassicFoundationTest {
     }
 
     @Test
-    fun classicTypographyUsesNaturalLineHeightAndLetterSpacing() {
+    fun classicTypographyAndTextStylesUseNaturalMetrics() {
         listOf(
-            ClassicTypography.titleLarge,
-            ClassicTypography.titleMedium,
-            ClassicTypography.bodyLarge,
-            ClassicTypography.bodyMedium,
-            ClassicTypography.bodySmall,
-            ClassicTypography.labelLarge,
-        ).forEach { style ->
+            ClassicTypography.titleLarge to 20.sp,
+            ClassicTypography.titleMedium to 16.sp,
+            ClassicTypography.bodyLarge to 16.sp,
+            ClassicTypography.bodyMedium to 14.sp,
+            ClassicTypography.bodySmall to 12.sp,
+            ClassicTypography.labelLarge to 14.sp,
+            ClassicTextStyles.toolbarTitle to 20.sp,
+            ClassicTextStyles.dialogTitle to 20.sp,
+            ClassicTextStyles.sheetTitle to 20.sp,
+            ClassicTextStyles.cardTitle to 18.sp,
+            ClassicTextStyles.itemTitle to 16.sp,
+            ClassicTextStyles.itemTitleMedium to 16.sp,
+            ClassicTextStyles.dialogBody to 16.sp,
+            ClassicTextStyles.body to 15.sp,
+            ClassicTextStyles.bodyMedium to 15.sp,
+            ClassicTextStyles.bodyBold to 15.sp,
+            ClassicTextStyles.subtitle to 14.sp,
+            ClassicTextStyles.sectionHeader to 14.sp,
+            ClassicTextStyles.button to 14.sp,
+            ClassicTextStyles.meta to 13.sp,
+            ClassicTextStyles.caption to 12.sp,
+            ClassicTextStyles.captionMedium to 12.sp,
+        ).forEach { (style, expectedSize) ->
+            assertEquals(expectedSize, style.fontSize)
             assertEquals(TextUnit.Unspecified, style.lineHeight)
             assertEquals(TextUnit.Unspecified, style.letterSpacing)
         }
+    }
+
+    @Test
+    fun classicShapesAndDimensMatchLegacyBaselineMetrics() {
+        assertEquals(RoundedCornerShape(2.dp), ClassicShapes.dialog)
+        assertEquals(RoundedCornerShape(2.dp), ClassicShapes.card)
+        assertEquals(RoundedCornerShape(2.dp), ClassicShapes.menu)
+        assertEquals(RoundedCornerShape(2.dp), ClassicShapes.surface)
+        assertEquals(RoundedCornerShape(3.dp), ClassicShapes.small)
+        assertEquals(RoundedCornerShape(4.dp), ClassicShapes.outlinedField)
+        assertEquals(RoundedCornerShape(4.dp), ClassicShapes.chip)
+        assertEquals(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp), ClassicShapes.bottomSheet)
+        assertEquals(CircleShape, ClassicShapes.pill)
+        assertEquals(ClassicShapes.card, ClassicM3Shapes.medium)
+        assertEquals(ClassicShapes.bottomSheet, ClassicM3Shapes.large)
+        assertEquals(ClassicShapes.dialog, ClassicM3Shapes.extraLarge)
+
+        assertEquals(56.dp, ClassicDimens.toolbarHeight)
+        assertEquals(4.dp, ClassicDimens.toolbarElevation)
+        assertEquals(40.dp, ClassicDimens.tabBarHeight)
+        assertEquals(48.dp, ClassicDimens.tabBarPrimaryHeight)
+        assertEquals(2.dp, ClassicDimens.tabIndicatorHeight)
+        assertEquals(56.dp, ClassicDimens.fabSize)
+        assertEquals(1.dp, ClassicDimens.dividerThickness)
+        assertEquals(24.dp, ClassicDimens.dialogContentPaddingH)
+        assertEquals(560.dp, ClassicDimens.dialogMaxWidth)
+        assertEquals(0.86f, ClassicDimens.bottomSheetMaxHeightFraction, 0.0001f)
+    }
+
+    @Test
+    fun classicContrastingContentColorChoosesReadableInk() {
+        assertEquals(Color.White, classicContrastingContentColor(PrimaryBrown))
+        assertEquals(Color.White, classicContrastingContentColor(PrimaryBlack))
+        assertEquals(Color.Black, classicContrastingContentColor(PrimaryGreen))
+        assertEquals(Color.Black, classicContrastingContentColor(Color(0xFFFFF8E7)))
+        assertEquals(Color.Black, classicContrastingContentColor(Color.White))
     }
 }

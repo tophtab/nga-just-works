@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.justwen.androidnga.base.router.AppRouter
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
@@ -402,9 +404,9 @@ private fun SubBoardListContent(
         }
         if (orderEnabled) {
             item(key = "sub_board_order_hint_footer", contentType = "order_hint") {
-                val hintModifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
+                val hintModifier = Modifier.fillMaxWidth().padding(horizontal = ClassicDimens.spaceXXL, vertical = ClassicDimens.spaceMD)
                 if (miuixStyle) MiuixText("上下拖动以排序子板块", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = hintModifier)
-                else Text("上下拖动以排序子板块", fontSize = 14.sp, color = LocalClassicColors.current.textSecondary, modifier = hintModifier)
+                else Text("上下拖动以排序子板块", style = ClassicTextStyles.subtitle, color = LocalClassicColors.current.textSecondary, modifier = hintModifier)
             }
         }
     }
@@ -448,10 +450,10 @@ private fun SubBoardRow(
                         color = if (enabled) classicColors.textPrimary else classicColors.textDisabled,
                     )
                     if (!summary.isNullOrEmpty()) {
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(ClassicDimens.spaceXXS))
                         Text(
                             text = summary,
-                            fontSize = 14.sp,
+                            style = ClassicTextStyles.subtitle,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             color = classicColors.textSecondary,

@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,8 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicPrimaryButton
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -33,25 +32,21 @@ class DebugActivity : BaseComposeActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.windowBackground)
-                .padding(16.dp),
+                .padding(ClassicDimens.spaceLG),
         ) {
             var debugMode by remember {
                 mutableStateOf(DebugManager.debugMode)
             }
             val modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp)
-                .height(48.dp)
-            val buttonColors = ButtonDefaults.buttonColors(
+                .padding(bottom = ClassicDimens.spaceLG)
+                .height(ClassicDimens.touchTargetSize)
+
+            ClassicPrimaryButton(
+                modifier = modifier,
+                shape = ClassicShapes.surface,
                 containerColor = colors.primary,
                 contentColor = colors.toolbarText,
-            )
-            val buttonShape = RoundedCornerShape(2.dp)
-
-            Button(
-                modifier = modifier,
-                shape = buttonShape,
-                colors = buttonColors,
                 onClick = {
                     debugMode = !debugMode
                     DebugManager.debugMode = debugMode
@@ -62,19 +57,21 @@ class DebugActivity : BaseComposeActivity() {
                 Text("调试模式：$state")
             }
 
-            Button(
+            ClassicPrimaryButton(
                 modifier = modifier,
-                shape = buttonShape,
-                colors = buttonColors,
+                shape = ClassicShapes.surface,
+                containerColor = colors.primary,
+                contentColor = colors.toolbarText,
                 onClick = { shareDebugFile() },
             ) {
                 Text("分享日志")
             }
 
-            Button(
+            ClassicPrimaryButton(
                 modifier = modifier,
-                shape = buttonShape,
-                colors = buttonColors,
+                shape = ClassicShapes.surface,
+                containerColor = colors.primary,
+                contentColor = colors.toolbarText,
                 onClick = {
                     if (DebugManager.debugMode) {
                         ToastUtils.show("请先关闭调试模式")

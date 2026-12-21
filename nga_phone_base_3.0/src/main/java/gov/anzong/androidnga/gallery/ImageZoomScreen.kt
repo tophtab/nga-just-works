@@ -3,11 +3,11 @@ package gov.anzong.androidnga.gallery
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 
@@ -27,7 +27,7 @@ fun ImageZoomScreen(
             dismissText = stringResource(android.R.string.cancel),
             onDismiss = onDismissDownloadAll,
         ) {
-            Text(text = stringResource(R.string.miuix_remaining_download_all_question))
+            ClassicDialogBodyText(text = stringResource(R.string.miuix_remaining_download_all_question))
         }
     }
 

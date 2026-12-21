@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,11 +29,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.justwen.androidnga.ui.compose.classic.ClassicCard
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicSectionHeader
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -68,24 +68,24 @@ fun AboutScreen(sections: List<AboutSection>) {
 @Composable
 private fun AboutSectionCard(section: AboutSection) {
     val colors = LocalClassicColors.current
-    Surface(
+    ClassicCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(2.dp),
-        color = colors.aboutCardBackground,
-        shadowElevation = 2.dp,
+        containerColor = colors.aboutCardBackground,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(vertical = ClassicDimens.spaceSM),
         ) {
             if (!section.title.isNullOrEmpty()) {
-                Text(
+                ClassicSectionHeader(
                     text = section.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.accent,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                    modifier = Modifier.padding(
+                        start = ClassicDimens.spaceLG,
+                        end = ClassicDimens.spaceLG,
+                        top = ClassicDimens.spaceSM,
+                        bottom = 6.dp,
+                    ),
                 )
             }
             section.items.forEach { item ->
@@ -102,24 +102,28 @@ private fun AboutItemRow(item: AboutItem) {
         modifier = Modifier
             .fillMaxWidth()
             .aboutItemInteraction(item)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = ClassicDimens.spaceLG, vertical = ClassicDimens.spaceMD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (item.iconRes != 0) {
             AboutItemIcon(item)
-            Spacer(modifier = Modifier.width(20.dp))
+            Spacer(modifier = Modifier.width(ClassicDimens.spaceXL))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                fontSize = 16.sp,
+                style = if (item.isAppIcon) {
+                    ClassicTextStyles.cardTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
+                } else {
+                    ClassicTextStyles.itemTitle
+                },
                 color = colors.aboutTitle,
             )
             if (!item.subtitle.isNullOrEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(ClassicDimens.spaceXXS))
                 Text(
                     text = item.subtitle,
-                    fontSize = 14.sp,
+                    style = ClassicTextStyles.subtitle,
                     color = colors.aboutSubtitle,
                 )
             }
@@ -130,17 +134,18 @@ private fun AboutItemRow(item: AboutItem) {
 @Composable
 private fun AboutItemIcon(item: AboutItem) {
     val colors = LocalClassicColors.current
-    Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+    val boxSize = if (item.isAppIcon) 48.dp else 36.dp
+    Box(modifier = Modifier.size(boxSize), contentAlignment = Alignment.Center) {
         if (item.isAppIcon) {
             val context = LocalContext.current
-            val sizePx = with(LocalDensity.current) { 36.dp.roundToPx() }
+            val sizePx = with(LocalDensity.current) { 48.dp.roundToPx() }
             val bitmap = remember(item.iconRes, sizePx) {
                 ContextCompat.getDrawable(context, item.iconRes)
                     ?.toBitmap(width = sizePx, height = sizePx)
                     ?.asImageBitmap()
             }
             if (bitmap != null) {
-                Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(36.dp))
+                Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(48.dp))
             }
         } else {
             Icon(

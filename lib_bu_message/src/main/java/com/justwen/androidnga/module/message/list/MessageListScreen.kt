@@ -19,10 +19,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.paging.compose.LazyPagingItems
 import com.justwen.androidnga.core.data.MessageThreadPageInfo
 import com.justwen.androidnga.module.message.R
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.widget.PullRefreshColumn
 
@@ -73,13 +74,13 @@ internal fun MessageListItem(
         }
 
         Column(modifier = Modifier.weight(2f)) {
-            Text(text = userName, maxLines = 1, color = colors.textPrimary, fontSize = 16.sp)
+            Text(text = userName, maxLines = 1, color = colors.textPrimary, style = ClassicTextStyles.itemTitle)
             Text(
                 text = messageInfo.subject,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = ClassicDimens.spaceSM),
                 maxLines = 2,
                 color = colors.link,
-                fontSize = 12.sp,
+                style = ClassicTextStyles.caption,
             )
         }
 
@@ -91,20 +92,20 @@ internal fun MessageListItem(
                 text = messageInfo.time.split(" ")[0],
                 maxLines = 1,
                 color = colors.textSecondary,
-                fontSize = 12.sp,
+                style = ClassicTextStyles.caption,
             )
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = ClassicDimens.spaceSM), verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     modifier = Modifier
-                        .size(20.dp)
-                        .padding(end = 8.dp),
+                        .size(ClassicDimens.spaceXL)
+                        .padding(end = ClassicDimens.spaceSM),
                     painter = painterResource(R.drawable.replies_icon),
                     contentDescription = null,
                 )
                 Text(
                     text = messageInfo.posts.toString(),
                     color = colors.textSecondary,
-                    fontSize = 12.sp,
+                    style = ClassicTextStyles.caption,
                 )
             }
         }

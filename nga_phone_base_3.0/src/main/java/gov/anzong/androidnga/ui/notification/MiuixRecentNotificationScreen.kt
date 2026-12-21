@@ -120,7 +120,7 @@ private fun MiuixNotificationRow(
     val context = LocalContext.current
     val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
     val secondaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val headlineWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Medium
+    val headlineWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
     val bodyWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
 
     BasicComponent(

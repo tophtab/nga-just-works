@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,8 +16,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
-import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
@@ -273,7 +272,6 @@ private fun DiscardDraftDialog(
         }
     } else if (show) {
         ClassicTheme {
-            val colors = LocalClassicColors.current
             ClassicAlertDialog(
                 onDismissRequest = onDismiss,
                 title = "放弃编辑？",
@@ -282,9 +280,8 @@ private fun DiscardDraftDialog(
                 dismissText = "继续编辑",
                 onDismiss = onDismiss,
             ) {
-                Text(
+                ClassicDialogBodyText(
                     text = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？",
-                    color = colors.textPrimary,
                 )
             }
         }

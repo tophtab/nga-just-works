@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -94,15 +95,16 @@ fun ClassicTabBar(
     selectedIndex: Int,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 40.dp,
+    height: Dp = ClassicDimens.tabBarHeight,
     fixedMaxCount: Int = 5,
     containerColor: Color = LocalClassicColors.current.primary,
     contentColor: Color = Color.White,
     indicatorColor: Color = LocalClassicColors.current.accent,
-    fontSize: TextUnit = 14.sp,
+    fontSize: TextUnit = ClassicTextStyles.subtitle.fontSize,
     selectedFontWeight: FontWeight = FontWeight.Medium,
     minTabWidth: Dp = 64.dp,
     bottomDividerColor: Color = Color.Transparent,
+    shadowElevation: Dp = ClassicDimens.toolbarElevation,
     onSelectedTabLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
@@ -127,7 +129,7 @@ fun ClassicTabBar(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
         contentColor = contentColor,
-        shadowElevation = 4.dp,
+        shadowElevation = shadowElevation,
     ) {
         if (useFixed) {
             Row(
@@ -249,7 +251,7 @@ fun Modifier.longPressRepeatable(
                     triggeredLongPress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     while (true) {
-                        currentLongPress?.invoke()
+                        currentLongPress.invoke()
                         delay(repeatIntervalMs)
                     }
                 }
@@ -290,7 +292,7 @@ private fun ClassicTabItem(
             .then(clickModifier)
             .drawBehind {
                 if (selected && indicatorColor.alpha > 0f) {
-                    val indicatorHeight = 2.dp.toPx()
+                    val indicatorHeight = ClassicDimens.tabIndicatorHeight.toPx()
                     drawRect(
                         color = indicatorColor,
                         topLeft = Offset(0f, size.height - indicatorHeight),
@@ -298,7 +300,7 @@ private fun ClassicTabItem(
                     )
                 }
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = ClassicDimens.spaceMD),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -316,7 +318,7 @@ private fun ClassicTabItem(
 fun ClassicDivider(
     modifier: Modifier = Modifier,
     horizontalInset: Dp = 0.dp,
-    thickness: Dp = 1.dp,
+    thickness: Dp = ClassicDimens.dividerThickness,
     color: Color = LocalClassicColors.current.divider,
 ) {
     HorizontalDivider(
@@ -410,11 +412,14 @@ fun ClassicSeekBar(
     val currentOnChange by rememberUpdatedState(onValueChange)
     val currentOnFinish by rememberUpdatedState(onValueChangeFinished)
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
-    val thumbRadiusPx = with(LocalDensity.current) { 8.dp.toPx() }
+    var isDragging by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val baseThumbRadiusPx = with(density) { 8.dp.toPx() }
+    val activeThumbRadiusPx = with(density) { (if (isDragging) 10.dp else 8.dp).toPx() }
 
     fun updateFromX(x: Float) {
-        val usable = (trackWidthPx - thumbRadiusPx * 2).coerceAtLeast(1f)
-        val fraction = ((x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+        val usable = (trackWidthPx - baseThumbRadiusPx * 2).coerceAtLeast(1f)
+        val fraction = ((x - baseThumbRadiusPx) / usable).coerceIn(0f, 1f)
         currentOnChange(valueRange.start + fraction * span)
     }
 
@@ -431,8 +436,15 @@ fun ClassicSeekBar(
             }
             .pointerInput(valueRange) {
                 detectHorizontalDragGestures(
-                    onDragEnd = { currentOnFinish?.invoke() },
-                    onDragCancel = { currentOnFinish?.invoke() },
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        currentOnFinish?.invoke()
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        currentOnFinish?.invoke()
+                    },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         updateFromX(change.position.x)
@@ -443,20 +455,20 @@ fun ClassicSeekBar(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val centerY = size.height / 2f
-            val startX = thumbRadiusPx
-            val endX = (size.width - thumbRadiusPx).coerceAtLeast(startX)
+            val startX = baseThumbRadiusPx
+            val endX = (size.width - baseThumbRadiusPx).coerceAtLeast(startX)
             val thumbX = startX + clampedFraction * (endX - startX)
-            val stroke = 2.dp.toPx()
+            val stroke = 3.dp.toPx()
 
             drawLine(
-                color = colors.textDisabled.copy(alpha = 0.6f),
+                color = colors.textDisabled,
                 start = Offset(startX, centerY),
                 end = Offset(endX, centerY),
                 strokeWidth = stroke,
                 cap = StrokeCap.Round,
             )
             drawLine(
-                color = colors.accent,
+                color = colors.textPrimary,
                 start = Offset(startX, centerY),
                 end = Offset(thumbX, centerY),
                 strokeWidth = stroke,
@@ -464,7 +476,7 @@ fun ClassicSeekBar(
             )
             drawCircle(
                 color = colors.accent,
-                radius = thumbRadiusPx,
+                radius = activeThumbRadiusPx,
                 center = Offset(thumbX, centerY),
             )
         }
@@ -508,22 +520,22 @@ fun ClassicLoadingView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = ClassicDimens.spaceXXL),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(ClassicDimens.touchTargetSize),
             color = colors.accent,
-            strokeWidth = 4.dp,
+            strokeWidth = ClassicDimens.spaceXS,
         )
         if (!tipText.isNullOrBlank()) {
             Text(
                 text = tipText,
                 color = colors.textPrimary,
-                fontSize = 16.sp,
+                style = ClassicTextStyles.itemTitle,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = ClassicDimens.spaceLG),
             )
         }
     }
@@ -538,13 +550,13 @@ fun ClassicEmptyView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(ClassicDimens.spaceXXL),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = colors.textSecondary,
-            fontSize = 15.sp,
+            style = ClassicTextStyles.body,
         )
     }
 }
@@ -560,22 +572,21 @@ fun ClassicErrorView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(ClassicDimens.spaceXXL),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = text, color = colors.textPrimary, fontSize = 15.sp)
+        Text(text = text, color = colors.textPrimary, style = ClassicTextStyles.body)
         Box(
             modifier = Modifier
-                .padding(top = 8.dp)
+                .padding(top = ClassicDimens.spaceSM)
                 .clickable(role = Role.Button, onClick = onRetry)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = ClassicDimens.spaceLG, vertical = 10.dp),
         ) {
             Text(
                 text = retryText,
                 color = colors.accent,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                style = ClassicTextStyles.button,
             )
         }
     }

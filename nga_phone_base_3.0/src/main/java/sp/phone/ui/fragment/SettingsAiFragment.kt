@@ -13,9 +13,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,9 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,10 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -48,6 +43,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import com.justwen.androidnga.ui.compose.classic.ClassicRadioOptionRow
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.LauncherSubActivity
@@ -65,7 +66,6 @@ import sp.phone.ai.AiError
 import sp.phone.ai.AiProfilePrompt
 import sp.phone.ai.AiSummaryClient
 import sp.phone.ui.fragment.dialog.ClassicComposeDialogHost
-import sp.phone.ui.fragment.dialog.ClassicM3DialogCard
 
 /** Pure Compose AI settings page where [AiConfigStore] owns all persistence. */
 class SettingsAiFragment : BasePreferenceFragment() {
@@ -197,13 +197,13 @@ class SettingsAiFragment : BasePreferenceFragment() {
         dialogRef = created
         if (secure) {
             created.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            created.window?.decorView?.let { decor ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
-                }
+        }
+        created.window?.decorView?.let { decor ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
             }
         }
         dialog = created
@@ -366,7 +366,7 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 keyboardController?.show()
             }
             DisposableEffect(Unit) { onDispose { draft = "" } }
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = title,
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -374,20 +374,20 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 onConfirm = { val committed = draft; draft = ""; updateField(key, committed); dismiss() },
                 onDismiss = { draft = ""; dismiss() },
             ) {
-                OutlinedTextField(
+                ClassicOutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
                     singleLine = true,
-                    placeholder = { Text(stringResource(hintRes)) },
+                    placeholder = stringResource(hintRes),
                     visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(
                         autoCorrectEnabled = false,
                         keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri,
                         imeAction = ImeAction.Done,
-                        platformImeOptions = if (secret) PlatformImeOptions("nm") else null,
+                        platformImeOptions = PlatformImeOptions("nm"),
                     ),
                 )
             }
@@ -403,19 +403,20 @@ class SettingsAiFragment : BasePreferenceFragment() {
             var selectedStyle by remember { mutableStateOf(profilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST) }
             var customText by remember { mutableStateOf(profilePromptEditorState.getCustomText()) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
+            var userSwitchedToCustom by remember { mutableStateOf(false) }
             val customFocusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
-            LaunchedEffect(selectedStyle) {
-                if (selectedStyle == AiProfilePrompt.Style.CUSTOM) {
+            LaunchedEffect(selectedStyle, userSwitchedToCustom) {
+                if (selectedStyle == AiProfilePrompt.Style.CUSTOM && userSwitchedToCustom) {
                     withFrameNanos { }
                     customFocusRequester.requestFocus()
                     keyboardController?.show()
-                } else {
+                } else if (selectedStyle != AiProfilePrompt.Style.CUSTOM) {
                     keyboardController?.hide()
                 }
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.ai_settings_profile_prompt_title),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -426,15 +427,20 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 onDismiss = dismiss,
             ) {
                 AiProfilePrompt.Style.entries.forEach { style ->
-                    RadioOptionRow(stringResource(profilePromptTitle(style)), selectedStyle == style) {
-                        if (profilePromptEditorState.isActive(generation)) {
-                            selectedStyle = style; errorMessage = null; profilePromptEditorState.selectStyle(style)
-                        }
-                    }
+                    ClassicRadioOptionRow(
+                        text = stringResource(profilePromptTitle(style)),
+                        selected = selectedStyle == style,
+                        onClick = {
+                            if (profilePromptEditorState.isActive(generation)) {
+                                userSwitchedToCustom = style == AiProfilePrompt.Style.CUSTOM
+                                selectedStyle = style; errorMessage = null; profilePromptEditorState.selectStyle(style)
+                            }
+                        },
+                    )
                 }
                 if (selectedStyle == AiProfilePrompt.Style.CUSTOM) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    Spacer(Modifier.height(ClassicDimens.spaceSM))
+                    ClassicOutlinedTextField(
                         value = customText,
                         onValueChange = { value ->
                             customText = value; errorMessage = null
@@ -446,8 +452,9 @@ class SettingsAiFragment : BasePreferenceFragment() {
                         minLines = 4,
                         maxLines = 8,
                         isError = errorMessage != null,
-                        placeholder = { Text(stringResource(R.string.ai_settings_profile_prompt_hint)) },
+                        placeholder = stringResource(R.string.ai_settings_profile_prompt_hint),
                         supportingText = errorMessage?.let { err -> { Text(err) } },
+                        keyboardOptions = KeyboardOptions(platformImeOptions = PlatformImeOptions("nm")),
                     )
                 }
             }
@@ -475,19 +482,21 @@ class SettingsAiFragment : BasePreferenceFragment() {
             val selectedModel by selectedModelState
             var customText by remember { mutableStateOf(modelEditorState.getCustomModel()) }
             val statusRes = modelStatusRes(loadStatus)
+            var userSwitchedToCustom by remember { mutableStateOf(false) }
             val customFocusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
-            LaunchedEffect(isCustom) {
-                if (isCustom) {
+            val maxModelListHeight = minOf(240.dp, (LocalConfiguration.current.screenHeightDp * 0.30f).dp)
+            LaunchedEffect(isCustom, userSwitchedToCustom) {
+                if (isCustom && userSwitchedToCustom) {
                     withFrameNanos { }
                     customFocusRequester.requestFocus()
                     keyboardController?.show()
-                } else {
+                } else if (!isCustom) {
                     keyboardController?.hide()
                 }
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.ai_settings_model_title),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -501,24 +510,40 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 if (statusRes != 0) {
                     Text(
                         text = stringResource(statusRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        style = ClassicTextStyles.caption,
+                        color = LocalClassicColors.current.textSecondary,
+                        modifier = Modifier.padding(bottom = ClassicDimens.spaceSM),
                     )
                 }
-                Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().heightIn(max = maxModelListHeight).verticalScroll(rememberScrollState())) {
                     models.forEach { item ->
-                        RadioOptionRow(item, !isCustom && selectedModel == item, compact = true) {
-                            if (modelEditorState.isActive(generation)) { modelEditorState.selectModel(item); syncModelUi() }
-                        }
+                        ClassicRadioOptionRow(
+                            text = item,
+                            selected = !isCustom && selectedModel == item,
+                            compact = true,
+                            onClick = {
+                                if (modelEditorState.isActive(generation)) {
+                                    userSwitchedToCustom = false
+                                    modelEditorState.selectModel(item); syncModelUi()
+                                }
+                            },
+                        )
                     }
-                    RadioOptionRow(stringResource(R.string.ai_settings_model_custom), isCustom, compact = true) {
-                        if (modelEditorState.isActive(generation)) { modelEditorState.selectCustom(); syncModelUi() }
-                    }
+                    ClassicRadioOptionRow(
+                        text = stringResource(R.string.ai_settings_model_custom),
+                        selected = isCustom,
+                        compact = true,
+                        onClick = {
+                            if (modelEditorState.isActive(generation)) {
+                                userSwitchedToCustom = true
+                                modelEditorState.selectCustom(); syncModelUi()
+                            }
+                        },
+                    )
                 }
                 if (isCustom) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    Spacer(Modifier.height(ClassicDimens.spaceSM))
+                    ClassicOutlinedTextField(
                         value = customText,
                         onValueChange = { value ->
                             customText = value
@@ -528,8 +553,12 @@ class SettingsAiFragment : BasePreferenceFragment() {
                             .fillMaxWidth()
                             .focusRequester(customFocusRequester),
                         singleLine = true,
-                        placeholder = { Text(stringResource(R.string.ai_settings_model_hint)) },
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        placeholder = stringResource(R.string.ai_settings_model_hint),
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
+                            platformImeOptions = PlatformImeOptions("nm"),
+                        ),
                     )
                 }
             }
@@ -681,20 +710,5 @@ class SettingsAiFragment : BasePreferenceFragment() {
             AiModelEditorState.LoadStatus.FAILED -> R.string.ai_settings_models_failed
             AiModelEditorState.LoadStatus.READY -> 0
         }
-    }
-}
-
-@Composable
-private fun RadioOptionRow(label: String, selected: Boolean, compact: Boolean = false, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = if (compact) 2.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Text(
-            text = label,
-            style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
     }
 }

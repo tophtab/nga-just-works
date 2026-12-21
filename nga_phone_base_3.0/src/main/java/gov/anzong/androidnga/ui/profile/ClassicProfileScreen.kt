@@ -27,11 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,16 +62,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.justwen.androidnga.base.router.AppRouter
+import com.justwen.androidnga.ui.compose.classic.ClassicCard
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -119,7 +120,7 @@ data class ClassicProfileCallbacks(
 )
 
 private val EXPANDED_HEADER_HEIGHT = 160.dp
-private val COLLAPSED_HEADER_HEIGHT = 56.dp
+private val COLLAPSED_HEADER_HEIGHT = ClassicDimens.toolbarHeight
 
 @Composable
 fun ClassicProfileScreen(
@@ -256,7 +257,7 @@ private fun ClassicProfileCollapsingHeader(
 
     Surface(
         color = colors.primary,
-        shadowElevation = 4.dp,
+        shadowElevation = ClassicDimens.toolbarElevation,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
@@ -298,19 +299,18 @@ private fun ClassicProfileCollapsingHeader(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(65.dp)
-                            .clip(CircleShape)
+                            .clip(ClassicShapes.pill)
                             .clickable(enabled = profile != null, onClick = onAvatarClick),
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(ClassicDimens.spaceLG))
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
                     ) {
                         Text(
                             text = displayTitle,
                             color = colors.toolbarText,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = ClassicTextStyles.toolbarTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -318,7 +318,7 @@ private fun ClassicProfileCollapsingHeader(
                             Text(
                                 text = "用户ID : ${profile.uid}",
                                 color = colors.toolbarText.copy(alpha = 0.9f),
-                                fontSize = 14.sp,
+                                style = ClassicTextStyles.subtitle,
                                 maxLines = 1,
                             )
                         }
@@ -330,7 +330,7 @@ private fun ClassicProfileCollapsingHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(COLLAPSED_HEADER_HEIGHT)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = ClassicDimens.spaceXS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { topAppBarData.navigationIconAction?.invoke() }) {
@@ -343,13 +343,12 @@ private fun ClassicProfileCollapsingHeader(
                 Text(
                     text = displayTitle,
                     color = colors.toolbarText.copy(alpha = collapsedTitleAlpha),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = ClassicTextStyles.toolbarTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = ClassicDimens.spaceSM),
                 )
                 ProfileToolbarActions(topAppBarData.optionMenuData.orEmpty())
             }
@@ -382,14 +381,8 @@ private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
                 onDismissRequest = { menuExpanded = false },
             ) {
                 overflow.forEach { item ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = item.title.orEmpty(),
-                                color = colors.textPrimary,
-                                fontSize = 16.sp,
-                            )
-                        },
+                    ClassicOverflowMenuItem(
+                        text = item.title.orEmpty(),
                         onClick = {
                             menuExpanded = false
                             item.action?.invoke()
@@ -404,18 +397,16 @@ private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
 @Composable
 private fun ProfileCard(content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalClassicColors.current
-    Surface(
+    ClassicCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(2.dp),
-        color = colors.profileCardBackground,
-        shadowElevation = 2.dp,
+            .padding(horizontal = ClassicDimens.spaceSM, vertical = ClassicDimens.spaceXS),
+        containerColor = colors.profileCardBackground,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(ClassicDimens.cardPadding),
             content = content,
         )
     }
@@ -427,7 +418,7 @@ private fun ProfileCardTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = colors.profileTitle,
-        fontSize = 16.sp,
+        style = ClassicTextStyles.itemTitle,
         fontWeight = FontWeight.Bold,
         modifier = modifier,
     )
@@ -447,22 +438,22 @@ private fun ProfilePairRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(text = leftLabel, color = colors.profileLabel, fontSize = 14.sp)
+            Text(text = leftLabel, color = colors.profileLabel, style = ClassicTextStyles.subtitle)
             Text(
                 text = leftValue,
                 color = colors.profileValue,
-                fontSize = 14.sp,
+                style = ClassicTextStyles.subtitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(ClassicDimens.spaceSM))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = rightLabel, color = colors.profileLabel, fontSize = 14.sp)
+            Text(text = rightLabel, color = colors.profileLabel, style = ClassicTextStyles.subtitle)
             Text(
                 text = rightValue,
                 color = rightValueColor ?: colors.profileValue,
-                fontSize = 14.sp,
+                style = ClassicTextStyles.subtitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -509,10 +500,10 @@ private fun ProfileBasicInfoCard(profile: ProfileData) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "金钱 : ", color = colors.profileLabel, fontSize = 14.sp)
+                    Text(text = "金钱 : ", color = colors.profileLabel, style = ClassicTextStyles.subtitle)
                     coins.forEachIndexed { idx, (amount, iconRes) ->
-                        if (idx > 0) Spacer(Modifier.width(4.dp))
-                        Text(text = amount, color = colors.profileValue, fontSize = 14.sp)
+                        if (idx > 0) Spacer(Modifier.width(ClassicDimens.spaceXS))
+                        Text(text = amount, color = colors.profileValue, style = ClassicTextStyles.subtitle)
                         Image(
                             painter = painterResource(iconRes),
                             contentDescription = null,
@@ -521,15 +512,15 @@ private fun ProfileBasicInfoCard(profile: ProfileData) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "状态 : ", color = colors.profileLabel, fontSize = 14.sp)
-                    Text(text = stateLabel, color = stateColor, fontSize = 14.sp)
+                    Text(text = "状态 : ", color = colors.profileLabel, style = ClassicTextStyles.subtitle)
+                    Text(text = stateLabel, color = stateColor, style = ClassicTextStyles.subtitle)
                 }
             }
             if (profile.isMuted && mutedTime != null) {
                 Text(
                     text = mutedTime,
                     color = colorResource(R.color.color_state_muted),
-                    fontSize = 12.sp,
+                    style = ClassicTextStyles.caption,
                     modifier = Modifier.align(Alignment.End),
                 )
             }
@@ -563,18 +554,18 @@ private fun ProfileSignatureCard(
                 Text(
                     text = "[更改签名]",
                     color = colors.profileAction,
-                    fontSize = 12.sp,
+                    style = ClassicTextStyles.caption,
                     modifier = Modifier
                         .clickable(onClick = onModifySignature)
-                        .padding(2.dp),
+                        .padding(ClassicDimens.spaceXXS),
                 )
             }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.divider, RoundedCornerShape(2.dp))
-                .padding(8.dp),
+                .border(ClassicDimens.dividerThickness, colors.divider, ClassicShapes.surface)
+                .padding(ClassicDimens.spaceSM),
         ) {
             ProfileSignatureBody(signature = signature, tokens = tokens, canNavigate = canNavigate)
         }
@@ -590,28 +581,28 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
         Text(
             text = "在以下版面担任版主 ",
             color = colors.profileValue,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
+            style = ClassicTextStyles.subtitle,
+            modifier = Modifier.padding(bottom = ClassicDimens.spaceSM),
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceSM),
+            verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceSM),
         ) {
             adminForums.forEach { forum ->
                 val fid = forum.fid.orEmpty()
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(ClassicShapes.chip)
                         .background(colors.rowAlternate)
-                        .border(1.dp, colors.divider, RoundedCornerShape(4.dp))
+                        .border(ClassicDimens.dividerThickness, colors.divider, ClassicShapes.chip)
                         .clickable(enabled = fid.isNotBlank()) { onOpenAdminForum(fid) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = forum.forumName.readable("未命名板块"),
                         color = colors.profileAction,
-                        fontSize = 13.sp,
+                        style = ClassicTextStyles.meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -633,8 +624,8 @@ private fun ProfileReputationCard(profile: ProfileData) {
         Text(
             text = "表示与 论坛/某版面/某用户 的关系 ",
             color = colors.profileValue,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
+            style = ClassicTextStyles.subtitle,
+            modifier = Modifier.padding(bottom = ClassicDimens.spaceSM),
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             entries.chunked(3).forEach { rowEntries ->
@@ -650,14 +641,14 @@ private fun ProfileReputationCard(profile: ProfileData) {
                             Text(
                                 text = name,
                                 color = colors.profileLabel,
-                                fontSize = 13.sp,
+                                style = ClassicTextStyles.meta,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = " : $value",
                                 color = colors.profileValue,
-                                fontSize = 13.sp,
+                                style = ClassicTextStyles.meta,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),

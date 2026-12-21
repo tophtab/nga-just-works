@@ -37,13 +37,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -78,13 +76,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
@@ -93,11 +90,13 @@ import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
@@ -249,7 +248,7 @@ fun ArticleReaderScreen(
                 emoticonSizeDp = uiState.emoticonSizePx,
                 avatarSizePx = uiState.avatarSizePx,
             )
-            val topBarHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
+            val topBarHeightPx = with(LocalDensity.current) { ClassicDimens.toolbarHeight.toPx() }
             val topBarOffset = remember { Animatable(0f) }
             val coroutineScope = rememberCoroutineScope()
             val allowCollapse = !uiState.isSingleReplyMode
@@ -295,7 +294,7 @@ fun ArticleReaderScreen(
                 topBar = {
                     Surface(
                         color = colors.primary,
-                        shadowElevation = 4.dp,
+                        shadowElevation = ClassicDimens.toolbarElevation,
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Spacer(
@@ -335,7 +334,8 @@ fun ArticleReaderScreen(
                                     onSelectedTabLongPressRepeat = {
                                         callbacks.onRefreshPage(uiState.currentPage)
                                     },
-                                    height = 40.dp,
+                                    height = ClassicDimens.tabBarHeight,
+                                    shadowElevation = 0.dp,
                                 )
                             }
                         }
@@ -564,12 +564,8 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
 
     ClassicTopAppBar(
         title = {
-            Text(
+            ClassicTopAppBarTitle(
                 text = title,
-                color = Color.White,
-                fontSize = 20.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable(onClick = onTitleClick),
             )
         },
@@ -590,8 +586,8 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
                         onDismissRequest = { overflowExpanded = false },
                     ) {
                         overflow.forEach { entry ->
-                            DropdownMenuItem(
-                                text = { Text(entry.title, color = colors.textPrimary, fontSize = 15.sp) },
+                            ClassicOverflowMenuItem(
+                                text = entry.title,
                                 enabled = entry.enabled,
                                 onClick = { overflowExpanded = false; activity?.performHostMenuItem(entry.item) },
                             )

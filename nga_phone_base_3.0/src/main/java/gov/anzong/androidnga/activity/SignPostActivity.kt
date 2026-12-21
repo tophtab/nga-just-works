@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
@@ -268,7 +269,7 @@ private fun ClassicSignPostScreen(
             .background(colors.windowBackground),
     ) {
         ClassicTopAppBar(
-            title = { Text(text = "更改签名") },
+            title = { ClassicTopAppBarTitle("更改签名") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -300,7 +301,7 @@ private fun ClassicSignPostScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp)
                 .background(colors.editorBackground)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -317,7 +318,7 @@ private fun ClassicSignPostScreen(
                 Text(
                     text = stringResource(R.string.changesignhint),
                     color = colors.editorHint,
-                    fontSize = 15.sp,
+                    fontSize = 18.sp,
                 )
             }
             BasicTextField(
@@ -325,7 +326,7 @@ private fun ClassicSignPostScreen(
                 onValueChange = onValueChange,
                 enabled = !isPosting,
                 minLines = 6,
-                textStyle = TextStyle(color = colors.editorText, fontSize = 15.sp),
+                textStyle = TextStyle(color = colors.editorText, fontSize = 18.sp),
                 cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
                     .fillMaxWidth()

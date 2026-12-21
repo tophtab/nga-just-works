@@ -37,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -84,11 +84,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.classicCheckboxColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
@@ -311,7 +316,7 @@ private fun MiuixTopicPostScreen(
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
     var hasAutoFocused by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var showAccountPicker by remember { mutableStateOf(false) }
+    var showAccountPicker by rememberSaveable { mutableStateOf(false) }
     val bodyHint = stringResource(R.string.miuix_post_editor_body_hint)
     val titleHint = stringResource(R.string.miuix_post_editor_title_hint)
 
@@ -341,6 +346,15 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
+            if (state.isSending) {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    InfiniteProgressIndicator(color = scheme.primary, size = 20.dp)
+                }
+            } else {
+                MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                    MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
+                }
+            }
             if (state.accounts.size > 1) {
                 Box {
                     MiuixIconButton(onClick = { showOverflowMenu = true }, minWidth = 44.dp, minHeight = 44.dp) {
@@ -358,9 +372,7 @@ private fun MiuixTopicPostScreen(
                         onDismissRequest = { showOverflowMenu = false },
                     ) {
                         val dismiss = LocalDismissState.current
-                        val accountLabel = currentAccount?.let {
-                            "切换账号 (${it.nickName.ifBlank { it.userId }})"
-                        } ?: "切换账号"
+                        val accountLabel = stringResource(R.string.miuix_switch_account)
                         ListPopupColumn {
                             DropdownImpl(
                                 text = accountLabel,
@@ -374,15 +386,6 @@ private fun MiuixTopicPostScreen(
                             )
                         }
                     }
-                }
-            }
-            if (state.isSending) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    InfiniteProgressIndicator(color = scheme.primary, size = 20.dp)
-                }
-            } else {
-                MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
-                    MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
                 }
             }
         },
@@ -432,10 +435,12 @@ private fun MiuixTopicPostScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                            .heightIn(min = 52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(scheme.surfaceContainer)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(14.dp),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         BasicTextField(
                             value = state.title,
@@ -450,7 +455,7 @@ private fun MiuixTopicPostScreen(
                             decorationBox = { inner ->
                                 Box(Modifier.fillMaxWidth()) {
                                     if (state.title.isEmpty()) {
-                                        Text(titleHint, color = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f), fontSize = 16.sp)
+                                        Text(titleHint, color = scheme.onSurfaceVariantSummary, fontSize = 16.sp)
                                     }
                                     inner()
                                 }
@@ -462,17 +467,17 @@ private fun MiuixTopicPostScreen(
                 val latestOnBodyChange by rememberUpdatedState(onBodyChange)
                 val latestOnClosePanel by rememberUpdatedState(closePanelForIme)
                 val textArgb = scheme.onSurface.toArgb()
-                val hintArgb = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f).toArgb()
+                val hintArgb = scheme.onSurfaceVariantSummary.toArgb()
                 val accentArgb = scheme.primary.toArgb()
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(scheme.surfaceContainer)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(14.dp),
                 ) {
                     AndroidView(
                         factory = { ctx ->
@@ -785,7 +790,7 @@ private fun ClassicTopicPostScreen(
         if (restoreImeTick > 0) showEditorIme(editTextRef)
     }
 
-    val titleHint = if (state.action == TopicPostViewModel.ACTION_NEW || state.action == TopicPostViewModel.ACTION_MODIFY) {
+    val titleHint = if (state.action == TopicPostViewModel.ACTION_NEW) {
         "标题"
     } else {
         stringResource(R.string.titlecannull)
@@ -801,29 +806,22 @@ private fun ClassicTopicPostScreen(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceLG),
                     ) {
-                        Text(
-                            text = screenTitle,
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        ClassicTopAppBarTitle(screenTitle)
                         if (state.accounts.isNotEmpty() && currentAccount != null) {
                             Box {
                                 Row(
                                     modifier = Modifier
                                         .clickable { accountMenuExpanded = true }
-                                        .padding(vertical = 4.dp),
+                                        .padding(vertical = ClassicDimens.spaceXS),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXXS),
                                 ) {
                                     Text(
                                         text = currentAccount.nickName.ifBlank { currentAccount.userId },
                                         color = Color.White,
-                                        fontSize = 16.sp,
+                                        style = ClassicTextStyles.itemTitle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -831,14 +829,14 @@ private fun ClassicTopicPostScreen(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = "切换账号",
                                         tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(ClassicDimens.spaceXL),
                                     )
                                 }
                                 DropdownMenu(
                                     expanded = accountMenuExpanded,
                                     onDismissRequest = { accountMenuExpanded = false },
                                     containerColor = colors.dialogSurface,
-                                    shape = RoundedCornerShape(3.dp),
+                                    shape = ClassicShapes.small,
                                 ) {
                                     state.accounts.forEach { account ->
                                         DropdownMenuItem(
@@ -905,15 +903,15 @@ private fun ClassicTopicPostScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(colors.rowAlternate)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = ClassicDimens.spaceMD, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceSM),
                     ) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.accent)
                         Text(
                             text = if (state.isUploading) "正在上传图片..." else "正在准备发帖环境...",
                             color = colors.textSecondary,
-                            fontSize = 12.sp,
+                            style = ClassicTextStyles.caption,
                         )
                     }
                 }
@@ -922,10 +920,10 @@ private fun ClassicTopicPostScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(8.dp),
+                        .padding(ClassicDimens.spaceSM),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = ClassicDimens.spaceSM)) {
                         BasicTextField(
                             value = state.title,
                             onValueChange = onTitleChange,
@@ -934,7 +932,7 @@ private fun ClassicTopicPostScreen(
                             cursorBrush = SolidColor(colors.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)
+                                .padding(start = ClassicDimens.spaceXS, end = ClassicDimens.spaceXS, top = 10.dp, bottom = ClassicDimens.spaceXS)
                                 .focusRequester(titleFocusRequester)
                                 .onFocusChanged {
                                     titleFocused = it.isFocused
@@ -956,15 +954,15 @@ private fun ClassicTopicPostScreen(
                             },
                         )
                         ClassicDivider(
-                            horizontalInset = 4.dp,
-                            thickness = if (titleFocused) 2.dp else 1.dp,
+                            horizontalInset = ClassicDimens.spaceXS,
+                            thickness = if (titleFocused) 2.dp else ClassicDimens.dividerThickness,
                             color = if (titleFocused) colors.accent else colors.textSecondary,
                         )
                     }
                     Row(
                         modifier = Modifier
                             .clickable { onToggleAnonymous(!state.isAnonymous) }
-                            .padding(start = 2.dp, end = 2.dp),
+                            .padding(horizontal = ClassicDimens.spaceXXS),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -972,15 +970,11 @@ private fun ClassicTopicPostScreen(
                             Checkbox(
                                 checked = state.isAnonymous,
                                 onCheckedChange = onToggleAnonymous,
-                                modifier = Modifier.size(24.dp),
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = colors.accent,
-                                    uncheckedColor = colors.textSecondary,
-                                    checkmarkColor = Color.White,
-                                ),
+                                modifier = Modifier.size(ClassicDimens.spaceXXL),
+                                colors = classicCheckboxColors(),
                             )
                         }
-                        Text("匿名", color = colors.editorText, fontSize = 14.sp)
+                        Text("匿名", color = colors.editorText, style = ClassicTextStyles.subtitle)
                     }
                 }
 
@@ -1033,7 +1027,7 @@ private fun ClassicTopicPostScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(ClassicDimens.touchTargetSize)
                         .background(colors.primary),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1050,20 +1044,20 @@ private fun ClassicTopicPostScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(ClassicDimens.touchTargetSize)
                             .clickable { onToggleWysiwyg(!state.isWysiwyg) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = if (state.isWysiwyg) "源码" else "可视",
                             color = Color.White,
-                            fontSize = 14.sp,
+                            style = ClassicTextStyles.subtitle,
                         )
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(ClassicDimens.touchTargetSize)
                             .clickable(onClick = onPickImage),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1071,16 +1065,16 @@ private fun ClassicTopicPostScreen(
                             painter = painterResource(R.drawable.ic_image_24dp),
                             contentDescription = "附件",
                             tint = Color.White,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(ClassicDimens.spaceXXL),
                         )
                         if (state.attachments.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(top = 6.dp, end = 14.dp)
-                                    .clip(CircleShape)
+                                    .clip(ClassicShapes.pill)
                                     .background(colors.accent)
-                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    .padding(horizontal = ClassicDimens.spaceXS, vertical = 1.dp),
                             ) {
                                 Text(state.attachments.size.toString(), color = Color.White, fontSize = 10.sp)
                             }

@@ -3,8 +3,8 @@ package gov.anzong.androidnga.ui.reader
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -116,11 +117,81 @@ data class ArticleReaderCallbacks(
     val onAnchorConsumed: (Long) -> Unit = {},
 )
 
-private data class FloorOverflowAction(
+internal data class FloorOverflowAction(
     val label: String,
     val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
+
+@Composable
+internal fun rememberFloorOverflowActions(
+    floor: ArticleFloorItem,
+    isCacheMode: Boolean,
+    isSingleReplyMode: Boolean,
+    isCurrentUser: Boolean,
+    callbacks: ArticleReaderCallbacks,
+): List<FloorOverflowAction> {
+    val row = floor.row
+    val post = ArticleRowPresentation.isPost(row) && !FunctionUtils.isComment(row)
+    val hasUser = ArticleRowPresentation.hasUser(row)
+    val hasSource = ArticleRowPresentation.hasSource(row)
+
+    val aiLabel = stringResource(R.string.ai_summary_action)
+    val postCommentLabel = stringResource(R.string.post_comment)
+    val editLabel = stringResource(R.string.edit)
+    val reportLabel = stringResource(R.string.report)
+    val voteLabel = stringResource(R.string.vote_dialog)
+    val onlyPersonLabel = stringResource(R.string.show_this_person_only)
+    val banLabel = stringResource(if (floor.isInBlackList) R.string.cancel_ban_thisone else R.string.ban_thisone)
+    val wholeThreadLabel = stringResource(R.string.show_whole_thread)
+    val shareLabel = stringResource(R.string.share)
+
+    return remember(
+        floor, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks,
+        aiLabel, postCommentLabel, editLabel, reportLabel, voteLabel,
+        onlyPersonLabel, banLabel, wholeThreadLabel, shareLabel,
+    ) {
+        buildList {
+            if (isSingleReplyMode) {
+                add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(floor) })
+                add(FloorOverflowAction(wholeThreadLabel) { callbacks.onOpenWholeThread() })
+                if (!isCacheMode && hasUser) {
+                    add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(floor) })
+                }
+                if (!isCacheMode) {
+                    add(FloorOverflowAction("收藏") { callbacks.onBookmarkFloor(floor) })
+                }
+                if (!isCacheMode && !row.vote.isNullOrEmpty()) {
+                    add(FloorOverflowAction(voteLabel) { callbacks.onOpenVoteDialog(floor) })
+                }
+                add(FloorOverflowAction(shareLabel) { callbacks.onShareFloor(floor) })
+            } else {
+                add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(floor) })
+                if (!isCacheMode && post && hasSource) {
+                    add(FloorOverflowAction(postCommentLabel) { callbacks.onCommentFloor(floor) })
+                }
+                if (!isCacheMode && isCurrentUser && post && hasUser && hasSource) {
+                    add(FloorOverflowAction(editLabel) { callbacks.onEditFloor(floor) })
+                }
+                if (!isCacheMode) {
+                    add(FloorOverflowAction(reportLabel) { callbacks.onReportFloor(floor) })
+                }
+                if (!isCacheMode && !row.vote.isNullOrEmpty()) {
+                    add(FloorOverflowAction(voteLabel) { callbacks.onOpenVoteDialog(floor) })
+                }
+                if (!isCacheMode) {
+                    add(FloorOverflowAction("收藏") { callbacks.onBookmarkFloor(floor) })
+                }
+                if (!isCacheMode && post && hasUser) {
+                    add(FloorOverflowAction(onlyPersonLabel) { callbacks.onToggleOnlyAuthor(floor) })
+                }
+                if (!isCacheMode && hasUser) {
+                    add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(floor) })
+                }
+            }
+        }
+    }
+}
 
 internal fun resolveClientIconRes(clientModel: String?): Int? {
     val model = clientModel?.trim()?.lowercase().orEmpty()
@@ -255,8 +326,8 @@ private fun FloorHeaderRow(
     val statusBadges = remember(row, floor.isInBlackList) {
         buildList {
             if (row.yz == "-1") add("VIP" to MiuixWarningRed)
-            else if ((!row.muteTime.isNullOrEmpty() && row.muteTime != "0") || row.isMuted) add("禁言" to MiuixWarningOrange)
-            if (floor.isInBlackList) add("黑名单" to MiuixWarningOrange)
+            else if ((!row.muteTime.isNullOrEmpty() && row.muteTime != "0") || row.isMuted) add("传说" to MiuixWarningOrange)
+            if (floor.isInBlackList) add("屏蔽" to MiuixWarningOrange)
             if (row.isanonymous) add("匿名" to MiuixWarningRed)
         }
     }
@@ -412,52 +483,16 @@ private fun FloorActionRow(
 
     val isUpvoted = floor.voteState > 0
     val isDownvoted = floor.voteState < 0
-    val aiLabel = stringResource(R.string.ai_summary_action)
-    val wholeThreadLabel = stringResource(R.string.show_whole_thread)
-
-    val overflowActions = remember(floor, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks, aiLabel, wholeThreadLabel) {
-        buildList {
-            add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(floor) })
-            if (!isCacheMode && canReply) {
-                add(FloorOverflowAction("引用回复") { callbacks.onQuoteFloor(floor) })
-            }
-            if (!isCacheMode && post && hasSource) {
-                add(FloorOverflowAction("贴条评论") { callbacks.onCommentFloor(floor) })
-            }
-            if (!isCacheMode && isCurrentUser && post && hasUser && hasSource) {
-                add(FloorOverflowAction("编辑") { callbacks.onEditFloor(floor) })
-            }
-            if (!isCacheMode && post && hasUser) {
-                add(FloorOverflowAction("只看此人") { callbacks.onToggleOnlyAuthor(floor) })
-            }
-            if (!isCacheMode && hasUser) {
-                add(FloorOverflowAction(if (floor.isInBlackList) "移出黑名单" else "屏蔽此人") { callbacks.onToggleBanAuthor(floor) })
-            }
-            if (isSingleReplyMode) {
-                add(FloorOverflowAction(wholeThreadLabel) { callbacks.onOpenWholeThread() })
-            }
-            if (!isCacheMode && !row.vote.isNullOrEmpty()) {
-                add(FloorOverflowAction("投票/投注") { callbacks.onOpenVoteDialog(floor) })
-            }
-            add(FloorOverflowAction("复制文本") { callbacks.onCopyFloorText(floor) })
-            add(FloorOverflowAction("分享楼层") { callbacks.onShareFloor(floor) })
-            if (!isCacheMode) {
-                add(FloorOverflowAction("收藏楼层") { callbacks.onBookmarkFloor(floor) })
-                add(FloorOverflowAction("举报") { callbacks.onReportFloor(floor) })
-            }
-        }
-    }
-
-    val upScale by animateFloatAsState(
-        targetValue = if (isUpvoted) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "upvoteScale",
+    val overflowActions = rememberFloorOverflowActions(
+        floor = floor,
+        isCacheMode = isCacheMode,
+        isSingleReplyMode = isSingleReplyMode,
+        isCurrentUser = isCurrentUser,
+        callbacks = callbacks,
     )
-    val downScale by animateFloatAsState(
-        targetValue = if (isDownvoted) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "downvoteScale",
-    )
+
+    val upScale = rememberVotePulseScale(isUpvoted)
+    val downScale = rememberVotePulseScale(isDownvoted)
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -524,6 +559,23 @@ private fun FloorActionRow(
         }
         FloorOverflowButton(tokens, overflowActions)
     }
+}
+
+@Composable
+private fun rememberVotePulseScale(active: Boolean): Float {
+    val scale = remember { Animatable(1f) }
+    var wasActive by remember { mutableStateOf(active) }
+    LaunchedEffect(active) {
+        if (active && !wasActive) {
+            scale.snapTo(1f)
+            scale.animateTo(1.22f, tween(90))
+            scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        } else {
+            scale.snapTo(1f)
+        }
+        wasActive = active
+    }
+    return scale.value
 }
 
 @Composable

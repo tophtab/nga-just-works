@@ -3,11 +3,10 @@ package sp.phone.ui.fragment.dialog
 import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.DialogFragment
-import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 
 /**
@@ -39,7 +38,7 @@ open class AlertDialogFragment : DialogFragment() {
             fragment = this,
             cancelable = isCancelable,
         ) { dismiss ->
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = title,
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -55,11 +54,7 @@ open class AlertDialogFragment : DialogFragment() {
                 },
             ) {
                 if (!text.isNullOrEmpty()) {
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalClassicColors.current.textPrimary,
-                    )
+                    ClassicDialogBodyText(text = text)
                 }
             }
         }

@@ -53,7 +53,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import gov.anzong.androidnga.R
@@ -440,8 +443,8 @@ private fun ClassicPostFormatPanelContent(
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(ClassicDimens.spaceSM),
+            verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXXS),
         ) {
             Row(Modifier.fillMaxWidth()) {
                 FORMAT_ROW_1.forEach { spec ->
@@ -478,7 +481,7 @@ private fun ClassicPostFormatPanelContent(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.fontsize), color = classic.textPrimary, fontSize = 14.sp)
+                    Text(stringResource(R.string.fontsize), color = classic.textPrimary, style = ClassicTextStyles.subtitle)
                 }
                 Box(Modifier.weight(2f)) {
                     ClassicSpinnerAnchor(
@@ -490,12 +493,12 @@ private fun ClassicPostFormatPanelContent(
                         expanded = sizeMenuExpanded,
                         onDismissRequest = { sizeMenuExpanded = false },
                         containerColor = classic.dialogSurface,
-                        shape = RoundedCornerShape(3.dp),
+                        shape = ClassicShapes.small,
                         modifier = Modifier.heightIn(max = 260.dp),
                     ) {
                         sizeLabels.forEachIndexed { idx, label ->
                             DropdownMenuItem(
-                                text = { Text(label, color = classic.textPrimary, fontSize = 14.sp) },
+                                text = { Text(label, color = classic.textPrimary, style = ClassicTextStyles.subtitle) },
                                 onClick = {
                                     selectedSizeIndex = idx
                                     sizeMenuExpanded = false
@@ -518,7 +521,7 @@ private fun ClassicPostFormatPanelContent(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.fontcolor), color = colorLabelTint, fontSize = 14.sp)
+                    Text(stringResource(R.string.fontcolor), color = colorLabelTint, style = ClassicTextStyles.subtitle)
                 }
                 Box(Modifier.weight(2f)) {
                     ClassicSpinnerAnchor(
@@ -530,7 +533,7 @@ private fun ClassicPostFormatPanelContent(
                         expanded = colorMenuExpanded,
                         onDismissRequest = { colorMenuExpanded = false },
                         containerColor = classic.dialogSurface,
-                        shape = RoundedCornerShape(3.dp),
+                        shape = ClassicShapes.small,
                         modifier = Modifier.heightIn(max = 280.dp),
                     ) {
                         colorLabels.forEachIndexed { idx, label ->
@@ -540,7 +543,7 @@ private fun ClassicPostFormatPanelContent(
                                     Text(
                                         text = label,
                                         color = if (swatch != Color.Unspecified) swatch else classic.textPrimary,
-                                        fontSize = 14.sp,
+                                        style = ClassicTextStyles.subtitle,
                                     )
                                 },
                                 onClick = {
@@ -572,20 +575,20 @@ private fun ClassicFormatGridButton(
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = ClassicDimens.spaceSM, horizontal = ClassicDimens.spaceXS),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = label,
             tint = classic.textPrimary,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(ClassicDimens.spaceXXL),
         )
         Text(
             text = label,
             color = classic.textPrimary,
-            fontSize = 13.sp,
+            style = ClassicTextStyles.meta,
             fontWeight = fontWeight,
             fontStyle = fontStyle,
             textDecoration = textDecoration,
@@ -606,7 +609,7 @@ private fun ClassicSpinnerAnchor(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = ClassicDimens.spaceXS, vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -616,7 +619,7 @@ private fun ClassicSpinnerAnchor(
             Text(
                 text = label,
                 color = textColor,
-                fontSize = 14.sp,
+                style = ClassicTextStyles.subtitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -625,10 +628,10 @@ private fun ClassicSpinnerAnchor(
                 imageVector = Icons.Default.ArrowDropDown,
                 contentDescription = null,
                 tint = classic.textSecondary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(ClassicDimens.spaceXL),
             )
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(ClassicDimens.spaceXXS))
         ClassicDivider()
     }
 }
