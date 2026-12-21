@@ -99,7 +99,7 @@ class ProfileActivity : BaseActivity() {
 
         if (isMiuixPage()) {
             val query = params
-            val isOther = !query.isNullOrEmpty() && !ProfileDataCacheAccounts.getInstance().isSelfTargetForRouting(query)
+            val isOther = !query.isNullOrEmpty() && !ProfileDataCacheAccounts.getInstance().isSelfTarget(query)
             setContent {
                 NgaMiuixTheme {
                     if (isOther) {

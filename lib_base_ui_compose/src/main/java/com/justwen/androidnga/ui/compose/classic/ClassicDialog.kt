@@ -1,5 +1,7 @@
 package com.justwen.androidnga.ui.compose.classic
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -30,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private val ClassicDialogShape = RoundedCornerShape(3.dp)
+private val ClassicDialogShape = RoundedCornerShape(2.dp)
+
+val LocalClassicDialogOutsideDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * Classic AppCompat / Material 2 AlertDialog surface (3dp corner radius, #FFFFFF / #424242 surface,
@@ -50,6 +57,7 @@ fun ClassicDialogSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val outsideDismiss = LocalClassicDialogOutsideDismiss.current
     val buttonColors = ButtonDefaults.textButtonColors(
         contentColor = colors.accent,
         disabledContentColor = colors.textDisabled,
@@ -58,13 +66,35 @@ fun ClassicDialogSurface(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (outsideDismiss != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = outsideDismiss,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier
                 .widthIn(min = 280.dp, max = 560.dp)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .then(
+                    if (outsideDismiss != null) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = ClassicDialogShape,
             color = colors.dialogSurface,
             contentColor = colors.textPrimary,
@@ -159,17 +189,21 @@ fun ClassicAlertDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        ClassicDialogSurface(
-            title = title,
-            confirmText = confirmText,
-            dismissText = dismissText,
-            neutralText = neutralText,
-            confirmEnabled = confirmEnabled,
-            scrollableBody = scrollableBody,
-            onConfirm = onConfirm,
-            onDismiss = onDismiss,
-            onNeutral = onNeutral,
-            content = content,
-        )
+        CompositionLocalProvider(
+            LocalClassicDialogOutsideDismiss provides if (properties.dismissOnClickOutside) onDismissRequest else null,
+        ) {
+            ClassicDialogSurface(
+                title = title,
+                confirmText = confirmText,
+                dismissText = dismissText,
+                neutralText = neutralText,
+                confirmEnabled = confirmEnabled,
+                scrollableBody = scrollableBody,
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                onNeutral = onNeutral,
+                content = content,
+            )
+        }
     }
 }

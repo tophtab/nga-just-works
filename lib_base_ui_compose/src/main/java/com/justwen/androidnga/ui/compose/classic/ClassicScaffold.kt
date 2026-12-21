@@ -32,7 +32,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,10 +65,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.WindowCompat
@@ -209,17 +221,91 @@ fun ClassicOverflowIconButton(
 fun ClassicOverflowDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    overlapAnchor: Boolean = true,
+    minWidth: Dp = 196.dp,
+    offset: DpOffset = DpOffset(x = (-4).dp, y = 0.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!expanded) return
     val colors = LocalClassicColors.current
-    DropdownMenu(
-        expanded = expanded,
+    val density = LocalDensity.current
+    val positionProvider = remember(overlapAnchor, offset, density) {
+        val offsetXPx = with(density) { offset.x.roundToPx() }
+        val offsetYPx = with(density) { offset.y.roundToPx() }
+        val edgeMarginPx = with(density) { 4.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val desiredX = if (layoutDirection == LayoutDirection.Ltr) {
+                    anchorBounds.right - popupContentSize.width + offsetXPx
+                } else {
+                    anchorBounds.left - offsetXPx
+                }
+                val maxX = (windowSize.width - popupContentSize.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                val x = desiredX.coerceIn(edgeMarginPx, maxX)
+
+                val rawY = if (overlapAnchor) {
+                    anchorBounds.top + offsetYPx
+                } else {
+                    val below = anchorBounds.bottom + offsetYPx
+                    if (below + popupContentSize.height <= windowSize.height - edgeMarginPx) {
+                        below
+                    } else {
+                        anchorBounds.top - popupContentSize.height - offsetYPx
+                    }
+                }
+                val maxY = (windowSize.height - popupContentSize.height - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                val y = rawY.coerceIn(edgeMarginPx, maxY)
+                return IntOffset(x, y)
+            }
+        }
+    }
+    Popup(
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        offset = DpOffset(x = (-12).dp, y = 0.dp),
-        shape = RoundedCornerShape(3.dp),
-        containerColor = colors.dialogSurface,
-        shadowElevation = 8.dp,
-        content = content,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(2.dp),
+            color = colors.dialogSurface,
+            shadowElevation = 8.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = minWidth)
+                    .padding(vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+fun ClassicOverflowMenuItem(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val colors = LocalClassicColors.current
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = text,
+                color = if (enabled) colors.textPrimary else colors.textDisabled,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        onClick = onClick,
     )
 }
 
@@ -294,16 +380,17 @@ fun ClassicOptionActionMenu(
                 ClassicOverflowDropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
+                    overlapAnchor = compactOverflow,
+                    minWidth = if (compactOverflow) 196.dp else 112.dp,
+                    offset = if (compactOverflow) {
+                        DpOffset(x = (-4).dp, y = 0.dp)
+                    } else {
+                        DpOffset(x = (-12).dp, y = 0.dp)
+                    },
                 ) {
                     hideItems.forEach { item ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = item.title.orEmpty(),
-                                    color = colors.textPrimary,
-                                    fontSize = 15.sp,
-                                )
-                            },
+                        ClassicOverflowMenuItem(
+                            text = item.title.orEmpty(),
                             onClick = {
                                 expanded = false
                                 item.action()

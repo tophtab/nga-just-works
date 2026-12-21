@@ -3,9 +3,9 @@ package sp.phone.ui.fragment.dialog
 import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
@@ -57,7 +57,7 @@ open class AlertDialogFragment : DialogFragment() {
                 if (!text.isNullOrEmpty()) {
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 16.sp,
                         color = LocalClassicColors.current.textPrimary,
                     )
                 }

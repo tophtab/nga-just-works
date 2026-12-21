@@ -43,9 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -102,6 +100,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
@@ -159,11 +158,13 @@ fun ClassicTopicListScreen(
     callbacks: TopicListScreenCallbacks,
 ) {
     val colors = LocalClassicColors.current
-    ClassicSystemBarsEffect(
-        statusBarColor = colors.primaryDark,
-        navigationBarColor = colors.rowPrimary,
-        darkTheme = colors.isDark,
-    )
+    if (config.showTopBar) {
+        ClassicSystemBarsEffect(
+            statusBarColor = colors.primaryDark,
+            navigationBarColor = colors.rowPrimary,
+            darkTheme = colors.isDark,
+        )
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -378,8 +379,8 @@ fun ClassicTopicListScreen(
                     rows.isEmpty() -> CenteredScrollableState {
                         Text(
                             text = state.localEmptyText ?: config.emptyText,
-                            fontSize = 15.sp,
-                            color = colors.textSecondary,
+                            fontSize = 14.sp,
+                            color = colors.textPrimary,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -404,9 +405,13 @@ fun ClassicTopicListScreen(
                             } else {
                                 colors.rowAlternate
                             }
-                            val onLongClick = { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
+                            val onLongClick: (() -> Unit)? = if (config.swipeToDelete) {
+                                null
+                            } else {
+                                { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
+                            }
                             val rowBody: @Composable () -> Unit = {
-                                Column {
+                                Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
                                     if (config.isReplyList) {
                                         ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
                                         ClassicDivider(horizontalInset = 0.dp)
@@ -565,8 +570,8 @@ private fun ClassicTopicTopAppBar(
                         onDismissRequest = { overflowExpanded = false },
                     ) {
                         overflow.forEach { entry ->
-                            DropdownMenuItem(
-                                text = { Text(entry.title, color = colors.textPrimary, fontSize = 15.sp) },
+                            ClassicOverflowMenuItem(
+                                text = entry.title,
                                 enabled = entry.enabled,
                                 onClick = { overflowExpanded = false; activity.performHostMenuItem(entry.item) },
                             )
@@ -594,20 +599,13 @@ private fun ClassicSwipeToDeleteRow(
             }
         },
     )
+    val colors = LocalClassicColors.current
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = false,
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFFD32F2F))
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = "删除", tint = Color.White)
-            }
+            Box(modifier = Modifier.fillMaxSize().background(colors.rowPrimary))
         },
         content = { content() },
     )
@@ -632,7 +630,7 @@ private fun ClassicTopicRow(
     titleSizeDp: Float,
     rowBackground: Color,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
 ) {
     val colors = LocalClassicColors.current
     val density = LocalDensity.current
@@ -663,14 +661,16 @@ private fun ClassicTopicRow(
                 modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(4.dp))
-            Text(
-                text = info.author.orEmpty(),
-                color = colors.link,
-                fontSize = metaFontSize,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).widthIn(max = 140.dp),
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = info.author.orEmpty(),
+                    color = colors.link,
+                    fontSize = metaFontSize,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 140.dp),
+                )
+            }
             val lastPoster = info.lastPoster.orEmpty()
             if (lastPoster.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
@@ -708,7 +708,7 @@ private fun ClassicReplyRow(
     info: ThreadPageInfo,
     rowBackground: Color,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
 ) {
     val colors = LocalClassicColors.current
     val replyInfo = info.replyInfo

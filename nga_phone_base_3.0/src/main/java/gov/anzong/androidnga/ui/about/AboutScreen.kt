@@ -112,7 +112,7 @@ private fun AboutItemRow(item: AboutItem) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                fontSize = 16.sp,
+                fontSize = if (item.isAppIcon) 18.sp else 16.sp,
                 color = colors.aboutTitle,
             )
             if (!item.subtitle.isNullOrEmpty()) {
@@ -130,17 +130,18 @@ private fun AboutItemRow(item: AboutItem) {
 @Composable
 private fun AboutItemIcon(item: AboutItem) {
     val colors = LocalClassicColors.current
-    Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+    val boxSize = if (item.isAppIcon) 48.dp else 36.dp
+    Box(modifier = Modifier.size(boxSize), contentAlignment = Alignment.Center) {
         if (item.isAppIcon) {
             val context = LocalContext.current
-            val sizePx = with(LocalDensity.current) { 36.dp.roundToPx() }
+            val sizePx = with(LocalDensity.current) { 48.dp.roundToPx() }
             val bitmap = remember(item.iconRes, sizePx) {
                 ContextCompat.getDrawable(context, item.iconRes)
                     ?.toBitmap(width = sizePx, height = sizePx)
                     ?.asImageBitmap()
             }
             if (bitmap != null) {
-                Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(36.dp))
+                Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(48.dp))
             }
         } else {
             Icon(

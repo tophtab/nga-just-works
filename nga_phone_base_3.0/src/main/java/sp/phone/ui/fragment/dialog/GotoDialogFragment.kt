@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,13 +116,15 @@ class GotoDialogFragment : DialogFragment() {
             val minimum = if (pageMode) 1 else 0
             val maximum = if (pageMode) maxOf(1, maxPage) else maxOf(0, maxFloor)
             val clampedValue = selectedValue.coerceIn(minimum, maximum)
+            var pickerRef by remember { mutableStateOf<NumberPicker?>(null) }
 
             ClassicM3DialogCard(
                 title = stringResource(R.string.goto_floor_description),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
                 onConfirm = {
-                    val value = selectedValue.coerceIn(minimum, maximum)
+                    pickerRef?.clearFocus()
+                    val value = (pickerRef?.value ?: selectedValue).coerceIn(minimum, maximum)
                     dismiss()
                     dispatchJumpResult(pageMode, value)
                 },
@@ -137,13 +140,14 @@ class GotoDialogFragment : DialogFragment() {
                     AndroidView(
                         factory = { ctx ->
                             NumberPicker(ctx).apply {
-                                wrapSelectorWheel = false
+                                wrapSelectorWheel = true
                                 setOnValueChangedListener { _, _, newVal ->
                                     selectedValue = newVal
                                 }
-                            }
+                            }.also { pickerRef = it }
                         },
                         update = { picker ->
+                            pickerRef = picker
                             if (picker.minValue != minimum) picker.minValue = minimum
                             if (picker.maxValue != maximum) picker.maxValue = maximum
                             if (picker.value != clampedValue) picker.value = clampedValue

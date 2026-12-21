@@ -2,9 +2,9 @@ package sp.phone.ui.fragment.dialog
 
 import android.app.Dialog
 import android.os.Bundle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 
@@ -28,7 +28,7 @@ class ClearFavoriteBoardsDialogFragment : BaseDialogFragment() {
             ) {
                 Text(
                     text = stringResource(R.string.board_tools_clear_confirmation),
-                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 16.sp,
                     color = LocalClassicColors.current.textPrimary,
                 )
             }

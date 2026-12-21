@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
@@ -285,8 +284,13 @@ private fun ClassicFloorFooter(
     val addressable = floor.tid > 0 && (floor.pid > 0 || (hasFloor && floor.lou == 0))
     val scoreKnown = row.presentation?.scoreKnown ?: true
     val canReply = !isCacheMode && ArticleRowPresentation.canReply(row)
-    val hasUser = ArticleRowPresentation.hasUser(row)
-    val hasSource = ArticleRowPresentation.hasSource(row)
+    val overflowActions = rememberFloorOverflowActions(
+        floor = floor,
+        isCacheMode = isCacheMode,
+        isSingleReplyMode = isSingleReplyMode,
+        isCurrentUser = isCurrentUser,
+        callbacks = callbacks,
+    )
     var menuExpanded by remember { mutableStateOf(false) }
 
     Row(
@@ -348,73 +352,24 @@ private fun ClassicFloorFooter(
                     .size(24.dp)
                     .clickable { menuExpanded = true },
             )
-            DropdownMenu(
+            ClassicOverflowDropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                containerColor = colors.dialogSurface,
-                shape = RoundedCornerShape(3.dp),
+                overlapAnchor = false,
             ) {
-                FloorMenuEntry(
-                    label = stringResource(R.string.ai_summary_action),
-                    textColor = if (hasSource) colors.textPrimary else colors.textDisabled,
-                    enabled = hasSource,
-                ) {
-                    menuExpanded = false
-                    callbacks.onAiSummaryFloor(floor)
-                }
-                if (!isCacheMode && canReply) {
-                    FloorMenuEntry("引用回复", colors.textPrimary) { menuExpanded = false; callbacks.onQuoteFloor(floor) }
-                }
-                if (!isCacheMode && post && hasSource) {
-                    FloorMenuEntry("贴条", colors.textPrimary) { menuExpanded = false; callbacks.onCommentFloor(floor) }
-                }
-                if (!isCacheMode && isCurrentUser && post && hasUser && hasSource) {
-                    FloorMenuEntry("编辑", colors.textPrimary) { menuExpanded = false; callbacks.onEditFloor(floor) }
-                }
-                if (!isCacheMode && post && hasUser) {
-                    FloorMenuEntry("只看TA", colors.textPrimary) { menuExpanded = false; callbacks.onToggleOnlyAuthor(floor) }
-                }
-                if (!isCacheMode && hasUser) {
-                    FloorMenuEntry(if (floor.isInBlackList) "移出黑名单" else "屏蔽TA", colors.textPrimary) {
-                        menuExpanded = false
-                        callbacks.onToggleBanAuthor(floor)
-                    }
-                }
-                if (isSingleReplyMode) {
-                    FloorMenuEntry(stringResource(R.string.show_whole_thread), colors.textPrimary) {
-                        menuExpanded = false
-                        callbacks.onOpenWholeThread()
-                    }
-                }
-                if (!isCacheMode && !row.vote.isNullOrEmpty()) {
-                    FloorMenuEntry("投票/投注", colors.textPrimary) {
-                        menuExpanded = false
-                        callbacks.onOpenVoteDialog(floor)
-                    }
-                }
-                FloorMenuEntry("复制内容", colors.textPrimary) { menuExpanded = false; callbacks.onCopyFloorText(floor) }
-                FloorMenuEntry("分享", colors.textPrimary) { menuExpanded = false; callbacks.onShareFloor(floor) }
-                if (!isCacheMode) {
-                    FloorMenuEntry("收藏", colors.textPrimary) { menuExpanded = false; callbacks.onBookmarkFloor(floor) }
-                    FloorMenuEntry("举报", colors.textPrimary) { menuExpanded = false; callbacks.onReportFloor(floor) }
+                overflowActions.forEach { action ->
+                    ClassicOverflowMenuItem(
+                        text = action.label,
+                        enabled = action.enabled,
+                        onClick = {
+                            menuExpanded = false
+                            action.onClick()
+                        },
+                    )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun FloorMenuEntry(
-    label: String,
-    textColor: Color,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = { Text(label, color = textColor, fontSize = 15.sp) },
-        enabled = enabled,
-        onClick = onClick,
-    )
 }
 
 private fun resolveClassicNickname(
@@ -431,11 +386,11 @@ private fun resolveClassicNickname(
         name += "(VIP)"
     } else if ((!row.muteTime.isNullOrEmpty() && row.muteTime != "0") || row.isMuted) {
         color = ClassicOrangeWarning
-        name += "(禁言)"
+        name += "(传说)"
     }
     if (isBlacklisted) {
         color = ClassicOrangeWarning
-        name += "(黑名单)"
+        name += "(屏蔽)"
     }
     if (row.isanonymous) {
         color = redColor

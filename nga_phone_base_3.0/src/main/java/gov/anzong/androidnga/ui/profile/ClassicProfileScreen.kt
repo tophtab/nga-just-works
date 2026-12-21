@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,6 +73,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
@@ -382,14 +382,8 @@ private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
                 onDismissRequest = { menuExpanded = false },
             ) {
                 overflow.forEach { item ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = item.title.orEmpty(),
-                                color = colors.textPrimary,
-                                fontSize = 16.sp,
-                            )
-                        },
+                    ClassicOverflowMenuItem(
+                        text = item.title.orEmpty(),
                         onClick = {
                             menuExpanded = false
                             item.action?.invoke()

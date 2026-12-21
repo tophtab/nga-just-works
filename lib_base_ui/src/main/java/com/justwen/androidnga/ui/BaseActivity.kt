@@ -8,11 +8,11 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -159,8 +159,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     protected fun createToolbarTemplateView(contentId: Int = R.id.main_content): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = CoordinatorLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -202,18 +201,19 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         }
         root.addView(
             appBar,
-            LinearLayout.LayoutParams(
+            CoordinatorLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
         root.addView(
             content,
-            LinearLayout.LayoutParams(
+            CoordinatorLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
-            ),
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ).apply {
+                behavior = AppBarLayout.ScrollingViewBehavior()
+            },
         )
         return root
     }

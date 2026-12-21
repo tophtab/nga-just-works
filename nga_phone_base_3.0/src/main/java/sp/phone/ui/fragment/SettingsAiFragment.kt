@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -197,13 +198,13 @@ class SettingsAiFragment : BasePreferenceFragment() {
         dialogRef = created
         if (secure) {
             created.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            created.window?.decorView?.let { decor ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
-                }
+        }
+        created.window?.decorView?.let { decor ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
             }
         }
         dialog = created
@@ -387,7 +388,7 @@ class SettingsAiFragment : BasePreferenceFragment() {
                         autoCorrectEnabled = false,
                         keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri,
                         imeAction = ImeAction.Done,
-                        platformImeOptions = if (secret) PlatformImeOptions("nm") else null,
+                        platformImeOptions = PlatformImeOptions("nm"),
                     ),
                 )
             }
@@ -403,14 +404,15 @@ class SettingsAiFragment : BasePreferenceFragment() {
             var selectedStyle by remember { mutableStateOf(profilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST) }
             var customText by remember { mutableStateOf(profilePromptEditorState.getCustomText()) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
+            var userSwitchedToCustom by remember { mutableStateOf(false) }
             val customFocusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
-            LaunchedEffect(selectedStyle) {
-                if (selectedStyle == AiProfilePrompt.Style.CUSTOM) {
+            LaunchedEffect(selectedStyle, userSwitchedToCustom) {
+                if (selectedStyle == AiProfilePrompt.Style.CUSTOM && userSwitchedToCustom) {
                     withFrameNanos { }
                     customFocusRequester.requestFocus()
                     keyboardController?.show()
-                } else {
+                } else if (selectedStyle != AiProfilePrompt.Style.CUSTOM) {
                     keyboardController?.hide()
                 }
             }
@@ -428,6 +430,7 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 AiProfilePrompt.Style.entries.forEach { style ->
                     RadioOptionRow(stringResource(profilePromptTitle(style)), selectedStyle == style) {
                         if (profilePromptEditorState.isActive(generation)) {
+                            userSwitchedToCustom = style == AiProfilePrompt.Style.CUSTOM
                             selectedStyle = style; errorMessage = null; profilePromptEditorState.selectStyle(style)
                         }
                     }
@@ -448,6 +451,7 @@ class SettingsAiFragment : BasePreferenceFragment() {
                         isError = errorMessage != null,
                         placeholder = { Text(stringResource(R.string.ai_settings_profile_prompt_hint)) },
                         supportingText = errorMessage?.let { err -> { Text(err) } },
+                        keyboardOptions = KeyboardOptions(platformImeOptions = PlatformImeOptions("nm")),
                     )
                 }
             }
@@ -475,14 +479,16 @@ class SettingsAiFragment : BasePreferenceFragment() {
             val selectedModel by selectedModelState
             var customText by remember { mutableStateOf(modelEditorState.getCustomModel()) }
             val statusRes = modelStatusRes(loadStatus)
+            var userSwitchedToCustom by remember { mutableStateOf(false) }
             val customFocusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
-            LaunchedEffect(isCustom) {
-                if (isCustom) {
+            val maxModelListHeight = minOf(240.dp, (LocalConfiguration.current.screenHeightDp * 0.30f).dp)
+            LaunchedEffect(isCustom, userSwitchedToCustom) {
+                if (isCustom && userSwitchedToCustom) {
                     withFrameNanos { }
                     customFocusRequester.requestFocus()
                     keyboardController?.show()
-                } else {
+                } else if (!isCustom) {
                     keyboardController?.hide()
                 }
             }
@@ -506,14 +512,20 @@ class SettingsAiFragment : BasePreferenceFragment() {
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().heightIn(max = maxModelListHeight).verticalScroll(rememberScrollState())) {
                     models.forEach { item ->
                         RadioOptionRow(item, !isCustom && selectedModel == item, compact = true) {
-                            if (modelEditorState.isActive(generation)) { modelEditorState.selectModel(item); syncModelUi() }
+                            if (modelEditorState.isActive(generation)) {
+                                userSwitchedToCustom = false
+                                modelEditorState.selectModel(item); syncModelUi()
+                            }
                         }
                     }
                     RadioOptionRow(stringResource(R.string.ai_settings_model_custom), isCustom, compact = true) {
-                        if (modelEditorState.isActive(generation)) { modelEditorState.selectCustom(); syncModelUi() }
+                        if (modelEditorState.isActive(generation)) {
+                            userSwitchedToCustom = true
+                            modelEditorState.selectCustom(); syncModelUi()
+                        }
                     }
                 }
                 if (isCustom) {
@@ -529,7 +541,11 @@ class SettingsAiFragment : BasePreferenceFragment() {
                             .focusRequester(customFocusRequester),
                         singleLine = true,
                         placeholder = { Text(stringResource(R.string.ai_settings_model_hint)) },
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
+                            platformImeOptions = PlatformImeOptions("nm"),
+                        ),
                     )
                 }
             }

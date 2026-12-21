@@ -5,9 +5,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.BuildConfig
 import gov.anzong.androidnga.NgaClientApp
@@ -90,7 +90,7 @@ open class VersionUpgradeDialogFragment : BaseDialogFragment() {
                 if (!tip.isNullOrEmpty()) {
                     Text(
                         text = tip,
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 16.sp,
                         color = LocalClassicColors.current.textPrimary,
                     )
                 }

@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -311,7 +312,7 @@ private fun MiuixTopicPostScreen(
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
     var hasAutoFocused by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var showAccountPicker by remember { mutableStateOf(false) }
+    var showAccountPicker by rememberSaveable { mutableStateOf(false) }
     val bodyHint = stringResource(R.string.miuix_post_editor_body_hint)
     val titleHint = stringResource(R.string.miuix_post_editor_title_hint)
 
@@ -341,6 +342,15 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
+            if (state.isSending) {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    InfiniteProgressIndicator(color = scheme.primary, size = 20.dp)
+                }
+            } else {
+                MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                    MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
+                }
+            }
             if (state.accounts.size > 1) {
                 Box {
                     MiuixIconButton(onClick = { showOverflowMenu = true }, minWidth = 44.dp, minHeight = 44.dp) {
@@ -358,9 +368,7 @@ private fun MiuixTopicPostScreen(
                         onDismissRequest = { showOverflowMenu = false },
                     ) {
                         val dismiss = LocalDismissState.current
-                        val accountLabel = currentAccount?.let {
-                            "切换账号 (${it.nickName.ifBlank { it.userId }})"
-                        } ?: "切换账号"
+                        val accountLabel = stringResource(R.string.miuix_switch_account)
                         ListPopupColumn {
                             DropdownImpl(
                                 text = accountLabel,
@@ -374,15 +382,6 @@ private fun MiuixTopicPostScreen(
                             )
                         }
                     }
-                }
-            }
-            if (state.isSending) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    InfiniteProgressIndicator(color = scheme.primary, size = 20.dp)
-                }
-            } else {
-                MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
-                    MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
                 }
             }
         },
@@ -432,10 +431,12 @@ private fun MiuixTopicPostScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                            .heightIn(min = 52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(scheme.surfaceContainer)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(14.dp),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         BasicTextField(
                             value = state.title,
@@ -450,7 +451,7 @@ private fun MiuixTopicPostScreen(
                             decorationBox = { inner ->
                                 Box(Modifier.fillMaxWidth()) {
                                     if (state.title.isEmpty()) {
-                                        Text(titleHint, color = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f), fontSize = 16.sp)
+                                        Text(titleHint, color = scheme.onSurfaceVariantSummary, fontSize = 16.sp)
                                     }
                                     inner()
                                 }
@@ -462,17 +463,17 @@ private fun MiuixTopicPostScreen(
                 val latestOnBodyChange by rememberUpdatedState(onBodyChange)
                 val latestOnClosePanel by rememberUpdatedState(closePanelForIme)
                 val textArgb = scheme.onSurface.toArgb()
-                val hintArgb = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f).toArgb()
+                val hintArgb = scheme.onSurfaceVariantSummary.toArgb()
                 val accentArgb = scheme.primary.toArgb()
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(scheme.surfaceContainer)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(14.dp),
                 ) {
                     AndroidView(
                         factory = { ctx ->
@@ -785,7 +786,7 @@ private fun ClassicTopicPostScreen(
         if (restoreImeTick > 0) showEditorIme(editTextRef)
     }
 
-    val titleHint = if (state.action == TopicPostViewModel.ACTION_NEW || state.action == TopicPostViewModel.ACTION_MODIFY) {
+    val titleHint = if (state.action == TopicPostViewModel.ACTION_NEW) {
         "标题"
     } else {
         stringResource(R.string.titlecannull)

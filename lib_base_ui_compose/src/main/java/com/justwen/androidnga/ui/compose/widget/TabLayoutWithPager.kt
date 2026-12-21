@@ -16,6 +16,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.compose.runtime.Composable
@@ -287,6 +288,7 @@ fun TabLayoutWithPager(
                                 fontWeight = FontWeight.Medium,
                                 letterSpacing = 1.0.sp,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                     )

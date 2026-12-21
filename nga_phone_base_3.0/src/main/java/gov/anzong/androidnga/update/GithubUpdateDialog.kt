@@ -15,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,12 +33,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +63,7 @@ import androidx.fragment.app.DialogFragment
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.fragment.app.Fragment
@@ -459,15 +456,15 @@ private fun ClassicGithubUpdateDialogContent(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = maxSheetHeight),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = colors.dialogSurface,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        color = colors.rowPrimary,
         contentColor = colors.textPrimary,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -490,29 +487,30 @@ private fun ClassicGithubUpdateDialogContent(
                     ClassicOverflowDropdownMenu(
                         expanded = moreExpanded,
                         onDismissRequest = { moreExpanded = false },
+                        overlapAnchor = false,
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.github_updater_view_release), color = colors.textPrimary) },
+                        ClassicOverflowMenuItem(
+                            text = stringResource(R.string.github_updater_view_release),
                             onClick = { moreExpanded = false; onOpenReleasePage() },
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.github_updater_skip), color = colors.textPrimary) },
+                        ClassicOverflowMenuItem(
+                            text = stringResource(R.string.github_updater_skip),
                             onClick = { moreExpanded = false; onSkip() },
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.github_updater_date, publishedDate),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 13.sp,
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.github_updater_notes_heading),
                 fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = colors.textPrimary,
                 modifier = Modifier.semantics { heading() },
             )
@@ -549,21 +547,24 @@ private fun ClassicGithubUpdateDialogContent(
             HorizontalDivider(Modifier.padding(vertical = 14.dp), color = colors.divider)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                OutlinedButton(
+                Button(
                     onClick = onCancel,
                     modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.divider),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.accent),
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.rowAlternate,
+                        contentColor = colors.textPrimary,
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                 ) {
                     Text(stringResource(R.string.github_updater_cancel), fontSize = 15.sp)
                 }
                 Button(
                     onClick = onUpdate,
                     modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = updateTextColor,

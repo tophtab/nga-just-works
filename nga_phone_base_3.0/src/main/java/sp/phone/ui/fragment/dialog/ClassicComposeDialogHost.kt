@@ -8,11 +8,13 @@ import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.DialogFragment
 import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.LocalClassicDialogOutsideDismiss
 
 /**
  * Hosts pure Compose Classic dialog content inside a single transparent [ComponentDialog] window.
@@ -51,7 +53,11 @@ object ClassicComposeDialogHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 ClassicTheme {
-                    content { dialog.dismiss() }
+                    CompositionLocalProvider(
+                        LocalClassicDialogOutsideDismiss provides if (cancelable) ({ dialog.dismiss() }) else null,
+                    ) {
+                        content { dialog.dismiss() }
+                    }
                 }
             }
         }

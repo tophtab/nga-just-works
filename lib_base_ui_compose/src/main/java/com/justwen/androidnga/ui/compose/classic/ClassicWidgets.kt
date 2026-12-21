@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -103,6 +104,7 @@ fun ClassicTabBar(
     selectedFontWeight: FontWeight = FontWeight.Medium,
     minTabWidth: Dp = 64.dp,
     bottomDividerColor: Color = Color.Transparent,
+    shadowElevation: Dp = 4.dp,
     onSelectedTabLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
@@ -127,7 +129,7 @@ fun ClassicTabBar(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
         contentColor = contentColor,
-        shadowElevation = 4.dp,
+        shadowElevation = shadowElevation,
     ) {
         if (useFixed) {
             Row(
@@ -410,11 +412,14 @@ fun ClassicSeekBar(
     val currentOnChange by rememberUpdatedState(onValueChange)
     val currentOnFinish by rememberUpdatedState(onValueChangeFinished)
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
-    val thumbRadiusPx = with(LocalDensity.current) { 8.dp.toPx() }
+    var isDragging by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val baseThumbRadiusPx = with(density) { 8.dp.toPx() }
+    val activeThumbRadiusPx = with(density) { (if (isDragging) 10.dp else 8.dp).toPx() }
 
     fun updateFromX(x: Float) {
-        val usable = (trackWidthPx - thumbRadiusPx * 2).coerceAtLeast(1f)
-        val fraction = ((x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+        val usable = (trackWidthPx - baseThumbRadiusPx * 2).coerceAtLeast(1f)
+        val fraction = ((x - baseThumbRadiusPx) / usable).coerceIn(0f, 1f)
         currentOnChange(valueRange.start + fraction * span)
     }
 
@@ -431,8 +436,15 @@ fun ClassicSeekBar(
             }
             .pointerInput(valueRange) {
                 detectHorizontalDragGestures(
-                    onDragEnd = { currentOnFinish?.invoke() },
-                    onDragCancel = { currentOnFinish?.invoke() },
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        currentOnFinish?.invoke()
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        currentOnFinish?.invoke()
+                    },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         updateFromX(change.position.x)
@@ -443,20 +455,20 @@ fun ClassicSeekBar(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val centerY = size.height / 2f
-            val startX = thumbRadiusPx
-            val endX = (size.width - thumbRadiusPx).coerceAtLeast(startX)
+            val startX = baseThumbRadiusPx
+            val endX = (size.width - baseThumbRadiusPx).coerceAtLeast(startX)
             val thumbX = startX + clampedFraction * (endX - startX)
-            val stroke = 2.dp.toPx()
+            val stroke = 3.dp.toPx()
 
             drawLine(
-                color = colors.textDisabled.copy(alpha = 0.6f),
+                color = colors.textDisabled,
                 start = Offset(startX, centerY),
                 end = Offset(endX, centerY),
                 strokeWidth = stroke,
                 cap = StrokeCap.Round,
             )
             drawLine(
-                color = colors.accent,
+                color = colors.textPrimary,
                 start = Offset(startX, centerY),
                 end = Offset(thumbX, centerY),
                 strokeWidth = stroke,
@@ -464,7 +476,7 @@ fun ClassicSeekBar(
             )
             drawCircle(
                 color = colors.accent,
-                radius = thumbRadiusPx,
+                radius = activeThumbRadiusPx,
                 center = Offset(thumbX, centerY),
             )
         }

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -151,9 +151,9 @@ private fun ClassicNotificationRow(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(4.dp)),
+                .clip(CircleShape),
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -162,36 +162,36 @@ private fun ClassicNotificationRow(
                 Text(
                     text = item.userName,
                     modifier = Modifier.weight(1f, fill = false),
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = weight,
                     color = colors.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = item.typeText,
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = weight,
-                    color = colors.textSecondary,
+                    color = colors.textDisabled,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = item.title,
-                fontSize = 15.sp,
+                fontSize = 18.sp,
                 fontWeight = weight,
                 color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.timeText.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = item.timeText,
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = weight,
                     color = colors.textDisabled,
                 )
