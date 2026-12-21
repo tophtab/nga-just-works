@@ -93,7 +93,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         mEdgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
             activity = this,
             isMiuixStyle = isMiuixStyle,
-            nativeSplitTransition = tabletSplit,
+            nativeSplitTransition = mNativeSplitTransition,
             swipeBackEnabled = mSwipeBackEnabled,
             isRootActivity = this is MainActivity,
         )

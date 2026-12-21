@@ -540,7 +540,7 @@ private fun ArticleReaderPageBody(
                                 showAvatars = uiState.showAvatars, showSignature = uiState.showSignatures,
                                 isHighlighted = !uiState.isSingleReplyMode && uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
                                 isCacheMode = uiState.isCacheMode,
-                                isSingleReplyMode = uiState.isSingleReplyMode,
+                                isSingleReplyMode = uiState.requestParam.pid != 0,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
                             )
@@ -559,7 +559,7 @@ private fun ArticleReaderPageBody(
                                 emoticonSizePx = uiState.emoticonSizePx,
                                 isHighlighted = !uiState.isSingleReplyMode && uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
                                 isCacheMode = uiState.isCacheMode,
-                                isSingleReplyMode = uiState.isSingleReplyMode,
+                                isSingleReplyMode = uiState.requestParam.pid != 0,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
                             )

@@ -309,7 +309,7 @@ object UserManager {
                     updateState(
                         users = users.toList(),
                         activeIndex = getActiveIndex(),
-                        notifyUsers = true,
+                        notifyUsers = false,
                     )
                     ThreadProvider.runOnSingleThread {
                         AppDatabase.getInstance().userDao().updateUsers(it)

@@ -2,6 +2,7 @@ package gov.anzong.androidnga.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gov.anzong.androidnga.common.util.NgaImageHost
 import gov.anzong.androidnga.core.HtmlConvertFactory
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.HtmlData
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.common.Constants
 import sp.phone.http.bean.ThreadData
+import sp.phone.mvp.model.ArticleListModel
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.thread.ArticleAnchor
 import sp.phone.mvp.model.thread.ArticleAttemptPolicy
@@ -53,7 +55,7 @@ import sp.phone.vote.PostVoteStore
 class ArticleReaderViewModel(
     private val repository: ArticlePageRepository = DefaultArticlePageRepository(),
     private val environment: ArticleReaderEnvironment = DefaultArticleReaderEnvironment,
-    private val voteStore: PostVoteStore = PostVoteStore(),
+    private val voteStore: PostVoteStore = PostVoteStore.shared,
     private val locationClient: AuthorLocationClient = AuthorLocationService.defaultClient,
     private val externalScope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -209,6 +211,9 @@ class ArticleReaderViewModel(
         val existing = currentState.pages[page]
         if (!forceRefresh && existing is ArticlePageState.Content) {
             schedulePrefetch(page, currentState.totalPages, expectedGeneration)
+            if (!existing.replyContextEnriched) {
+                schedulePageEnrichment(page, existing.pageData, expectedGeneration)
+            }
             return
         }
         if (!forceRefresh && existing is ArticlePageState.Loading && pageJobs[page]?.isActive == true) return
@@ -217,6 +222,27 @@ class ArticleReaderViewModel(
     }
 
     fun refreshCurrentPage() = selectPage(_uiState.value.currentPage, forceRefresh = true)
+
+    fun handleReplySuccess(tid: Int, refreshCurrentPage: Boolean) {
+        val state = _uiState.value
+        val activeTid = state.tid.takeIf { it > 0 } ?: state.requestParam.tid
+        if (tid > 0 && activeTid > 0 && tid != activeTid) return
+        val currentPage = state.currentPage
+        readerSession?.let { session ->
+            if (session.invalidatePagesForReply(activeTid)) {
+                generation = session.state().generation
+            }
+        }
+        cancelOtherPageJobs(currentPage, keepJob = null)
+        retireOtherLocationPages(currentPage)
+        _uiState.update { current ->
+            val retained = current.pages[currentPage]?.let { mapOf(currentPage to it) } ?: emptyMap()
+            current.copy(pages = retained)
+        }
+        if (refreshCurrentPage) {
+            selectPage(currentPage, forceRefresh = true)
+        }
+    }
 
     fun updateParam(newParam: ArticleListParam) {
         val snapshot = cloneParam(newParam).apply { page = page.coerceAtLeast(1); readerGeneration = ++generation }
@@ -305,17 +331,18 @@ class ArticleReaderViewModel(
         val authorId = floor.authorId.trim()
         if (authorId.isEmpty() || authorId == "0" || floor.isAnonymous) return
         val banned = environment.toggleBlacklist(floor.authorName, authorId)
+        if (banned == floor.isInBlackList) return
         val expectedGeneration = generation
         val state = _uiState.value
         val contentPages = state.pages.filterValues { it is ArticlePageState.Content }
         coroutineScope.launch {
             val rebuilt = withContext(defaultDispatcher) {
-                contentPages.mapValues { (_, pageState) ->
+                contentPages.mapValues { (pageNum, pageState) ->
                     val content = pageState as ArticlePageState.Content
                     content.pageData.rowList?.forEach { row ->
                         if (row.authorid.toString() == authorId) row.isInBlackList = banned
                     }
-                    content.copy(floors = buildFloorItems(content.pageData, state.showImages, state.showSignatures, isDarkMode))
+                    content.copy(floors = buildFloorItems(content.pageData, state.showImages, state.showSignatures, isDarkMode, pageNum))
                 }
             }
             if (expectedGeneration != generation) return@launch
@@ -441,10 +468,11 @@ class ArticleReaderViewModel(
 
         return rows.map { row ->
             val rowTid = row.tid.takeIf { it > 0 } ?: pageTid
-            val persistedVote = if (rowTid > 0) voteStore.choice(rowTid, row.pid) else row.voteState
-            if (persistedVote != 0) row.voteState = persistedVote
+            val persistedVote = if (rowTid > 0) voteStore.choice(rowTid, row.pid) else 0
+            row.voteState = persistedVote
             val rawBody = ArticleSourceText.renderBody(row)
             val htmlData = HtmlData(rawBody).apply {
+                attachmentsPrefix = data.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
                 isDarkMode = isDark; isShowImage = showImages; isInBackList = row.isInBlackList
                 alertInfo = row.alterinfo; signature = if (showSignatures) row.signature else null
                 vote = row.vote; subject = row.subject
@@ -521,12 +549,22 @@ class ArticleReaderViewModel(
 
     private fun launchLegacyPageLoad(page: Int, isPrefetch: Boolean, forceRefresh: Boolean, expectedGeneration: Long) {
         val paramSnapshot = cloneParam(_uiState.value.requestParam).apply { this.page = page; readerGeneration = expectedGeneration }
+        val originalCookie = if (paramSnapshot.loadCache) "" else environment.cookie()
         markPageLoading(page, isPrefetch, forceRefresh)
         val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
             val currentJob = coroutineContext[Job]
             try {
-                val result = withContext(ioDispatcher) { repository.loadPage(paramSnapshot, page, forceRefresh) }
+                var result = withContext(ioDispatcher) { repository.loadPage(paramSnapshot, page, forceRefresh) }
                 if (expectedGeneration != generation) return@launch
+                if (!isPrefetch && !paramSnapshot.loadCache && result.exceptionOrNull() is ArticleListModel.ServerException) {
+                    val retryCookie = environment.retryCookie(originalCookie)
+                    if (retryCookie != null) {
+                        result = withContext(ioDispatcher) {
+                            repository.loadPage(paramSnapshot, page, forceRefresh, mapOf("Cookie" to retryCookie))
+                        }
+                        if (expectedGeneration != generation) return@launch
+                    }
+                }
                 result.onSuccess { data ->
                     if (topicOwnerName == null) topicOwnerName = resolveOwnerName(data)
                     val prefs = _uiState.value
@@ -547,7 +585,7 @@ class ArticleReaderViewModel(
                 }.onFailure { error ->
                     if (expectedGeneration != generation || isPrefetch) return@launch
                     val message = error.message?.takeIf { it.isNotBlank() } ?: "加载失败"
-                    handlePageLoadFailure(page, message, allowWebViewFallback = true)
+                    handlePageLoadFailure(page, message, allowWebViewFallback = error is ArticleListModel.ServerException)
                 }
             } finally {
                 if (pageJobs[page] === currentJob) pageJobs.remove(page)
@@ -596,7 +634,7 @@ class ArticleReaderViewModel(
                     is ScopedLoadOutcome.Failure -> {
                         if (isPrefetch || !isScopedCurrent(key, fingerprint)) return@launch
                         val message = outcome.failure.message?.takeIf { it.isNotBlank() } ?: "加载失败"
-                        handlePageLoadFailure(page, message, allowWebViewFallback = true)
+                        handlePageLoadFailure(page, message, allowWebViewFallback = outcome.failure.allowsBrowser())
                     }
                     is ScopedLoadOutcome.Success -> {
                         if (!isScopedCurrent(key, fingerprint)) return@launch
@@ -867,6 +905,12 @@ class ArticleReaderViewModel(
         val rows = pageData.rowList.orEmpty()
         if (rows.isEmpty()) return
 
+        _uiState.update { current ->
+            val content = current.pages[page] as? ArticlePageState.Content ?: return@update current
+            if (content.replyContextEnriched) current
+            else current.copy(pages = current.pages + (page to content.copy(replyContextEnriched = true)))
+        }
+
         val rcKey = "rc:$page"
         enrichmentJobs.remove(rcKey)?.cancel()
         val loadedPages = state.pages.values.filterIsInstance<ArticlePageState.Content>().map { it.pageData }
@@ -875,12 +919,50 @@ class ArticleReaderViewModel(
         val isDark = isDarkMode
         val ngaHost = repository.origin().trimEnd('/') + "/"
         val isMiuix = state.isMiuixStyle
+        val requestParamSnapshot = cloneParam(state.requestParam)
+        val owner = environment.currentOwner()
+        val activeSession = readerSession
+        val activeSource = pageData.pagingInfo?.source ?: activeSession?.state()?.source
         enrichmentJobs[rcKey] = coroutineScope.launch {
             try {
                 val resolved = withContext(ioDispatcher) {
-                    ReplyContextResolver.resolveForPage(pageData, loadedPages, isCache) { param ->
-                        repository.loadPage(param, param.page.coerceAtLeast(1), forceRefresh = false)
-                    }
+                    ReplyContextResolver.resolveForPage(
+                        currentPage = pageData,
+                        loadedPages = loadedPages,
+                        isCacheMode = isCache,
+                        remoteFetch = { param ->
+                            if (activeSession != null && activeSource != null) {
+                                val account = runCatching { environment.captureAccount() }.getOrNull()
+                                if (account != null) {
+                                    val query = ArticleQuery.from(param)
+                                    val reqKey = ArticleRequestKey(
+                                        query = query,
+                                        generation = expectedGeneration,
+                                        source = activeSource,
+                                        pageSize = null,
+                                        owner = account.owner,
+                                        page = param.page.coerceAtLeast(1),
+                                    )
+                                    val op = ArticleOperation(
+                                        reqKey,
+                                        activeSession.origin() ?: repository.origin(),
+                                        account,
+                                        environment.userAgent(),
+                                        activeSource,
+                                        reqKey.page,
+                                    )
+                                    repository.loadScopedPage(op)
+                                } else {
+                                    repository.loadPage(param, param.page.coerceAtLeast(1), forceRefresh = false)
+                                }
+                            } else {
+                                repository.loadPage(param, param.page.coerceAtLeast(1), forceRefresh = false)
+                            }
+                        },
+                        cachedLookup = { targets ->
+                            repository.loadCachedReplyParents(requestParamSnapshot, pageData, owner, targets)
+                        },
+                    )
                 }
                 if (resolved.isEmpty() || expectedGeneration != generation) return@launch
                 applyReplyContexts(page, resolved, isDark, showImages, ngaHost, isMiuix, expectedGeneration)

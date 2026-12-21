@@ -38,6 +38,8 @@ class RecentNotificationActivity : BaseComposeActivity() {
 
     override val useMiuixLargeTitle: Boolean get() = false
 
+    override val isNativeSplitTransition: Boolean get() = TabletSplit.ownsPageTransition(this)
+
     private var activeUserId: String? = null
 
     private val viewModel: NotificationViewModel by lazy {

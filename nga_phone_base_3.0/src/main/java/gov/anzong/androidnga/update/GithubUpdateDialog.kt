@@ -274,12 +274,13 @@ private class AndroidUpdateHost(private val activity: FragmentActivity) : Github
 class GithubUpdateSheetFragment : DialogFragment() {
     private lateinit var presentation: GithubUpdatePresentation
     private var miuixHostParent: ViewGroup? = null
-    private var miuixDismissed = false
+    private var dismissedNotified = false
     private var miuixSheetState = GithubUpdateSheetState()
     private var release: GithubRelease? = null
     private var dismissListener: (() -> Unit)? = null
     internal fun visibleTag(): String? = arguments?.getString(ARG_TAG)
     internal fun setOnDismissListener(listener: () -> Unit) { dismissListener = listener }
+    override fun getTheme(): Int = R.style.Theme_GithubUpdater_BottomSheet
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -302,7 +303,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
         val current = release ?: return super.onCreateDialog(savedInstanceState)
         val activity = requireActivity()
         val publishedDate = DateFormat.getMediumDateFormat(activity).format(Date.from(current.publishedAt))
-        val dialog = BottomSheetDialog(activity)
+        val dialog = BottomSheetDialog(activity, theme)
         val composeView = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -310,10 +311,10 @@ class GithubUpdateSheetFragment : DialogFragment() {
                     ClassicGithubUpdateDialogContent(
                         release = current,
                         publishedDate = publishedDate,
-                        onUpdate = { open(current.apkUrl) { dialog.dismiss() } },
-                        onOpenReleasePage = { open(current.releasePageUrl) { dialog.dismiss() } },
-                        onSkip = { if (skipRelease(current)) { markDismissed(); dialog.dismiss() } },
-                        onCancel = { markDismissed(); dialog.dismiss() },
+                        onUpdate = { open(current.apkUrl) { dismiss() } },
+                        onOpenReleasePage = { open(current.releasePageUrl) { dismiss() } },
+                        onSkip = { if (skipRelease(current)) { markDismissed(); dismiss() } },
+                        onCancel = { markDismissed(); dismiss() },
                     )
                 }
             }
@@ -327,13 +328,12 @@ class GithubUpdateSheetFragment : DialogFragment() {
                 skipCollapsed = true
             }
         }
-        dialog.setOnDismissListener { markDismissed() }
         return dialog
     }
 
     override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View? {
         if (!presentation.usesMiuix) return null
-        miuixDismissed = false
+        dismissedNotified = false
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             if (miuixSheetState.pendingDismiss) return@apply
@@ -362,16 +362,17 @@ class GithubUpdateSheetFragment : DialogFragment() {
     override fun onDestroyView() {
         miuixHostParent?.let { decor -> if (view?.parent === decor) decor.removeView(view) }
         miuixHostParent = null
-        if (this::presentation.isInitialized && presentation.usesMiuix && (isRemoving || activity?.isFinishing == true)) markMiuixDismissed()
+        if (this::presentation.isInitialized && presentation.usesMiuix && (isRemoving || activity?.isFinishing == true)) markDismissed()
         super.onDestroyView()
     }
 
     private fun markDismissed() {
+        if (dismissedNotified) return
+        dismissedNotified = true
         release?.let { GithubShownTagsProcess.instance.dismiss(it.version.tag); dismissListener?.invoke() }
     }
 
-    private fun markMiuixDismissed() { if (!miuixDismissed) { miuixDismissed = true; markDismissed() } }
-    private fun finishMiuixDismiss() { miuixSheetState.finishDismiss { markMiuixDismissed(); dismissAllowingStateLoss() } }
+    private fun finishMiuixDismiss() { miuixSheetState.finishDismiss { markDismissed(); dismissAllowingStateLoss() } }
     override fun onDismiss(dialog: DialogInterface) { markDismissed(); super.onDismiss(dialog) }
 
     private fun open(url: String, onDismissAction: () -> Unit): Boolean {

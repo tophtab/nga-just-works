@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.navigation
 
+import sp.phone.param.ArticleLinkParser
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
@@ -19,6 +20,7 @@ object NgaDeepLinkParser {
         "bbs.ngacn.cc",
         "nga.178.com",
         "ngabbs.com",
+        "nga.donews.com",
     )
 
     private val SUPPORTED_SCHEMES: Set<String> = setOf("http", "https")
@@ -28,6 +30,16 @@ object NgaDeepLinkParser {
     fun parse(rawUrl: String?): NgaRoute? {
         val trimmed = rawUrl?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
+
+        if (trimmed.startsWith("nga://", ignoreCase = true)) {
+            val parsed = ArticleLinkParser.parse(trimmed) ?: return null
+            return NgaRoute.ArticleReader(
+                tid = parsed.tid,
+                pid = parsed.pid,
+                page = parsed.page.coerceAtLeast(1),
+                authorId = parsed.authorId,
+            )
+        }
 
         val uri = try {
             URI(trimmed.replace(" ", "%20"))

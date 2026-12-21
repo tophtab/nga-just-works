@@ -188,6 +188,7 @@ object ArticleConvertFactory {
         for (value in source!!) {
             val comment = CommentData()
             comment.author = value.author
+            comment.authorId = value.authorid.takeIf { it > 0 }?.toString()
             var body = ArticleSourceText.renderBody(value)
             val sourceBody = value.content
             // A display notice must not hide alterinfo when the source body is empty.

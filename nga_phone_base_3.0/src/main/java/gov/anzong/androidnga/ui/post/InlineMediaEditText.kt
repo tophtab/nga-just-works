@@ -107,6 +107,7 @@ class InlineMediaEditText(
     private var adjustingSelection = false
     private var syncingFromCompose = false
     private var changingText = false
+    private var suppressFocusClose = false
     private var visualMode = true
     private var isDark = false
     private var accentColor = Color.parseColor("#128F80")
@@ -137,9 +138,10 @@ class InlineMediaEditText(
         })
 
         setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) onFocused?.invoke()
+            if (hasFocus && !suppressFocusClose) onFocused?.invoke()
         }
         setOnClickListener {
+            showSoftInputOnFocus = true
             onFocused?.invoke()
         }
 
@@ -180,8 +182,14 @@ class InlineMediaEditText(
         this.onFocused = onFocused
     }
 
+    fun setSuppressImeOnFocus(suppress: Boolean) {
+        if (showSoftInputOnFocus == !suppress) return
+        showSoftInputOnFocus = !suppress
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
+            showSoftInputOnFocus = true
             onFocused?.invoke()
         }
         return super.onTouchEvent(event)
@@ -276,7 +284,14 @@ class InlineMediaEditText(
         if (!visualMode) return false
         val kind = close.removePrefix("[/").removeSuffix("]").lowercase()
         if (kind !in VISUAL_MARK_KINDS) return false
-        if (!hasFocus()) requestFocus()
+        if (!hasFocus()) {
+            suppressFocusClose = true
+            try {
+                requestFocus()
+            } finally {
+                suppressFocusClose = false
+            }
+        }
         val anchor = selectionStart.coerceAtLeast(0)
         val focus = selectionEnd.coerceAtLeast(0)
         bodyModel.format(anchor, focus, open, close)

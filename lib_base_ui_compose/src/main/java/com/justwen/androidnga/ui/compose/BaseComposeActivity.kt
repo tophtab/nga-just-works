@@ -75,18 +75,24 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
     open val enableClassicSwipeBack: Boolean
         get() = true
 
+    /** Controls whether native split-screen embedding owns page transitions for this Activity. */
+    open val isNativeSplitTransition: Boolean
+        get() = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
         ServiceRegistry.getOrNull<IThemeManagerService>()?.getTheme()?.takeIf { it != 0 }?.let(::setTheme)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         PredictiveBack.install(this)
+        val nativeSplit = isMiuixStyle && isNativeSplitTransition
         edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
             activity = this,
             isMiuixStyle = isMiuixStyle,
+            nativeSplitTransition = nativeSplit,
             swipeBackEnabled = enableClassicSwipeBack,
         )
-        if (isMiuixStyle) {
+        if (isMiuixStyle && !nativeSplit) {
             MiuixTransitions.apply(this, edgeSwipeBackHelper == null)
         }
         buildContentView()

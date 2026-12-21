@@ -79,16 +79,23 @@ class TopicPostModel(
             val client = HttpPostClient(Utils.getNGAHost() + "post.php?").apply {
                 cookie = PhoneConfiguration.getInstance().cookie
             }
-            val conn = client.post_body(body) ?: throw IOException("网络错误")
+            val conn = try {
+                client.post_body(body)
+            } catch (e: IOException) {
+                throw IOException("网络错误", e)
+            } ?: throw IOException("网络错误")
             val (resultText, hasHttpError) = try {
                 val code = conn.responseCode
                 val input = when {
-                    code >= 500 -> throw IOException("二哥在用服务器下毛片")
+                    code >= 500 -> throw IOException(SERVER_OVERLOAD_ERROR)
                     code >= 400 -> conn.errorStream
                     else -> conn.inputStream
                 } ?: throw IOException("网络错误")
                 val html = input.use { IOUtils.toString(it, "gbk") }
                 extractReplyResult(html) to (code >= 400)
+            } catch (e: IOException) {
+                if (e.message == SERVER_OVERLOAD_ERROR || e.message == "网络错误") throw e
+                throw IOException("网络错误", e)
             } finally {
                 conn.disconnect()
             }
@@ -192,6 +199,7 @@ class TopicPostModel(
 
     companion object {
         private const val BASE_URL_ATTACHMENT_SERVER = "https://img8.nga.cn/attach.php?"
+        private const val SERVER_OVERLOAD_ERROR = "二哥在用服务器下毛片"
         private const val RESULT_START_TAG = "<title>"
         private const val RESULT_END_TAG = "</title>"
         private val SUCCESS_RESULTS = arrayOf("发贴完毕", "@提醒每24小时不能超过50个")

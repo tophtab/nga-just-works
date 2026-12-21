@@ -32,6 +32,9 @@ class ImageZoomActivity : BaseComposeActivity() {
     override val useMiuixLargeTitle: Boolean
         get() = false
 
+    override val enableClassicSwipeBack: Boolean
+        get() = false
+
     override fun classicContainerColor(colors: ClassicColors): Color = colors.windowBackground
 
     private val viewModel: ImageZoomViewModel by lazy {

@@ -304,14 +304,19 @@ class TopicPostViewModel(
         }
     }
 
-    fun uploadImage(context: Context, uri: Uri) {
-        if (_uiState.value.isUploading) return
+    fun uploadImage(context: Context, uri: Uri) = startImageUpload { targetParam ->
+        repository.uploadImage(context, uri, targetParam)
+    }
+
+    internal fun startImageUpload(upload: suspend (PostParam) -> Result<PostAttachmentItem>) {
+        if (_uiState.value.isUploading) {
+            _events.tryEmit(TopicPostEvent.ShowMessage("正在上传图片，请稍候", isError = true))
+            return
+        }
         val targetParam = _uiState.value.param
         _uiState.update { it.copy(isUploading = true, statusMessage = null) }
         coroutineScope.launch {
-            val result = withContext(ioDispatcher) {
-                repository.uploadImage(context, uri, targetParam)
-            }
+            val result = withContext(ioDispatcher) { upload(targetParam) }
             result.onSuccess { item ->
                 if (item.attachCode.isNotEmpty() || item.checkCode.isNotEmpty()) {
                     targetParam.appendAttachment(item.attachCode, item.checkCode)
@@ -343,6 +348,10 @@ class TopicPostViewModel(
         val snapshot = _uiState.value
         if (snapshot.isSending) {
             _events.tryEmit(TopicPostEvent.ShowMessage("请勿重复提交", isError = true))
+            return
+        }
+        if (snapshot.isUploading) {
+            _events.tryEmit(TopicPostEvent.ShowMessage("正在上传图片，请稍候", isError = true))
             return
         }
         if (snapshot.action == ACTION_NEW && commitTitle.isBlank()) {

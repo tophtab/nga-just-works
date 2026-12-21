@@ -488,9 +488,62 @@ class ArticleReaderViewModelTest {
         assertEquals(50001, vm.uiState.value.highlightPid)
         vm.consumePendingAnchor(anchor.token)
         assertEquals(null, vm.uiState.value.pendingAnchor)
+
+        // 4. handleReplySuccess invalidates non-current cached pages even when refreshCurrentPage is false.
+        assertTrue(vm.uiState.value.pages.size >= 2)
+        vm.handleReplySuccess(tid = 10001, refreshCurrentPage = false)
+        assertEquals(setOf(2), vm.uiState.value.pages.keys)
     }
 
-    private class FakeArticleReaderEnvironment(
+    @Test
+    fun legacyFailureGatesWebViewFallbackAndRetriesNextAccountCookie() = runVmTest { vmScope ->
+        val seenHeaders = mutableListOf<Map<String, String>>()
+        val repo = object : ArticlePageRepository {
+            override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean) =
+                loadPage(param, page, forceRefresh, emptyMap())
+            override suspend fun loadPage(
+                param: ArticleListParam,
+                page: Int,
+                forceRefresh: Boolean,
+                headers: Map<String, String>,
+            ): Result<ThreadData> {
+                seenHeaders += headers
+                return if (headers.isEmpty()) {
+                    Result.failure(sp.phone.mvp.model.ArticleListModel.ServerException("权限不足"))
+                } else {
+                    Result.success(sampleThreadData(totalRows = 20, pageSize = 20))
+                }
+            }
+            override suspend fun addBookmark(tid: Int, pid: Int) = Result.success("ok")
+            override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean) = Result.success(VoteOutcome("ok", 1))
+            override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?) = Result.success(Unit)
+        }
+        val env = object : FakeArticleReaderEnvironment(compatEnabled = false) {
+            override fun cookie(): String = "uid=1; cid=a"
+            override fun retryCookie(originalCookie: String): String = "uid=2; cid=b"
+        }
+        val vm = createVm(repo, vmScope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        drain()
+        assertEquals(2, seenHeaders.size)
+        assertEquals("uid=2; cid=b", seenHeaders[1]["Cookie"])
+        assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Content)
+
+        // Non-server network error must not emit FallbackToWebView.
+        val netRepo = FakeArticlePageRepository(
+            onLoadPage = { _, _, _ -> Result.failure(java.io.IOException("timeout")) },
+        )
+        val events = mutableListOf<ArticleReaderEvent>()
+        val netVm = createVm(netRepo, vmScope, FakeArticleReaderEnvironment(compatEnabled = false))
+        val collector = vmScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { netVm.events.collect { events += it } }
+        netVm.initialize(ArticleListParam().apply { tid = 10002; page = 1 })
+        drain()
+        assertFalse(events.any { it is ArticleReaderEvent.FallbackToWebView })
+        assertTrue(netVm.uiState.value.pages[1] is ArticlePageState.Error)
+        collector.cancel()
+    }
+
+    private open class FakeArticleReaderEnvironment(
         var compatEnabled: Boolean = false,
         var fingerprint: String = "fp-42",
         var account: ArticleAccount = ArticleAccount.from(true, "42", "cid-token"),

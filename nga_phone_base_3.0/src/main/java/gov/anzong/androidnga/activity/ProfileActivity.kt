@@ -99,7 +99,12 @@ class ProfileActivity : BaseActivity() {
 
         if (isMiuixPage()) {
             val query = params
-            val isOther = !query.isNullOrEmpty() && !ProfileDataCacheAccounts.getInstance().isSelfTarget(query)
+            val accounts = profileAccounts
+            val activeUid = UserManagerImpl.getInstance().activeUser?.userId
+            val isSelf = query.isNullOrEmpty() ||
+                accounts?.isSelfTarget(query) == true ||
+                (!activeUid.isNullOrBlank() && accounts?.getOwnedUid(query) == activeUid)
+            val isOther = !isSelf
             setContent {
                 NgaMiuixTheme {
                     if (isOther) {

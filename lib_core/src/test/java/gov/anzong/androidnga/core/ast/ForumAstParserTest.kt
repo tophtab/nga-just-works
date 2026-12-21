@@ -442,4 +442,48 @@ class ForumAstParserTest {
         assertFalse(commentText.contains("Reply to"))
         assertTrue(commentText.contains("贴条正文"))
     }
+
+    @Test
+    fun parityFixesReplyHeadersThumbnailsRelativeLinksAndCommentImages() {
+        listOf(
+            "<b>Reply to [pid=123]Post[/pid]</b>\nBody",
+            "[b]回复 [tid=456]主题[/tid][/b]\nBody",
+            "[b]回应 [pid=123,456,2]Post[/pid][/b]\nBody",
+        ).forEach { raw ->
+            val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
+            assertTrue("Expected Quote header for $raw", doc.blocks.any { it is PostBlock.Quote && it.header != null })
+        }
+
+        val linkDoc = ForumAstParser.buildFromHtmlData(
+            rawContent = "[url=/read.php?tid=1]rel[/url] [url]//example.com/a[/url]",
+            htmlData = HtmlData("").apply {
+                attachmentsPrefix = testImageBase
+                setNGAHost("https://bbs.nga.cn/")
+            },
+        )
+        val links = (linkDoc.blocks.single() as PostBlock.Paragraph).inlines.filterIsInstance<PostInline.Link>()
+        assertEquals("https://bbs.nga.cn/read.php?tid=1", links[0].url)
+        assertEquals("https://example.com/a", links[1].url)
+
+        val htmlData = HtmlData("Text").apply {
+            attachmentsPrefix = testImageBase
+            attachmentList = listOf(
+                AttachmentData().apply { attachUrl = "./mon_202501/01/pic.jpg"; thumb = "1" },
+                AttachmentData().apply { attachUrl = "./mon_202501/01/anim.gif"; thumb = "1" },
+            )
+            commentList = listOf(
+                CommentData().apply {
+                    author = "C"
+                    authorId = "777"
+                    content = "[img]./mon_202501/01/c.png[/img]"
+                },
+            )
+        }
+        val doc = ForumAstParser.buildFromHtmlData(null, htmlData)
+        assertEquals("$testImageBase/mon_202501/01/pic.jpg.thumb.jpg", doc.attachments[0].url)
+        assertEquals("$testImageBase/mon_202501/01/pic.jpg", doc.attachments[0].fullUrl)
+        assertEquals("$testImageBase/mon_202501/01/anim.gif", doc.attachments[1].url)
+        assertEquals("777", doc.comments.single().authorId)
+        assertTrue(doc.imageUrls.contains("$testImageBase/mon_202501/01/c.png"))
+    }
 }
