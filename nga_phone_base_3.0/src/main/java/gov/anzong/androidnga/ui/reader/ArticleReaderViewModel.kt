@@ -524,8 +524,7 @@ class ArticleReaderViewModel(
                 }.onFailure { error ->
                     if (expectedGeneration != generation || isPrefetch) return@launch
                     val message = error.message?.takeIf { it.isNotBlank() } ?: "加载失败"
-                    _uiState.update { it.copy(pages = it.pages + (page to ArticlePageState.Error(page, message))) }
-                    maybeEmitWebViewFallback(page)
+                    handlePageLoadFailure(page, message, allowWebViewFallback = true)
                 }
             } finally {
                 if (pageJobs[page] === currentJob) pageJobs.remove(page)
@@ -551,7 +550,7 @@ class ArticleReaderViewModel(
             }
             if (!isPrefetch) {
                 val message = failure.message?.takeIf { it.isNotBlank() } ?: "登录状态已失效，请重新登录"
-                _uiState.update { it.copy(pages = it.pages + (page to ArticlePageState.Error(page, message))) }
+                handlePageLoadFailure(page, message, allowWebViewFallback = false)
             }
             return
         }
@@ -574,8 +573,7 @@ class ArticleReaderViewModel(
                     is ScopedLoadOutcome.Failure -> {
                         if (isPrefetch || !isScopedCurrent(key, fingerprint)) return@launch
                         val message = outcome.failure.message?.takeIf { it.isNotBlank() } ?: "加载失败"
-                        _uiState.update { it.copy(pages = it.pages + (page to ArticlePageState.Error(page, message))) }
-                        maybeEmitWebViewFallback(page)
+                        handlePageLoadFailure(page, message, allowWebViewFallback = true)
                     }
                     is ScopedLoadOutcome.Success -> {
                         if (!isScopedCurrent(key, fingerprint)) return@launch
@@ -737,6 +735,20 @@ class ArticleReaderViewModel(
             )
         }
         selectPage(sessionState.currentPage, forceRefresh = false)
+    }
+
+    private fun handlePageLoadFailure(page: Int, message: String, allowWebViewFallback: Boolean) {
+        _uiState.update { state ->
+            val existing = state.pages[page]
+            val next = if (existing is ArticlePageState.Content) {
+                existing.copy(isRefreshing = false)
+            } else {
+                ArticlePageState.Error(page, message)
+            }
+            state.copy(pages = state.pages + (page to next))
+        }
+        _events.tryEmit(ArticleReaderEvent.ShowMessage(message))
+        if (allowWebViewFallback) maybeEmitWebViewFallback(page)
     }
 
     private fun markPageLoading(page: Int, isPrefetch: Boolean, forceRefresh: Boolean) {
