@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -255,14 +254,13 @@ fun ClassicOverflowDropdownMenu(
     ) {
         Surface(
             shape = ClassicShapes.menu,
-            color = colors.dialogSurface,
+            color = colors.popupSurface,
             shadowElevation = ClassicDimens.menuElevation,
         ) {
             Column(
                 modifier = Modifier
                     .width(IntrinsicSize.Max)
-                    .widthIn(min = minWidth)
-                    .padding(vertical = ClassicDimens.spaceSM)
+                    .widthIn(min = minWidth, max = 320.dp)
                     .verticalScroll(rememberScrollState()),
                 content = content,
             )
@@ -277,20 +275,22 @@ fun ClassicOverflowMenuItem(
     enabled: Boolean = true,
 ) {
     val colors = LocalClassicColors.current
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = text,
-                color = if (enabled) colors.textPrimary else colors.textDisabled,
-                style = ClassicTextStyles.itemTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = ClassicDimens.spaceLG),
-        onClick = onClick,
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ClassicDimens.listRowMinHeight)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = ClassicDimens.spaceLG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            color = if (enabled) colors.textPrimary else colors.textDisabled,
+            style = ClassicTextStyles.itemTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable

@@ -178,22 +178,42 @@ class ArticleReaderViewModelTest {
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, _, _ ->
                 attempts++
-                if (attempts == 1) Result.failure(IllegalStateException("网络超时"))
-                else Result.success(sampleThreadData(totalRows = 10, pageSize = 20))
+                when (attempts) {
+                    1 -> Result.failure(IllegalStateException("网络超时"))
+                    2 -> Result.success(sampleThreadData(totalRows = 10, pageSize = 20))
+                    else -> Result.failure(IllegalStateException("刷新失败"))
+                }
             },
             onLoadScopedPage = { op -> scopedCalls.add(op); Result.failure(ArticleFailure(ArticleFailureKind.PROTOCOL)) },
         )
         val vm = createVm(repo, vmScope, FakeArticleReaderEnvironment(compatEnabled = false))
-        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
-        drain()
+        val messages = mutableListOf<String>()
+        val collector = launch(Dispatchers.Unconfined) {
+            vm.events.collect { if (it is ArticleReaderEvent.ShowMessage) messages.add(it.message) }
+        }
+        try {
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+            drain()
 
-        assertEquals("网络超时", (vm.uiState.value.pages[1] as ArticlePageState.Error).message)
-        assertTrue("Compat OFF must not call scoped/app_api path", scopedCalls.isEmpty())
+            assertEquals("网络超时", (vm.uiState.value.pages[1] as ArticlePageState.Error).message)
+            assertEquals(listOf("网络超时"), messages)
+            assertTrue("Compat OFF must not call scoped/app_api path", scopedCalls.isEmpty())
 
-        vm.refreshCurrentPage()
-        drain()
-        assertEquals(2, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.size)
-        assertEquals(2, attempts)
+            vm.refreshCurrentPage()
+            drain()
+            assertEquals(2, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.size)
+            assertEquals(2, attempts)
+
+            // Refresh failure on an already-loaded page keeps existing floors and notifies via toast.
+            vm.refreshCurrentPage()
+            drain()
+            val retained = vm.uiState.value.pages[1] as ArticlePageState.Content
+            assertEquals(2, retained.floors.size)
+            assertFalse(retained.isRefreshing)
+            assertEquals(listOf("网络超时", "刷新失败"), messages)
+        } finally {
+            collector.cancel()
+        }
     }
 
     @Test

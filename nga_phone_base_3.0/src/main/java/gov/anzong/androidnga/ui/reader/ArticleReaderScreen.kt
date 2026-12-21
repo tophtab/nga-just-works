@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +77,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -83,8 +85,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
-import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
 import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
@@ -473,12 +475,52 @@ private fun ArticleReaderPageBody(
         }
 
         is ArticlePageState.Error -> {
-            val message = pageState.message.ifBlank { "加载失败" }
-            val reloadText = stringResource(R.string.btn_reload)
+            val failedText = stringResource(R.string.error_load_failed)
+            val errorList: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
+                LazyColumn(modifier = listModifier, contentPadding = padding) {
+                    item(key = "error_$pageNumber") {
+                        if (miuixPage != null) {
+                            MiuixMessage(text = failedText, modifier = Modifier.fillParentMaxSize())
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillParentMaxSize()
+                                    .padding(ClassicDimens.spaceXXL),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = failedText,
+                                    color = LocalClassicColors.current.textPrimary,
+                                    style = ClassicTextStyles.subtitle,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (miuixPage != null) {
-                MiuixMessage(text = message, actionText = reloadText, onAction = { callbacks.onRefreshPage(pageNumber) }, modifier = Modifier.fillMaxSize().padding(top = miuixPage.padding.calculateTopPadding()))
+                val listPadding = miuixListPadding(miuixPage.padding)
+                val listModifier = Modifier.fillMaxSize().then(miuixPage.scrollModifier)
+                if (uiState.isCacheMode) {
+                    errorList(listModifier, listPadding)
+                } else {
+                    MiuixPullToRefresh(miuixPage, isRefreshing = false, { callbacks.onRefreshPage(pageNumber) }) {
+                        errorList(listModifier, listPadding)
+                    }
+                }
             } else {
-                ClassicErrorView(text = message, retryText = reloadText, onRetry = { callbacks.onRefreshPage(pageNumber) })
+                if (uiState.isCacheMode) {
+                    errorList(Modifier.fillMaxSize(), PaddingValues(0.dp))
+                } else {
+                    ClassicPullRefreshBox(
+                        isRefreshing = false,
+                        onRefresh = { callbacks.onRefreshPage(pageNumber) },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        errorList(Modifier.fillMaxSize(), PaddingValues(0.dp))
+                    }
+                }
             }
         }
 

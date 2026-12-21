@@ -127,7 +127,7 @@ class InlineMediaEditText(
     init {
         background = null
         gravity = Gravity.TOP or Gravity.START
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (miuixQuoteCards) 16f else 18f)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         isVerticalScrollBarEnabled = true
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
