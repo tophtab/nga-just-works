@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,7 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.fragment.app.Fragment
@@ -448,8 +449,11 @@ private fun ClassicGithubUpdateDialogContent(
     val emptyNotes = stringResource(R.string.github_updater_empty_notes)
     val lines = remember(release.notes, emptyNotes) { GithubReleaseNotes.parse(release.notes.ifBlank { emptyNotes }) }
     val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
-    val updateTextColor = if (colors.accent.luminance() > 0.5f) Color.Black else Color.White
-    val menuContainerColor = if (colors.isDark) colors.dialogSurface else Color.White
+    val accentArgb = colors.accent.toArgb()
+    val updateTextColor = if (
+        ColorUtils.calculateContrast(android.graphics.Color.WHITE, accentArgb) >=
+        ColorUtils.calculateContrast(android.graphics.Color.BLACK, accentArgb)
+    ) Color.White else Color.Black
 
     Surface(
         modifier = Modifier
@@ -483,10 +487,9 @@ private fun ClassicGithubUpdateDialogContent(
                             tint = colors.textPrimary,
                         )
                     }
-                    DropdownMenu(
+                    ClassicOverflowDropdownMenu(
                         expanded = moreExpanded,
                         onDismissRequest = { moreExpanded = false },
-                        modifier = Modifier.background(menuContainerColor),
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.github_updater_view_release), color = colors.textPrimary) },
@@ -553,7 +556,7 @@ private fun ClassicGithubUpdateDialogContent(
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, colors.divider),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.accent),
                 ) {
                     Text(stringResource(R.string.github_updater_cancel), fontSize = 15.sp)
                 }

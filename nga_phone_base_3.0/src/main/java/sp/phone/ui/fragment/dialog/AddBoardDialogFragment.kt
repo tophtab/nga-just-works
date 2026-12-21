@@ -144,7 +144,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
+                        keyboardType = KeyboardType.Ascii,
                         imeAction = ImeAction.Next,
                     ),
                     keyboardActions = KeyboardActions(
@@ -172,7 +172,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                     label = { Text(text = stringResource(R.string.add_stid_dialog_hintB)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
+                        keyboardType = KeyboardType.Ascii,
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(

@@ -3,8 +3,6 @@ package gov.anzong.androidnga.ui.post
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.text.Editable
@@ -15,6 +13,7 @@ import android.text.TextWatcher
 import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.compose.ui.text.TextRange
@@ -22,10 +21,31 @@ import androidx.compose.ui.text.input.TextFieldValue
 import coil.imageLoader
 import coil.request.Disposable
 import coil.request.ImageRequest
+import coil.size.Size
 import gov.anzong.androidnga.common.util.EmoticonUtils
 import gov.anzong.androidnga.common.util.NgaImageHost
 import sp.phone.common.PhoneConfiguration
 import kotlin.math.roundToInt
+
+/** Matches 6.5.1 InlineEmoticonSize: configured CSS width for AC/scalable packs, intrinsic px width otherwise. */
+internal object InlineEmoticonSizer {
+    fun measure(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        assetPath: String?,
+        configuredWidthDp: Int,
+        density: Float,
+        availableWidthPx: Int,
+    ): Pair<Int, Int> {
+        val sw = sourceWidth.coerceAtLeast(1)
+        val sh = sourceHeight.coerceAtLeast(1)
+        val maxW = availableWidthPx.coerceAtLeast(1)
+        val cssWidth = if (EmoticonUtils.usesConfiguredWidth(assetPath)) configuredWidthDp else sw
+        val w = (cssWidth * density).roundToInt().coerceIn(1, maxW)
+        val h = (sh.toFloat() * w / sw).roundToInt().coerceAtLeast(1)
+        return w to h
+    }
+}
 
 /** Anchors inline emoticon bottom to the text baseline independently of line spacing. */
 private class InlineEmoticonSpan(drawable: Drawable) : ImageSpan(drawable, ALIGN_BASELINE) {
@@ -100,6 +120,7 @@ class InlineMediaEditText(
     private val loadQueue = ArrayDeque<QueuedLoad>()
     private val activeDisposables = ArrayList<Disposable>()
     private val pendingTokens = HashSet<String>()
+    private val failedResources = HashSet<String>()
     private var onStateChange: ((TextFieldValue) -> Unit)? = null
     private var onFocused: (() -> Unit)? = null
 
@@ -159,6 +180,13 @@ class InlineMediaEditText(
         this.onFocused = onFocused
     }
 
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            onFocused?.invoke()
+        }
+        return super.onTouchEvent(event)
+    }
+
     fun applyColors(textColor: Int, hintColor: Int, accentColor: Int, isDark: Boolean = false) {
         setTextColor(textColor)
         setHintTextColor(hintColor)
@@ -169,17 +197,24 @@ class InlineMediaEditText(
         this.accentColor = accentColor
         if (visualMode && (accentChanged || themeChanged)) {
             formatSpans.apply(this, bodyModel, accentColor)
-            if (themeChanged) {
-                clearMediaSpans()
-                decorateInlineMedia()
-            }
         }
     }
 
     fun updateLocalPreviews(previews: Map<String, String>) {
         if (localPreviews == previews) return
         localPreviews = previews
+        failedResources.clear()
         if (visualMode) decorateInlineMedia()
+    }
+
+    fun insertTextAtSelection(snippet: String) {
+        if (snippet.isEmpty()) return
+        val editable = text ?: return
+        val start = selectionStart.coerceIn(0, editable.length)
+        val end = selectionEnd.coerceIn(0, editable.length)
+        val from = minOf(start, end)
+        val to = maxOf(start, end)
+        editable.replace(from, to, snippet)
     }
 
     fun syncState(value: TextFieldValue, isVisual: Boolean, hintText: String) {
@@ -198,10 +233,7 @@ class InlineMediaEditText(
             if (visualMode) {
                 bodyModel = PostBody.parse(value.text, hideEmptyMetadata = miuixQuoteCards)
                 val displayText = bodyModel.text()
-                if (text?.toString() != displayText) {
-                    clearMediaSpans()
-                    setText(displayText)
-                }
+                replaceEditableMinimally(displayText)
                 formatSpans.apply(this, bodyModel, accentColor)
                 val selStart = bodyModel.toDisplay(value.selection.start).coerceIn(0, displayText.length)
                 val selEnd = bodyModel.toDisplay(value.selection.end).coerceIn(0, displayText.length)
@@ -218,6 +250,26 @@ class InlineMediaEditText(
             syncingFromCompose = false
             changingText = false
         }
+    }
+
+    private fun replaceEditableMinimally(target: String) {
+        val editable = text
+        if (editable == null) {
+            setText(target)
+            return
+        }
+        val current = editable.toString()
+        if (current == target) return
+        var prefix = 0
+        val minLen = minOf(current.length, target.length)
+        while (prefix < minLen && current[prefix] == target[prefix]) prefix++
+        var curEnd = current.length
+        var tgtEnd = target.length
+        while (curEnd > prefix && tgtEnd > prefix && current[curEnd - 1] == target[tgtEnd - 1]) {
+            curEnd--
+            tgtEnd--
+        }
+        editable.replace(prefix, curEnd, target, prefix, tgtEnd)
     }
 
     fun applyVisualFormat(open: String, close: String): Boolean {
@@ -304,6 +356,7 @@ class InlineMediaEditText(
             val key = packRange(token.start, token.end)
             if (key in retainedRanges) continue
             if (token.isImage && !token.isLocalPreview && !imageLoadEnabled) continue
+            if (token.resource in failedResources) continue
             val pendingKey = "${token.start}:${token.end}:${token.resource}"
             if (pendingTokens.add(pendingKey)) {
                 loadQueue.addLast(QueuedLoad(token, generation))
@@ -321,13 +374,6 @@ class InlineMediaEditText(
                 pendingTokens.remove(pendingKey)
                 continue
             }
-            val configuredEmoticonPx = PhoneConfiguration.getInstance().emoticonSize
-            val defaultEmoticonPx = (textSize * 1.6f).roundToInt().coerceAtLeast(36)
-            val emoticonPx = if (!token.isImage && EmoticonUtils.usesConfiguredWidth(token.emoticonAssetPath)) {
-                configuredEmoticonPx.coerceAtLeast(defaultEmoticonPx)
-            } else {
-                defaultEmoticonPx
-            }
             val maxImageWidthPx = (width - totalPaddingLeft - totalPaddingRight).takeIf { it > 0 }
                 ?: (resources.displayMetrics.widthPixels - (48 * resources.displayMetrics.density).roundToInt()).coerceAtLeast(240)
             val maxImageHeightPx = (200 * resources.displayMetrics.density).roundToInt()
@@ -342,17 +388,22 @@ class InlineMediaEditText(
             val request = ImageRequest.Builder(context)
                 .data(token.resource)
                 .apply {
-                    if (!token.isImage) size(emoticonPx, emoticonPx)
+                    if (!token.isImage) size(Size.ORIGINAL)
                     else size(maxImageWidthPx, maxImageHeightPx)
                 }
                 .target(
                     onSuccess = { drawable ->
                         if (next.generation == mediaGeneration) {
-                            attachLoadedDrawable(token, drawable, emoticonPx, maxImageWidthPx, maxImageHeightPx)
+                            attachLoadedDrawable(token, drawable, maxImageWidthPx, maxImageHeightPx)
                         }
                         finish()
                     },
-                    onError = { finish() },
+                    onError = {
+                        if (next.generation == mediaGeneration) {
+                            failedResources.add(token.resource)
+                        }
+                        finish()
+                    },
                 )
                 .build()
             val disposable = context.imageLoader.enqueue(request)
@@ -364,7 +415,6 @@ class InlineMediaEditText(
     private fun attachLoadedDrawable(
         token: InlineMediaToken,
         drawable: Drawable,
-        emoticonPx: Int,
         maxImageWidthPx: Int,
         maxImageHeightPx: Int,
     ) {
@@ -376,12 +426,15 @@ class InlineMediaEditText(
         val iw = targetDrawable.intrinsicWidth.coerceAtLeast(1)
         val ih = targetDrawable.intrinsicHeight.coerceAtLeast(1)
         if (!token.isImage) {
-            val h = emoticonPx
-            val w = (iw.toFloat() / ih * h).roundToInt().coerceAtLeast(1)
+            val (w, h) = InlineEmoticonSizer.measure(
+                sourceWidth = iw,
+                sourceHeight = ih,
+                assetPath = token.emoticonAssetPath,
+                configuredWidthDp = PhoneConfiguration.getInstance().emoticonSize,
+                density = resources.displayMetrics.density,
+                availableWidthPx = maxImageWidthPx,
+            )
             targetDrawable.setBounds(0, 0, w, h)
-            if (isDark && EmoticonUtils.usesConfiguredWidth(token.emoticonAssetPath)) {
-                targetDrawable.colorFilter = DARK_EMOTICON_INVERT
-            }
         } else {
             val scale = minOf(maxImageWidthPx.toFloat() / iw, maxImageHeightPx.toFloat() / ih, 1f)
             targetDrawable.setBounds(0, 0, (iw * scale).roundToInt().coerceAtLeast(1), (ih * scale).roundToInt().coerceAtLeast(1))
@@ -389,6 +442,7 @@ class InlineMediaEditText(
         val span: ImageSpan = if (!token.isImage) InlineEmoticonSpan(targetDrawable) else ImageSpan(targetDrawable, ImageSpan.ALIGN_BOTTOM)
         boundSpans.add(BoundMediaSpan(span, token.source, token.resource))
         current.setSpan(span, token.start, token.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        requestLayout()
         invalidate()
     }
 
@@ -396,6 +450,7 @@ class InlineMediaEditText(
         mediaGeneration++
         loadQueue.clear()
         pendingTokens.clear()
+        failedResources.clear()
         activeDisposables.forEach { it.dispose() }
         activeDisposables.clear()
         val editable = text
@@ -405,8 +460,11 @@ class InlineMediaEditText(
         boundSpans.clear()
     }
 
-    private class MediaEditable(source: CharSequence) : SpannableStringBuilder(source) {
+    private inner class MediaEditable(source: CharSequence) : SpannableStringBuilder(source) {
         override fun replace(start: Int, end: Int, tb: CharSequence, tbstart: Int, tbend: Int): SpannableStringBuilder {
+            if (syncingFromCompose) {
+                return super.replace(start, end, tb, tbstart, tbend)
+            }
             val expanded = InlineMediaSource.expandSelection(start, end, displayedRanges(this))
             return super.replace(expanded[0], expanded[1], tb, tbstart, tbend)
         }
@@ -415,16 +473,6 @@ class InlineMediaEditText(
     companion object {
         private const val MAX_CONCURRENT_LOADS = 2
         private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "collapse", "color", "size", "url")
-        private val DARK_EMOTICON_INVERT = ColorMatrixColorFilter(
-            ColorMatrix(
-                floatArrayOf(
-                    -1f, 0f, 0f, 0f, 255f,
-                    0f, -1f, 0f, 0f, 255f,
-                    0f, 0f, -1f, 0f, 255f,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
 
         private fun packRange(start: Int, end: Int): Long = (start.toLong() shl 32) or (end.toLong() and 0xFFFFFFFFL)
 

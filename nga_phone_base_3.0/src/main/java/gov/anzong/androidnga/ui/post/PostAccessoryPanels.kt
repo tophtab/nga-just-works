@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -61,9 +66,12 @@ import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
-import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import gov.anzong.androidnga.R
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -97,16 +105,13 @@ fun PostCategoryPanel(
                         InfiniteProgressIndicator(color = colors.primary, size = 24.dp)
                         Text("正在加载主题分类...", color = colors.secondaryText, fontSize = 13.sp)
                     } else {
-                        Text("暂无可用的主题分类", color = colors.secondaryText, fontSize = 13.sp)
-                        Button(
+                        MiuixText("暂无可用的主题分类", color = colors.secondaryText, fontSize = 13.sp)
+                        MiuixTextButton(
+                            text = "重试",
                             onClick = onRetry,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("重试", fontSize = 13.sp)
-                        }
+                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
+                            insideMargin = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        )
                     }
                 }
             }
@@ -378,19 +383,60 @@ fun PostAccountPickerDialog(
         ) {
             Column(Modifier.fillMaxWidth()) {
                 MiuixText(
-                    text = "切换发帖账号",
+                    text = stringResource(R.string.miuix_switch_account),
                     style = MiuixTheme.textStyles.title4,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier
+                        .padding(bottom = 12.dp)
+                        .semantics { heading() },
                 )
-                listBody()
+                if (accounts.isEmpty()) {
+                    MiuixText("暂无可用账号", color = colors.secondaryText, fontSize = 14.sp)
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState())
+                            .selectableGroup(),
+                    ) {
+                        accounts.forEach { account ->
+                            val isSelected = account.index == selectedIndex
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            onSelect(account.index)
+                                            onDismiss()
+                                        },
+                                    )
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MiuixText(
+                                    text = account.nickName.ifBlank { stringResource(R.string.post_sheet_account_unnamed) },
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                MiuixRadioButton(
+                                    selected = isSelected,
+                                    onClick = null,
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
-                MiuixDialogButtons(
-                    dismissText = "关闭",
-                    confirmText = "确定",
-                    onDismiss = onDismiss,
-                    onConfirm = onDismiss,
+                MiuixTextButton(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = onDismiss,
+                    minHeight = 48.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

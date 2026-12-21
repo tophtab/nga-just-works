@@ -31,8 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +72,8 @@ import coil.request.ImageRequest
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
@@ -299,7 +299,6 @@ private fun ClassicProfileCollapsingHeader(
                         modifier = Modifier
                             .size(65.dp)
                             .clip(CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
                             .clickable(enabled = profile != null, onClick = onAvatarClick),
                     )
                     Spacer(Modifier.width(16.dp))
@@ -377,17 +376,10 @@ private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
     }
     if (overflow.isNotEmpty()) {
         Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = null,
-                    tint = colors.toolbarText,
-                )
-            }
-            DropdownMenu(
+            ClassicOverflowIconButton(onClick = { menuExpanded = true })
+            ClassicOverflowDropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                containerColor = colors.dialogSurface,
             ) {
                 overflow.forEach { item ->
                     DropdownMenuItem(
@@ -633,7 +625,7 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
 private fun ProfileReputationCard(profile: ProfileData) {
     val colors = LocalClassicColors.current
     val fame = remember(profile.frame) {
-        profile.frame?.toBigDecimalOrNull()?.movePointLeft(1)?.stripTrailingZeros()?.toPlainString() ?: profile.frame.readable("0")
+        profile.frame?.toDoubleOrNull()?.let { (it / 10.0).toString() } ?: "暂无资料"
     }
     val entries = listOf("威望" to fame) + profile.reputationEntryList.orEmpty().map { it.name.readable("声望") to it.data.readable("0") }
     ProfileCard {
@@ -644,31 +636,31 @@ private fun ProfileReputationCard(profile: ProfileData) {
             fontSize = 14.sp,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             entries.chunked(3).forEach { rowEntries ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     rowEntries.forEach { (name, value) ->
-                        Column(
+                        Row(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = name,
                                 color = colors.profileLabel,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = value,
+                                text = " : $value",
                                 color = colors.profileValue,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
                     }

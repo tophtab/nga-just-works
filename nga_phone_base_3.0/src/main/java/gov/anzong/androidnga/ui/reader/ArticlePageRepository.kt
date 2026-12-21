@@ -72,7 +72,7 @@ interface ArticlePageRepository {
     suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
         Result.failure(UnsupportedOperationException("Scoped page loading is not configured"))
 
-    suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean>
+    suspend fun addBookmark(tid: Int, pid: Int): Result<String>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
     suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData? = null): Result<Unit>
 }
@@ -98,17 +98,16 @@ class DefaultArticlePageRepository(
             if (tid > 0 && effectivePage > 0) loadedPages[tid to effectivePage] = data
         }
 
-    override suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean> =
+    override suspend fun addBookmark(tid: Int, pid: Int): Result<String> =
         withContext(ioDispatcher) {
             suspendRunCatching {
-                val action = if (currentlyBookmarked) "del" else "add"
-                val baseUrl = "${Utils.getNGAHost()}nuke.php?__lib=topic_favor&lite=js&noprefix&__act=topic_favor&action=$action&tid=$tid"
+                val baseUrl = "${Utils.getNGAHost()}nuke.php?__lib=topic_favor&lite=js&noprefix&__act=topic_favor&action=add&tid=$tid"
                 val response = RetrofitHelper.getInstance().serviceKt.postUrl(if (pid > 0) "$baseUrl&pid=$pid" else baseUrl)
+                val msg = StringUtils.getStringBetween(response, 0, "{\"0\":\"", "\"},\"time\"").result?.trim().orEmpty()
                 if (response.contains("\"error\"")) {
-                    val msg = StringUtils.getStringBetween(response, 0, "{\"0\":\"", "\"},\"time\"").result?.trim()?.ifEmpty { null }
-                    throw IllegalStateException(msg ?: "收藏操作失败")
+                    throw IllegalStateException(msg.ifEmpty { "收藏操作失败" })
                 }
-                !currentlyBookmarked
+                msg
             }
         }
 

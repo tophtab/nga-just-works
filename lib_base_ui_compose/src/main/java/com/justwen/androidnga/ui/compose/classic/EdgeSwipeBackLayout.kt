@@ -119,10 +119,11 @@ class EdgeSwipeBackLayout(
             }
 
             override fun onViewReleased(releasedChild: View, xvel: Float, yvel: Float) {
+                val velocityThreshold = 400f * density
                 val shouldFinish = when (activeEdge) {
-                    ViewDragHelper.EDGE_LEFT -> xvel > 400f || (xvel >= 0f && scrollPercent > 0.3f)
-                    ViewDragHelper.EDGE_RIGHT -> xvel < -400f || (xvel <= 0f && scrollPercent > 0.3f)
-                    ViewDragHelper.EDGE_BOTTOM -> yvel < -400f || (yvel <= 0f && scrollPercent > 0.3f)
+                    ViewDragHelper.EDGE_LEFT -> xvel > velocityThreshold || (xvel >= 0f && scrollPercent > 0.3f)
+                    ViewDragHelper.EDGE_RIGHT -> xvel < -velocityThreshold || (xvel <= 0f && scrollPercent > 0.3f)
+                    ViewDragHelper.EDGE_BOTTOM -> yvel < -velocityThreshold || (yvel <= 0f && scrollPercent > 0.3f)
                     else -> false
                 }
                 val targetLeft = when {

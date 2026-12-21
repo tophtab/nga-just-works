@@ -11,6 +11,12 @@ object ArticleLinkParser {
 
     private val DIGITS_REGEX = Regex("[0-9]+")
 
+    fun isNgaHost(host: String?): Boolean =
+        host.equals("nga.178.com", ignoreCase = true) ||
+            host.equals("bbs.ngacn.cc", ignoreCase = true) ||
+            host.equals("bbs.nga.cn", ignoreCase = true) ||
+            host.equals("ngabbs.com", ignoreCase = true)
+
     fun parse(link: String?): ArticleListParam? {
         if (link == null) return null
         return try {

@@ -229,10 +229,10 @@ class ArticleReaderViewModelTest {
     }
 
     @Test
-    fun toggleBookmarkVoteFloorAndDisplayPrefsUpdateStateAndEvents() = runVmTest { vmScope ->
+    fun addBookmarkVoteFloorAndDisplayPrefsUpdateStateAndEvents() = runVmTest { vmScope ->
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, _, _ -> Result.success(sampleThreadData(totalRows = 10, pageSize = 20)) },
-            onToggleBookmark = { _, _, cur -> Result.success(!cur) },
+            onAddBookmark = { _, _ -> Result.success("收藏成功") },
             onVote = { _, _, up -> Result.success(VoteOutcome(if (up) "赞同成功" else "反对成功", if (up) 1 else -1)) },
         )
         val vm = createVm(repo, vmScope)
@@ -254,12 +254,12 @@ class ArticleReaderViewModelTest {
             assertEquals(100, vm.uiState.value.avatarSizePx)
             assertEquals(60, vm.uiState.value.emoticonSizePx)
             assertTrue(vm.uiState.value.isSingleReplyMode)
-            vm.toggleBookmark()
+            vm.addBookmark()
             vm.voteFloor(pid = 50001, isUpvote = true)
             drain()
             assertTrue(vm.uiState.value.isFavorited)
             assertEquals(4, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.first { it.pid == 50001 }.score)
-            assertTrue(events.any { it is ArticleReaderEvent.ShowMessage && it.message == "已收藏" })
+            assertTrue(events.any { it is ArticleReaderEvent.ShowMessage && it.message == "收藏成功" })
             assertTrue(events.any { it is ArticleReaderEvent.VoteUpdated && it.pid == 50001 && it.message == "赞同成功" })
 
             vm.updateDisplayPrefs(
@@ -492,7 +492,7 @@ class ArticleReaderViewModelTest {
         private val onLoadScopedPage: suspend (ArticleOperation) -> Result<ThreadData> = {
             Result.failure(UnsupportedOperationException())
         },
-        private val onToggleBookmark: suspend (Int, Int, Boolean) -> Result<Boolean> = { _, _, cur -> Result.success(!cur) },
+        private val onAddBookmark: suspend (Int, Int) -> Result<String> = { _, _ -> Result.success("收藏成功") },
         private val onVote: suspend (Int, Int, Boolean) -> Result<VoteOutcome> = { _, _, up ->
             Result.success(VoteOutcome("操作成功", if (up) 1 else -1))
         },
@@ -504,8 +504,8 @@ class ArticleReaderViewModelTest {
         override suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
             onLoadScopedPage(operation)
 
-        override suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean> =
-            onToggleBookmark(tid, pid, currentlyBookmarked)
+        override suspend fun addBookmark(tid: Int, pid: Int): Result<String> =
+            onAddBookmark(tid, pid)
 
         override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome> =
             onVote(tid, pid, isUpvote)

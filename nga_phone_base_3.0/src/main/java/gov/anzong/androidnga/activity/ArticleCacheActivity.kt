@@ -36,6 +36,7 @@ import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
 import sp.phone.ui.fragment.dialog.AvatarDialogFragment
 import sp.phone.ui.fragment.dialog.BaseDialogFragment
+import sp.phone.ui.fragment.dialog.VoteDialogHost
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
 
@@ -117,7 +118,7 @@ class ArticleCacheActivity : BaseActivity() {
         )
 
         val callbacks = ArticleReaderCallbacks(
-            onBack = { finish() },
+            onBack = { navigateBackFromReaderToolbar() },
             onTitleClick = {
                 val t = viewModel.uiState.value.title.ifBlank { param.title.orEmpty() }
                 if (t.isNotBlank()) FunctionUtils.copyToClipboard(this, t)
@@ -125,6 +126,7 @@ class ArticleCacheActivity : BaseActivity() {
             onPageSelected = { page -> viewModel.selectPage(page) },
             onRefreshPage = { page -> viewModel.selectPage(page, forceRefresh = true) },
             onAiSummaryFloor = { floor -> openFloorAiSummary(floor, viewModel) },
+            onOpenVoteDialog = { floor -> VoteDialogHost.show(this, floor.row) },
             onAuthorClick = ::openUserProfile,
             onAvatarClick = ::openAvatarDialog,
             onImageClick = ::openImageGallery,

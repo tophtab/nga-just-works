@@ -528,31 +528,28 @@ private fun DiceBlockView(block: PostBlock.Dice) {
 private fun VoteBlockView(block: PostBlock.Vote) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
-    val selected = remember(block.voteId) { mutableStateListOf<String>() }
     val computedTotal = remember(block.options, block.totalVotes) { maxOf(block.totalVotes, block.options.sumOf { it.count }, 1) }
 
     Column(Modifier.postCard(tokens).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            BasicText(block.title?.takeIf { it.isNotBlank() } ?: "投票", style = TextStyle(color = tokens.textColor, fontSize = (tokens.fontSizeSp * 0.96f).sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-            BasicText(if (block.isMultiSelect) "多选" else "单选", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp))
+            BasicText(block.title?.takeIf { it.isNotBlank() } ?: "投票/投注", style = TextStyle(color = tokens.textColor, fontSize = (tokens.fontSizeSp * 0.96f).sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+            if (block.options.isNotEmpty()) {
+                BasicText(if (block.isMultiSelect) "多选" else "单选", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp))
+            }
         }
         for (option in block.options) {
-            val isChosen = selected.contains(option.id)
             val ratio = (option.count.toFloat() / computedTotal.toFloat()).coerceIn(0f, 1f)
             Column(
                 modifier = Modifier.postCard(
                     tokens,
-                    background = if (isChosen) tokens.accentColor.copy(alpha = 0.14f) else tokens.quoteBackground,
-                    borderColor = if (isChosen) tokens.accentColor else tokens.collapseBorderColor,
+                    background = tokens.quoteBackground,
+                    borderColor = tokens.collapseBorderColor,
                     radiusDp = 8f,
-                ).clickable {
-                    if (block.isMultiSelect) { if (isChosen) selected.remove(option.id) else selected.add(option.id) }
-                    else { selected.clear(); selected.add(option.id) }
-                }.padding(horizontal = 10.dp, vertical = 8.dp),
+                ).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("${if (isChosen) "● " else "○ "}${option.label}", style = TextStyle(color = tokens.textColor, fontSize = (tokens.fontSizeSp * 0.9f).sp), modifier = Modifier.weight(1f))
+                    BasicText(option.label, style = TextStyle(color = tokens.textColor, fontSize = (tokens.fontSizeSp * 0.9f).sp), modifier = Modifier.weight(1f))
                     if (option.count > 0 || block.totalVotes > 0) {
                         BasicText("${option.count} (${(ratio * 100f).roundToInt()}%)", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp))
                     }
@@ -567,7 +564,7 @@ private fun VoteBlockView(block: PostBlock.Vote) {
         Box(
             modifier = Modifier.clip(RoundedCornerShape(8.dp))
                 .background(tokens.accentColor)
-                .clickable { env.callbacks.onVoteSubmit(block.voteId, selected.toList()) }
+                .clickable { env.callbacks.onVoteSubmit(block.voteId, emptyList()) }
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             BasicText("参与投票/投注", style = TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium))

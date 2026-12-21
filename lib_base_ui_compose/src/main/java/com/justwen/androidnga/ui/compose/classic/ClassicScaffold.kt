@@ -373,47 +373,12 @@ fun ClassicFab(
         Icon(Icons.Default.Add, contentDescription = "Add", tint = contentColor)
     },
 ) {
-    val scope = rememberCoroutineScope()
-    val currentClick by rememberUpdatedState(onClick)
-    val currentLongPress by rememberUpdatedState(onLongPressRepeat)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val gestureModifier = if (onLongPressRepeat != null) {
-        Modifier
-            .semantics { role = Role.Button }
-            .indication(interactionSource, ripple(bounded = true, color = Color.White))
-            .pointerInput(repeatIntervalMs) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val press = PressInteraction.Press(down.position)
-                    interactionSource.tryEmit(press)
-                    var triggeredLongPress = false
-                    val repeatJob = scope.launch {
-                        delay(repeatIntervalMs)
-                        while (true) {
-                            triggeredLongPress = true
-                            currentLongPress?.invoke()
-                            delay(repeatIntervalMs)
-                        }
-                    }
-                    val up = waitForUpOrCancellation()
-                    repeatJob.cancel()
-                    if (up != null) {
-                        interactionSource.tryEmit(PressInteraction.Release(press))
-                        if (!triggeredLongPress) currentClick()
-                    } else {
-                        interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    }
-                }
-            }
-    } else {
-        Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(bounded = true, color = Color.White),
-            role = Role.Button,
-            onClick = onClick,
-        )
-    }
+    val gestureModifier = Modifier.longPressRepeatable(
+        onClick = onClick,
+        onLongPressRepeat = onLongPressRepeat,
+        role = Role.Button,
+        repeatIntervalMs = repeatIntervalMs,
+    )
 
     Box(
         modifier = modifier

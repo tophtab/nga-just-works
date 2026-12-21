@@ -64,6 +64,7 @@ open class TopicListFragment :
             }
         }
         super.onCreate(savedInstanceState)
+        configFlow.value = configFlow.value.copy(collapsibleTopBar = true)
         if (boardHomeParam == null && mRequestParam != null) {
             boardHomeParam = mRequestParam!!.clone() as TopicListParam
         }

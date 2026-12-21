@@ -2,6 +2,7 @@ package com.justwen.androidnga.ui.compose.classic
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -13,6 +14,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -205,6 +208,63 @@ fun ClassicTabBar(
     }
 }
 
+/**
+ * Matches legacy `LongPressRepeater`: fires [onLongPressRepeat] immediately once the system
+ * long-press timeout elapses, then repeats every [repeatIntervalMs] while held; short taps invoke
+ * [onClick].
+ */
+@Composable
+fun Modifier.longPressRepeatable(
+    onClick: () -> Unit,
+    onLongPressRepeat: (() -> Unit)?,
+    role: Role = Role.Button,
+    repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    indication: Indication? = ripple(bounded = true, color = Color.White),
+): Modifier {
+    if (onLongPressRepeat == null) {
+        return clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            role = role,
+            onClick = onClick,
+        )
+    }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val currentClick by rememberUpdatedState(onClick)
+    val currentLongPress by rememberUpdatedState(onLongPressRepeat)
+    return this
+        .semantics { this.role = role }
+        .then(if (indication != null) Modifier.indication(interactionSource, indication) else Modifier)
+        .pointerInput(repeatIntervalMs) {
+            val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val press = PressInteraction.Press(down.position)
+                interactionSource.tryEmit(press)
+                var triggeredLongPress = false
+                val repeatJob = scope.launch {
+                    delay(longPressTimeoutMs)
+                    triggeredLongPress = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    while (true) {
+                        currentLongPress?.invoke()
+                        delay(repeatIntervalMs)
+                    }
+                }
+                val up = waitForUpOrCancellation()
+                repeatJob.cancel()
+                if (up != null) {
+                    interactionSource.tryEmit(PressInteraction.Release(press))
+                    if (!triggeredLongPress) currentClick()
+                } else {
+                    interactionSource.tryEmit(PressInteraction.Cancel(press))
+                }
+            }
+        }
+}
+
 @Composable
 private fun ClassicTabItem(
     label: String,
@@ -218,47 +278,12 @@ private fun ClassicTabItem(
     repeatIntervalMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val currentClick by rememberUpdatedState(onClick)
-    val currentLongPress by rememberUpdatedState(onLongPressRepeat)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val clickModifier = if (onLongPressRepeat != null) {
-        Modifier
-            .semantics { role = Role.Tab }
-            .indication(interactionSource, ripple(bounded = true, color = Color.White))
-            .pointerInput(repeatIntervalMs) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val press = PressInteraction.Press(down.position)
-                    interactionSource.tryEmit(press)
-                    var triggered = false
-                    val job = scope.launch {
-                        delay(repeatIntervalMs)
-                        while (true) {
-                            triggered = true
-                            currentLongPress?.invoke()
-                            delay(repeatIntervalMs)
-                        }
-                    }
-                    val up = waitForUpOrCancellation()
-                    job.cancel()
-                    if (up != null) {
-                        interactionSource.tryEmit(PressInteraction.Release(press))
-                        if (!triggered) currentClick()
-                    } else {
-                        interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    }
-                }
-            }
-    } else {
-        Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(bounded = true, color = Color.White),
-            role = Role.Tab,
-            onClick = onClick,
-        )
-    }
+    val clickModifier = Modifier.longPressRepeatable(
+        onClick = onClick,
+        onLongPressRepeat = onLongPressRepeat,
+        role = Role.Tab,
+        repeatIntervalMs = repeatIntervalMs,
+    )
 
     Box(
         modifier = modifier

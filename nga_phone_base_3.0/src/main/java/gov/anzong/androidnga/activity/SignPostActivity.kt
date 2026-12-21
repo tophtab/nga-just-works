@@ -5,9 +5,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -188,6 +191,7 @@ private fun MiuixSignPostScreen(
 ) {
     MiuixPage(
         title = "更改签名",
+        largeTitle = false,
         navIcon = MiuixNavIcon.Back,
         onNavigationClick = onBack,
         actions = {
@@ -295,10 +299,19 @@ private fun ClassicSignPostScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(colors.windowBackground)
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
+                .background(colors.editorBackground)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = !isPosting,
+                ) {
+                    focusRequester.requestFocus()
+                    keyboard?.show()
+                }
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(10.dp),
         ) {
             if (value.text.isEmpty()) {
                 Text(
@@ -316,6 +329,7 @@ private fun ClassicSignPostScreen(
                 cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .fillMaxHeight()
                     .focusRequester(focusRequester),
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false,

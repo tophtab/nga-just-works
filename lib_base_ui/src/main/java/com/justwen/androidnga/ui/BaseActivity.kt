@@ -45,13 +45,12 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         super.onCreate(savedInstanceState)
         // Before initHandleBackEvent, so that callback keeps running first.
         PredictiveBack.install(this)
+        edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+            activity = this,
+            isMiuixStyle = isMiuixStyle,
+        )
         if (isMiuixStyle) {
-            MiuixTransitions.apply(this)
-        } else {
-            edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
-                activity = this,
-                isMiuixStyle = false,
-            )
+            MiuixTransitions.apply(this, edgeSwipeBackHelper == null)
         }
         initContentView()
         initHandleBackEvent()

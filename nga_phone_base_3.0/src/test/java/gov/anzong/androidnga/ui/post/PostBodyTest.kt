@@ -35,6 +35,28 @@ class PostBodyTest {
         val miuix = PostBody.parse(raw, hideEmptyMetadata = true)
         assertFalse(miuix.text().contains("[uid=42]"))
         assertEquals(raw, miuix.source())
+
+        val emptyBold = "Hi [b][/b]!"
+        assertEquals("Hi [b][/b]!", PostBody.parse(emptyBold, hideEmptyMetadata = false).text())
+        val miuixEmpty = PostBody.parse(emptyBold, hideEmptyMetadata = true)
+        assertEquals("Hi !", miuixEmpty.text())
+        assertEquals(emptyBold, miuixEmpty.source())
+    }
+
+    @Test
+    fun `measures inline emoticons and responsive format columns matching 6_5_1`() {
+        assertEquals(180 to 135, InlineEmoticonSizer.measure(80, 60, "ac/ac0.png", 60, 3f, 900))
+        assertEquals(144 to 144, InlineEmoticonSizer.measure(48, 48, "dt/dt0.png", 60, 3f, 900))
+        assertEquals(120 to 90, InlineEmoticonSizer.measure(80, 60, "ac/ac0.png", 60, 3f, 120))
+
+        listOf(
+            Triple(400f, 1f, 4),
+            Triple(300f, 1f, 3),
+            Triple(360f, 1.5f, 2),
+            Triple(100f, 1f, 1),
+        ).forEach { (width, scale, expected) ->
+            assertEquals("width=$width scale=$scale", expected, editorFormatColumns(width, scale))
+        }
     }
 
     @Test

@@ -8,6 +8,7 @@ import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.SignPostActivity
 import gov.anzong.androidnga.activity.TopicCacheActivity
+import gov.anzong.androidnga.activity.compose.TemplateComposeActivity
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.gallery.ImageZoomActivity
 import org.junit.Assert.assertEquals
@@ -126,6 +127,16 @@ class NgaRouteDispatcherTest {
             ArticleCacheActivity::class.java.name,
             (NgaRouteDispatcher.resolve(NgaRoute.ArticleCache(tid = 1)) as ResolvedRouteTarget.ActivityTarget).activityClassName,
         )
+        assertEquals(
+            ArticleCacheActivity::class.java.name,
+            (NgaRouteDispatcher.resolve(NgaRoute.ArticleReader(tid = 1, fromCache = true)) as ResolvedRouteTarget.ActivityTarget).activityClassName,
+        )
+        listOf(NgaRoute.FilterWords, NgaRoute.UserManager).forEach { route ->
+            assertEquals(
+                TemplateComposeActivity::class.java.name,
+                (NgaRouteDispatcher.resolve(route) as ResolvedRouteTarget.ActivityTarget).activityClassName,
+            )
+        }
         assertEquals(
             AboutActivity::class.java.name,
             (NgaRouteDispatcher.resolve(NgaRoute.About) as ResolvedRouteTarget.ActivityTarget).activityClassName,

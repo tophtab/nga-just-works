@@ -354,21 +354,27 @@ private fun ClassicFloorFooter(
                 containerColor = colors.dialogSurface,
                 shape = RoundedCornerShape(3.dp),
             ) {
-                if (!floor.isInBlackList) {
-                    FloorMenuEntry(stringResource(R.string.ai_summary_action), colors.textPrimary) {
-                        menuExpanded = false
-                        callbacks.onAiSummaryFloor(floor)
-                    }
+                FloorMenuEntry(
+                    label = stringResource(R.string.ai_summary_action),
+                    textColor = if (hasSource) colors.textPrimary else colors.textDisabled,
+                    enabled = hasSource,
+                ) {
+                    menuExpanded = false
+                    callbacks.onAiSummaryFloor(floor)
                 }
                 if (!isCacheMode && canReply) {
                     FloorMenuEntry("引用回复", colors.textPrimary) { menuExpanded = false; callbacks.onQuoteFloor(floor) }
+                }
+                if (!isCacheMode && post && hasSource) {
                     FloorMenuEntry("贴条", colors.textPrimary) { menuExpanded = false; callbacks.onCommentFloor(floor) }
                 }
-                if (!isCacheMode && isCurrentUser && post && hasSource) {
+                if (!isCacheMode && isCurrentUser && post && hasUser && hasSource) {
                     FloorMenuEntry("编辑", colors.textPrimary) { menuExpanded = false; callbacks.onEditFloor(floor) }
                 }
-                if (!isCacheMode && hasUser && !floor.isAnonymous) {
+                if (!isCacheMode && post && hasUser) {
                     FloorMenuEntry("只看TA", colors.textPrimary) { menuExpanded = false; callbacks.onToggleOnlyAuthor(floor) }
+                }
+                if (!isCacheMode && hasUser) {
                     FloorMenuEntry(if (floor.isInBlackList) "移出黑名单" else "屏蔽TA", colors.textPrimary) {
                         menuExpanded = false
                         callbacks.onToggleBanAuthor(floor)
@@ -398,9 +404,15 @@ private fun ClassicFloorFooter(
 }
 
 @Composable
-private fun FloorMenuEntry(label: String, textColor: Color, onClick: () -> Unit) {
+private fun FloorMenuEntry(
+    label: String,
+    textColor: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     DropdownMenuItem(
         text = { Text(label, color = textColor, fontSize = 15.sp) },
+        enabled = enabled,
         onClick = onClick,
     )
 }

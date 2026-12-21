@@ -236,8 +236,8 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         onPageSelected = { readerViewModel.selectPage(it) },
         onRefreshPage = { readerViewModel.selectPage(it, forceRefresh = true) },
         onReplyTopic = ::replyTopic,
-        onReplyFloor = { replyFloor(it, "reply") },
-        onQuoteFloor = { replyFloor(it, "quote") },
+        onReplyFloor = ::replyFloor,
+        onQuoteFloor = ::replyFloor,
         onCommentFloor = ::commentFloor,
         onEditFloor = ::editFloor,
         onVoteFloor = { pid, up -> readerViewModel.voteFloor(pid, up) },
@@ -298,13 +298,13 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     fun replyTopic() = launchReply(currentTid(), readerViewModel.uiState.value.fid, 0, "reply", "")
 
-    private fun replyFloor(floor: ArticleFloorItem, action: String) {
+    private fun replyFloor(floor: ArticleFloorItem) {
         val row = floor.row
         if (!ArticleRowPresentation.canReply(row)) return
         launchReply(
             row.tid.takeIf { it > 0 } ?: currentTid(),
             row.fid.takeIf { it != 0 } ?: readerViewModel.uiState.value.fid,
-            row.pid, action, ArticleQuote.replyPrefix(row), ArticleQuote.mention(row),
+            0, "reply", ArticleQuote.replyPrefix(row), ArticleQuote.mention(row),
         )
     }
 
@@ -416,7 +416,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     private fun bookmarkFloor(floor: ArticleFloorItem) {
         val tid = floor.tid.takeIf { it > 0 } ?: currentTid()
         if (tid <= 0) return
-        if (floor.pid > 0) BookmarkTask.execute(tid.toString(), floor.pid.toString()) else readerViewModel.toggleBookmark()
+        if (floor.pid > 0) BookmarkTask.execute(tid.toString(), floor.pid.toString()) else readerViewModel.addBookmark()
     }
 
     private fun reportFloor(floor: ArticleFloorItem) {
@@ -568,7 +568,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     @Suppress("DEPRECATION")
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_add_bookmark -> readerViewModel.toggleBookmark()
+            R.id.menu_add_bookmark -> readerViewModel.addBookmark()
             R.id.menu_goto_floor -> showGotoDialog()
             R.id.menu_share -> shareLink(getCurrentUrl())
             R.id.menu_copy_url -> copyUrl()
@@ -622,8 +622,9 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
                     shareViewModel.handleReplySuccess(tid, readerViewModel.uiState.value.currentPage, refreshEnabled)
                     tid > 0 && tid == currentTid() && refreshEnabled
                 } else {
-                    shareViewModel.handleReplySuccess(currentTid(), readerViewModel.uiState.value.currentPage, refreshEnabled)
-                    refreshEnabled
+                    // Unmarked edit/legacy results refresh the current page unconditionally (matching 6.5.1).
+                    shareViewModel.setRefreshPage(readerViewModel.uiState.value.currentPage)
+                    true
                 }
                 if (shouldRefresh) readerViewModel.refreshCurrentPage()
             }

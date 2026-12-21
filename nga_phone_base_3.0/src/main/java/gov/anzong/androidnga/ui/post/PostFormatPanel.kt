@@ -6,7 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,12 +41,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,9 +57,13 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import gov.anzong.androidnga.R
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
 import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowListPopup
@@ -211,90 +220,175 @@ fun PostFormatPanel(
     }
 }
 
+private val MIUIX_FORMAT_ACTIONS = listOf(
+    FormatButtonSpec(R.drawable.ic_at_black, R.string.editor_format_at, "[@", "]", fallback = { BbCodeFormatInserter.wrapSelection(it, "[@", "]") }),
+    FormatButtonSpec(R.drawable.ic_format_quote_black, R.string.editor_format_quote, "[quote]", "[/quote]", fallback = BbCodeFormatInserter::quote),
+    FormatButtonSpec(R.drawable.ic_link_black, R.string.editor_format_url, "[url]", "[/url]", fallback = { BbCodeFormatInserter.wrapSelection(it, "[url]", "[/url]") }),
+    FormatButtonSpec(R.drawable.ic_format_bold_black, R.string.bold, "[b]", "[/b]", fontWeight = FontWeight.Bold, fallback = BbCodeFormatInserter::bold),
+    FormatButtonSpec(R.drawable.ic_format_italic_black, R.string.italic, "[i]", "[/i]", fontStyle = FontStyle.Italic, fallback = BbCodeFormatInserter::italic),
+    FormatButtonSpec(R.drawable.ic_format_underlined_black, R.string.underline, "[u]", "[/u]", textDecoration = TextDecoration.Underline, fallback = BbCodeFormatInserter::underline),
+    FormatButtonSpec(R.drawable.ic_format_strike_through_black, R.string.delline, "[del]", "[/del]", textDecoration = TextDecoration.LineThrough, fallback = BbCodeFormatInserter::delete),
+    FormatButtonSpec(R.drawable.ic_format_collapse_black, R.string.collapse, "[collapse]", "[/collapse]", fallback = { BbCodeFormatInserter.wrapSelection(it, "[collapse]", "[/collapse]") }),
+)
+
+internal fun editorFormatColumns(widthDp: Float, fontScale: Float): Int =
+    ((widthDp + 8f) / (88f * fontScale.coerceAtLeast(1f) + 8f)).toInt().coerceIn(1, 4)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MiuixPostFormatPanelContent(
     applyWrap: (String, String, (TextFieldValue) -> TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val sizeLabels = stringArrayResource(R.array.fontsizechoose).take(FORMAT_SIZE_PERCENTS.size)
-    val colorLabels = stringArrayResource(R.array.colorchoose)
+    val sizePercents = FORMAT_SIZE_PERCENTS.drop(1) // 110..500
+    val colorValues = FORMAT_COLOR_VALUES.drop(1)   // 24 NGA named colors
+    val colorLabels = stringArrayResource(R.array.editor_format_colors)
     var selectedSizeIndex by remember { mutableIntStateOf(0) }
     var selectedColorIndex by remember { mutableIntStateOf(0) }
     var showSizePopup by remember { mutableStateOf(false) }
     var showColorPopup by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .background(scheme.surface),
+            .background(scheme.surface)
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = scheme.onSurfaceVariantSummary.copy(alpha = 0.16f))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FORMAT_ROW_1.forEach { spec ->
-                    MiuixFormatCardButton(
-                        iconRes = spec.iconRes,
-                        label = stringResource(spec.labelRes),
-                        fontWeight = spec.fontWeight,
-                        fontStyle = spec.fontStyle,
-                        textDecoration = spec.textDecoration,
+        val columns = editorFormatColumns(maxWidth.value, LocalDensity.current.fontScale)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                maxItemsInEachRow = columns,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MIUIX_FORMAT_ACTIONS.forEach { spec ->
+                    MiuixButton(
                         modifier = Modifier.weight(1f),
+                        minHeight = 48.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         onClick = { applyWrap(spec.openTag, spec.closeTag, spec.fallback) },
-                    )
+                    ) {
+                        MiuixText(
+                            text = stringResource(spec.labelRes),
+                            style = MiuixTheme.textStyles.button,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FORMAT_ROW_2.forEach { spec ->
-                    MiuixFormatCardButton(
-                        iconRes = spec.iconRes,
-                        label = stringResource(spec.labelRes),
-                        fontWeight = spec.fontWeight,
-                        fontStyle = spec.fontStyle,
-                        textDecoration = spec.textDecoration,
-                        modifier = Modifier.weight(1f),
-                        onClick = { applyWrap(spec.openTag, spec.closeTag, spec.fallback) },
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 10-item Miuix WindowListPopup size picker (100%..500%)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Box(Modifier.weight(1f)) {
-                    MiuixPickerButton(
-                        iconRes = R.drawable.ic_format_size_black,
-                        prefix = stringResource(R.string.fontsize),
-                        value = sizeLabels.getOrElse(selectedSizeIndex) { "100%" },
-                        swatchColor = Color.Unspecified,
+                    MiuixButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        minHeight = 48.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         onClick = { showSizePopup = true },
-                    )
+                    ) {
+                        MiuixText(
+                            text = stringResource(R.string.fontsize),
+                            modifier = Modifier.weight(1f),
+                            style = MiuixTheme.textStyles.button,
+                            textAlign = TextAlign.Center,
+                        )
+                        DropdownArrowEndAction(actionColor = scheme.onSecondaryVariant)
+                    }
                     WindowListPopup(
                         show = showSizePopup,
                         popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
-                        alignment = PopupPositionProvider.Align.BottomStart,
+                        alignment = PopupPositionProvider.Align.TopEnd,
                         onDismissRequest = { showSizePopup = false },
                     ) {
                         val dismiss = LocalDismissState.current
                         ListPopupColumn {
-                            sizeLabels.forEachIndexed { idx, label ->
+                            DropdownImpl(
+                                text = stringResource(R.string.editor_format_default),
+                                optionSize = sizePercents.size + 1,
+                                isSelected = selectedSizeIndex == 0,
+                                index = 0,
+                                onSelectedIndexChange = {
+                                    selectedSizeIndex = 0
+                                    dismiss?.invoke()
+                                },
+                            )
+                            sizePercents.forEachIndexed { idx, pct ->
                                 key("size_$idx") {
                                     DropdownImpl(
-                                        text = if (idx == 0) "默认 ($label)" else label,
-                                        optionSize = sizeLabels.size,
-                                        isSelected = idx == selectedSizeIndex,
-                                        index = idx,
+                                        item = DropdownItem(text = stringResource(R.string.editor_format_percent, pct)),
+                                        optionSize = sizePercents.size + 1,
+                                        isSelected = selectedSizeIndex == idx + 1,
+                                        index = idx + 1,
                                         onSelectedIndexChange = {
-                                            selectedSizeIndex = idx
+                                            selectedSizeIndex = idx + 1
                                             dismiss?.invoke()
-                                            val pct = FORMAT_SIZE_PERCENTS[idx]
-                                            if (pct != 100) {
-                                                applyWrap("[size=$pct%]", "[/size]") { BbCodeFormatInserter.size(it, pct) }
+                                            applyWrap("[size=$pct%]", "[/size]") { BbCodeFormatInserter.size(it, pct) }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    MiuixButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        minHeight = 48.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        onClick = { showColorPopup = true },
+                    ) {
+                        MiuixText(
+                            text = stringResource(R.string.fontcolor),
+                            modifier = Modifier.weight(1f),
+                            style = MiuixTheme.textStyles.button,
+                            textAlign = TextAlign.Center,
+                        )
+                        DropdownArrowEndAction(actionColor = scheme.onSecondaryVariant)
+                    }
+                    WindowListPopup(
+                        show = showColorPopup,
+                        popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
+                        alignment = PopupPositionProvider.Align.TopEnd,
+                        onDismissRequest = { showColorPopup = false },
+                    ) {
+                        val dismiss = LocalDismissState.current
+                        ListPopupColumn {
+                            DropdownImpl(
+                                text = stringResource(R.string.editor_format_default),
+                                optionSize = colorValues.size + 1,
+                                isSelected = selectedColorIndex == 0,
+                                index = 0,
+                                onSelectedIndexChange = {
+                                    selectedColorIndex = 0
+                                    dismiss?.invoke()
+                                },
+                            )
+                            colorValues.forEachIndexed { idx, (name, color) ->
+                                key("color_$idx") {
+                                    val label = colorLabels.getOrElse(idx) { name }
+                                    DropdownImpl(
+                                        item = DropdownItem(
+                                            text = label,
+                                            icon = { iconModifier ->
+                                                Box(
+                                                    modifier = iconModifier
+                                                        .background(color, CircleShape)
+                                                        .border(1.dp, scheme.onSurface, CircleShape),
+                                                )
+                                            },
+                                        ),
+                                        optionSize = colorValues.size + 1,
+                                        isSelected = selectedColorIndex == idx + 1,
+                                        index = idx + 1,
+                                        onSelectedIndexChange = {
+                                            selectedColorIndex = idx + 1
+                                            dismiss?.invoke()
+                                            applyWrap("[color=$name]", "[/color]") {
+                                                BbCodeFormatInserter.color(it, name)
                                             }
                                         },
                                     )
@@ -303,156 +397,8 @@ private fun MiuixPostFormatPanelContent(
                         }
                     }
                 }
-                // 25-item Miuix WindowListPopup color picker (default + 24 NGA colors with swatches)
-                Box(Modifier.weight(1f)) {
-                    val currentPair = FORMAT_COLOR_VALUES.getOrElse(selectedColorIndex) { "" to Color.Unspecified }
-                    MiuixPickerButton(
-                        iconRes = R.drawable.ic_format_color_text_black,
-                        prefix = stringResource(R.string.fontcolor),
-                        value = colorLabels.getOrElse(selectedColorIndex) { "默认" },
-                        swatchColor = currentPair.second,
-                        onClick = { showColorPopup = true },
-                    )
-                    WindowListPopup(
-                        show = showColorPopup,
-                        popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
-                        alignment = PopupPositionProvider.Align.BottomEnd,
-                        onDismissRequest = { showColorPopup = false },
-                    ) {
-                        val dismiss = LocalDismissState.current
-                        ListPopupColumn {
-                            colorLabels.forEachIndexed { idx, label ->
-                                val pair = FORMAT_COLOR_VALUES.getOrElse(idx) { "" to Color.Unspecified }
-                                key("color_$idx") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                selectedColorIndex = idx
-                                                dismiss?.invoke()
-                                                if (pair.first.isNotEmpty()) {
-                                                    applyWrap("[color=${pair.first}]", "[/color]") {
-                                                        BbCodeFormatInserter.color(it, pair.first)
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clip(CircleShape)
-                                                .background(if (pair.second != Color.Unspecified) pair.second else scheme.onSurface)
-                                                .border(0.5.dp, scheme.onSurfaceVariantSummary.copy(alpha = 0.3f), CircleShape),
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text = label,
-                                            color = if (idx == selectedColorIndex) scheme.primary else scheme.onSurface,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (idx == selectedColorIndex) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun MiuixFormatCardButton(
-    @DrawableRes iconRes: Int,
-    label: String,
-    modifier: Modifier = Modifier,
-    fontWeight: FontWeight = FontWeight.Normal,
-    fontStyle: FontStyle = FontStyle.Normal,
-    textDecoration: TextDecoration? = null,
-    onClick: () -> Unit,
-) {
-    val scheme = MiuixTheme.colorScheme
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = scheme.onSurface,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = label,
-            color = scheme.onSurface,
-            fontSize = 12.sp,
-            fontWeight = fontWeight,
-            fontStyle = fontStyle,
-            textDecoration = textDecoration,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun MiuixPickerButton(
-    @DrawableRes iconRes: Int,
-    prefix: String,
-    value: String,
-    swatchColor: Color,
-    onClick: () -> Unit,
-) {
-    val scheme = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = prefix,
-            tint = scheme.onSurface,
-            modifier = Modifier.size(18.dp),
-        )
-        if (swatchColor != Color.Unspecified) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(swatchColor)
-                    .border(0.5.dp, scheme.onSurfaceVariantSummary.copy(alpha = 0.3f), CircleShape),
-            )
-        }
-        Text(
-            text = "$prefix: $value",
-            color = scheme.onSurface,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = Icons.Default.ArrowDropDown,
-            contentDescription = null,
-            tint = scheme.onSurfaceVariantSummary,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

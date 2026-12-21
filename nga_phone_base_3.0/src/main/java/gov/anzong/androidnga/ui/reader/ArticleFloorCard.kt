@@ -116,7 +116,11 @@ data class ArticleReaderCallbacks(
     val onAnchorConsumed: (Long) -> Unit = {},
 )
 
-private data class FloorOverflowAction(val label: String, val onClick: () -> Unit)
+private data class FloorOverflowAction(
+    val label: String,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)
 
 internal fun resolveClientIconRes(clientModel: String?): Int? {
     val model = clientModel?.trim()?.lowercase().orEmpty()
@@ -413,18 +417,20 @@ private fun FloorActionRow(
 
     val overflowActions = remember(floor, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks, aiLabel, wholeThreadLabel) {
         buildList {
-            if (!floor.isInBlackList) {
-                add(FloorOverflowAction(aiLabel) { callbacks.onAiSummaryFloor(floor) })
-            }
+            add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(floor) })
             if (!isCacheMode && canReply) {
                 add(FloorOverflowAction("引用回复") { callbacks.onQuoteFloor(floor) })
+            }
+            if (!isCacheMode && post && hasSource) {
                 add(FloorOverflowAction("贴条评论") { callbacks.onCommentFloor(floor) })
             }
-            if (!isCacheMode && isCurrentUser && post && hasSource) {
+            if (!isCacheMode && isCurrentUser && post && hasUser && hasSource) {
                 add(FloorOverflowAction("编辑") { callbacks.onEditFloor(floor) })
             }
-            if (!isCacheMode && hasUser && !floor.isAnonymous) {
+            if (!isCacheMode && post && hasUser) {
                 add(FloorOverflowAction("只看此人") { callbacks.onToggleOnlyAuthor(floor) })
+            }
+            if (!isCacheMode && hasUser) {
                 add(FloorOverflowAction(if (floor.isInBlackList) "移出黑名单" else "屏蔽此人") { callbacks.onToggleBanAuthor(floor) })
             }
             if (isSingleReplyMode) {
@@ -580,13 +586,27 @@ private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverf
                 ListPopupColumn {
                     actions.forEachIndexed { index, action ->
                         key(action.label, index) {
-                            DropdownImpl(
-                                text = action.label,
-                                optionSize = actions.size,
-                                isSelected = false,
-                                index = index,
-                                onSelectedIndexChange = { dismiss?.invoke(); action.onClick() },
-                            )
+                            if (action.enabled) {
+                                DropdownImpl(
+                                    text = action.label,
+                                    optionSize = actions.size,
+                                    isSelected = false,
+                                    index = index,
+                                    onSelectedIndexChange = { dismiss?.invoke(); action.onClick() },
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                                ) {
+                                    Text(
+                                        text = action.label,
+                                        color = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+                                        style = MiuixTheme.textStyles.body1,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -594,7 +614,11 @@ private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverf
         } else {
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 actions.forEach { action ->
-                    DropdownMenuItem(text = { Text(action.label) }, onClick = { expanded = false; action.onClick() })
+                    DropdownMenuItem(
+                        text = { Text(action.label) },
+                        enabled = action.enabled,
+                        onClick = { expanded = false; action.onClick() },
+                    )
                 }
             }
         }

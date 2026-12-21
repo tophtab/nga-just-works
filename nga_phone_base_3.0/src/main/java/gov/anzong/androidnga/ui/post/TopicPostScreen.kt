@@ -20,14 +20,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,7 +41,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -57,6 +58,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -68,6 +71,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -78,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
@@ -189,19 +195,52 @@ fun TopicPostScreen(
 
 private var cachedKeyboardHeightDp: Dp = 260.dp
 
+private class EditorBottomMetrics(
+    val panelHeight: Dp,
+    val spacerHeight: Dp,
+    val holdForIme: () -> Unit,
+)
+
 @Composable
-private fun rememberMeasuredKeyboardHeightDp(): Dp {
+private fun rememberEditorBottomMetrics(
+    activePanel: PostEditorPanel,
+    availableHeight: Dp,
+    capFormatAt320: Boolean,
+): EditorBottomMetrics {
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val liveImeExtraDp = with(density) { (imeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
     var lastKeyboardHeight by remember { mutableStateOf(cachedKeyboardHeightDp) }
-    if (imeBottomPx > 0) {
-        val imeDp = with(density) { imeBottomPx.toDp() }
-        if (imeDp >= 180.dp) {
-            lastKeyboardHeight = imeDp
-            cachedKeyboardHeightDp = imeDp
+    if (liveImeExtraDp >= 180.dp) {
+        lastKeyboardHeight = liveImeExtraDp
+        cachedKeyboardHeightDp = liveImeExtraDp
+    }
+    var holdingHeight by remember { mutableStateOf(0.dp) }
+    if (liveImeExtraDp > 0.dp && holdingHeight > 0.dp) {
+        holdingHeight = 0.dp
+    }
+    LaunchedEffect(holdingHeight) {
+        if (holdingHeight > 0.dp) {
+            delay(320L)
+            holdingHeight = 0.dp
         }
     }
-    return lastKeyboardHeight
+    val rawPanelHeight = resolvePanelHeight(availableHeight, lastKeyboardHeight)
+    val targetPanelHeight = if (capFormatAt320 && activePanel == PostEditorPanel.Format) {
+        rawPanelHeight.coerceAtMost(320.dp)
+    } else {
+        rawPanelHeight
+    }
+    return EditorBottomMetrics(
+        panelHeight = maxOf(targetPanelHeight, liveImeExtraDp),
+        spacerHeight = maxOf(liveImeExtraDp, holdingHeight),
+        holdForIme = {
+            if (activePanel != PostEditorPanel.None) {
+                holdingHeight = targetPanelHeight
+            }
+        },
+    )
 }
 
 private fun resolvePanelHeight(availableHeight: Dp, keyboardHeight: Dp): Dp {
@@ -268,15 +307,23 @@ private fun MiuixTopicPostScreen(
     val scheme = MiuixTheme.colorScheme
     val isDark = scheme.surface.luminance() < 0.5f
     val keyboardController = LocalSoftwareKeyboardController.current
+    val titleFocusRequester = remember { FocusRequester() }
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
     var hasAutoFocused by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showAccountPicker by remember { mutableStateOf(false) }
+    val bodyHint = stringResource(R.string.miuix_post_editor_body_hint)
+    val titleHint = stringResource(R.string.miuix_post_editor_title_hint)
 
-    // Auto-focus body only when not creating a brand-new thread (new thread starts at title).
-    LaunchedEffect(editTextRef, state.action) {
-        val target = editTextRef ?: return@LaunchedEffect
-        if (!hasAutoFocused && state.action != TopicPostViewModel.ACTION_NEW) {
+    LaunchedEffect(editTextRef, state.action, state.showTitleField) {
+        if (hasAutoFocused) return@LaunchedEffect
+        if (state.action == TopicPostViewModel.ACTION_NEW && state.showTitleField) {
+            hasAutoFocused = true
+            withFrameNanos { }
+            titleFocusRequester.requestFocus()
+            keyboardController?.show()
+        } else {
+            val target = editTextRef ?: return@LaunchedEffect
             hasAutoFocused = true
             withFrameNanos { }
             showEditorIme(target)
@@ -294,7 +341,7 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
-            if (state.accounts.isNotEmpty()) {
+            if (state.accounts.size > 1) {
                 Box {
                     MiuixIconButton(onClick = { showOverflowMenu = true }, minWidth = 44.dp, minHeight = 44.dp) {
                         Icon(
@@ -340,16 +387,26 @@ private fun MiuixTopicPostScreen(
             }
         },
     ) { page ->
-        val keyboardHeight = rememberMeasuredKeyboardHeightDp()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(scheme.surface)
                 .padding(top = page.padding.calculateTopPadding())
-                .imePadding()
                 .navigationBarsPadding(),
         ) {
-            val panelHeight = resolvePanelHeight(maxHeight, keyboardHeight)
+            val bottomMetrics = rememberEditorBottomMetrics(
+                activePanel = state.activePanel,
+                availableHeight = maxHeight,
+                capFormatAt320 = true,
+            )
+            val closePanelForIme: () -> Unit = {
+                bottomMetrics.holdForIme()
+                onClosePanel()
+            }
+            val insertSnippetInPlace: (String) -> Unit = { snippet ->
+                val editor = editTextRef
+                if (editor != null) editor.insertTextAtSelection(snippet) else onInsertSnippet(snippet)
+            }
             Column(Modifier.fillMaxSize()) {
                 if (state.isPreparing || state.isUploading) {
                     Row(
@@ -388,11 +445,12 @@ private fun MiuixTopicPostScreen(
                             cursorBrush = SolidColor(scheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .onFocusChanged { if (it.isFocused) onClosePanel() },
+                                .focusRequester(titleFocusRequester)
+                                .onFocusChanged { if (it.isFocused) closePanelForIme() },
                             decorationBox = { inner ->
                                 Box(Modifier.fillMaxWidth()) {
                                     if (state.title.isEmpty()) {
-                                        Text("请输入标题", color = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f), fontSize = 16.sp)
+                                        Text(titleHint, color = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f), fontSize = 16.sp)
                                     }
                                     inner()
                                 }
@@ -402,7 +460,7 @@ private fun MiuixTopicPostScreen(
                 }
 
                 val latestOnBodyChange by rememberUpdatedState(onBodyChange)
-                val latestOnClosePanel by rememberUpdatedState(onClosePanel)
+                val latestOnClosePanel by rememberUpdatedState(closePanelForIme)
                 val textArgb = scheme.onSurface.toArgb()
                 val hintArgb = scheme.onSurfaceVariantSummary.copy(alpha = 0.7f).toArgb()
                 val accentArgb = scheme.primary.toArgb()
@@ -434,7 +492,7 @@ private fun MiuixTopicPostScreen(
                             )
                             editText.applyColors(textArgb, hintArgb, accentArgb, isDark = isDark)
                             editText.updateLocalPreviews(localPreviews)
-                            editText.syncState(state.body, state.isWysiwyg, "请输入正文内容...")
+                            editText.syncState(state.body, state.isWysiwyg, bodyHint)
                         },
                         onRelease = { editText ->
                             if (editTextRef === editText) editTextRef = null
@@ -443,22 +501,22 @@ private fun MiuixTopicPostScreen(
                     )
                 }
 
-                // Equal-width Miuix Checkbox row (可视化 + 匿名)
+                // Equal-width Miuix Checkbox row (可视化 + 匿名) matching 6.5.1 MiuixPostEditorOptions
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MiuixCheckboxCell(
-                        label = "可视化",
+                        label = stringResource(R.string.miuix_post_editor_visual),
                         checked = state.isWysiwyg,
                         onCheckedChange = onToggleWysiwyg,
                         modifier = Modifier.weight(1f),
                     )
                     MiuixCheckboxCell(
-                        label = "匿名",
+                        label = stringResource(R.string.anony),
                         checked = state.isAnonymous,
                         onCheckedChange = onToggleAnonymous,
                         modifier = Modifier.weight(1f),
@@ -472,12 +530,10 @@ private fun MiuixTopicPostScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 0.5.dp, color = scheme.onSurfaceVariantSummary.copy(alpha = 0.14f))
-
                 // 4-equal-column icon-only bottom toolbar: 分类, 格式, 附件 (direct picker), 表情
                 val toggleOrRestoreIme: (PostEditorPanel) -> Unit = { panel ->
                     if (state.activePanel == panel) {
-                        onClosePanel()
+                        closePanelForIme()
                         showEditorIme(editTextRef)
                     } else {
                         keyboardController?.hide()
@@ -489,26 +545,26 @@ private fun MiuixTopicPostScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .background(scheme.surfaceContainer),
+                        .background(scheme.surface),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MiuixToolbarIconButton(
                         iconRes = R.drawable.ic_miuix_list,
-                        contentDescription = "主题分类",
+                        contentDescription = stringResource(R.string.miuix_post_editor_category),
                         selected = state.activePanel == PostEditorPanel.Category,
                         modifier = Modifier.weight(1f),
                         onClick = { toggleOrRestoreIme(PostEditorPanel.Category) },
                     )
                     MiuixToolbarIconButton(
                         iconRes = R.drawable.ic_miuix_text_format,
-                        contentDescription = "文字格式",
+                        contentDescription = stringResource(R.string.editor_format_text),
                         selected = state.activePanel == PostEditorPanel.Format,
                         modifier = Modifier.weight(1f),
                         onClick = { toggleOrRestoreIme(PostEditorPanel.Format) },
                     )
                     MiuixToolbarIconButton(
                         iconRes = R.drawable.ic_miuix_image,
-                        contentDescription = "上传附件",
+                        contentDescription = stringResource(R.string.miuix_post_editor_image),
                         selected = false,
                         badgeCount = state.attachments.size,
                         modifier = Modifier.weight(1f),
@@ -516,7 +572,7 @@ private fun MiuixTopicPostScreen(
                     )
                     MiuixToolbarIconButton(
                         iconRes = R.drawable.ic_miuix_emoticon,
-                        contentDescription = "表情",
+                        contentDescription = stringResource(R.string.miuix_post_editor_emoticon),
                         selected = state.activePanel == PostEditorPanel.Emoticon,
                         modifier = Modifier.weight(1f),
                         onClick = { toggleOrRestoreIme(PostEditorPanel.Emoticon) },
@@ -527,11 +583,11 @@ private fun MiuixTopicPostScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(panelHeight)
+                            .height(bottomMetrics.panelHeight)
                             .background(scheme.surface),
                     ) {
                         when (state.activePanel) {
-                            PostEditorPanel.Emoticon -> PostEmoticonPanel(true, onInsertSnippet, Modifier.fillMaxSize())
+                            PostEditorPanel.Emoticon -> PostEmoticonPanel(true, insertSnippetInPlace, Modifier.fillMaxSize())
                             PostEditorPanel.Format -> PostFormatPanel(
                                 isMiuixStyle = true,
                                 onTransform = onTransformBody,
@@ -549,6 +605,8 @@ private fun MiuixTopicPostScreen(
                             PostEditorPanel.None -> Unit
                         }
                     }
+                } else if (bottomMetrics.spacerHeight > 0.dp) {
+                    Spacer(Modifier.height(bottomMetrics.spacerHeight))
                 }
             }
         }
@@ -575,18 +633,23 @@ private fun MiuixCheckboxCell(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(scheme.surfaceContainer)
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
     ) {
         MiuixCheckbox(
             state = if (checked) ToggleableState.On else ToggleableState.Off,
-            onClick = { onCheckedChange(!checked) },
+            onClick = null,
+            modifier = Modifier.clearAndSetSemantics { },
         )
         Spacer(Modifier.width(8.dp))
-        Text(text = label, color = scheme.onSurface, fontSize = 14.sp)
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MiuixTheme.textStyles.body2,
+            color = scheme.onSurface,
+        )
     }
 }
 
@@ -609,7 +672,7 @@ private fun MiuixToolbarIconButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = if (selected) scheme.primary else scheme.onSurface,
+            tint = if (selected) scheme.primary else scheme.onSurfaceVariantSummary,
             modifier = Modifier.size(22.dp),
         )
         if (badgeCount > 0) {
@@ -693,6 +756,7 @@ private fun ClassicTopicPostScreen(
     val colors = LocalClassicColors.current
     ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
     val keyboardController = LocalSoftwareKeyboardController.current
+    val titleFocusRequester = remember { FocusRequester() }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
     var hasAutoFocused by remember { mutableStateOf(false) }
@@ -702,9 +766,15 @@ private fun ClassicTopicPostScreen(
         hideEditorIme(editTextRef)
     }
 
-    LaunchedEffect(editTextRef) {
-        val target = editTextRef ?: return@LaunchedEffect
-        if (!hasAutoFocused) {
+    LaunchedEffect(editTextRef, state.action) {
+        if (hasAutoFocused) return@LaunchedEffect
+        if (state.action == TopicPostViewModel.ACTION_NEW) {
+            hasAutoFocused = true
+            withFrameNanos { }
+            titleFocusRequester.requestFocus()
+            keyboardController?.show()
+        } else {
+            val target = editTextRef ?: return@LaunchedEffect
             hasAutoFocused = true
             withFrameNanos { }
             showEditorIme(target)
@@ -809,16 +879,26 @@ private fun ClassicTopicPostScreen(
             )
         },
     ) { innerPadding ->
-        val keyboardHeight = rememberMeasuredKeyboardHeightDp()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.windowBackground)
                 .padding(innerPadding)
-                .imePadding()
                 .navigationBarsPadding(),
         ) {
-            val panelHeight = resolvePanelHeight(maxHeight, keyboardHeight)
+            val bottomMetrics = rememberEditorBottomMetrics(
+                activePanel = state.activePanel,
+                availableHeight = maxHeight,
+                capFormatAt320 = false,
+            )
+            val closePanelForIme: () -> Unit = {
+                bottomMetrics.holdForIme()
+                onClosePanel()
+            }
+            val insertSnippetInPlace: (String) -> Unit = { snippet ->
+                val editor = editTextRef
+                if (editor != null) editor.insertTextAtSelection(snippet) else onInsertSnippet(snippet)
+            }
             Column(Modifier.fillMaxSize()) {
                 if (state.isPreparing || state.isUploading) {
                     Row(
@@ -855,9 +935,10 @@ private fun ClassicTopicPostScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)
+                                .focusRequester(titleFocusRequester)
                                 .onFocusChanged {
                                     titleFocused = it.isFocused
-                                    if (it.isFocused) onClosePanel()
+                                    if (it.isFocused) closePanelForIme()
                                 },
                             decorationBox = { inner ->
                                 Box(Modifier.fillMaxWidth()) {
@@ -904,7 +985,7 @@ private fun ClassicTopicPostScreen(
                 }
 
                 val latestOnBodyChange by rememberUpdatedState(onBodyChange)
-                val latestOnClosePanel by rememberUpdatedState(onClosePanel)
+                val latestOnClosePanel by rememberUpdatedState(closePanelForIme)
                 val editorTextArgb = colors.editorText.toArgb()
                 val editorHintArgb = colors.editorHint.toArgb()
                 val accentArgb = colors.accent.toArgb()
@@ -940,7 +1021,7 @@ private fun ClassicTopicPostScreen(
 
                 val toggleOrRestoreIme: (PostEditorPanel) -> Unit = { panel ->
                     if (state.activePanel == panel) {
-                        onClosePanel()
+                        closePanelForIme()
                         showEditorIme(editTextRef)
                     } else {
                         hideClassicKeyboard()
@@ -983,7 +1064,7 @@ private fun ClassicTopicPostScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clickable { toggleOrRestoreIme(PostEditorPanel.Attachment) },
+                            .clickable(onClick = onPickImage),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1016,11 +1097,11 @@ private fun ClassicTopicPostScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(panelHeight)
+                            .height(bottomMetrics.panelHeight)
                             .background(colors.windowBackground),
                     ) {
                         when (state.activePanel) {
-                            PostEditorPanel.Emoticon -> PostEmoticonPanel(false, onInsertSnippet, Modifier.fillMaxSize())
+                            PostEditorPanel.Emoticon -> PostEmoticonPanel(false, insertSnippetInPlace, Modifier.fillMaxSize())
                             PostEditorPanel.Format -> PostFormatPanel(
                                 isMiuixStyle = false,
                                 onTransform = onTransformBody,
@@ -1038,6 +1119,8 @@ private fun ClassicTopicPostScreen(
                             PostEditorPanel.None -> Unit
                         }
                     }
+                } else if (bottomMetrics.spacerHeight > 0.dp) {
+                    Spacer(Modifier.height(bottomMetrics.spacerHeight))
                 }
             }
         }
