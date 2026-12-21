@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.util.SparseArray
 import android.view.ViewGroup
+import android.view.autofill.AutofillValue
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -23,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.core.ast.LinkKind
+import sp.phone.param.ArticleLinkParser
 import java.net.URLDecoder
 
 private val IMAGE_SUFFIXES = arrayOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
@@ -109,6 +112,14 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
     @JavascriptInterface
     fun getEmotionSize(): String = emotionSizeCss
 
+    override fun autofill(value: AutofillValue?) {
+        runCatching { super.autofill(value) }
+    }
+
+    override fun autofill(values: SparseArray<AutofillValue>) {
+        runCatching { super.autofill(values) }
+    }
+
     override fun onDownloadStart(
         url: String,
         userAgent: String?,
@@ -134,10 +145,11 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
             else -> "https://$trimmed"
         }
         val lower = url.lowercase()
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        val isNga = ArticleLinkParser.isNgaHost(uri?.host)
 
-        if (lower.contains("/read.php?")) {
-            val uri = Uri.parse(url)
-            val pid = uri.getQueryParameter("pid")
+        if (isNga && lower.contains("/read.php?")) {
+            val pid = uri?.getQueryParameter("pid")
             if (!pid.isNullOrBlank()) {
                 callbacks.onQuoteJump(pid, uri.getQueryParameter("tid"))
             } else {
@@ -145,7 +157,7 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
             }
             return true
         }
-        if (lower.contains("/thread.php?")) {
+        if (isNga && lower.contains("/thread.php?")) {
             callbacks.onLinkClick(url, LinkKind.Web)
             return true
         }
@@ -154,10 +166,9 @@ internal class ClassicLocalWebView(context: Context) : WebView(context), Downloa
             callbacks.onImageClick(url, gallery)
             return true
         }
-        if (lower.contains("/nuke.php?func=ucp")) {
-            val uri = Uri.parse(url)
-            val uid = uri.getQueryParameter("uid")
-            val username = uri.getQueryParameter("username")?.let {
+        if (isNga && lower.contains("/nuke.php?func=ucp")) {
+            val uid = uri?.getQueryParameter("uid")
+            val username = uri?.getQueryParameter("username")?.let {
                 runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
             }
             if (!uid.isNullOrBlank() || !username.isNullOrBlank()) {

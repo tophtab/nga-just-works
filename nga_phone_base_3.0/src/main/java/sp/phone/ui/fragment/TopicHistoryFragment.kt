@@ -61,6 +61,7 @@ class TopicHistoryFragment : BaseFragment(), MiuixFragment {
             removalActionText = getString(R.string.delete_history_action),
             emptyText = getString(R.string.topic_history_empty),
             swipeToDelete = true,
+            alwaysShowDivider = true,
         )
     }
 

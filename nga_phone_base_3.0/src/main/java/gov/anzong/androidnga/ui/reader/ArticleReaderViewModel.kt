@@ -222,15 +222,18 @@ class ArticleReaderViewModel(
         selectPage(snapshot.page, forceRefresh = false)
     }
 
-    fun toggleBookmark() {
+    fun addBookmark() {
         val state = _uiState.value
         val tid = state.tid.takeIf { it > 0 } ?: state.requestParam.tid
         if (tid <= 0) return
         coroutineScope.launch {
-            withContext(ioDispatcher) { repository.toggleBookmark(tid, state.requestParam.pid, state.isFavorited) }
-                .onSuccess { bookmarked ->
-                    _uiState.update { it.copy(isFavorited = bookmarked) }
-                    _events.tryEmit(ArticleReaderEvent.ShowMessage(if (bookmarked) "已收藏" else "已取消收藏"))
+            withContext(ioDispatcher) { repository.addBookmark(tid, state.requestParam.pid) }
+                .onSuccess { message ->
+                    _uiState.update { it.copy(isFavorited = true) }
+                    val display = message.trim()
+                    if (display.isNotEmpty()) {
+                        _events.tryEmit(ArticleReaderEvent.ShowMessage(display))
+                    }
                 }
                 .onFailure { emitFailure(it, "收藏操作失败") }
         }

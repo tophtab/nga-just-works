@@ -263,7 +263,7 @@ class PostBody {
                         continue
                     }
                     stack.removeAt(stack.lastIndex)
-                    if (top.end == matcher.start()) continue
+                    if (top.end == matcher.start() && !hideEmptyMetadata) continue
                     val pair = Mark(top.open, matcher.group(), top.start, matcher.start())
                     pairs[pair.start] = pair
                     pairs[pair.end] = pair

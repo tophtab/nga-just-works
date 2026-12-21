@@ -140,7 +140,7 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
                     }
                 } else {
                     ClassicTheme {
-                        Box(Modifier.fillMaxSize().background(LocalClassicColors.current.rowPrimary)) {
+                        Box(Modifier.fillMaxSize().background(LocalClassicColors.current.windowBackground)) {
                             body(null)
                         }
                     }
@@ -442,7 +442,7 @@ private fun SubBoardRow(
                     val classicColors = LocalClassicColors.current
                     Text(
                         text = name,
-                        fontSize = 16.sp,
+                        fontSize = 22.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = if (enabled) classicColors.textPrimary else classicColors.textDisabled,
@@ -469,5 +469,5 @@ private fun SubBoardRow(
         }
     }
     if (miuixStyle) MiuixGroupCard(modifier = modifier.fillMaxWidth()) { rowContent() }
-    else Box(modifier.fillMaxWidth().background(LocalClassicColors.current.rowPrimary)) { rowContent() }
+    else Box(modifier.fillMaxWidth().background(LocalClassicColors.current.windowBackground)) { rowContent() }
 }

@@ -114,5 +114,12 @@ class ArticleAndBoardPresenterTest {
             "https://bbs.nga.cn/thread.php?tid=1", "https://bbs.nga.cn/%72ead.php?tid=1", "https://bbs.nga.cn/read.php?authorid=1",
             "https://bbs.nga.cn/read.php?tid=1&authorid=x",
         )) assertNull(bad, ArticleLinkParser.parse(bad))
+
+        for (host in listOf("bbs.nga.cn", "NGA.178.COM", "ngabbs.com", "bbs.ngacn.cc")) {
+            assertTrue(host, ArticleLinkParser.isNgaHost(host))
+        }
+        for (host in listOf(null, "", "evil.example", "bbs.nga.cn.evil.example")) {
+            assertFalse(host.orEmpty(), ArticleLinkParser.isNgaHost(host))
+        }
     }
 }

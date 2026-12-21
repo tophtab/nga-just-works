@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -97,10 +98,12 @@ class PostCommentDialogFragment :
         return ClassicComposeDialogHost.createDialog(this, softInputResize = true) { dismiss ->
             val colors = LocalClassicColors.current
             val focusRequester = remember { FocusRequester() }
+            val keyboardController = LocalSoftwareKeyboardController.current
 
             LaunchedEffect(Unit) {
                 withFrameNanos { }
                 focusRequester.requestFocus()
+                keyboardController?.show()
             }
 
             ClassicM3DialogCard(
@@ -113,7 +116,6 @@ class PostCommentDialogFragment :
                 onConfirm = { onPositiveClick() },
                 onDismiss = dismiss,
             ) {
-                // Classic 6.5.1 horizontal layout: single-line EditText on left + bold 匿名 Checkbox on right.
                 Column(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -127,7 +129,8 @@ class PostCommentDialogFragment :
                                     if (invalidLength) invalidLength = false
                                 },
                                 enabled = !sending,
-                                singleLine = true,
+                                singleLine = false,
+                                maxLines = 4,
                                 textStyle = TextStyle(color = colors.editorText, fontSize = 15.sp),
                                 cursorBrush = SolidColor(colors.accent),
                                 modifier = Modifier

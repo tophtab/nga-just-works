@@ -7,28 +7,34 @@ import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.classic.classicColorsFor
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import sp.phone.theme.ThemeManager
 
-class TemplateComposeActivity : FragmentActivity() {
+class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
+
+    final override val miuixChrome = MiuixChromeState()
 
     /** Appearance the hosted fragment was built with. */
-    private var miuixStyle = false
+    final override var isMiuixStyle: Boolean = false
+        private set
+
     private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        miuixStyle = NgaUiStyle.isMiuix()
-        setTheme(ThemeManager.getInstance().getTheme(false))
+        isMiuixStyle = NgaUiStyle.isMiuix()
+        setTheme(ThemeManager.getInstance().getTheme(true))
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         PredictiveBack.install(this)
         edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
             activity = this,
-            isMiuixStyle = miuixStyle,
+            isMiuixStyle = isMiuixStyle,
         )
-        if (miuixStyle) {
+        if (isMiuixStyle) {
             MiuixTransitions.apply(this, edgeSwipeBackHelper == null)
         }
         val fragmentStr = intent.getStringExtra("fragment")
@@ -44,7 +50,7 @@ class TemplateComposeActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && miuixStyle != NgaUiStyle.isMiuix()) {
+        if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && isMiuixStyle != NgaUiStyle.isMiuix()) {
             recreate()
             return
         }
@@ -54,7 +60,7 @@ class TemplateComposeActivity : FragmentActivity() {
     private fun resolveContainerBackgroundArgb(): Int {
         val tm = ThemeManager.getInstance()
         val isDark = tm.isNightMode()
-        if (miuixStyle) return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+        if (isMiuixStyle) return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
         return classicColorsFor(isDark, tm.getThemeIndex()).rowPrimary.toArgb()
     }
 

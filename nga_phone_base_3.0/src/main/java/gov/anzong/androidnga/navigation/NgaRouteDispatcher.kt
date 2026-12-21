@@ -12,6 +12,7 @@ import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.SignPostActivity
 import gov.anzong.androidnga.activity.TopicCacheActivity
+import gov.anzong.androidnga.activity.compose.TemplateComposeActivity
 import gov.anzong.androidnga.activity.compose.filter.FilterWordFragment
 import gov.anzong.androidnga.activity.fragment.ForumWebFragment
 import gov.anzong.androidnga.arouter.ARouterConstants
@@ -69,18 +70,28 @@ object NgaRouteDispatcher {
             },
         )
 
-        is NgaRoute.ArticleReader -> ResolvedRouteTarget.RouterTarget(
-            path = ARouterConstants.ACTIVITY_TOPIC_CONTENT,
-            intExtras = buildMap {
-                if (route.tid != 0) put(ParamKey.KEY_TID, route.tid)
-                if (route.pid != 0) put(ParamKey.KEY_PID, route.pid)
-                put(ParamKey.KEY_PAGE, maxOf(1, route.page))
-                if (route.authorId != 0) put(ParamKey.KEY_AUTHOR_ID, route.authorId)
-            },
-            stringExtras = buildMap {
-                if (route.title.isNotEmpty()) put(ParamKey.KEY_TITLE, route.title)
-            },
-        )
+        is NgaRoute.ArticleReader -> if (route.fromCache) {
+            ResolvedRouteTarget.ActivityTarget(
+                activityClassName = ArticleCacheActivity::class.java.name,
+                intExtras = mapOf(ParamKey.KEY_TID to route.tid),
+                stringExtras = buildMap {
+                    if (route.title.isNotEmpty()) put(ParamKey.KEY_TITLE, route.title)
+                },
+            )
+        } else {
+            ResolvedRouteTarget.RouterTarget(
+                path = ARouterConstants.ACTIVITY_TOPIC_CONTENT,
+                intExtras = buildMap {
+                    if (route.tid != 0) put(ParamKey.KEY_TID, route.tid)
+                    if (route.pid != 0) put(ParamKey.KEY_PID, route.pid)
+                    put(ParamKey.KEY_PAGE, maxOf(1, route.page))
+                    if (route.authorId != 0) put(ParamKey.KEY_AUTHOR_ID, route.authorId)
+                },
+                stringExtras = buildMap {
+                    if (route.title.isNotEmpty()) put(ParamKey.KEY_TITLE, route.title)
+                },
+            )
+        }
 
         is NgaRoute.PostEditor -> ResolvedRouteTarget.RouterTarget(
             path = ARouterConstants.ACTIVITY_POST,
@@ -153,7 +164,7 @@ object NgaRouteDispatcher {
         )
 
         NgaRoute.FilterWords -> ResolvedRouteTarget.ActivityTarget(
-            activityClassName = LauncherSubActivity::class.java.name,
+            activityClassName = TemplateComposeActivity::class.java.name,
             fragmentClassName = FilterWordFragment::class.java.name,
         )
 
@@ -206,7 +217,7 @@ object NgaRouteDispatcher {
         )
 
         NgaRoute.UserManager -> ResolvedRouteTarget.ActivityTarget(
-            activityClassName = LauncherSubActivity::class.java.name,
+            activityClassName = TemplateComposeActivity::class.java.name,
             fragmentClassName = UserManagerFragment::class.java.name,
         )
 
@@ -249,12 +260,15 @@ object NgaRouteDispatcher {
                 target.intExtras.forEach { (k, v) -> intent.putExtra(k, v) }
                 target.stringExtras.forEach { (k, v) -> intent.putExtra(k, v) }
                 target.stringArrayExtras.forEach { (k, v) -> intent.putExtra(k, v.toTypedArray()) }
-                if (route is NgaRoute.ArticleCache) {
+                if (route is NgaRoute.ArticleCache || (route is NgaRoute.ArticleReader && route.fromCache)) {
+                    val cacheTid = if (route is NgaRoute.ArticleCache) route.tid else (route as NgaRoute.ArticleReader).tid
+                    val cacheTitle = if (route is NgaRoute.ArticleCache) route.title else (route as NgaRoute.ArticleReader).title
                     intent.putExtra(
                         ParamKey.KEY_PARAM,
                         ArticleListParam().apply {
-                            tid = route.tid
-                            title = route.title
+                            tid = cacheTid
+                            title = cacheTitle
+                            loadCache = true
                         },
                     )
                 }

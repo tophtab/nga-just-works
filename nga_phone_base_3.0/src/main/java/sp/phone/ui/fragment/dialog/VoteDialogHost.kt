@@ -2,14 +2,17 @@ package sp.phone.ui.fragment.dialog
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONObject
@@ -18,11 +21,9 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.util.NLog
-import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.apache.commons.io.IOUtils
@@ -30,6 +31,7 @@ import sp.phone.common.PhoneConfiguration
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.param.HttpPostClient
 import sp.phone.theme.ThemeManager
+import sp.phone.util.ActivityUtils
 import java.util.concurrent.atomic.AtomicBoolean
 
 object VoteDialogHost {
@@ -38,20 +40,25 @@ object VoteDialogHost {
     private val HEAD_END = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
     private val RGB_HEX = Regex("[0-9a-fA-F]{6}")
 
+    private val submitScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun show(context: Context, row: ThreadRowInfo) {
         val miuix = LegacyMiuixDialog.isMiuix(context)
         val theme = ThemeManager.getInstance()
         val isDark = theme.isNightMode()
         val (fgColorHex, bgColorHex) = resolveColors(miuix, isDark, theme.getThemeIndex())
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val pendingJsDialogs = mutableListOf<MiuixLegacyDialogSurface>()
         val pendingJsResults = mutableListOf<SingleSettlementJsResult>()
 
         val webView = WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.javaScriptCanOpenWindowsAutomatically = true
-            addJavascriptInterface(VoteProxyBridge(context, scope), "ProxyBridge")
+            settings.defaultFontSize = PhoneConfiguration.getInstance().topicContentSize
+            setBackgroundColor(Color.TRANSPARENT)
+            isLongClickable = false
+            setOnLongClickListener { true }
+            addJavascriptInterface(VoteProxyBridge(context, submitScope), "ProxyBridge")
             isFocusableInTouchMode = true
             isFocusable = true
             isHapticFeedbackEnabled = true
@@ -123,7 +130,6 @@ object VoteDialogHost {
             pendingJsDialogs.clear()
             pendingJsResults.toList().forEach(SingleSettlementJsResult::cancel)
             pendingJsResults.clear()
-            scope.cancel()
             webView.stopLoading()
             webView.webChromeClient = null
             webView.removeJavascriptInterface("ProxyBridge")
@@ -135,14 +141,26 @@ object VoteDialogHost {
             if (host != null) return
         }
 
+        val container = FrameLayout(context).apply {
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
         val dialog = AlertDialog.Builder(context)
             .setTitle("投票/投注")
-            .setView(webView)
+            .setView(container)
             .setPositiveButton("关闭") { d, _ -> d.dismiss() }
             .setOnDismissListener { cleanup() }
             .create()
         dialog.show()
-        dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        dialog.window?.apply {
+            clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+        }
     }
 
     internal fun buildVoteHtml(row: ThreadRowInfo, fgColorHex: String, bgColorHex: String): String {
@@ -195,7 +213,12 @@ object VoteDialogHost {
         @JavascriptInterface
         fun postURL(url: String?) {
             scope.launch {
-                val result = withContext(Dispatchers.IO) { submitVote(context, url.orEmpty()) }
+                ActivityUtils.getInstance().noticeSaying("正在提交...", context)
+                val result = try {
+                    withContext(Dispatchers.IO) { submitVote(context, url.orEmpty()) }
+                } finally {
+                    ActivityUtils.getInstance().dismiss()
+                }
                 val text = when {
                     result.isBlank() -> "未知错误,请重试"
                     result.startsWith("操作成功") -> "操作成功"

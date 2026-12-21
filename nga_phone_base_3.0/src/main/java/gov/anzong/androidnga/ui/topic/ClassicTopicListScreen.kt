@@ -4,6 +4,8 @@ import android.app.Activity
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -62,9 +64,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -177,25 +182,48 @@ fun ClassicTopicListScreen(
     val useSolidBg = remember(resumeTick) { PhoneConfiguration.getInstance().useSolidColorBackground() }
     var pendingDelete by remember { mutableStateOf<Pair<ThreadPageInfo, String>?>(null) }
 
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val toolbarHeightPx = remember(density) { with(density) { ClassicToolbarHeight.toPx() } }
-    var topBarOffsetPx by remember { mutableFloatStateOf(0f) }
+    val topBarOffset = remember { Animatable(0f) }
 
     LaunchedEffect(state.scrollToTopSignal, state.selectedTabKey, rows.isEmpty()) {
         if (state.scrollToTopSignal > 0) listState.scrollToItem(0)
-        if (rows.isEmpty() || state.scrollToTopSignal > 0) topBarOffsetPx = 0f
+        if (rows.isEmpty() || state.scrollToTopSignal > 0) topBarOffset.snapTo(0f)
     }
-    LaunchedEffect(state.selectedTabKey) { topBarOffsetPx = 0f }
+    LaunchedEffect(state.selectedTabKey, config.collapsibleTopBar) { topBarOffset.snapTo(0f) }
+
+    val scrollToTopAndRefresh = {
+        scope.launch {
+            listState.scrollToItem(0)
+            topBarOffset.snapTo(0f)
+        }
+        callbacks.onRefresh()
+    }
 
     val fabScrollConnection = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
-    val topBarScrollConnection = remember(config.showTopBar, toolbarHeightPx) {
+    val allowCollapse = config.showTopBar && config.collapsibleTopBar
+    val topBarScrollConnection = remember(allowCollapse, toolbarHeightPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!config.showTopBar || available.y == 0f) return Offset.Zero
-                val previous = topBarOffsetPx
+                if (!allowCollapse || available.y == 0f) return Offset.Zero
+                val previous = topBarOffset.value
                 val updated = (previous + available.y).coerceIn(-toolbarHeightPx, 0f)
-                topBarOffsetPx = updated
+                if (updated != previous) {
+                    scope.launch { topBarOffset.snapTo(updated) }
+                }
                 return Offset(0f, updated - previous)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (allowCollapse) {
+                    val current = topBarOffset.value
+                    if (current < 0f && current > -toolbarHeightPx) {
+                        val target = if (current > -toolbarHeightPx * 0.5f) 0f else -toolbarHeightPx
+                        topBarOffset.animateTo(target, animationSpec = tween(160))
+                    }
+                }
+                return Velocity.Zero
             }
         }
     }
@@ -228,7 +256,7 @@ fun ClassicTopicListScreen(
                 AnimatedVisibility(visible = fabVisible, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                     ClassicFab(
                         onClick = onFabClick,
-                        onLongPressRepeat = if (config.refreshEnabled) callbacks.onRefresh else null,
+                        onLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
                         modifier = if (config.showTopBar) Modifier.navigationBarsPadding() else Modifier,
                         containerColor = colors.accent,
                         icon = {
@@ -263,7 +291,7 @@ fun ClassicTopicListScreen(
                                 .background(colors.primaryDark)
                                 .statusBarsPadding(),
                         )
-                        val visibleBarHeight = with(density) { (toolbarHeightPx + topBarOffsetPx).coerceAtLeast(0f).toDp() }
+                        val visibleBarHeight = with(density) { (toolbarHeightPx + topBarOffset.value).coerceAtLeast(0f).toDp() }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -275,7 +303,7 @@ fun ClassicTopicListScreen(
                                 title = resolvedTitle,
                                 elevation = 0.dp,
                                 applyStatusBarsPadding = false,
-                                modifier = Modifier.offset { IntOffset(0, topBarOffsetPx.roundToInt()) },
+                                modifier = Modifier.offset { IntOffset(0, topBarOffset.value.roundToInt()) },
                                 onNavigateUp = {
                                     callbacks.onNavigateUp?.invoke()
                                         ?: (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
@@ -307,7 +335,7 @@ fun ClassicTopicListScreen(
                     minTabWidth = 90.dp,
                     indicatorColor = if (colors.isDark) colors.accent else colors.windowBackground,
                     bottomDividerColor = colors.windowBackground.copy(alpha = 0.12f),
-                    onSelectedTabLongPressRepeat = if (config.refreshEnabled) callbacks.onRefresh else null,
+                    onSelectedTabLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
                 )
             }
 
@@ -384,7 +412,7 @@ fun ClassicTopicListScreen(
                                         ClassicDivider(horizontalInset = 0.dp)
                                     } else {
                                         ClassicTopicRow(row, info, titleSizeDp, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                        if (useSolidBg) {
+                                        if (useSolidBg || config.alwaysShowDivider) {
                                             ClassicDivider(horizontalInset = 12.dp)
                                         }
                                     }
@@ -650,7 +678,7 @@ private fun ClassicTopicRow(
                     text = lastPoster,
                     color = colors.link,
                     fontSize = metaFontSize,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,
                     modifier = Modifier.widthIn(max = 140.dp),

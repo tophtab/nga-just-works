@@ -56,6 +56,8 @@ data class TopicListChromeConfig(
     val isReplyList: Boolean = false,
     val refreshEnabled: Boolean = true,
     val showTopBar: Boolean = true,
+    val collapsibleTopBar: Boolean = false,
+    val alwaysShowDivider: Boolean = false,
     val title: String = "",
     val removalTitle: String = "",
     val removalActionText: String = "",

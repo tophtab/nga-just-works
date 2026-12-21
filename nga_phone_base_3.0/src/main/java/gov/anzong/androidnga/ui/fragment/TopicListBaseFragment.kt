@@ -43,7 +43,7 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
         mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
         observedActiveUid = UserManagerImpl.getInstance().userId
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]
-        configFlow.update { it.copy(isReplyList = isReplyList) }
+        configFlow.update { it.copy(isReplyList = isReplyList, alwaysShowDivider = true) }
     }
 
     override fun onCreateView(

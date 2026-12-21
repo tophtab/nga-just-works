@@ -88,6 +88,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
+import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
+import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
@@ -457,6 +459,8 @@ private fun ArticleReaderPageBody(
         }
         if (targetIndex >= 0) {
             listState.animateScrollToItem(targetIndex)
+        } else {
+            ToastUtils.info("未找到目标回复或楼层，阅读位置未能保留")
         }
         callbacks.onAnchorConsumed(anchor.token)
     }
@@ -612,29 +616,16 @@ private fun ClassicReaderHostActionIconButton(entry: MiuixMenuEntry, onClick: ()
 
 @Composable
 private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val currentOnClick by rememberUpdatedState(onClick)
-    val currentOnLongPress by rememberUpdatedState(onLongPressRefresh)
     MiuixSurface(
         modifier = Modifier
-            .semantics { role = Role.Button; contentDescription = "回复" }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var triggered = false
-                    val repeatJob = scope.launch {
-                        delay(FAB_LONG_PRESS_REPEAT_MS)
-                        while (true) {
-                            triggered = true
-                            currentOnLongPress()
-                            delay(FAB_LONG_PRESS_REPEAT_MS)
-                        }
-                    }
-                    val up = waitForUpOrCancellation()
-                    repeatJob.cancel()
-                    if (up != null && !triggered) currentOnClick()
-                }
-            },
+            .semantics { contentDescription = "回复" }
+            .longPressRepeatable(
+                onClick = onClick,
+                onLongPressRepeat = onLongPressRefresh,
+                role = Role.Button,
+                repeatIntervalMs = FAB_LONG_PRESS_REPEAT_MS,
+                indication = null,
+            ),
         shape = CircleShape,
         color = MiuixTheme.colorScheme.primary,
         shadowElevation = MiuixFabDefaults.ShadowElevation,

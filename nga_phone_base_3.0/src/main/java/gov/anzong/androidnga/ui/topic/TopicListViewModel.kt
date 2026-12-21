@@ -17,10 +17,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.common.User
-import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.ThreadPageKey
 import sp.phone.mvp.model.entity.TopicListInfo
+import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.param.TopicListParam
 import sp.phone.ui.fragment.BoardSubTabs
 import java.util.Objects
@@ -28,7 +28,7 @@ import java.util.Objects
 class TopicListViewModel(
     private val repository: TopicListRepository = TopicListRepository(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val accountOwnerProvider: () -> Any? = { UserManagerImpl.getInstance().activeUser },
+    private val accountOwnerProvider: () -> Any? = { ArticleAccounts.currentOwner() },
     private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
 
