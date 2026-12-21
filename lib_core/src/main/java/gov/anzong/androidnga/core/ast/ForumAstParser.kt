@@ -21,11 +21,24 @@ object ForumAstParser {
     private val DIVIDER_LINE_REGEX = Regex("^\\s*(?:-{4,}|={4,})\\s*$")
     private val HEADING_LINE_REGEX = Regex("^\\s*={3,}(.+?)={3,}\\s*$")
     private val EMOTICON_AT_REGEX = Regex("(?i)\\[s:([^\\[\\]:]+):([^\\[\\]]+)]")
+    private val LEGACY_EMOTICON_AT_REGEX = Regex("(?i)\\[s:(\\d+)]")
     private val AT_USER_AT_REGEX = Regex("\\[@([^\\[\\]\\n]+)]")
     private val BARE_URL_AT_REGEX = Regex("https?://[^\\s\\[\\]<>\"'\\u4e00-\\u9fff]+")
     private val IMG_TAG_REGEX = Regex("(?is)\\[img]\\s*(.*?)\\s*\\[/img]")
     private val STRIP_BBCODE_REGEX = Regex("\\[[^\\]]+]")
     private val WHITESPACE_REGEX = Regex("\\s+")
+    private val STANDALONE_REPLY_REGEX = Regex(
+        "(?i)\\[b]Reply to \\[pid=(\\d{1,50}),(\\d{1,50}),(\\d{1,50})]Reply\\[/pid] ((?:(?!\\[/?(?:b|quote)]).)+?)\\[/b]",
+    )
+    private val COMMENT_LEADING_REPLY_REGEX = Regex(
+        "(?is)^\\s*(?:\\[quote]\\s*)?\\[b]\\s*Reply\\s+to\\s+\\[pid=[^]]+]Reply\\[/pid][^\\[]*?(?:\\[uid=[^]]+][^\\[]*?\\[/uid])?[^\\[]*?\\[/b]\\s*(?:\\[/quote]\\s*)?(?:<br\\s*/?>|\\r?\\n)*",
+    )
+    private val GAME_TITLE_IMAGE_REGEX = Regex(
+        "(?is)\\[comment\\s+game_title_image]\\s*\\[style[^]]*\\bsrc\\s+([^\\s\\]]+)[^]]*]\\s*\\[/style]\\s*\\[/comment\\s+game_title_image]",
+    )
+    private val GAME_WRAPPER_TAG_REGEX = Regex(
+        "(?i)\\[/?(?:randomblock|fixsize(?:\\s+[^]]*)?|style(?:\\s+[^]]*)?|comment(?:\\s+[^]]*)?|symbol\\s+link|stripbr)]",
+    )
 
     private val QUOTE_PID_REGEX = Regex("(?i)\\[pid=([^,\\]\\s]+)(?:,([^,\\]\\s]+))?[^\\]]*]")
     private val QUOTE_TID_REGEX = Regex("(?i)\\[tid=([^,\\]\\s]+)")
@@ -34,19 +47,19 @@ object ForumAstParser {
     private val QUOTE_TIMESTAMP_REGEX = Regex("\\((\\d{4}-\\d{1,2}-\\d{1,2}[^)]*)\\)")
     private val QUOTE_TRAILING_PAREN_REGEX = Regex("\\(([^)]+)\\)\\s*:?\\s*$")
 
-    private val TD_COLSPAN_REGEX = Regex("(?i)colspan\\s*=\\s*[\"']?(\\d+)[\"']?")
-    private val TD_ROWSPAN_REGEX = Regex("(?i)rowspan\\s*=\\s*[\"']?(\\d+)[\"']?")
-    private val TD_WIDTH_REGEX = Regex("(?i)width\\s*=\\s*[\"']?(\\d+)%?[\"']?")
+    private val TD_COLSPAN_REGEX = Regex("(?i)\\bcolspan\\s*=?\\s*[\"']?(\\d+)[\"']?")
+    private val TD_ROWSPAN_REGEX = Regex("(?i)\\browspan\\s*=?\\s*[\"']?(\\d+)[\"']?")
+    private val TD_WIDTH_REGEX = Regex("(?i)\\bwidth\\s*=?\\s*[\"']?(\\d+)%?[\"']?")
     private val TD_BARE_WIDTH_REGEX = Regex("^(\\d+)%?$")
 
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif")
     private val BLOCK_TAGS = setOf(
         "quote", "collapse", "code", "list", "table", "align",
-        "l", "r", "h", "hr", "album", "dice", "flash", "audio", "video",
+        "l", "r", "h", "hr", "album", "dice", "flash", "audio", "video", "lessernuke",
     )
     private val INLINE_TAGS = setOf(
         "b", "i", "u", "del", "s", "color", "size", "sup", "sub", "font",
-        "url", "tid", "pid", "uid", "img",
+        "url", "tid", "pid", "uid", "img", "item", "hip",
     )
     private val ALL_KNOWN_TAGS = BLOCK_TAGS + INLINE_TAGS + setOf("tr", "td")
     private val ATTR_SPACE_TAGS = setOf(
@@ -83,7 +96,8 @@ object ForumAstParser {
         imageCollector: MutableList<String>? = null,
     ): List<PostBlock> {
         if (rawContent.isNullOrBlank()) return emptyList()
-        val normalized = decodeHtmlEntities(BR_REGEX.replace(rawContent.replace("\r\n", "\n").replace("\r", "\n"), "\n"))
+        val preprocessed = preprocessGameAndReply(rawContent, htmlData)
+        val normalized = decodeHtmlEntities(BR_REGEX.replace(preprocessed.replace("\r\n", "\n").replace("\r", "\n"), "\n"))
         val ctx = ParserContext(
             imageBaseUrl = imageBaseUrl.ifBlank { NgaImageHost.attachmentsPrefix() },
             ngaHost = resolveNgaHost(htmlData),
@@ -93,15 +107,70 @@ object ForumAstParser {
         return ctx.parseBlocksRange(normalized, 0, normalized.length, depth = 0)
     }
 
+    private fun preprocessGameAndReply(rawContent: String, htmlData: HtmlData?): String {
+        var content = rawContent
+        if (content.contains("game_", ignoreCase = true) ||
+            content.contains("[randomblock]", ignoreCase = true) ||
+            content.contains("votedata_", ignoreCase = true)
+        ) {
+            content = GAME_TITLE_IMAGE_REGEX.replace(content) { m -> "[img]${m.groupValues[1]}[/img]" }
+            content = GAME_WRAPPER_TAG_REGEX.replace(content, "")
+            val vote = htmlData?.vote
+            if (!vote.isNullOrBlank()) {
+                val voteMap = buildVoteMap(vote)
+                if (voteMap["type"] == "2") {
+                    for (key in voteMap.keys) {
+                        if (key.isNotEmpty() && key.all(Char::isDigit)) {
+                            parseVoteScore(voteMap, key)?.let { (avg, users) ->
+                                content = content
+                                    .replace("&#36;votedata_voteavgvalue", avg)
+                                    .replace("\$votedata_voteavgvalue", avg)
+                                    .replace("&#36;votedata_usernum", users.toString())
+                                    .replace("\$votedata_usernum", users.toString())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (STANDALONE_REPLY_REGEX.containsMatchIn(content)) {
+            content = STANDALONE_REPLY_REGEX.replace(content) { match ->
+                val before = content.substring(0, match.range.first)
+                val openQuotes = Regex("(?i)\\[quote]").findAll(before).count()
+                val closeQuotes = Regex("(?i)\\[/quote]").findAll(before).count()
+                if (openQuotes > closeQuotes) match.value else "[quote]${match.value}[/quote]"
+            }
+        }
+        return content
+    }
+
     fun buildFromHtmlData(
         rawContent: String?,
         htmlData: HtmlData?,
         fromClient: String? = null,
     ): PostDocument {
+        if (htmlData?.isInBackList == true) {
+            return PostDocument(
+                blocks = listOf(PostBlock.Paragraph(listOf(PostInline.Styled(InlineStyle(color = "red"), listOf(PostInline.Text("[屏蔽]")))))),
+            )
+        }
         val content = rawContent ?: htmlData?.rawData
         val imageBaseUrl = htmlData?.attachmentsPrefix?.takeIf { it.isNotBlank() } ?: NgaImageHost.attachmentsPrefix()
         val imageUrls = mutableListOf<String>()
-        val blocks = parseBlocks(content, imageBaseUrl, htmlData, imageUrls).toMutableList()
+        val blocks = mutableListOf<PostBlock>()
+        htmlData?.subject?.trim()?.takeIf { it.isNotEmpty() }?.let { subjectText ->
+            blocks.add(PostBlock.Heading(listOf(PostInline.Text(decodeHtmlEntities(subjectText)))))
+        }
+        val bodyBlocks = parseBlocks(content, imageBaseUrl, htmlData, imageUrls)
+        blocks.addAll(bodyBlocks)
+        if (bodyBlocks.isEmpty()) {
+            val alertText = htmlData?.alertInfo?.trim()?.takeIf { it.isNotEmpty() }
+            if (alertText != null) {
+                blocks.addAll(parseBlocks(alertText, imageBaseUrl, htmlData, imageUrls))
+            } else if (htmlData?.vote.isNullOrBlank() && htmlData?.attachmentList.isNullOrEmpty()) {
+                blocks.add(PostBlock.Paragraph(listOf(PostInline.Styled(InlineStyle(color = "red"), listOf(PostInline.Text("[隐藏]"))))))
+            }
+        }
         if (htmlData != null && !htmlData.vote.isNullOrBlank()) {
             parseVote(htmlData)?.let(blocks::add)
         }
@@ -181,14 +250,27 @@ object ForumAstParser {
         return AttachmentItem(name = name, url = displayUrl, fullUrl = fullUrl, isImage = isImage)
     }
 
-    private fun buildCommentItem(comment: CommentData, imageBaseUrl: String, htmlData: HtmlData?): CommentItem =
-        CommentItem(
+    private fun buildCommentItem(comment: CommentData, imageBaseUrl: String, htmlData: HtmlData?): CommentItem {
+        val cleanedContent = COMMENT_LEADING_REPLY_REGEX.replaceFirst(comment.content.orEmpty(), "")
+        return CommentItem(
             author = comment.author.orEmpty(),
             authorId = "",
             avatarUrl = comment.avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
             postTime = comment.postTime.orEmpty(),
-            blocks = parseBlocks(comment.content, imageBaseUrl, htmlData),
+            blocks = parseBlocks(cleanedContent, imageBaseUrl, htmlData),
         )
+    }
+
+    private fun buildVoteMap(rawVote: String): Map<String, String> {
+        val parts = rawVote.split('~')
+        return buildMap {
+            var i = 0
+            while (i + 1 < parts.size) {
+                put(parts[i], parts[i + 1])
+                i += 2
+            }
+        }
+    }
 
     private fun parseVoteScore(voteMap: Map<String, String>, voteId: String): Pair<String, Int>? {
         val parts = voteMap["_$voteId"]?.split(',') ?: return null
@@ -471,6 +553,16 @@ object ForumAstParser {
                     out.add(PostBlock.Table(parseTableRows(input, bodyStart, bodyEnd, depth + 1)))
                     afterClose
                 }
+                name == "lessernuke" -> {
+                    val (bodyEnd, afterClose) = findMatchingCloseTag(input, bodyStart, end, "lessernuke")
+                    out.add(
+                        PostBlock.Notice(
+                            title = "用户因此贴被暂时禁言，此效果不会累加",
+                            children = parseBlocksRange(input, bodyStart, bodyEnd, depth + 1),
+                        ),
+                    )
+                    afterClose
+                }
                 else -> bodyStart
             }
         }
@@ -489,6 +581,10 @@ object ForumAstParser {
                 val (bodyEnd, afterClose) = findLiteralCloseTag(input, bodyStart, end, "img")
                 val rawUrl = input.substring(bodyStart, bodyEnd).trim()
                 if (rawUrl.isEmpty()) return null to afterClose
+                val emoticonPath = EmoticonUtils.getPathByURI(rawUrl)
+                if (!emoticonPath.isNullOrBlank()) {
+                    return PostInline.Emoticon(rawUrl, emoticonPath, emoticonPath.substringBefore('/')) to afterClose
+                }
                 val (displayUrl, fullUrl) = resolveImagePair(rawUrl, imageBaseUrl)
                 imageCollector?.add(fullUrl)
                 return PostInline.InlineImage(displayUrl, fullUrl) to afterClose
@@ -510,7 +606,8 @@ object ForumAstParser {
 
             val attr = openTag.attr?.trim()
             val node: PostInline? = when (name) {
-                "b" -> PostInline.Styled(InlineStyle(bold = true), children)
+                "b", "item" -> PostInline.Styled(InlineStyle(bold = true), children)
+                "hip" -> PostInline.Styled(InlineStyle(), children)
                 "i" -> PostInline.Styled(InlineStyle(italic = true), children)
                 "u" -> PostInline.Styled(InlineStyle(underline = true), children)
                 "del" -> PostInline.Styled(InlineStyle(deleted = true), children)
@@ -831,13 +928,20 @@ object ForumAstParser {
             if (pos + 4 >= end || input[pos] != '[' || (input[pos + 1] != 's' && input[pos + 1] != 'S') || input[pos + 2] != ':') {
                 return null
             }
-            val match = EMOTICON_AT_REGEX.matchAt(input, pos) ?: return null
-            val matchEnd = match.range.last + 1
-            if (matchEnd > end) return null
-            val group = match.groupValues[1]
-            val assetPath = EmoticonUtils.resolveAssetPath(group, match.groupValues[2])
-            val node = if (assetPath != null) PostInline.Emoticon(match.value, assetPath, group) else PostInline.Text(match.value)
-            return node to matchEnd
+            val match = EMOTICON_AT_REGEX.matchAt(input, pos)
+            if (match != null) {
+                val matchEnd = match.range.last + 1
+                if (matchEnd > end) return null
+                val group = match.groupValues[1]
+                val assetPath = EmoticonUtils.resolveAssetPath(group, match.groupValues[2])
+                val node = if (assetPath != null) PostInline.Emoticon(match.value, assetPath, group) else PostInline.Text(match.value)
+                return node to matchEnd
+            }
+            val legacyMatch = LEGACY_EMOTICON_AT_REGEX.matchAt(input, pos) ?: return null
+            val legacyEnd = legacyMatch.range.last + 1
+            if (legacyEnd > end) return null
+            val num = legacyMatch.groupValues[1]
+            return PostInline.Emoticon(legacyMatch.value, "a$num.gif", "legacy") to legacyEnd
         }
 
         private fun tryMatchAtUser(input: String, pos: Int, end: Int): Pair<PostInline.AtUser, Int>? {

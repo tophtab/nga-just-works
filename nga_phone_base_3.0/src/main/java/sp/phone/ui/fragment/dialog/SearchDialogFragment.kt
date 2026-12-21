@@ -3,14 +3,15 @@ package sp.phone.ui.fragment.dialog
 import android.app.Dialog
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -30,14 +31,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import gov.anzong.androidnga.R
 import sp.phone.common.PhoneConfiguration
@@ -63,6 +67,7 @@ class SearchDialogFragment : DialogFragment() {
             val showWithContent = mode == SearchMode.TOPIC || mode == SearchMode.ALL_TOPIC
 
             LaunchedEffect(Unit) {
+                withFrameNanos { }
                 focusRequester.requestFocus()
             }
 
@@ -78,84 +83,88 @@ class SearchDialogFragment : DialogFragment() {
                 onConfirm = submitSearch,
                 onDismiss = dismiss,
             ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Search,
-                    ),
-                    keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                )
-
-                if (showWithContent) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Search,
+                        ),
+                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .toggleable(
-                                value = withContent,
-                                role = Role.Checkbox,
-                                onValueChange = { withContent = it },
-                            )
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = withContent,
-                            onCheckedChange = null,
-                        )
+                            .weight(1f)
+                            .focusRequester(focusRequester),
+                    )
+                    if (showWithContent) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.withcontent),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = withContent,
+                                    role = Role.Checkbox,
+                                    onValueChange = { withContent = it },
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = withContent,
+                                onCheckedChange = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.withcontent),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        SearchModeOption(
-                            label = stringResource(R.string.search_topic),
-                            selected = mode == SearchMode.TOPIC,
-                            onSelect = { selectedModeIndex = SearchMode.TOPIC.ordinal },
-                            modifier = Modifier.weight(1f),
-                        )
-                        SearchModeOption(
-                            label = stringResource(R.string.search_alltopic),
-                            selected = mode == SearchMode.ALL_TOPIC,
-                            onSelect = { selectedModeIndex = SearchMode.ALL_TOPIC.ordinal },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        SearchModeOption(
-                            label = stringResource(R.string.search_user_topic),
-                            selected = mode == SearchMode.USER_TOPIC,
-                            onSelect = { selectedModeIndex = SearchMode.USER_TOPIC.ordinal },
-                            modifier = Modifier.weight(1f),
-                        )
-                        SearchModeOption(
-                            label = stringResource(R.string.search_user_apply),
-                            selected = mode == SearchMode.USER_REPLY,
-                            onSelect = { selectedModeIndex = SearchMode.USER_REPLY.ordinal },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    SearchModeOption(
+                        label = stringResource(R.string.search_topic),
+                        selected = mode == SearchMode.TOPIC,
+                        onSelect = { selectedModeIndex = SearchMode.TOPIC.ordinal },
+                    )
+                    SearchModeOption(
+                        label = stringResource(R.string.search_alltopic),
+                        selected = mode == SearchMode.ALL_TOPIC,
+                        onSelect = { selectedModeIndex = SearchMode.ALL_TOPIC.ordinal },
+                    )
+                    SearchModeOption(
+                        label = stringResource(R.string.search_user_topic),
+                        selected = mode == SearchMode.USER_TOPIC,
+                        onSelect = { selectedModeIndex = SearchMode.USER_TOPIC.ordinal },
+                    )
+                    SearchModeOption(
+                        label = stringResource(R.string.search_user_apply),
+                        selected = mode == SearchMode.USER_REPLY,
+                        onSelect = { selectedModeIndex = SearchMode.USER_REPLY.ordinal },
+                    )
                 }
             }
+        }.apply {
+            window?.setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+            )
         }
     }
 
@@ -243,7 +252,7 @@ private fun SearchModeOption(
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -255,11 +264,14 @@ private fun SearchModeOption(
         RadioButton(
             selected = selected,
             onClick = null,
+            modifier = Modifier.size(20.dp),
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
+            fontSize = 14.sp,
+            maxLines = 1,
+            softWrap = false,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }

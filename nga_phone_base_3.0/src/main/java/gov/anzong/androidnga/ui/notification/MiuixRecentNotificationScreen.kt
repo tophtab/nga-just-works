@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.ui.notification
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,11 +13,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
@@ -113,6 +117,8 @@ private fun MiuixNotificationRow(
     item: RecentNotificationItem,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
     val secondaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val headlineWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Medium
     val bodyWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
@@ -120,9 +126,16 @@ private fun MiuixNotificationRow(
     BasicComponent(
         onClick = onClick,
         startAction = {
-            Image(
-                painter = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar),
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(item.avatarUrl.takeIf { it.isNotBlank() })
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build(),
                 contentDescription = null,
+                placeholder = fallback,
+                error = fallback,
+                fallback = fallback,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(40.dp)
                     .squircleClip(20.dp),

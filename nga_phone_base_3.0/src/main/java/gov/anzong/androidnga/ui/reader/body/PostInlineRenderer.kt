@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,8 +39,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import gov.anzong.androidnga.common.util.EmoticonUtils
 import gov.anzong.androidnga.core.ast.InlineStyle
 import gov.anzong.androidnga.core.ast.PostInline
+
+private val DARK_EMOTICON_INVERT_FILTER = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    ),
+)
 
 data class InlineMediaSlot(
     val id: String,
@@ -223,6 +237,7 @@ fun PostInlineText(
                                 ),
                             ) {
                                 if (emo.assetPath.isNotBlank()) {
+                                    val invert = tokens.isDark && EmoticonUtils.usesConfiguredWidth(emo.assetPath)
                                     AsyncImage(
                                         model = ImageRequest.Builder(context)
                                             .data("file:///android_asset/${emo.assetPath}")
@@ -230,6 +245,7 @@ fun PostInlineText(
                                             .build(),
                                         contentDescription = emo.code,
                                         contentScale = ContentScale.Fit,
+                                        colorFilter = if (invert) DARK_EMOTICON_INVERT_FILTER else null,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 } else {

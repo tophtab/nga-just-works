@@ -1,6 +1,7 @@
 package com.justwen.androidnga.ui.compose.classic
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -54,16 +55,21 @@ fun ClassicDialogSurface(
         disabledContentColor = colors.textDisabled,
     )
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
-            .widthIn(min = 280.dp, max = 560.dp),
-        shape = ClassicDialogShape,
-        color = colors.dialogSurface,
-        contentColor = colors.textPrimary,
-        shadowElevation = 24.dp,
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 280.dp, max = 560.dp)
+                .fillMaxWidth(),
+            shape = ClassicDialogShape,
+            color = colors.dialogSurface,
+            contentColor = colors.textPrimary,
+            shadowElevation = 24.dp,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,6 +139,7 @@ fun ClassicDialogSurface(
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
+    }
     }
 }
 

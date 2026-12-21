@@ -22,6 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -118,6 +119,11 @@ class UrlInputDialogFragment : BaseDialogFragment() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
+                        .onFocusChanged { state ->
+                            if (state.isFocused && urlValue.text.isNotEmpty()) {
+                                urlValue = urlValue.copy(selection = TextRange(0, urlValue.text.length))
+                            }
+                        }
                         .onPreviewKeyEvent { event ->
                             if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
                                 if (event.type == KeyEventType.KeyUp) {

@@ -3,6 +3,7 @@ package sp.phone.ui.fragment
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,16 +30,22 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
@@ -188,7 +195,17 @@ class SettingsAiFragment : BasePreferenceFragment() {
             content = content,
         )
         dialogRef = created
-        if (secure) created.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (secure) {
+            created.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            created.window?.decorView?.let { decor ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+                }
+            }
+        }
         dialog = created
         created.show()
         return created
@@ -341,6 +358,13 @@ class SettingsAiFragment : BasePreferenceFragment() {
         val hintRes = fieldHintRes(secret)
         showClassicDialog(secure = secret) { dismiss ->
             var draft by remember { mutableStateOf(if (secret) "" else endpoint) }
+            val focusRequester = remember { FocusRequester() }
+            val keyboardController = LocalSoftwareKeyboardController.current
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
             DisposableEffect(Unit) { onDispose { draft = "" } }
             ClassicM3DialogCard(
                 title = title,
@@ -353,7 +377,9 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
                     singleLine = true,
                     placeholder = { Text(stringResource(hintRes)) },
                     visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
@@ -361,10 +387,14 @@ class SettingsAiFragment : BasePreferenceFragment() {
                         autoCorrectEnabled = false,
                         keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri,
                         imeAction = ImeAction.Done,
+                        platformImeOptions = if (secret) PlatformImeOptions("nm") else null,
                     ),
                 )
             }
-        }
+        }.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+        )
     }
 
     private fun showClassicProfilePromptEditor() {
@@ -373,6 +403,17 @@ class SettingsAiFragment : BasePreferenceFragment() {
             var selectedStyle by remember { mutableStateOf(profilePromptEditorState.getSelectedStyle() ?: AiProfilePrompt.Style.FORUM_ROAST) }
             var customText by remember { mutableStateOf(profilePromptEditorState.getCustomText()) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
+            val customFocusRequester = remember { FocusRequester() }
+            val keyboardController = LocalSoftwareKeyboardController.current
+            LaunchedEffect(selectedStyle) {
+                if (selectedStyle == AiProfilePrompt.Style.CUSTOM) {
+                    withFrameNanos { }
+                    customFocusRequester.requestFocus()
+                    keyboardController?.show()
+                } else {
+                    keyboardController?.hide()
+                }
+            }
 
             ClassicM3DialogCard(
                 title = stringResource(R.string.ai_settings_profile_prompt_title),
@@ -399,7 +440,9 @@ class SettingsAiFragment : BasePreferenceFragment() {
                             customText = value; errorMessage = null
                             if (profilePromptEditorState.isActive(generation)) profilePromptEditorState.setCustomText(value)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(customFocusRequester),
                         minLines = 4,
                         maxLines = 8,
                         isError = errorMessage != null,
@@ -432,6 +475,17 @@ class SettingsAiFragment : BasePreferenceFragment() {
             val selectedModel by selectedModelState
             var customText by remember { mutableStateOf(modelEditorState.getCustomModel()) }
             val statusRes = modelStatusRes(loadStatus)
+            val customFocusRequester = remember { FocusRequester() }
+            val keyboardController = LocalSoftwareKeyboardController.current
+            LaunchedEffect(isCustom) {
+                if (isCustom) {
+                    withFrameNanos { }
+                    customFocusRequester.requestFocus()
+                    keyboardController?.show()
+                } else {
+                    keyboardController?.hide()
+                }
+            }
 
             ClassicM3DialogCard(
                 title = stringResource(R.string.ai_settings_model_title),
@@ -470,7 +524,9 @@ class SettingsAiFragment : BasePreferenceFragment() {
                             customText = value
                             if (modelEditorState.isActive(generation)) modelEditorState.setCustomModel(value)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(customFocusRequester),
                         singleLine = true,
                         placeholder = { Text(stringResource(R.string.ai_settings_model_hint)) },
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),

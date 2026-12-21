@@ -2,6 +2,8 @@ package com.justwen.androidnga.ui.compose.widget
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.classic.ClassicScaffold
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarEx
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
@@ -12,6 +14,7 @@ data class TopAppBarData(val title: String) {
     var showNavigationIcon: Boolean = true
     var optionMenuData: List<OptionMenuData>? = null
     var customTopBar: @Composable (() -> Unit)? = null
+    var elevation: Dp = 4.dp
 }
 
 enum class TopAppBarNavigationIcon(val contentDescription: String) {
@@ -46,11 +49,13 @@ fun M3TopAppBarEx(
 fun M3ScaffoldApp(
     topAppBarData: TopAppBarData = TopAppBarData("App"),
     fabClick: (() -> Unit)? = null,
+    consumeNavigationBarPadding: Boolean = true,
     appContent: @Composable (() -> Unit)? = null,
 ) {
     ClassicScaffold(
         topAppBarData = topAppBarData,
         fabClick = fabClick,
+        consumeNavigationBarPadding = consumeNavigationBarPadding,
         appContent = appContent,
     )
 }

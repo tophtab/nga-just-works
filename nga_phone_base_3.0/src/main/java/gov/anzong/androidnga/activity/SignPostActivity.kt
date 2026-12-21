@@ -82,10 +82,16 @@ class SignPostActivity : BaseActivity() {
         setComposeEnabled(true)
         super.onCreate(savedInstanceState)
 
-        val initialText = intent.getStringExtra("prefix").orEmpty()
+        val initialText = savedInstanceState?.getString(STATE_SIGN_TEXT)
+            ?: intent.getStringExtra("prefix").orEmpty()
+        val selStart = savedInstanceState?.getInt(STATE_SEL_START, 0) ?: 0
+        val selEnd = savedInstanceState?.getInt(STATE_SEL_END, initialText.length) ?: initialText.length
         signText = TextFieldValue(
             text = initialText,
-            selection = TextRange(0, initialText.length),
+            selection = TextRange(
+                selStart.coerceIn(0, initialText.length),
+                selEnd.coerceIn(0, initialText.length),
+            ),
         )
         mPostParam = SignPostParam().apply {
             uid = UserManagerImpl.getInstance().userId
@@ -150,6 +156,13 @@ class SignPostActivity : BaseActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SIGN_TEXT, signText.text)
+        outState.putInt(STATE_SEL_START, signText.selection.start)
+        outState.putInt(STATE_SEL_END, signText.selection.end)
+    }
+
     override fun onDestroy() {
         mPostTask?.cancel()
         isPosting = false
@@ -157,6 +170,12 @@ class SignPostActivity : BaseActivity() {
     }
 
     override fun isMiuixPage(): Boolean = isMiuixStyle
+
+    private companion object {
+        const val STATE_SIGN_TEXT = "sign_post_text"
+        const val STATE_SEL_START = "sign_post_sel_start"
+        const val STATE_SEL_END = "sign_post_sel_end"
+    }
 }
 
 @Composable
@@ -174,13 +193,18 @@ private fun MiuixSignPostScreen(
         actions = {
             MiuixIconButton(
                 onClick = onSend,
+                enabled = !isPosting,
                 minWidth = 44.dp,
                 minHeight = 44.dp,
             ) {
                 MiuixIcon(
                     imageVector = MiuixIcons.Send,
                     contentDescription = stringResource(R.string.commit),
-                    tint = MiuixTheme.colorScheme.onBackground,
+                    tint = if (isPosting) {
+                        MiuixTheme.colorScheme.disabledOnSecondaryVariant
+                    } else {
+                        MiuixTheme.colorScheme.onBackground
+                    },
                 )
             }
         },

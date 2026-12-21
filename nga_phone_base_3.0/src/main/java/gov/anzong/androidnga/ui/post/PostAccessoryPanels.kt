@@ -10,14 +10,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -32,14 +37,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,12 +53,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun PostCategoryPanel(
@@ -67,17 +78,11 @@ fun PostCategoryPanel(
     modifier: Modifier = Modifier,
 ) {
     if (!isMiuixStyle) {
-        ClassicPostCategoryPanel(
-            categories = categories,
-            isLoading = isLoading,
-            onSelectCategory = onSelectCategory,
-            onRetry = onRetry,
-            modifier = modifier,
-        )
+        ClassicPostCategoryPanel(categories, isLoading, onSelectCategory, onRetry, modifier)
         return
     }
     val colors = rememberPostPanelColors(true)
-    Column(modifier = modifier.fillMaxWidth().height(220.dp).background(colors.panelBg)) {
+    Column(modifier = modifier.fillMaxWidth().background(colors.panelBg)) {
         HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
         when {
             isLoading || categories.isEmpty() -> Box(
@@ -89,7 +94,7 @@ fun PostCategoryPanel(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = colors.primary)
+                        InfiniteProgressIndicator(color = colors.primary, size = 24.dp)
                         Text("正在加载主题分类...", color = colors.secondaryText, fontSize = 13.sp)
                     } else {
                         Text("暂无可用的主题分类", color = colors.secondaryText, fontSize = 13.sp)
@@ -136,7 +141,6 @@ private fun ClassicPostCategoryPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(260.dp)
             .background(classic.windowBackground),
     ) {
         ClassicDivider()
@@ -158,15 +162,9 @@ private fun ClassicPostCategoryPanel(
                     .clickable(onClick = onRetry),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "加载失败，请点击重试！",
-                    color = classic.textPrimary,
-                    fontSize = 15.sp,
-                )
+                Text("加载失败，请点击重试！", color = classic.textPrimary, fontSize = 15.sp)
             }
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            ) {
+            else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 itemsIndexed(categories, key = { index, item -> "${index}_$item" }) { index, category ->
                     Row(
                         modifier = Modifier
@@ -184,9 +182,7 @@ private fun ClassicPostCategoryPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (index < categories.lastIndex) {
-                        ClassicDivider()
-                    }
+                    if (index < categories.lastIndex) ClassicDivider()
                 }
             }
         }
@@ -211,14 +207,10 @@ fun PostAttachmentPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (isMiuixStyle) 228.dp else 260.dp)
             .background(colors.panelBg),
     ) {
-        if (isMiuixStyle) {
-            HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
-        } else {
-            ClassicDivider()
-        }
+        if (isMiuixStyle) HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+        else ClassicDivider()
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -302,6 +294,7 @@ fun PostAttachmentPanel(
 
 @Composable
 fun PostAccountPickerDialog(
+    show: Boolean,
     accounts: List<PostAccountItem>,
     selectedIndex: Int,
     isMiuixStyle: Boolean,
@@ -309,71 +302,105 @@ fun PostAccountPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = rememberPostPanelColors(isMiuixStyle)
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.dialogBg,
-        titleContentColor = colors.onSurface,
-        textContentColor = colors.onSurface,
-        title = { Text("切换发帖账号", fontWeight = FontWeight.SemiBold) },
-        text = {
-            if (accounts.isEmpty()) {
-                Text("暂无可用账号", color = colors.secondaryText, fontSize = 14.sp)
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    accounts.forEach { account ->
-                        val isSelected = account.index == selectedIndex
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) colors.selectedRowBg else Color.Transparent)
-                                .clickable { onSelect(account.index); onDismiss() }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+    val listBody: @Composable () -> Unit = {
+        val context = LocalContext.current
+        if (accounts.isEmpty()) {
+            Text("暂无可用账号", color = colors.secondaryText, fontSize = 14.sp)
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                accounts.forEach { account ->
+                    val isSelected = account.index == selectedIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(if (isMiuixStyle) 12.dp else 4.dp))
+                            .background(if (isSelected) colors.selectedRowBg else Color.Transparent)
+                            .clickable {
+                                onSelect(account.index)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(34.dp).clip(CircleShape).background(colors.chipBg),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier.size(34.dp).clip(CircleShape).background(colors.chipBg),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val avatar = account.avatarUrl?.takeIf { it.isNotBlank() }
-                                if (avatar != null) {
-                                    AsyncImage(
-                                        model = remember(avatar, context) {
-                                            ImageRequest.Builder(context).data(avatar).crossfade(true).build()
-                                        },
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = account.nickName.ifBlank { "UID ${account.userId}" },
-                                    color = colors.onSurface,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            val avatar = account.avatarUrl?.takeIf { it.isNotBlank() }
+                            if (avatar != null) {
+                                AsyncImage(
+                                    model = remember(avatar, context) {
+                                        ImageRequest.Builder(context).data(avatar).crossfade(true).build()
+                                    },
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
-                                Text("UID: ${account.userId}", color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            } else {
+                                Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(20.dp))
                             }
-                            if (isSelected) {
-                                Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Rounded.Check, contentDescription = "已选中", tint = colors.primary, modifier = Modifier.size(20.dp))
-                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = account.nickName.ifBlank { "UID ${account.userId}" },
+                                color = colors.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text("UID: ${account.userId}", color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (isSelected) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.Check, contentDescription = "已选中", tint = colors.primary, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = colors.primary) } },
-    )
+        }
+    }
+
+    if (isMiuixStyle) {
+        WindowDialog(
+            show = show,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            outsideMargin = DialogDefaults.outsideMargin,
+            insideMargin = DpSize(24.dp, 24.dp),
+            maxWidth = 640.dp,
+            largeScreen = false,
+            defaultWindowInsetsPadding = true,
+            onDismissRequest = onDismiss,
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                MiuixText(
+                    text = "切换发帖账号",
+                    style = MiuixTheme.textStyles.title4,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                listBody()
+                Spacer(Modifier.height(16.dp))
+                MiuixDialogButtons(
+                    dismissText = "关闭",
+                    confirmText = "确定",
+                    onDismiss = onDismiss,
+                    onConfirm = onDismiss,
+                )
+            }
+        }
+    } else if (show) {
+        ClassicAlertDialog(
+            onDismissRequest = onDismiss,
+            title = "切换发帖账号",
+            confirmText = "关闭",
+            onConfirm = onDismiss,
+            content = { listBody() },
+        )
+    }
 }

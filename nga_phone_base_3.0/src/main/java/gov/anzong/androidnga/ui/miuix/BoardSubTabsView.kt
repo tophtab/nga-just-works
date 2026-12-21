@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.ui.miuix
 
-import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,46 +14,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-
-import androidx.compose.ui.platform.ComposeView
-
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
-
-
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
-import com.justwen.androidnga.ui.compose.theme.AppM3Theme
-import java.util.function.Consumer
-import sp.phone.ui.fragment.BoardSubTabs
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
-
-/** Java entry point for the classic fragment's existing ComposeView header. */
-object BoardSubTabsUi {
-    fun renderClassic(
-        view: ComposeView,
-        tabs: List<BoardSubTabs.Tab>,
-        selectedKey: String,
-        onSelect: Consumer<String>,
-    ) {
-        val snapshot = tabs.toList()
-        view.visibility = if (snapshot.size <= 1) View.GONE else View.VISIBLE
-        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        view.setContent {
-            if (snapshot.size > 1) {
-                // The existing app theme, not the system's separate day/night choice, owns colours.
-                AppM3Theme(darkTheme = false) {
-                    BoardSubTabsBar(snapshot, selectedKey, onSelect::accept)
-                }
-            }
-        }
-    }
-}
+import sp.phone.ui.fragment.BoardSubTabs
 
 /** Stateless navigation chrome: route keys and selection belong to the existing fragment. */
 @Composable

@@ -3,22 +3,16 @@ package gov.anzong.androidnga.ui.post
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.Editable
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextWatcher
-import android.text.style.BackgroundColorSpan
-import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
-import android.text.style.QuoteSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StrikethroughSpan
-import android.text.style.StyleSpan
-import android.text.style.UnderlineSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -28,12 +22,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import coil.imageLoader
 import coil.request.Disposable
 import coil.request.ImageRequest
+import gov.anzong.androidnga.common.util.EmoticonUtils
 import gov.anzong.androidnga.common.util.NgaImageHost
-import java.util.IdentityHashMap
+import sp.phone.common.PhoneConfiguration
 import kotlin.math.roundToInt
 
 /** Anchors inline emoticon bottom to the text baseline independently of line spacing. */
-private class ClassicEmoticonSpan(drawable: Drawable) : ImageSpan(drawable, ALIGN_BASELINE) {
+private class InlineEmoticonSpan(drawable: Drawable) : ImageSpan(drawable, ALIGN_BASELINE) {
     override fun getSize(
         paint: Paint,
         text: CharSequence,
@@ -69,106 +64,42 @@ private class ClassicEmoticonSpan(drawable: Drawable) : ImageSpan(drawable, ALIG
     }
 }
 
-private val CLASSIC_NAMED_COLORS = mapOf(
-    "skyblue" to Color.parseColor("#4DA6FF"),
-    "royalblue" to Color.parseColor("#4169E1"),
-    "blue" to Color.parseColor("#0000FF"),
-    "darkblue" to Color.parseColor("#00008B"),
-    "orange" to Color.parseColor("#FFA500"),
-    "orangered" to Color.parseColor("#FF4500"),
-    "crimson" to Color.parseColor("#DC143C"),
-    "red" to Color.parseColor("#FF0000"),
-    "firebrick" to Color.parseColor("#B22222"),
-    "darkred" to Color.parseColor("#8B0000"),
-    "green" to Color.parseColor("#008000"),
-    "limegreen" to Color.parseColor("#32CD32"),
-    "seagreen" to Color.parseColor("#2E8B57"),
-    "teal" to Color.parseColor("#008080"),
-    "deeppink" to Color.parseColor("#FF1493"),
-    "tomato" to Color.parseColor("#FF6347"),
-    "coral" to Color.parseColor("#FF7F50"),
-    "purple" to Color.parseColor("#800080"),
-    "indigo" to Color.parseColor("#4B0082"),
-    "burlywood" to Color.parseColor("#DEB887"),
-    "sandybrown" to Color.parseColor("#F4A460"),
-    "sienna" to Color.parseColor("#A0522D"),
-    "chocolate" to Color.parseColor("#D2691E"),
-    "silver" to Color.parseColor("#888888"),
-    "gray" to Color.parseColor("#808080"),
-)
-
-private class ClassicFormatSpans {
-    private val spans = IdentityHashMap<ClassicPostBody.Mark, Any>()
-
-    fun apply(editor: AppCompatEditText, body: ClassicPostBody, accentColor: Int) {
-        val text = editor.text ?: return
-        val live = HashSet(body.marks())
-        val it = spans.entries.iterator()
-        while (it.hasNext()) {
-            val entry = it.next()
-            if (entry.key !in live) {
-                text.removeSpan(entry.value)
-                it.remove()
-            }
-        }
-        for (mark in body.marks()) {
-            if (mark.start == mark.end) {
-                spans.remove(mark)?.let { text.removeSpan(it) }
-                continue
-            }
-            val span = spans[mark] ?: createSpan(mark, accentColor)?.also { spans[mark] = it } ?: continue
-            val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            if (text.getSpanStart(span) != mark.start || text.getSpanEnd(span) != mark.end) {
-                text.setSpan(span, mark.start, mark.end, flags)
-            }
-        }
-    }
-
-    fun clear(text: Editable?) {
-        if (text != null) {
-            spans.values.forEach { text.removeSpan(it) }
-        }
-        spans.clear()
-    }
-
-    private fun createSpan(mark: ClassicPostBody.Mark, accentColor: Int): Any? = when (mark.kind) {
-        "b" -> StyleSpan(Typeface.BOLD)
-        "i" -> StyleSpan(Typeface.ITALIC)
-        "u" -> UnderlineSpan()
-        "del" -> StrikethroughSpan()
-        "quote" -> QuoteSpan(accentColor)
-        "collapse" -> BackgroundColorSpan((accentColor and 0x00FFFFFF) or 0x22000000)
-        "url" -> UnderlineSpan()
-        "size" -> {
-            val pct = mark.open.substringAfter('=').removeSuffix("]").removeSuffix("%").toIntOrNull()
-            pct?.let { RelativeSizeSpan((it / 100f).coerceIn(0.5f, 5f)) }
-        }
-        "color" -> {
-            val value = mark.open.substringAfter('=').removeSuffix("]").lowercase()
-            val argb = CLASSIC_NAMED_COLORS[value] ?: runCatching { Color.parseColor(value) }.getOrNull()
-            argb?.let { ForegroundColorSpan(it) }
-        }
-        else -> null
-    }
-}
-
 /**
- * Classic EditText hosting lossless WYSIWYG <-> Source BBCode editing with inline Coil-loaded
- * emoticons and image previews, synced cleanly with Compose [TextFieldValue].
+ * Shared Classic + Miuix EditText hosting lossless WYSIWYG <-> Source BBCode editing with
+ * nested quote cards, localized metadata chips, and incremental Coil-loaded inline media.
  */
-class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) {
+class InlineMediaEditText(
+    context: Context,
+    private val miuixQuoteCards: Boolean = false,
+) : AppCompatEditText(context) {
+
+    private data class BoundMediaSpan(
+        val span: ImageSpan,
+        val source: String,
+        val resource: String,
+    )
+
+    private data class QueuedLoad(
+        val token: InlineMediaToken,
+        val generation: Long,
+    )
+
     private var adjustingSelection = false
     private var syncingFromCompose = false
     private var changingText = false
     private var visualMode = true
+    private var isDark = false
     private var accentColor = Color.parseColor("#128F80")
-    private var bodyModel = ClassicPostBody.parse("")
+    private var bodyModel = PostBody.parse("", hideEmptyMetadata = miuixQuoteCards)
     private var lastSyncedSource: String = ""
+    private var localPreviews: Map<String, String> = emptyMap()
     private var mediaGeneration = 0L
 
-    private val formatSpans = ClassicFormatSpans()
-    private val mediaSpans = ArrayList<ImageSpan>()
-    private val pendingRequests = ArrayList<Disposable>()
+    private val formatSpans = PostFormatSpans(miuixQuoteCards)
+    private val boundSpans = ArrayList<BoundMediaSpan>()
+    private val loadQueue = ArrayDeque<QueuedLoad>()
+    private val activeDisposables = ArrayList<Disposable>()
+    private val pendingTokens = HashSet<String>()
     private var onStateChange: ((TextFieldValue) -> Unit)? = null
     private var onFocused: (() -> Unit)? = null
 
@@ -196,9 +127,7 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
             private var editRemoved = 0
 
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
-                if (!syncingFromCompose) {
-                    changingText = true
-                }
+                if (!syncingFromCompose) changingText = true
                 editStart = start
                 editRemoved = count
             }
@@ -217,7 +146,7 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
                 val source = if (visualMode) bodyModel.source() else s.toString()
                 lastSyncedSource = source
                 if (visualMode) {
-                    formatSpans.apply(this@ClassicInlineMediaEditText, bodyModel, accentColor)
+                    formatSpans.apply(this@InlineMediaEditText, bodyModel, accentColor)
                     decorateInlineMedia()
                 }
                 emitState(source)
@@ -230,14 +159,27 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
         this.onFocused = onFocused
     }
 
-    fun applyColors(textColor: Int, hintColor: Int, accentColor: Int) {
+    fun applyColors(textColor: Int, hintColor: Int, accentColor: Int, isDark: Boolean = false) {
         setTextColor(textColor)
         setHintTextColor(hintColor)
         setLinkTextColor(accentColor)
-        if (this.accentColor != accentColor) {
-            this.accentColor = accentColor
-            if (visualMode) formatSpans.apply(this, bodyModel, accentColor)
+        val themeChanged = this.isDark != isDark
+        val accentChanged = this.accentColor != accentColor
+        this.isDark = isDark
+        this.accentColor = accentColor
+        if (visualMode && (accentChanged || themeChanged)) {
+            formatSpans.apply(this, bodyModel, accentColor)
+            if (themeChanged) {
+                clearMediaSpans()
+                decorateInlineMedia()
+            }
         }
+    }
+
+    fun updateLocalPreviews(previews: Map<String, String>) {
+        if (localPreviews == previews) return
+        localPreviews = previews
+        if (visualMode) decorateInlineMedia()
     }
 
     fun syncState(value: TextFieldValue, isVisual: Boolean, hintText: String) {
@@ -250,19 +192,23 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
         try {
             visualMode = isVisual
             lastSyncedSource = value.text
-            clearMediaSpans()
+            if (modeChanged) clearMediaSpans()
             formatSpans.clear(text)
 
             if (visualMode) {
-                bodyModel = ClassicPostBody.parse(value.text)
+                bodyModel = PostBody.parse(value.text, hideEmptyMetadata = miuixQuoteCards)
                 val displayText = bodyModel.text()
-                setText(displayText)
+                if (text?.toString() != displayText) {
+                    clearMediaSpans()
+                    setText(displayText)
+                }
                 formatSpans.apply(this, bodyModel, accentColor)
                 val selStart = bodyModel.toDisplay(value.selection.start).coerceIn(0, displayText.length)
                 val selEnd = bodyModel.toDisplay(value.selection.end).coerceIn(0, displayText.length)
                 setSelection(selStart, selEnd)
                 decorateInlineMedia()
             } else {
+                clearMediaSpans()
                 setText(value.text)
                 val selStart = value.selection.start.coerceIn(0, value.text.length)
                 val selEnd = value.selection.end.coerceIn(0, value.text.length)
@@ -291,7 +237,7 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         val currentText = text
         if (!adjustingSelection && selStart >= 0 && selEnd >= 0 && currentText != null && visualMode) {
-            val expanded = ClassicInlineMediaSource.expandSelection(selStart, selEnd, displayedRanges(currentText))
+            val expanded = InlineMediaSource.expandSelection(selStart, selEnd, displayedRanges(currentText))
             if (expanded[0] != selStart || expanded[1] != selEnd) {
                 adjustingSelection = true
                 setSelection(expanded[0], expanded[1])
@@ -326,71 +272,161 @@ class ClassicInlineMediaEditText(context: Context) : AppCompatEditText(context) 
 
     private fun decorateInlineMedia() {
         val editable = text ?: return
-        clearMediaSpans()
-        val generation = ++mediaGeneration
         val snapshot = editable.toString()
-        val tokens = ClassicInlineMediaSource.parse(snapshot, NgaImageHost.attachmentsPrefix())
-        if (tokens.isEmpty()) return
+        val tokens = InlineMediaSource.parse(snapshot, NgaImageHost.attachmentsPrefix(), localPreviews)
 
-        val emoticonPx = (textSize * 1.6f).roundToInt().coerceAtLeast(36)
-        val maxImageWidthPx = (width - totalPaddingLeft - totalPaddingRight).takeIf { it > 0 }
-            ?: (resources.displayMetrics.widthPixels - (48 * resources.displayMetrics.density).roundToInt()).coerceAtLeast(240)
-        val maxImageHeightPx = (200 * resources.displayMetrics.density).roundToInt()
-
+        // Retain existing valid ImageSpans in-place without flashing.
+        val tokenByRange = HashMap<Long, InlineMediaToken>(tokens.size)
         for (token in tokens) {
+            tokenByRange[packRange(token.start, token.end)] = token
+        }
+
+        val retainedRanges = HashSet<Long>()
+        val it = boundSpans.iterator()
+        while (it.hasNext()) {
+            val bound = it.next()
+            val start = editable.getSpanStart(bound.span)
+            val end = editable.getSpanEnd(bound.span)
+            val key = if (start >= 0 && end > start) packRange(start, end) else -1L
+            val matched = if (key >= 0L) tokenByRange[key] else null
+            if (matched != null && matched.source == bound.source && matched.resource == bound.resource) {
+                retainedRanges.add(key)
+            } else {
+                editable.removeSpan(bound.span)
+                it.remove()
+            }
+        }
+
+        if (tokens.isEmpty()) return
+        val imageLoadEnabled = PhoneConfiguration.getInstance().isImageLoadEnabled()
+        val generation = mediaGeneration
+        for (token in tokens) {
+            val key = packRange(token.start, token.end)
+            if (key in retainedRanges) continue
+            if (token.isImage && !token.isLocalPreview && !imageLoadEnabled) continue
+            val pendingKey = "${token.start}:${token.end}:${token.resource}"
+            if (pendingTokens.add(pendingKey)) {
+                loadQueue.addLast(QueuedLoad(token, generation))
+            }
+        }
+        pumpLoadQueue()
+    }
+
+    private fun pumpLoadQueue() {
+        while (activeDisposables.size < MAX_CONCURRENT_LOADS && loadQueue.isNotEmpty()) {
+            val next = loadQueue.removeFirst()
+            val token = next.token
+            val pendingKey = "${token.start}:${token.end}:${token.resource}"
+            if (next.generation != mediaGeneration) {
+                pendingTokens.remove(pendingKey)
+                continue
+            }
+            val configuredEmoticonPx = PhoneConfiguration.getInstance().emoticonSize
+            val defaultEmoticonPx = (textSize * 1.6f).roundToInt().coerceAtLeast(36)
+            val emoticonPx = if (!token.isImage && EmoticonUtils.usesConfiguredWidth(token.emoticonAssetPath)) {
+                configuredEmoticonPx.coerceAtLeast(defaultEmoticonPx)
+            } else {
+                defaultEmoticonPx
+            }
+            val maxImageWidthPx = (width - totalPaddingLeft - totalPaddingRight).takeIf { it > 0 }
+                ?: (resources.displayMetrics.widthPixels - (48 * resources.displayMetrics.density).roundToInt()).coerceAtLeast(240)
+            val maxImageHeightPx = (200 * resources.displayMetrics.density).roundToInt()
+
+            var disposableRef: Disposable? = null
+            val finish: () -> Unit = {
+                disposableRef?.let { activeDisposables.remove(it) }
+                pendingTokens.remove(pendingKey)
+                pumpLoadQueue()
+            }
+
             val request = ImageRequest.Builder(context)
                 .data(token.resource)
                 .apply {
                     if (!token.isImage) size(emoticonPx, emoticonPx)
                     else size(maxImageWidthPx, maxImageHeightPx)
                 }
-                .target { drawable ->
-                    if (generation != mediaGeneration) return@target
-                    val current = text ?: return@target
-                    if (token.end > current.length || current.subSequence(token.start, token.end).toString() != token.source) {
-                        return@target
-                    }
-                    val targetDrawable = drawable.mutate()
-                    val iw = targetDrawable.intrinsicWidth.coerceAtLeast(1)
-                    val ih = targetDrawable.intrinsicHeight.coerceAtLeast(1)
-                    if (!token.isImage) {
-                        val h = emoticonPx
-                        val w = (iw.toFloat() / ih * h).roundToInt().coerceAtLeast(1)
-                        targetDrawable.setBounds(0, 0, w, h)
-                    } else {
-                        val scale = minOf(maxImageWidthPx.toFloat() / iw, maxImageHeightPx.toFloat() / ih, 1f)
-                        targetDrawable.setBounds(0, 0, (iw * scale).roundToInt().coerceAtLeast(1), (ih * scale).roundToInt().coerceAtLeast(1))
-                    }
-                    val span: ImageSpan = if (!token.isImage) ClassicEmoticonSpan(targetDrawable) else ImageSpan(targetDrawable, ImageSpan.ALIGN_BOTTOM)
-                    mediaSpans.add(span)
-                    current.setSpan(span, token.start, token.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    invalidate()
-                }
+                .target(
+                    onSuccess = { drawable ->
+                        if (next.generation == mediaGeneration) {
+                            attachLoadedDrawable(token, drawable, emoticonPx, maxImageWidthPx, maxImageHeightPx)
+                        }
+                        finish()
+                    },
+                    onError = { finish() },
+                )
                 .build()
-            pendingRequests.add(context.imageLoader.enqueue(request))
+            val disposable = context.imageLoader.enqueue(request)
+            disposableRef = disposable
+            activeDisposables.add(disposable)
         }
+    }
+
+    private fun attachLoadedDrawable(
+        token: InlineMediaToken,
+        drawable: Drawable,
+        emoticonPx: Int,
+        maxImageWidthPx: Int,
+        maxImageHeightPx: Int,
+    ) {
+        val current = text ?: return
+        if (token.end > current.length || current.subSequence(token.start, token.end).toString() != token.source) {
+            return
+        }
+        val targetDrawable = drawable.mutate()
+        val iw = targetDrawable.intrinsicWidth.coerceAtLeast(1)
+        val ih = targetDrawable.intrinsicHeight.coerceAtLeast(1)
+        if (!token.isImage) {
+            val h = emoticonPx
+            val w = (iw.toFloat() / ih * h).roundToInt().coerceAtLeast(1)
+            targetDrawable.setBounds(0, 0, w, h)
+            if (isDark && EmoticonUtils.usesConfiguredWidth(token.emoticonAssetPath)) {
+                targetDrawable.colorFilter = DARK_EMOTICON_INVERT
+            }
+        } else {
+            val scale = minOf(maxImageWidthPx.toFloat() / iw, maxImageHeightPx.toFloat() / ih, 1f)
+            targetDrawable.setBounds(0, 0, (iw * scale).roundToInt().coerceAtLeast(1), (ih * scale).roundToInt().coerceAtLeast(1))
+        }
+        val span: ImageSpan = if (!token.isImage) InlineEmoticonSpan(targetDrawable) else ImageSpan(targetDrawable, ImageSpan.ALIGN_BOTTOM)
+        boundSpans.add(BoundMediaSpan(span, token.source, token.resource))
+        current.setSpan(span, token.start, token.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        invalidate()
     }
 
     private fun clearMediaSpans() {
         mediaGeneration++
-        pendingRequests.forEach { it.dispose() }
-        pendingRequests.clear()
+        loadQueue.clear()
+        pendingTokens.clear()
+        activeDisposables.forEach { it.dispose() }
+        activeDisposables.clear()
         val editable = text
         if (editable != null) {
-            mediaSpans.forEach { editable.removeSpan(it) }
+            boundSpans.forEach { editable.removeSpan(it.span) }
         }
-        mediaSpans.clear()
+        boundSpans.clear()
     }
 
     private class MediaEditable(source: CharSequence) : SpannableStringBuilder(source) {
         override fun replace(start: Int, end: Int, tb: CharSequence, tbstart: Int, tbend: Int): SpannableStringBuilder {
-            val expanded = ClassicInlineMediaSource.expandSelection(start, end, displayedRanges(this))
+            val expanded = InlineMediaSource.expandSelection(start, end, displayedRanges(this))
             return super.replace(expanded[0], expanded[1], tb, tbstart, tbend)
         }
     }
 
     companion object {
-        private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "collapse", "color", "size")
+        private const val MAX_CONCURRENT_LOADS = 2
+        private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "collapse", "color", "size", "url")
+        private val DARK_EMOTICON_INVERT = ColorMatrixColorFilter(
+            ColorMatrix(
+                floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f,
+                    0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+
+        private fun packRange(start: Int, end: Int): Long = (start.toLong() shl 32) or (end.toLong() and 0xFFFFFFFFL)
 
         private fun displayedRanges(spanned: Spanned): List<IntRange> =
             spanned.getSpans(0, spanned.length, ImageSpan::class.java)

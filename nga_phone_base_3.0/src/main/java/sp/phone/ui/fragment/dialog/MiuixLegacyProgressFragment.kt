@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.DialogFragment
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 
 /** Presentation-only base for ActivityUtils' existing spinner / horizontal fragment classes. */
@@ -74,11 +74,12 @@ abstract class MiuixLegacyProgressFragment : DialogFragment() {
         val horizontal = isHorizontalProgress()
         return ClassicComposeDialogHost.createDialog(this) {
             ClassicM3DialogCard(title = title) {
+                val primaryTextColor = LocalClassicColors.current.textPrimary
                 if (!content.isNullOrBlank()) {
                     Text(
                         text = content,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AlertDialogDefaults.textContentColor,
+                        color = primaryTextColor,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
@@ -91,7 +92,7 @@ abstract class MiuixLegacyProgressFragment : DialogFragment() {
                     Text(
                         text = stringResource(R.string.miuix_remaining_progress, progress),
                         style = MaterialTheme.typography.bodySmall,
-                        color = AlertDialogDefaults.textContentColor,
+                        color = primaryTextColor,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 } else {
@@ -107,7 +108,7 @@ abstract class MiuixLegacyProgressFragment : DialogFragment() {
                         Text(
                             text = stringResource(R.string.miuix_remaining_loading),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = AlertDialogDefaults.textContentColor,
+                            color = primaryTextColor,
                         )
                     }
                 }

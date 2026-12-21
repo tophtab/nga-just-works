@@ -4,11 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,24 +14,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,10 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -56,13 +48,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import gov.anzong.androidnga.R
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-private enum class ActiveFormatDialog { None, At, Collapse, Url, Roll }
+import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Immutable
 internal data class PostPanelColors(
@@ -83,7 +78,7 @@ internal fun rememberPostPanelColors(isMiuixStyle: Boolean): PostPanelColors = i
     val s = MiuixTheme.colorScheme
     PostPanelColors(
         panelBg = s.surface,
-        chipBg = s.secondaryContainer,
+        chipBg = s.surfaceContainer,
         chipBorder = s.onSurfaceVariantSummary.copy(alpha = 0.2f),
         selectedRowBg = s.secondaryContainer,
         onSurface = s.onSurface,
@@ -140,45 +135,7 @@ internal fun PostActionChip(
     }
 }
 
-private data class BasicStyleAction(
-    val label: String,
-    val openTag: String,
-    val closeTag: String,
-    val fontWeight: FontWeight = FontWeight.Normal,
-    val fontStyle: FontStyle = FontStyle.Normal,
-    val textDecoration: TextDecoration? = null,
-    val transform: (TextFieldValue) -> TextFieldValue,
-)
-
-private val BASIC_STYLE_ACTIONS = listOf(
-    BasicStyleAction("加粗", "[b]", "[/b]", fontWeight = FontWeight.Bold, transform = BbCodeFormatInserter::bold),
-    BasicStyleAction("斜体", "[i]", "[/i]", fontStyle = FontStyle.Italic, transform = BbCodeFormatInserter::italic),
-    BasicStyleAction("下划线", "[u]", "[/u]", textDecoration = TextDecoration.Underline, transform = BbCodeFormatInserter::underline),
-    BasicStyleAction("删除线", "[del]", "[/del]", textDecoration = TextDecoration.LineThrough, transform = BbCodeFormatInserter::delete),
-    BasicStyleAction("引用", "[quote]", "[/quote]", transform = BbCodeFormatInserter::quote),
-    BasicStyleAction("标题", "[h]", "[/h]", fontWeight = FontWeight.SemiBold, transform = BbCodeFormatInserter::heading),
-    BasicStyleAction("代码", "[code]", "[/code]", transform = BbCodeFormatInserter::code),
-    BasicStyleAction("隐藏", "[crypt]", "[/crypt]", transform = { BbCodeFormatInserter.wrapSelection(it, "[crypt]", "[/crypt]") }),
-)
-
-private val FORMAT_COLOR_SWATCHES = listOf(
-    Triple("red", "红色", Color(0xFFD32F2F)),
-    Triple("crimson", "深红", Color(0xFFDC143C)),
-    Triple("tomato", "番茄红", Color(0xFFFF6347)),
-    Triple("orange", "橙色", Color(0xFFFF8C00)),
-    Triple("green", "绿色", Color(0xFF2E7D32)),
-    Triple("teal", "青色", Color(0xFF008080)),
-    Triple("blue", "蓝色", Color(0xFF1565C0)),
-    Triple("royalblue", "宝蓝", Color(0xFF4169E1)),
-    Triple("purple", "紫色", Color(0xFF800080)),
-    Triple("gray", "灰色", Color(0xFF808080)),
-    Triple("silver", "银灰", Color(0xFFC0C0C0)),
-    Triple("chocolate", "巧克力", Color(0xFFD2691E)),
-    Triple("sienna", "赭色", Color(0xFFA0522D)),
-    Triple("deeppink", "深粉", Color(0xFFFF1493)),
-)
-
-private val CLASSIC_COLOR_VALUES = listOf(
+private val FORMAT_COLOR_VALUES = listOf(
     "" to Color.Unspecified,
     "skyblue" to Color(0xFF87CEEB),
     "royalblue" to Color(0xFF4169E1),
@@ -206,21 +163,41 @@ private val CLASSIC_COLOR_VALUES = listOf(
     "silver" to Color(0xFFC0C0C0),
 )
 
-private val CLASSIC_SIZE_PERCENTS = listOf(100, 110, 120, 130, 150, 200, 250, 300, 400, 500)
-private val ALIGN_ACTIONS = listOf("左对齐" to "left", "居中" to "center", "右对齐" to "right")
-private val FONT_SIZE_PERCENTS = listOf(80, 100, 120, 150, 200)
+private val FORMAT_SIZE_PERCENTS = listOf(100, 110, 120, 130, 150, 200, 250, 300, 400, 500)
 private val HOLO_BLUE_BRIGHT = Color(0xFF00DDFF)
+
+private data class FormatButtonSpec(
+    @DrawableRes val iconRes: Int,
+    val labelRes: Int,
+    val openTag: String,
+    val closeTag: String,
+    val fontWeight: FontWeight = FontWeight.Normal,
+    val fontStyle: FontStyle = FontStyle.Normal,
+    val textDecoration: TextDecoration? = null,
+    val fallback: (TextFieldValue) -> TextFieldValue,
+)
+
+private val FORMAT_ROW_1 = listOf(
+    FormatButtonSpec(R.drawable.ic_at_black, R.string.atsomeone, "[@", "]", fallback = { BbCodeFormatInserter.wrapSelection(it, "[@", "]") }),
+    FormatButtonSpec(R.drawable.ic_format_quote_black, R.string.quoteadd, "[quote]", "[/quote]", fallback = BbCodeFormatInserter::quote),
+    FormatButtonSpec(R.drawable.ic_link_black, R.string.urladd, "[url]", "[/url]", fallback = { BbCodeFormatInserter.wrapSelection(it, "[url]", "[/url]") }),
+    FormatButtonSpec(R.drawable.ic_format_bold_black, R.string.bold, "[b]", "[/b]", fontWeight = FontWeight.Bold, fallback = BbCodeFormatInserter::bold),
+)
+
+private val FORMAT_ROW_2 = listOf(
+    FormatButtonSpec(R.drawable.ic_format_italic_black, R.string.italic, "[i]", "[/i]", fontStyle = FontStyle.Italic, fallback = BbCodeFormatInserter::italic),
+    FormatButtonSpec(R.drawable.ic_format_underlined_black, R.string.underline, "[u]", "[/u]", textDecoration = TextDecoration.Underline, fallback = BbCodeFormatInserter::underline),
+    FormatButtonSpec(R.drawable.ic_format_strike_through_black, R.string.delline, "[del]", "[/del]", textDecoration = TextDecoration.LineThrough, fallback = BbCodeFormatInserter::delete),
+    FormatButtonSpec(R.drawable.ic_format_collapse_black, R.string.collapse, "[collapse]", "[/collapse]", fallback = { BbCodeFormatInserter.wrapSelection(it, "[collapse]", "[/collapse]") }),
+)
 
 @Composable
 fun PostFormatPanel(
     isMiuixStyle: Boolean,
     onTransform: ((TextFieldValue) -> TextFieldValue) -> Unit,
-    onInsertSnippet: (String) -> Unit,
     modifier: Modifier = Modifier,
     onFormatTags: ((open: String, close: String) -> Boolean)? = null,
 ) {
-    val colors = rememberPostPanelColors(isMiuixStyle)
-    var activeDialog by remember { mutableStateOf(ActiveFormatDialog.None) }
     val applyWrap: (String, String, (TextFieldValue) -> TextFieldValue) -> Unit = { open, close, fallback ->
         if (onFormatTags?.invoke(open, close) != true) {
             onTransform(fallback)
@@ -228,82 +205,264 @@ fun PostFormatPanel(
     }
 
     if (isMiuixStyle) {
-        MiuixPostFormatPanelContent(
-            colors = colors,
-            applyWrap = applyWrap,
-            onTransform = onTransform,
-            onInsertSnippet = onInsertSnippet,
-            onOpenDialog = { activeDialog = it },
-            modifier = modifier,
-        )
+        MiuixPostFormatPanelContent(applyWrap = applyWrap, modifier = modifier)
     } else {
-        ClassicPostFormatPanelContent(
-            applyWrap = applyWrap,
-            onOpenDialog = { activeDialog = it },
-            modifier = modifier,
-        )
+        ClassicPostFormatPanelContent(applyWrap = applyWrap, modifier = modifier)
     }
+}
 
-    val close = { activeDialog = ActiveFormatDialog.None }
-    when (activeDialog) {
-        ActiveFormatDialog.None -> Unit
-        ActiveFormatDialog.At -> {
-            var username by remember { mutableStateOf("") }
-            FormatInsertDialog(stringResource(R.string.atsomeone), isMiuixStyle, colors, close, {
-                close()
-                val trimmed = username.trim()
-                if (trimmed.isNotEmpty()) {
-                    onInsertSnippet("[@$trimmed]")
+@Composable
+private fun MiuixPostFormatPanelContent(
+    applyWrap: (String, String, (TextFieldValue) -> TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val sizeLabels = stringArrayResource(R.array.fontsizechoose).take(FORMAT_SIZE_PERCENTS.size)
+    val colorLabels = stringArrayResource(R.array.colorchoose)
+    var selectedSizeIndex by remember { mutableIntStateOf(0) }
+    var selectedColorIndex by remember { mutableIntStateOf(0) }
+    var showSizePopup by remember { mutableStateOf(false) }
+    var showColorPopup by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(scheme.surface),
+    ) {
+        HorizontalDivider(thickness = 0.5.dp, color = scheme.onSurfaceVariantSummary.copy(alpha = 0.16f))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FORMAT_ROW_1.forEach { spec ->
+                    MiuixFormatCardButton(
+                        iconRes = spec.iconRes,
+                        label = stringResource(spec.labelRes),
+                        fontWeight = spec.fontWeight,
+                        fontStyle = spec.fontStyle,
+                        textDecoration = spec.textDecoration,
+                        modifier = Modifier.weight(1f),
+                        onClick = { applyWrap(spec.openTag, spec.closeTag, spec.fallback) },
+                    )
                 }
-            }) {
-                FormatDialogField(username, { username = it }, "用户名", null, colors)
             }
-        }
-        ActiveFormatDialog.Collapse -> {
-            var title by remember { mutableStateOf("") }
-            FormatInsertDialog("插入折叠", isMiuixStyle, colors, close, {
-                close()
-                val trimmed = title.trim()
-                val openTag = if (trimmed.isEmpty()) "[collapse]" else "[collapse=$trimmed]"
-                applyWrap(openTag, "[/collapse]") { BbCodeFormatInserter.collapse(it, title.ifBlank { null }) }
-            }) {
-                FormatDialogField(title, { title = it }, "折叠标题（可选）", null, colors)
-            }
-        }
-        ActiveFormatDialog.Url -> {
-            var href by remember { mutableStateOf("") }
-            var label by remember { mutableStateOf("") }
-            FormatInsertDialog("插入链接", isMiuixStyle, colors, close, {
-                close()
-                onTransform { BbCodeFormatInserter.url(it, href, label.ifBlank { null }) }
-            }) {
-                Column(Modifier.fillMaxWidth()) {
-                    FormatDialogField(href, { href = it }, "链接地址", "https://...", colors)
-                    Spacer(Modifier.height(10.dp))
-                    FormatDialogField(label, { label = it }, "显示文字（可选）", null, colors)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FORMAT_ROW_2.forEach { spec ->
+                    MiuixFormatCardButton(
+                        iconRes = spec.iconRes,
+                        label = stringResource(spec.labelRes),
+                        fontWeight = spec.fontWeight,
+                        fontStyle = spec.fontStyle,
+                        textDecoration = spec.textDecoration,
+                        modifier = Modifier.weight(1f),
+                        onClick = { applyWrap(spec.openTag, spec.closeTag, spec.fallback) },
+                    )
                 }
             }
-        }
-        ActiveFormatDialog.Roll -> {
-            var expression by remember { mutableStateOf("1d100") }
-            FormatInsertDialog("插入骰子", isMiuixStyle, colors, close, {
-                close()
-                onTransform { BbCodeFormatInserter.roll(it, expression.ifBlank { "1d100" }) }
-            }) {
-                FormatDialogField(expression, { expression = it }, "骰子表达式", "1d100", colors)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 10-item Miuix WindowListPopup size picker (100%..500%)
+                Box(Modifier.weight(1f)) {
+                    MiuixPickerButton(
+                        iconRes = R.drawable.ic_format_size_black,
+                        prefix = stringResource(R.string.fontsize),
+                        value = sizeLabels.getOrElse(selectedSizeIndex) { "100%" },
+                        swatchColor = Color.Unspecified,
+                        onClick = { showSizePopup = true },
+                    )
+                    WindowListPopup(
+                        show = showSizePopup,
+                        popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
+                        alignment = PopupPositionProvider.Align.BottomStart,
+                        onDismissRequest = { showSizePopup = false },
+                    ) {
+                        val dismiss = LocalDismissState.current
+                        ListPopupColumn {
+                            sizeLabels.forEachIndexed { idx, label ->
+                                key("size_$idx") {
+                                    DropdownImpl(
+                                        text = if (idx == 0) "默认 ($label)" else label,
+                                        optionSize = sizeLabels.size,
+                                        isSelected = idx == selectedSizeIndex,
+                                        index = idx,
+                                        onSelectedIndexChange = {
+                                            selectedSizeIndex = idx
+                                            dismiss?.invoke()
+                                            val pct = FORMAT_SIZE_PERCENTS[idx]
+                                            if (pct != 100) {
+                                                applyWrap("[size=$pct%]", "[/size]") { BbCodeFormatInserter.size(it, pct) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                // 25-item Miuix WindowListPopup color picker (default + 24 NGA colors with swatches)
+                Box(Modifier.weight(1f)) {
+                    val currentPair = FORMAT_COLOR_VALUES.getOrElse(selectedColorIndex) { "" to Color.Unspecified }
+                    MiuixPickerButton(
+                        iconRes = R.drawable.ic_format_color_text_black,
+                        prefix = stringResource(R.string.fontcolor),
+                        value = colorLabels.getOrElse(selectedColorIndex) { "默认" },
+                        swatchColor = currentPair.second,
+                        onClick = { showColorPopup = true },
+                    )
+                    WindowListPopup(
+                        show = showColorPopup,
+                        popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
+                        alignment = PopupPositionProvider.Align.BottomEnd,
+                        onDismissRequest = { showColorPopup = false },
+                    ) {
+                        val dismiss = LocalDismissState.current
+                        ListPopupColumn {
+                            colorLabels.forEachIndexed { idx, label ->
+                                val pair = FORMAT_COLOR_VALUES.getOrElse(idx) { "" to Color.Unspecified }
+                                key("color_$idx") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedColorIndex = idx
+                                                dismiss?.invoke()
+                                                if (pair.first.isNotEmpty()) {
+                                                    applyWrap("[color=${pair.first}]", "[/color]") {
+                                                        BbCodeFormatInserter.color(it, pair.first)
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(if (pair.second != Color.Unspecified) pair.second else scheme.onSurface)
+                                                .border(0.5.dp, scheme.onSurfaceVariantSummary.copy(alpha = 0.3f), CircleShape),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = label,
+                                            color = if (idx == selectedColorIndex) scheme.primary else scheme.onSurface,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (idx == selectedColorIndex) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
+private fun MiuixFormatCardButton(
+    @DrawableRes iconRes: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.Normal,
+    fontStyle: FontStyle = FontStyle.Normal,
+    textDecoration: TextDecoration? = null,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(scheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = scheme.onSurface,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            color = scheme.onSurface,
+            fontSize = 12.sp,
+            fontWeight = fontWeight,
+            fontStyle = fontStyle,
+            textDecoration = textDecoration,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MiuixPickerButton(
+    @DrawableRes iconRes: Int,
+    prefix: String,
+    value: String,
+    swatchColor: Color,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(scheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = prefix,
+            tint = scheme.onSurface,
+            modifier = Modifier.size(18.dp),
+        )
+        if (swatchColor != Color.Unspecified) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(0.5.dp, scheme.onSurfaceVariantSummary.copy(alpha = 0.3f), CircleShape),
+            )
+        }
+        Text(
+            text = "$prefix: $value",
+            color = scheme.onSurface,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
 private fun ClassicPostFormatPanelContent(
     applyWrap: (String, String, (TextFieldValue) -> TextFieldValue) -> Unit,
-    onOpenDialog: (ActiveFormatDialog) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val classic = LocalClassicColors.current
-    val sizeLabels = stringArrayResource(R.array.fontsizechoose)
+    val sizeLabels = stringArrayResource(R.array.fontsizechoose).take(FORMAT_SIZE_PERCENTS.size)
     val colorLabels = stringArrayResource(R.array.colorchoose)
     var selectedSizeIndex by remember { mutableIntStateOf(0) }
     var selectedColorIndex by remember { mutableIntStateOf(0) }
@@ -311,18 +470,14 @@ private fun ClassicPostFormatPanelContent(
     var colorMenuExpanded by remember { mutableStateOf(false) }
 
     val applySelectedSize: (Int) -> Unit = { index ->
-        if (index in CLASSIC_SIZE_PERCENTS.indices) {
-            val pct = CLASSIC_SIZE_PERCENTS[index]
-            if (pct != 100) {
-                applyWrap("[size=$pct%]", "[/size]") { BbCodeFormatInserter.size(it, pct) }
-            }
-        } else if (index == sizeLabels.lastIndex) {
-            applyWrap("[h]", "[/h]", BbCodeFormatInserter::heading)
+        val pct = FORMAT_SIZE_PERCENTS.getOrNull(index)
+        if (pct != null && pct != 100) {
+            applyWrap("[size=$pct%]", "[/size]") { BbCodeFormatInserter.size(it, pct) }
         }
     }
 
     val applySelectedColor: (Int) -> Unit = { index ->
-        val name = CLASSIC_COLOR_VALUES.getOrNull(index)?.first.orEmpty()
+        val name = FORMAT_COLOR_VALUES.getOrNull(index)?.first.orEmpty()
         if (name.isNotEmpty()) {
             applyWrap("[color=$name]", "[/color]") { BbCodeFormatInserter.color(it, name) }
         }
@@ -331,7 +486,6 @@ private fun ClassicPostFormatPanelContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(260.dp)
             .background(classic.windowBackground),
     ) {
         ClassicDivider()
@@ -344,67 +498,33 @@ private fun ClassicPostFormatPanelContent(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(Modifier.fillMaxWidth()) {
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_at_black,
-                    label = stringResource(R.string.atsomeone),
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenDialog(ActiveFormatDialog.At) },
-                )
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_format_quote_black,
-                    label = stringResource(R.string.quoteadd),
-                    modifier = Modifier.weight(1f),
-                    onClick = { applyWrap("[quote]", "[/quote]", BbCodeFormatInserter::quote) },
-                )
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_link_black,
-                    label = stringResource(R.string.urladd),
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenDialog(ActiveFormatDialog.Url) },
-                )
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_format_bold_black,
-                    label = stringResource(R.string.bold),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                    onClick = { applyWrap("[b]", "[/b]", BbCodeFormatInserter::bold) },
-                )
+                FORMAT_ROW_1.forEach { spec ->
+                    ClassicFormatGridButton(
+                        iconRes = spec.iconRes,
+                        label = stringResource(spec.labelRes),
+                        fontWeight = spec.fontWeight,
+                        fontStyle = spec.fontStyle,
+                        textDecoration = spec.textDecoration,
+                        modifier = Modifier.weight(1f),
+                        onClick = { applyWrap(spec.openTag, spec.closeTag, spec.fallback) },
+                    )
+                }
             }
-
             Row(Modifier.fillMaxWidth()) {
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_format_italic_black,
-                    label = stringResource(R.string.italic),
-                    fontStyle = FontStyle.Italic,
-                    modifier = Modifier.weight(1f),
-                    onClick = { applyWrap("[i]", "[/i]", BbCodeFormatInserter::italic) },
-                )
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_format_underlined_black,
-                    label = stringResource(R.string.underline),
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.weight(1f),
-                    onClick = { applyWrap("[u]", "[/u]", BbCodeFormatInserter::underline) },
-                )
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_format_strike_through_black,
-                    label = stringResource(R.string.delline),
-                    textDecoration = TextDecoration.LineThrough,
-                    modifier = Modifier.weight(1f),
-                    onClick = { applyWrap("[del]", "[/del]", BbCodeFormatInserter::delete) },
-                )
-                ClassicFormatGridButton(
-                    iconRes = R.drawable.ic_format_collapse_black,
-                    label = stringResource(R.string.collapse),
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenDialog(ActiveFormatDialog.Collapse) },
-                )
+                FORMAT_ROW_2.forEach { spec ->
+                    ClassicFormatGridButton(
+                        iconRes = spec.iconRes,
+                        label = stringResource(spec.labelRes),
+                        fontWeight = spec.fontWeight,
+                        fontStyle = spec.fontStyle,
+                        textDecoration = spec.textDecoration,
+                        modifier = Modifier.weight(1f),
+                        onClick = { applyWrap(spec.openTag, spec.closeTag, spec.fallback) },
+                    )
+                }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -412,13 +532,9 @@ private fun ClassicPostFormatPanelContent(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.fontsize),
-                        color = classic.textPrimary,
-                        fontSize = 14.sp,
-                    )
+                    Text(stringResource(R.string.fontsize), color = classic.textPrimary, fontSize = 14.sp)
                 }
-                Box(modifier = Modifier.weight(2f)) {
+                Box(Modifier.weight(2f)) {
                     ClassicSpinnerAnchor(
                         label = sizeLabels.getOrElse(selectedSizeIndex) { "100%" },
                         textColor = classic.textPrimary,
@@ -446,12 +562,9 @@ private fun ClassicPostFormatPanelContent(
                 Spacer(Modifier.weight(1f))
             }
 
-            val currentColorPair = CLASSIC_COLOR_VALUES.getOrElse(selectedColorIndex) { "" to Color.Unspecified }
+            val currentColorPair = FORMAT_COLOR_VALUES.getOrElse(selectedColorIndex) { "" to Color.Unspecified }
             val colorLabelTint = if (currentColorPair.second != Color.Unspecified) currentColorPair.second else HOLO_BLUE_BRIGHT
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -459,13 +572,9 @@ private fun ClassicPostFormatPanelContent(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.fontcolor),
-                        color = colorLabelTint,
-                        fontSize = 14.sp,
-                    )
+                    Text(stringResource(R.string.fontcolor), color = colorLabelTint, fontSize = 14.sp)
                 }
-                Box(modifier = Modifier.weight(2f)) {
+                Box(Modifier.weight(2f)) {
                     ClassicSpinnerAnchor(
                         label = colorLabels.getOrElse(selectedColorIndex) { "默认 (纯黑色)" },
                         textColor = if (currentColorPair.second != Color.Unspecified) currentColorPair.second else classic.textPrimary,
@@ -479,7 +588,7 @@ private fun ClassicPostFormatPanelContent(
                         modifier = Modifier.heightIn(max = 280.dp),
                     ) {
                         colorLabels.forEachIndexed { idx, label ->
-                            val swatch = CLASSIC_COLOR_VALUES.getOrNull(idx)?.second ?: Color.Unspecified
+                            val swatch = FORMAT_COLOR_VALUES.getOrNull(idx)?.second ?: Color.Unspecified
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -576,153 +685,4 @@ private fun ClassicSpinnerAnchor(
         Spacer(Modifier.height(2.dp))
         ClassicDivider()
     }
-}
-
-@Composable
-private fun MiuixPostFormatPanelContent(
-    colors: PostPanelColors,
-    applyWrap: (String, String, (TextFieldValue) -> TextFieldValue) -> Unit,
-    onTransform: ((TextFieldValue) -> TextFieldValue) -> Unit,
-    onInsertSnippet: (String) -> Unit,
-    onOpenDialog: (ActiveFormatDialog) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth().height(248.dp).background(colors.panelBg)) {
-        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SectionLabel("基础样式", colors.secondaryText)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BASIC_STYLE_ACTIONS.forEach { action ->
-                    PostActionChip(
-                        label = action.label,
-                        colors = colors,
-                        fontWeight = action.fontWeight,
-                        fontStyle = action.fontStyle,
-                        textDecoration = action.textDecoration,
-                        onClick = { applyWrap(action.openTag, action.closeTag, action.transform) },
-                    )
-                }
-            }
-
-            SectionLabel("插入与排版", colors.secondaryText)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PostActionChip("折叠", colors) { onOpenDialog(ActiveFormatDialog.Collapse) }
-                PostActionChip("链接", colors) { onOpenDialog(ActiveFormatDialog.Url) }
-                PostActionChip("骰子", colors) { onOpenDialog(ActiveFormatDialog.Roll) }
-                PostActionChip("分隔线", colors) { onInsertSnippet("[hr]") }
-                ALIGN_ACTIONS.forEach { (label, align) ->
-                    PostActionChip(label, colors) { onTransform { BbCodeFormatInserter.align(it, align) } }
-                }
-            }
-
-            SectionLabel("文字颜色", colors.secondaryText)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FORMAT_COLOR_SWATCHES.forEach { (name, label, swatchColor) ->
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(swatchColor)
-                            .border(1.dp, colors.chipBorder, CircleShape)
-                            .semantics { role = Role.Button; contentDescription = label }
-                            .clickable { applyWrap("[color=$name]", "[/color]") { BbCodeFormatInserter.color(it, name) } },
-                    )
-                }
-            }
-
-            SectionLabel("字号", colors.secondaryText)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FONT_SIZE_PERCENTS.forEach { percent ->
-                    PostActionChip("$percent%", colors) {
-                        applyWrap("[size=$percent%]", "[/size]") { BbCodeFormatInserter.size(it, percent) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String, color: Color) {
-    Text(text = text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-}
-
-@Composable
-private fun FormatInsertDialog(
-    title: String,
-    isMiuixStyle: Boolean,
-    colors: PostPanelColors,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-    body: @Composable () -> Unit,
-) {
-    if (isMiuixStyle) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = colors.dialogBg,
-            titleContentColor = colors.onSurface,
-            textContentColor = colors.onSurface,
-            title = { Text(title) },
-            text = body,
-            confirmButton = { TextButton(onClick = onConfirm) { Text("插入", color = colors.primary) } },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = colors.secondaryText) } },
-        )
-    } else {
-        ClassicAlertDialog(
-            onDismissRequest = onDismiss,
-            title = title,
-            confirmText = "插入",
-            onConfirm = onConfirm,
-            dismissText = "取消",
-            onDismiss = onDismiss,
-            content = { body() },
-        )
-    }
-}
-
-@Composable
-private fun FormatDialogField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    placeholder: String?,
-    colors: PostPanelColors,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = placeholder?.let { p -> { Text(p, color = colors.secondaryText) } },
-        singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = colors.onSurface,
-            unfocusedTextColor = colors.onSurface,
-            focusedBorderColor = colors.primary,
-            unfocusedBorderColor = colors.chipBorder,
-            focusedLabelColor = colors.primary,
-            unfocusedLabelColor = colors.secondaryText,
-            cursorColor = colors.primary,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }

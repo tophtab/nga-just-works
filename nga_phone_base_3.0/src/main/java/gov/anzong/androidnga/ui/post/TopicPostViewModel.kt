@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -63,9 +64,13 @@ class TopicPostViewModel(
     private val repository: TopicPostRepository = DefaultTopicPostRepository(),
     private val externalScope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val savedStateHandle: SavedStateHandle? = null,
 ) : ViewModel() {
 
-    constructor() : this(DefaultTopicPostRepository())
+    constructor(savedStateHandle: SavedStateHandle) : this(
+        repository = DefaultTopicPostRepository(),
+        savedStateHandle = savedStateHandle,
+    )
 
     private data class InitKey(
         val action: String?,
@@ -73,7 +78,9 @@ class TopicPostViewModel(
         val tid: String?,
         val pid: String?,
         val stid: String?,
-    )
+    ) {
+        fun token(): String = "${action.orEmpty()}|$fid|${tid.orEmpty()}|${pid.orEmpty()}|${stid.orEmpty()}"
+    }
 
     private val coroutineScope: CoroutineScope
         get() = externalScope ?: viewModelScope
@@ -104,20 +111,35 @@ class TopicPostViewModel(
             pid = param.postPid,
             stid = param.stid,
         )
-        if (!force && initializedKey == key) {
-            return
-        }
+        if (!force && initializedKey == key) return
         initializedKey = key
         loadCategoriesJob?.cancel()
 
         val resolvedAction = param.postAction?.takeIf { it.isNotBlank() } ?: ACTION_NEW
-        val resolvedTitle = initialTitle.ifEmpty { param.postSubject.orEmpty() }
-        val resolvedBody = initialBody.ifEmpty { param.postContent.orEmpty() }
-        val safeAccountIndex = if (accounts.isEmpty()) {
-            0
+        val restored = !force && savedStateHandle?.get<String>(KEY_DRAFT_TOKEN) == key.token()
+        val resolvedTitle = if (restored) {
+            savedStateHandle?.get<String>(KEY_DRAFT_TITLE) ?: initialTitle.ifEmpty { param.postSubject.orEmpty() }
         } else {
-            selectedAccountIndex.coerceIn(0, accounts.lastIndex)
+            initialTitle.ifEmpty { param.postSubject.orEmpty() }
         }
+        val resolvedBody = if (restored) {
+            savedStateHandle?.get<String>(KEY_DRAFT_BODY) ?: initialBody.ifEmpty { param.postContent.orEmpty() }
+        } else {
+            initialBody.ifEmpty { param.postContent.orEmpty() }
+        }
+        val selStart = if (restored) {
+            (savedStateHandle?.get<Int>(KEY_DRAFT_SEL_START) ?: resolvedBody.length).coerceIn(0, resolvedBody.length)
+        } else {
+            resolvedBody.length
+        }
+        val selEnd = if (restored) {
+            (savedStateHandle?.get<Int>(KEY_DRAFT_SEL_END) ?: selStart).coerceIn(0, resolvedBody.length)
+        } else {
+            resolvedBody.length
+        }
+        val resolvedAnonymous = if (restored) savedStateHandle?.get<Boolean>(KEY_DRAFT_ANONYMOUS) ?: false else false
+        val resolvedWysiwyg = if (restored) savedStateHandle?.get<Boolean>(KEY_DRAFT_WYSIWYG) ?: true else true
+        val safeAccountIndex = if (accounts.isEmpty()) 0 else selectedAccountIndex.coerceIn(0, accounts.lastIndex)
         val showTitleField = if (isMiuixStyle) {
             resolvedAction != PostParam.ACTION_REPLY && resolvedAction != ACTION_QUOTE
         } else {
@@ -130,14 +152,16 @@ class TopicPostViewModel(
             title = resolvedTitle,
             body = TextFieldValue(
                 text = resolvedBody,
-                selection = TextRange(resolvedBody.length),
+                selection = TextRange(selStart, selEnd),
             ),
+            isAnonymous = resolvedAnonymous,
+            isWysiwyg = resolvedWysiwyg,
             accounts = accounts,
             selectedAccountIndex = safeAccountIndex,
             showTitleField = showTitleField,
             isMiuixStyle = isMiuixStyle,
         )
-
+        persistDraft()
         preparePost()
     }
 
@@ -173,6 +197,7 @@ class TopicPostViewModel(
 
     fun updateTitle(title: String) {
         _uiState.update { it.copy(title = title) }
+        persistDraft()
     }
 
     fun prependTitle(prefix: String) {
@@ -180,22 +205,23 @@ class TopicPostViewModel(
         _uiState.update { state ->
             state.copy(title = prefix + state.title)
         }
+        persistDraft()
     }
 
     fun updateBody(body: TextFieldValue) {
         _uiState.update { it.copy(body = body) }
+        persistDraft()
     }
 
     fun transformBody(transform: (TextFieldValue) -> TextFieldValue) {
         _uiState.update { state ->
             state.copy(body = transform(state.body))
         }
+        persistDraft()
     }
 
     fun insertSnippet(snippet: String) {
-        transformBody { current ->
-            insertIntoBody(current, snippet)
-        }
+        transformBody { current -> insertIntoBody(current, snippet) }
     }
 
     fun wrapSelection(openTag: String, closeTag: String) {
@@ -218,10 +244,17 @@ class TopicPostViewModel(
 
     fun setAnonymous(enabled: Boolean) {
         _uiState.update { it.copy(isAnonymous = enabled) }
+        persistDraft()
     }
 
-    fun togglePreview() {
-        _uiState.update { it.copy(showPreview = !it.showPreview) }
+    fun setWysiwyg(enabled: Boolean) {
+        _uiState.update { it.copy(isWysiwyg = enabled) }
+        persistDraft()
+    }
+
+    fun toggleWysiwyg() {
+        _uiState.update { it.copy(isWysiwyg = !it.isWysiwyg) }
+        persistDraft()
     }
 
     fun togglePanel(panel: PostEditorPanel) {
@@ -238,9 +271,7 @@ class TopicPostViewModel(
 
     fun loadCategories(force: Boolean = false) {
         val snapshot = _uiState.value
-        if (!force && (snapshot.categories.isNotEmpty() || snapshot.isLoadingCategories)) {
-            return
-        }
+        if (!force && (snapshot.categories.isNotEmpty() || snapshot.isLoadingCategories)) return
         loadCategoriesJob?.cancel()
         val targetParam = snapshot.param
         _uiState.update { it.copy(isLoadingCategories = true) }
@@ -250,16 +281,11 @@ class TopicPostViewModel(
             }
             result.onSuccess { list ->
                 _uiState.update { state ->
-                    state.copy(
-                        categories = list,
-                        isLoadingCategories = false,
-                    )
+                    state.copy(categories = list, isLoadingCategories = false)
                 }
             }.onFailure { error ->
                 val message = error.message?.takeIf { it.isNotBlank() } ?: "加载分类失败"
-                _uiState.update { state ->
-                    state.copy(isLoadingCategories = false)
-                }
+                _uiState.update { it.copy(isLoadingCategories = false) }
                 _events.tryEmit(TopicPostEvent.ShowMessage(message, isError = true))
             }
         }
@@ -267,21 +293,14 @@ class TopicPostViewModel(
 
     fun closePanel() {
         _uiState.update { state ->
-            if (state.activePanel == PostEditorPanel.None) {
-                state
-            } else {
-                state.copy(activePanel = PostEditorPanel.None)
-            }
+            if (state.activePanel == PostEditorPanel.None) state else state.copy(activePanel = PostEditorPanel.None)
         }
     }
 
     fun selectAccount(index: Int) {
         _uiState.update { state ->
-            if (state.accounts.isEmpty() || index !in state.accounts.indices) {
-                state
-            } else {
-                state.copy(selectedAccountIndex = index)
-            }
+            if (state.accounts.isEmpty() || index !in state.accounts.indices) state
+            else state.copy(selectedAccountIndex = index)
         }
     }
 
@@ -305,14 +324,12 @@ class TopicPostViewModel(
                         body = insertIntoBody(state.body, snippet),
                     )
                 }
+                persistDraft()
                 _events.tryEmit(TopicPostEvent.ShowMessage("上传成功", isError = false))
             }.onFailure { error ->
                 val message = error.message?.takeIf { it.isNotBlank() } ?: "上传图片失败"
                 _uiState.update { state ->
-                    state.copy(
-                        isUploading = false,
-                        statusMessage = message,
-                    )
+                    state.copy(isUploading = false, statusMessage = message)
                 }
                 _events.tryEmit(TopicPostEvent.UploadFailed(message))
             }
@@ -351,6 +368,7 @@ class TopicPostViewModel(
             result.onSuccess { rawMessage ->
                 val message = rawMessage.ifBlank { "发贴完毕" }
                 _uiState.update { it.copy(isSending = false, statusMessage = message) }
+                clearDraft()
                 val replyRefreshTid = computeReplyRefreshTid(param)
                 _events.tryEmit(
                     TopicPostEvent.PostSucceeded(
@@ -366,6 +384,30 @@ class TopicPostViewModel(
         }
     }
 
+    private fun persistDraft() {
+        val handle = savedStateHandle ?: return
+        val key = initializedKey ?: return
+        val state = _uiState.value
+        handle[KEY_DRAFT_TOKEN] = key.token()
+        handle[KEY_DRAFT_TITLE] = state.title
+        handle[KEY_DRAFT_BODY] = state.body.text
+        handle[KEY_DRAFT_SEL_START] = state.body.selection.start
+        handle[KEY_DRAFT_SEL_END] = state.body.selection.end
+        handle[KEY_DRAFT_ANONYMOUS] = state.isAnonymous
+        handle[KEY_DRAFT_WYSIWYG] = state.isWysiwyg
+    }
+
+    private fun clearDraft() {
+        val handle = savedStateHandle ?: return
+        handle.remove<String>(KEY_DRAFT_TOKEN)
+        handle.remove<String>(KEY_DRAFT_TITLE)
+        handle.remove<String>(KEY_DRAFT_BODY)
+        handle.remove<Int>(KEY_DRAFT_SEL_START)
+        handle.remove<Int>(KEY_DRAFT_SEL_END)
+        handle.remove<Boolean>(KEY_DRAFT_ANONYMOUS)
+        handle.remove<Boolean>(KEY_DRAFT_WYSIWYG)
+    }
+
     override fun onCleared() {
         super.onCleared()
         prepareJob?.cancel()
@@ -376,6 +418,14 @@ class TopicPostViewModel(
         const val ACTION_NEW = "new"
         const val ACTION_QUOTE = "quote"
         const val ACTION_MODIFY = "modify"
+
+        private const val KEY_DRAFT_TOKEN = "post_draft_token"
+        private const val KEY_DRAFT_TITLE = "post_draft_title"
+        private const val KEY_DRAFT_BODY = "post_draft_body"
+        private const val KEY_DRAFT_SEL_START = "post_draft_sel_start"
+        private const val KEY_DRAFT_SEL_END = "post_draft_sel_end"
+        private const val KEY_DRAFT_ANONYMOUS = "post_draft_anonymous"
+        private const val KEY_DRAFT_WYSIWYG = "post_draft_wysiwyg"
 
         internal fun insertIntoBody(current: TextFieldValue, snippet: String): TextFieldValue {
             val text = current.text
@@ -408,23 +458,12 @@ class TopicPostViewModel(
         }
 
         internal fun prepareContentForSubmit(rawBody: String): String {
-            // Keep quoted history and explicit BBCode intact. Only plain replies use the optional
-            // rainbow filter.
             var start = rawBody.lastIndexOf("[/quote]")
             start = if (start < 0) 0 else start + "[/quote]".length
-            while (start < rawBody.length && rawBody[start].isWhitespace()) {
-                start++
-            }
-            if (start < rawBody.length &&
-                rawBody.indexOf('[', start) < 0 &&
-                rawBody.indexOf(']', start) < 0
-            ) {
+            while (start < rawBody.length && rawBody[start].isWhitespace()) start++
+            if (start < rawBody.length && rawBody.indexOf('[', start) < 0 && rawBody.indexOf(']', start) < 0) {
                 val tail = rawBody.substring(start)
-                val colored = try {
-                    FunctionUtils.ColorTxtCheck(tail)
-                } catch (_: Throwable) {
-                    tail
-                }
+                val colored = runCatching { FunctionUtils.ColorTxtCheck(tail) }.getOrDefault(tail)
                 return rawBody.substring(0, start) + colored
             }
             return rawBody

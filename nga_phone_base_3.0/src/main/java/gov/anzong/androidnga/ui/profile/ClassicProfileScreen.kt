@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,13 +65,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.justwen.androidnga.base.router.AppRouter
-import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
@@ -153,6 +155,21 @@ fun ClassicProfileScreen(
                     return Offset(0f, -(collapseOffsetPx - prev))
                 }
                 return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (collapseOffsetPx > 0f && collapseOffsetPx < maxCollapsePx) {
+                    val target = when {
+                        available.y < -300f -> maxCollapsePx
+                        available.y > 300f -> 0f
+                        collapseOffsetPx >= maxCollapsePx / 2f -> maxCollapsePx
+                        else -> 0f
+                    }
+                    animate(initialValue = collapseOffsetPx, targetValue = target) { value, _ ->
+                        collapseOffsetPx = value
+                    }
+                }
+                return Velocity.Zero
             }
         }
     }
@@ -572,6 +589,7 @@ private fun ProfileSignatureCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdminForum: (String) -> Unit) {
     val colors = LocalClassicColors.current
@@ -581,30 +599,31 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
             text = "在以下版面担任版主 ",
             color = colors.profileValue,
             fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 6.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
         )
-        adminForums.forEachIndexed { index, forum ->
-            if (index > 0) ClassicDivider(horizontalInset = 0.dp)
-            val fid = forum.fid.orEmpty()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = fid.isNotBlank()) { onOpenAdminForum(fid) }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = forum.forumName.readable("未命名板块"),
-                    color = colors.profileAction,
-                    fontSize = 14.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.profileValue,
-                    modifier = Modifier.size(18.dp),
-                )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            adminForums.forEach { forum ->
+                val fid = forum.fid.orEmpty()
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colors.rowAlternate)
+                        .border(1.dp, colors.divider, RoundedCornerShape(4.dp))
+                        .clickable(enabled = fid.isNotBlank()) { onOpenAdminForum(fid) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = forum.forumName.readable("未命名板块"),
+                        color = colors.profileAction,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -623,13 +642,39 @@ private fun ProfileReputationCard(profile: ProfileData) {
             text = "表示与 论坛/某版面/某用户 的关系 ",
             color = colors.profileValue,
             fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 6.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            entries.forEach { (name, value) ->
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "$name : ", color = colors.profileLabel, fontSize = 14.sp)
-                    Text(text = value, color = colors.profileValue, fontSize = 14.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            entries.chunked(3).forEach { rowEntries ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowEntries.forEach { (name, value) ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = name,
+                                color = colors.profileLabel,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = value,
+                                color = colors.profileValue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(3 - rowEntries.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }

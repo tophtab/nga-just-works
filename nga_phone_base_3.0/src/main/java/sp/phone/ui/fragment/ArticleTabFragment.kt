@@ -41,6 +41,7 @@ import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
 import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import kotlinx.coroutines.launch
+import sp.phone.ai.summary.FloorSummaryInput
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.http.bean.ThreadData
@@ -56,8 +57,12 @@ import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
 import sp.phone.task.BookmarkTask
 import sp.phone.theme.ThemeManager
+import sp.phone.ui.fragment.dialog.AiSummaryDialog
+import sp.phone.ui.fragment.dialog.AvatarDialogFragment
+import sp.phone.ui.fragment.dialog.BaseDialogFragment
 import sp.phone.ui.fragment.dialog.GotoDialogFragment
 import sp.phone.ui.fragment.dialog.PostCommentDialogFragment
+import sp.phone.ui.fragment.dialog.VoteDialogHost
 import sp.phone.util.ARouterUtils
 import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
@@ -70,6 +75,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     protected lateinit var requestParam: ArticleListParam
         private set
     private var postCommentResultKey = ""
+    private var aiSummaryDialog: AiSummaryDialog? = null
     protected val shareViewModel: ArticleShareViewModel
         get() = ViewModelProvider(requireActivity())[ArticleShareViewModel::class.java]
 
@@ -129,7 +135,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         articleReaderComposeView(
             requireContext(), requireActivity(), readerViewModel.uiState,
-            ThemeManager.getInstance().isNightMode(), { UserManagerImpl.getInstance().activeUser?.userId }, buildCallbacks(),
+            { UserManagerImpl.getInstance().activeUser?.userId }, buildCallbacks(),
         )
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -173,6 +179,18 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         )
     }
 
+    override fun onPause() {
+        aiSummaryDialog?.dismiss()
+        aiSummaryDialog = null
+        super.onPause()
+    }
+
+    override fun onDestroyView() {
+        aiSummaryDialog?.dismiss()
+        aiSummaryDialog = null
+        super.onDestroyView()
+    }
+
     private data class DisplayPrefs(
         val fontSizeSp: Float,
         val webViewTextZoom: Int,
@@ -202,6 +220,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             is ArticleReaderEvent.VoteUpdated -> ToastUtils.success(event.message)
             is ArticleReaderEvent.JumpToPage -> readerViewModel.selectPage(event.page)
             is ArticleReaderEvent.OpenPostReply -> launchReply(event.tid, event.fid, event.pid, event.action, event.prefix.orEmpty())
+            is ArticleReaderEvent.FallbackToWebView -> openInAppBrowser(event.url)
         }
     }
 
@@ -223,7 +242,12 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         onEditFloor = ::editFloor,
         onVoteFloor = { pid, up -> readerViewModel.voteFloor(pid, up) },
         onToggleOnlyAuthor = ::toggleOnlyAuthor,
+        onToggleBanAuthor = { readerViewModel.toggleBanUser(it) },
+        onAiSummaryFloor = ::openFloorAiSummary,
+        onOpenVoteDialog = { floor -> context?.let { VoteDialogHost.show(it, floor.row) } },
+        onOpenWholeThread = ::openWholeThread,
         onAuthorClick = ::openUserProfile,
+        onAvatarClick = ::openAvatarDialog,
         onCopyFloorText = ::copyFloorText,
         onShareFloor = ::shareFloor,
         onBookmarkFloor = ::bookmarkFloor,
@@ -231,11 +255,46 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         onLinkClick = ::handleLinkClick,
         onImageClick = ::openImageViewer,
         onQuoteJump = ::handleQuoteJump,
-        onVoteSubmit = { _, _ -> ToastUtils.info("请在内置浏览器中完成投票"); openInAppBrowser() },
+        onVoteSubmit = { _, _ -> openInAppBrowser() },
         onAttachmentClick = ::handleAttachmentClick,
         onAudioClick = { url, _ -> openExternalUrl(url) },
         onVideoClick = { url, _ -> openExternalUrl(url) },
+        onAnchorConsumed = { readerViewModel.consumePendingAnchor(it) },
     )
+
+    private fun openFloorAiSummary(floor: ArticleFloorItem) {
+        val ctx = context ?: return
+        val threadTitle = readerViewModel.uiState.value.title.ifBlank { requestParam.title.orEmpty() }
+        val input = try {
+            FloorSummaryInput.fromRow(threadTitle, floor.row)
+        } catch (e: IllegalArgumentException) {
+            ToastUtils.info(e.message ?: "无法总结当前楼层")
+            return
+        }
+        aiSummaryDialog?.dismiss()
+        aiSummaryDialog = AiSummaryDialog.showFloor(ctx, input) {
+            if (!isAdded || !isResumed) null else input.target
+        }
+    }
+
+    private fun openAvatarDialog(floor: ArticleFloorItem) {
+        if (floor.isAnonymous) {
+            ToastUtils.showToast("这白痴匿名了,神马都看不到")
+            return
+        }
+        if (!ArticleRowPresentation.hasUser(floor.row)) return
+        val url = floor.avatarUrl
+        val fm = activity?.supportFragmentManager
+        if (fm != null && !url.isNullOrBlank()) {
+            val bundle = Bundle().apply {
+                putString("name", floor.authorName)
+                putString("url", url)
+            }
+            BaseDialogFragment.show(fm, bundle, AvatarDialogFragment::class.java)
+        } else {
+            openUserProfile(floor.authorId, floor.authorName)
+        }
+    }
 
     fun replyTopic() = launchReply(currentTid(), readerViewModel.uiState.value.fid, 0, "reply", "")
 
@@ -414,7 +473,10 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             val loadedPage = readerViewModel.uiState.value.pages.entries.firstOrNull { (_, pageState) ->
                 pageState is ArticlePageState.Content && pageState.floors.any { it.pid == pidInt }
             }?.key
-            if (loadedPage != null) { readerViewModel.selectPage(loadedPage); return }
+            if (loadedPage != null) {
+                readerViewModel.jumpToAnchor(loadedPage, pid = pidInt)
+                return
+            }
         }
         val ctx = context ?: return
         openArticle(ctx, ArticleListParam().apply {
@@ -472,10 +534,11 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         ToastUtils.info("已经复制至粘贴板")
     }
 
-    private fun openInAppBrowser() {
+    private fun openInAppBrowser(overrideUrl: String? = null) {
         val title = readerViewModel.uiState.value.title.ifBlank { requestParam.title.orEmpty() }
         ARouterUtils.build(BaseRouterConstants.ACTIVITY_FRAGMENT_TEMPLATE)
-            .withString("url", getCurrentUrl()).withString("title", title)
+            .withString("url", overrideUrl?.takeIf { it.isNotBlank() } ?: getCurrentUrl())
+            .withString("title", title)
             .withString("fragment", ForumWebFragment::class.java.name).navigation(context)
     }
 
@@ -553,10 +616,15 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         when {
             requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST && resultCode == Activity.RESULT_OK -> {
                 val key = PostParam.EXTRA_REPLY_REFRESH_TID
+                val refreshEnabled = PhoneConfiguration.getInstance().needUpdateAfterPost()
                 val shouldRefresh = if (data != null && data.hasExtra(key)) {
                     val tid = data.getIntExtra(key, 0)
-                    tid > 0 && tid == currentTid() && PhoneConfiguration.getInstance().needUpdateAfterPost()
-                } else true
+                    shareViewModel.handleReplySuccess(tid, readerViewModel.uiState.value.currentPage, refreshEnabled)
+                    tid > 0 && tid == currentTid() && refreshEnabled
+                } else {
+                    shareViewModel.handleReplySuccess(currentTid(), readerViewModel.uiState.value.currentPage, refreshEnabled)
+                    refreshEnabled
+                }
                 if (shouldRefresh) readerViewModel.refreshCurrentPage()
             }
             requestCode == ActivityUtils.REQUEST_CODE_JUMP_PAGE && resultCode == Activity.RESULT_OK && data != null -> {
@@ -573,7 +641,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
                         floor >= 0 -> ((floor / 20) + 1).coerceIn(1, state.totalPages.coerceAtLeast(1))
                         else -> null
                     }
-                    if (targetPage != null && targetPage >= 1) readerViewModel.selectPage(targetPage)
+                    if (targetPage != null && targetPage >= 1) readerViewModel.jumpToAnchor(targetPage, floor = floor)
                     else ToastUtils.info("当前内容中未找到目标楼层，无法确定其他页的位置")
                 }
             }

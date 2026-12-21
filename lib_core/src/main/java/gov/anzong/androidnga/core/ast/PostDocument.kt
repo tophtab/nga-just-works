@@ -162,6 +162,11 @@ sealed interface PostBlock {
         val provider: String? = null,
     ) : PostBlock
 
+    data class Notice(
+        val title: String,
+        val children: List<PostBlock>,
+    ) : PostBlock
+
     data object Divider : PostBlock
 }
 

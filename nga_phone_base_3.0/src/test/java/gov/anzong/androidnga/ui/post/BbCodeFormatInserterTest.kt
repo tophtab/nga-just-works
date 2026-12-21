@@ -26,12 +26,12 @@ class BbCodeFormatInserterTest {
     }
 
     @Test
-    fun wrapSelectionSelectedRangeWrapsTextAndPlacesCursorAfterCloseTag() {
+    fun wrapSelectionSelectedRangeWrapsTextAndKeepsInnerSelection() {
         val initial = TextFieldValue(text = "Hello world", selection = TextRange(6, 11))
         val updated = BbCodeFormatInserter.wrapSelection(initial, "[b]", "[/b]")
 
         assertEquals("Hello [b]world[/b]", updated.text)
-        assertEquals(TextRange(updated.text.length), updated.selection)
+        assertEquals(TextRange(9, 14), updated.selection)
     }
 
     @Test
@@ -40,7 +40,7 @@ class BbCodeFormatInserterTest {
         val updated = BbCodeFormatInserter.italic(initial)
 
         assertEquals("甲[i]乙[/i]丙", updated.text)
-        assertEquals(TextRange(9), updated.selection)
+        assertEquals(TextRange(4, 5), updated.selection)
     }
 
     @Test
@@ -62,7 +62,7 @@ class BbCodeFormatInserterTest {
         val updated = BbCodeFormatInserter.color(selected, "red")
 
         assertEquals("[color=red]警告文字[/color]", updated.text)
-        assertEquals(TextRange(updated.text.length), updated.selection)
+        assertEquals(TextRange("[color=red]".length, "[color=red]警告文字".length), updated.selection)
 
         val collapsed = TextFieldValue(text = "", selection = TextRange(0))
         val emptyColor = BbCodeFormatInserter.color(collapsed, "royalblue")
@@ -172,7 +172,10 @@ class BbCodeFormatInserterTest {
 
             val wrapped = BbCodeFormatInserter.size(TextFieldValue("字号", TextRange(0, 2)), percent)
             assertEquals("[size=${percent}%]字号[/size]", wrapped.text)
-            assertEquals(TextRange(wrapped.text.length), wrapped.selection)
+            assertEquals(
+                TextRange("[size=${percent}%]".length, "[size=${percent}%]字号".length),
+                wrapped.selection,
+            )
         }
 
         val colors = listOf(

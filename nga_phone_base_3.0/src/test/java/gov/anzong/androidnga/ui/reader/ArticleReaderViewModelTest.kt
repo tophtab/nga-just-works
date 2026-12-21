@@ -233,7 +233,7 @@ class ArticleReaderViewModelTest {
         val repo = FakeArticlePageRepository(
             onLoadPage = { _, _, _ -> Result.success(sampleThreadData(totalRows = 10, pageSize = 20)) },
             onToggleBookmark = { _, _, cur -> Result.success(!cur) },
-            onVote = { _, _, up -> Result.success(if (up) "赞同成功" else "反对成功") },
+            onVote = { _, _, up -> Result.success(VoteOutcome(if (up) "赞同成功" else "反对成功", if (up) 1 else -1)) },
         )
         val vm = createVm(repo, vmScope)
         val events = mutableListOf<ArticleReaderEvent>()
@@ -420,17 +420,71 @@ class ArticleReaderViewModelTest {
         }
     }
 
+    @Test
+    fun votePersistenceBanUserAndJumpAnchorUpdateStateCleanly() = runVmTest { vmScope ->
+        var nextVoteResult: Result<VoteOutcome> = Result.success(VoteOutcome("赞同成功", 1))
+        val repo = FakeArticlePageRepository(
+            onLoadPage = { _, _, _ -> Result.success(sampleThreadData(totalRows = 40, pageSize = 20)) },
+            onVote = { _, _, _ -> nextVoteResult },
+        )
+        val env = FakeArticleReaderEnvironment(compatEnabled = false)
+        val vm = createVm(repo, vmScope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        drain()
+
+        // 1. Upvote (+1), reverse to downvote (-2), cancel (+1), and rollback on failure.
+        fun floor1() = (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.first { it.pid == 50001 }
+        vm.voteFloor(50001, isUpvote = true)
+        drain()
+        assertEquals(1, floor1().voteState)
+        assertEquals(4, floor1().score)
+
+        nextVoteResult = Result.success(VoteOutcome("反对成功", -2))
+        vm.voteFloor(50001, isUpvote = false)
+        drain()
+        assertEquals(-1, floor1().voteState)
+        assertEquals(2, floor1().score)
+
+        nextVoteResult = Result.failure(IllegalStateException("投票失败"))
+        vm.voteFloor(50001, isUpvote = false)
+        drain()
+        assertEquals(-1, floor1().voteState)
+        assertEquals(2, floor1().score)
+
+        // 2. Toggle blacklist updates floor blacklisted flag & AST body.
+        vm.toggleBanUser(floor1())
+        drain()
+        assertTrue(floor1().isInBlackList)
+        vm.toggleBanUser(floor1())
+        drain()
+        assertFalse(floor1().isInBlackList)
+
+        // 3. Jump anchor updates currentPage/highlightPid and clears on consume.
+        vm.jumpToAnchor(page = 2, pid = 50001, floor = 21)
+        drain()
+        val anchor = vm.uiState.value.pendingAnchor
+        assertNotNull(anchor)
+        assertEquals(2, anchor!!.page)
+        assertEquals(50001, vm.uiState.value.highlightPid)
+        vm.consumePendingAnchor(anchor.token)
+        assertEquals(null, vm.uiState.value.pendingAnchor)
+    }
+
     private class FakeArticleReaderEnvironment(
         var compatEnabled: Boolean = false,
         var fingerprint: String = "fp-42",
         var account: ArticleAccount = ArticleAccount.from(true, "42", "cid-token"),
         var ua: String = "Test-UA",
     ) : ArticleReaderEnvironment {
+        private val blacklist = linkedSetOf<String>()
         override fun isCompatEnabled(): Boolean = compatEnabled
         override fun accountFingerprint(): String = fingerprint
         override fun captureAccount(): ArticleAccount = account
         override fun currentOwner(): String? = account.owner
         override fun userAgent(): String = ua
+        override fun toggleBlacklist(authorName: String?, authorId: String): Boolean {
+            return if (blacklist.remove(authorId)) false else { blacklist.add(authorId); true }
+        }
     }
 
     private class FakeArticlePageRepository(
@@ -439,7 +493,9 @@ class ArticleReaderViewModelTest {
             Result.failure(UnsupportedOperationException())
         },
         private val onToggleBookmark: suspend (Int, Int, Boolean) -> Result<Boolean> = { _, _, cur -> Result.success(!cur) },
-        private val onVote: suspend (Int, Int, Boolean) -> Result<String> = { _, _, _ -> Result.success("操作成功") },
+        private val onVote: suspend (Int, Int, Boolean) -> Result<VoteOutcome> = { _, _, up ->
+            Result.success(VoteOutcome("操作成功", if (up) 1 else -1))
+        },
         private val onCacheThread: suspend (ArticleListParam, ThreadData?) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     ) : ArticlePageRepository {
         override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData> =
@@ -451,7 +507,7 @@ class ArticleReaderViewModelTest {
         override suspend fun toggleBookmark(tid: Int, pid: Int, currentlyBookmarked: Boolean): Result<Boolean> =
             onToggleBookmark(tid, pid, currentlyBookmarked)
 
-        override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<String> =
+        override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome> =
             onVote(tid, pid, isUpvote)
 
         override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?): Result<Unit> =

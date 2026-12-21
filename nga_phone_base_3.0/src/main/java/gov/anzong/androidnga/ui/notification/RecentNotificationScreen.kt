@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.ui.notification
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,16 +14,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
@@ -33,7 +39,6 @@ import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
-import sp.phone.common.PhoneConfiguration
 
 @Composable
 fun RecentNotificationScreen(
@@ -44,7 +49,6 @@ fun RecentNotificationScreen(
     onDismissClear: () -> Unit,
 ) {
     val colors = LocalClassicColors.current
-    val useSolidBg = PhoneConfiguration.getInstance().useSolidColorBackground()
 
     if (uiState.showClearConfirmDialog) {
         ClassicAlertDialog(
@@ -104,11 +108,11 @@ fun RecentNotificationScreen(
                     key = { index, item -> "${item.tidStr}_${item.pidStr}_$index" },
                 ) { index, item ->
                     if (index > 0) {
-                        ClassicDivider(horizontalInset = 12.dp)
+                        ClassicDivider(horizontalInset = 0.dp)
                     }
                     ClassicNotificationRow(
                         item = item,
-                        backgroundColor = if (useSolidBg || index % 2 == 0) colors.rowPrimary else colors.rowAlternate,
+                        backgroundColor = colors.rowPrimary,
                         onClick = { onOpenItem(item) },
                     )
                 }
@@ -124,19 +128,30 @@ private fun ClassicNotificationRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val context = LocalContext.current
+    val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
     val weight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(backgroundColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Image(
-            painter = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar),
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(item.avatarUrl.takeIf { it.isNotBlank() })
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .build(),
             contentDescription = null,
-            modifier = Modifier.size(40.dp),
+            placeholder = fallback,
+            error = fallback,
+            fallback = fallback,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(4.dp)),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

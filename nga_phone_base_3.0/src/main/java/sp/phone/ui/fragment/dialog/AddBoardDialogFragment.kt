@@ -19,9 +19,12 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import gov.anzong.androidnga.R
 
@@ -35,9 +38,9 @@ class AddBoardDialogFragment : BaseDialogFragment() {
     }
 
     private var onAddBookmarkListener: OnAddBookmarkListener? = null
-    private var boardName by mutableStateOf("")
-    private var boardFid by mutableStateOf("")
-    private var boardStid by mutableStateOf("")
+    private var boardName by mutableStateOf(TextFieldValue(""))
+    private var boardFid by mutableStateOf(TextFieldValue(""))
+    private var boardStid by mutableStateOf(TextFieldValue(""))
     private var errorField by mutableStateOf(ErrorField.NONE)
     private var errorMessage by mutableStateOf<String?>(null)
     private var focusErrorTick by mutableIntStateOf(0)
@@ -45,9 +48,9 @@ class AddBoardDialogFragment : BaseDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         if (savedInstanceState != null) {
-            boardName = savedInstanceState.getString(STATE_BOARD_NAME, "")
-            boardFid = savedInstanceState.getString(STATE_BOARD_FID, "")
-            boardStid = savedInstanceState.getString(STATE_BOARD_STID, "")
+            boardName = TextFieldValue(savedInstanceState.getString(STATE_BOARD_NAME, ""))
+            boardFid = TextFieldValue(savedInstanceState.getString(STATE_BOARD_FID, ""))
+            boardStid = TextFieldValue(savedInstanceState.getString(STATE_BOARD_STID, ""))
             submitted = savedInstanceState.getBoolean(STATE_BOARD_SUBMITTED)
         }
         return ClassicComposeDialogHost.createDialog(this, softInputResize = true) { dismiss ->
@@ -92,7 +95,12 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(nameFocusRequester),
+                        .focusRequester(nameFocusRequester)
+                        .onFocusChanged { state ->
+                            if (state.isFocused && boardName.text.isNotEmpty()) {
+                                boardName = boardName.copy(selection = TextRange(0, boardName.text.length))
+                            }
+                        },
                     label = { Text(text = stringResource(R.string.addfid_dialog_hintA)) },
                     isError = errorField == ErrorField.NAME,
                     supportingText = if (errorField == ErrorField.NAME && errorMessage != null) {
@@ -121,7 +129,12 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(fidFocusRequester),
+                        .focusRequester(fidFocusRequester)
+                        .onFocusChanged { state ->
+                            if (state.isFocused && boardFid.text.isNotEmpty()) {
+                                boardFid = boardFid.copy(selection = TextRange(0, boardFid.text.length))
+                            }
+                        },
                     label = { Text(text = stringResource(R.string.addfid_dialog_hintB)) },
                     isError = errorField == ErrorField.FID,
                     supportingText = if (errorField == ErrorField.FID && errorMessage != null) {
@@ -131,7 +144,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
+                        keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Next,
                     ),
                     keyboardActions = KeyboardActions(
@@ -150,11 +163,16 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(stidFocusRequester),
+                        .focusRequester(stidFocusRequester)
+                        .onFocusChanged { state ->
+                            if (state.isFocused && boardStid.text.isNotEmpty()) {
+                                boardStid = boardStid.copy(selection = TextRange(0, boardStid.text.length))
+                            }
+                        },
                     label = { Text(text = stringResource(R.string.add_stid_dialog_hintB)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
+                        keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
@@ -171,9 +189,9 @@ class AddBoardDialogFragment : BaseDialogFragment() {
 
     override fun onPositiveClick(): Boolean {
         if (submitted) return true
-        val name = boardName
-        val fid = boardFid
-        val stid = boardStid
+        val name = boardName.text
+        val fid = boardFid.text
+        val stid = boardStid.text
         val value = BoardSettingsInput.parse(name, fid, stid)
         if (value == null) {
             errorField = if (name.trim().isEmpty()) ErrorField.NAME else ErrorField.FID
@@ -193,9 +211,9 @@ class AddBoardDialogFragment : BaseDialogFragment() {
     }
 
     override fun onSaveInstanceState(state: Bundle) {
-        state.putString(STATE_BOARD_NAME, boardName)
-        state.putString(STATE_BOARD_FID, boardFid)
-        state.putString(STATE_BOARD_STID, boardStid)
+        state.putString(STATE_BOARD_NAME, boardName.text)
+        state.putString(STATE_BOARD_FID, boardFid.text)
+        state.putString(STATE_BOARD_STID, boardStid.text)
         state.putBoolean(STATE_BOARD_SUBMITTED, submitted)
         super.onSaveInstanceState(state)
     }

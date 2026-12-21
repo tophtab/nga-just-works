@@ -5,16 +5,19 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,11 +29,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.util.ToastUtils
@@ -41,17 +51,17 @@ class PostCommentDialogFragment :
     BaseDialogFragment(),
     PostCommentTask.OnPostCommentFinishedListener {
 
-    private var mMiuix = false
-    private var mSending by mutableStateOf(false)
-    private var mCommentText by mutableStateOf("")
-    private var mAnonymous by mutableStateOf(false)
-    private var mInvalidLength by mutableStateOf(false)
-    private val mMiuixDialogState = MiuixInputDialogState()
+    private var miuix = false
+    private var sending by mutableStateOf(false)
+    private var commentText by mutableStateOf("")
+    private var anonymous by mutableStateOf(false)
+    private var invalidLength by mutableStateOf(false)
+    private val miuixDialogState = MiuixInputDialogState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mMiuix = MiuixInputDialogHost.isMiuixHost(this)
-        if (mMiuix) showsDialog = false
+        miuix = MiuixInputDialogHost.isMiuixHost(this)
+        if (miuix) showsDialog = false
     }
 
     override fun onCreateView(
@@ -59,36 +69,33 @@ class PostCommentDialogFragment :
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View? {
-        if (!mMiuix) return super.onCreateView(inflater, container, savedInstanceState)
-        return MiuixInputDialogHost.createReplyView(this, mMiuixDialogState, ::sendComment)
+        if (!miuix) return super.onCreateView(inflater, container, savedInstanceState)
+        return MiuixInputDialogHost.createReplyView(this, miuixDialogState, ::sendComment)
     }
 
     override fun onStart() {
         super.onStart()
-        if (mMiuix) MiuixInputDialogHost.attach(this, mMiuixDialogState)
+        if (miuix) MiuixInputDialogHost.attach(this, miuixDialogState)
     }
 
     override fun onDestroyView() {
-        if (mMiuix) MiuixInputDialogHost.detach(view)
+        if (miuix) MiuixInputDialogHost.detach(view)
         super.onDestroyView()
     }
 
     override fun dismiss() {
-        if (mMiuix) {
-            mMiuixDialogState.requestDismiss()
-        } else {
-            super.dismiss()
-        }
+        if (miuix) miuixDialogState.requestDismiss() else super.dismiss()
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         if (savedInstanceState != null) {
-            mCommentText = savedInstanceState.getString(STATE_COMMENT_TEXT, "")
-            mAnonymous = savedInstanceState.getBoolean(STATE_ANONYMOUS, false)
+            commentText = savedInstanceState.getString(STATE_COMMENT_TEXT, "")
+            anonymous = savedInstanceState.getBoolean(STATE_ANONYMOUS, false)
         }
-        mInvalidLength = false
+        invalidLength = false
 
         return ClassicComposeDialogHost.createDialog(this, softInputResize = true) { dismiss ->
+            val colors = LocalClassicColors.current
             val focusRequester = remember { FocusRequester() }
 
             LaunchedEffect(Unit) {
@@ -99,82 +106,111 @@ class PostCommentDialogFragment :
             ClassicM3DialogCard(
                 title = stringResource(R.string.post_comment),
                 confirmText = stringResource(
-                    if (mSending) R.string.input_dialog_sending else R.string.input_dialog_send,
+                    if (sending) R.string.input_dialog_sending else R.string.input_dialog_send,
                 ),
                 dismissText = stringResource(android.R.string.cancel),
-                confirmEnabled = !mSending,
+                confirmEnabled = !sending,
                 onConfirm = { onPositiveClick() },
                 onDismiss = dismiss,
             ) {
-                OutlinedTextField(
-                    value = mCommentText,
-                    onValueChange = {
-                        mCommentText = it
-                        if (mInvalidLength) mInvalidLength = false
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                    label = { Text(text = stringResource(R.string.input_dialog_comment_hint)) },
-                    enabled = !mSending,
-                    minLines = 3,
-                    maxLines = 6,
-                    isError = mInvalidLength,
-                    supportingText = if (mInvalidLength) {
-                        { Text(text = stringResource(R.string.input_dialog_comment_length)) }
-                    } else {
-                        null
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .toggleable(
-                            value = mAnonymous,
-                            enabled = !mSending,
-                            role = Role.Checkbox,
-                            onValueChange = { mAnonymous = it },
+                // Classic 6.5.1 horizontal layout: single-line EditText on left + bold 匿名 Checkbox on right.
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            BasicTextField(
+                                value = commentText,
+                                onValueChange = {
+                                    commentText = it
+                                    if (invalidLength) invalidLength = false
+                                },
+                                enabled = !sending,
+                                singleLine = true,
+                                textStyle = TextStyle(color = colors.editorText, fontSize = 15.sp),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                                    .focusRequester(focusRequester),
+                                decorationBox = { inner ->
+                                    Box(Modifier.fillMaxWidth()) {
+                                        if (commentText.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.input_dialog_comment_hint),
+                                                color = colors.editorHint,
+                                                fontSize = 15.sp,
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                },
+                            )
+                            ClassicDivider(color = if (invalidLength) Color(0xFFD32F2F) else colors.accent)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .toggleable(
+                                    value = anonymous,
+                                    enabled = !sending,
+                                    role = Role.Checkbox,
+                                    onValueChange = { anonymous = it },
+                                )
+                                .semantics(mergeDescendants = true) {},
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = anonymous,
+                                onCheckedChange = null,
+                                enabled = !sending,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = colors.accent,
+                                    uncheckedColor = colors.textSecondary,
+                                    checkmarkColor = Color.White,
+                                ),
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = stringResource(R.string.anony),
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    if (invalidLength) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.input_dialog_comment_length),
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp,
                         )
-                        .semantics(mergeDescendants = true) {},
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = mAnonymous,
-                        onCheckedChange = null,
-                        enabled = !mSending,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.anony),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    }
                 }
             }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(STATE_COMMENT_TEXT, mCommentText)
-        outState.putBoolean(STATE_ANONYMOUS, mAnonymous)
+        outState.putString(STATE_COMMENT_TEXT, commentText)
+        outState.putBoolean(STATE_ANONYMOUS, anonymous)
         super.onSaveInstanceState(outState)
     }
 
     override fun onPositiveClick(): Boolean {
-        sendComment(mCommentText, mAnonymous)
-        // Invalid input, pending request and failed sends all keep the original editor open.
+        sendComment(commentText, anonymous)
         return false
     }
 
     private fun sendComment(value: String, anonymous: Boolean): Boolean {
         val currentActivity = activity
         val args = arguments
-        if (mSending || currentActivity == null || args == null) return false
+        if (sending || currentActivity == null || args == null) return false
         if (!InputDialogPolicy.isCommentLengthValid(value)) {
-            mInvalidLength = true
+            invalidLength = true
             @Suppress("DEPRECATION")
             ToastUtils.showShortToast("贴条内容长度必须在6~650字节范围内")
             return false
@@ -184,19 +220,18 @@ class PostCommentDialogFragment :
         val fid = args.getInt("fid", 0)
         val anonymode = if (anonymous) 1 else 0
         val prefix = args.getString("prefix")
-        mSending = true
+        sending = true
         PostCommentTask(fid, pid, tid, anonymode, prefix, currentActivity, this).execute(value)
         return true
     }
 
     override fun OnPostCommentFinished(result: String?, success: Boolean) {
-        mSending = false
-        mMiuixDialogState.finishRequest()
+        sending = false
+        miuixDialogState.finishRequest()
         @Suppress("DEPRECATION")
         ToastUtils.showShortToast(result)
         if (activity != null && success) {
             NLog.i("TAG", "SUCCESS")
-
             val tid = arguments?.getInt("tid", 0) ?: 0
             val key = arguments?.getString(RESULT_KEY_ARGUMENT)
             if (tid > 0 && key != null) {

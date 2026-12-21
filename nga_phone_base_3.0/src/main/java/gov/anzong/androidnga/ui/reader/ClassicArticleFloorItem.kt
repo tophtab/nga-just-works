@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.ui.reader
 
-import android.os.Bundle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -40,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.fragment.app.FragmentActivity
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
@@ -55,8 +52,6 @@ import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.mvp.model.thread.ArticleSourceText
-import sp.phone.ui.fragment.dialog.AvatarDialogFragment
-import sp.phone.ui.fragment.dialog.BaseDialogFragment
 import sp.phone.util.FunctionUtils
 import com.justwen.androidnga.module.message.R as MessageR
 
@@ -75,12 +70,12 @@ fun ClassicArticleFloorItem(
     emoticonSizePx: Int,
     isHighlighted: Boolean,
     isCacheMode: Boolean,
+    isSingleReplyMode: Boolean,
     isCurrentUser: Boolean,
     callbacks: ArticleReaderCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
-    val context = LocalContext.current
     val useSolid = PhoneConfiguration.getInstance().useSolidColorBackground()
     val baseBg = if (!useSolid && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
     val rowBg = if (isHighlighted) {
@@ -109,23 +104,7 @@ fun ClassicArticleFloorItem(
                     callbacks.onAuthorClick(floor.authorId, floor.authorName)
                 }
             },
-            onAvatarClick = {
-                if (floor.isAnonymous) {
-                    ToastUtils.showToast("这白痴匿名了,神马都看不到")
-                } else if (ArticleRowPresentation.hasUser(floor.row)) {
-                    val activity = context as? FragmentActivity
-                    val url = floor.avatarUrl
-                    if (activity != null && !url.isNullOrBlank()) {
-                        val bundle = Bundle().apply {
-                            putString("name", floor.authorName)
-                            putString("url", url)
-                        }
-                        BaseDialogFragment.show(activity.supportFragmentManager, bundle, AvatarDialogFragment::class.java)
-                    } else {
-                        callbacks.onAuthorClick(floor.authorId, floor.authorName)
-                    }
-                }
-            },
+            onAvatarClick = { callbacks.onAvatarClick(floor) },
         )
 
         ClassicArticleWebView(
@@ -139,11 +118,14 @@ fun ClassicArticleFloorItem(
         ClassicFloorFooter(
             floor = floor,
             isCacheMode = isCacheMode,
+            isSingleReplyMode = isSingleReplyMode,
             isCurrentUser = isCurrentUser,
             callbacks = callbacks,
         )
 
-        ClassicDivider()
+        if (useSolid) {
+            ClassicDivider()
+        }
     }
 }
 
@@ -165,20 +147,16 @@ private fun ClassicFloorHeader(
     }
     val userKnown = ArticleRowPresentation.hasUser(row)
     val hasFloor = ArticleRowPresentation.hasFloor(row)
-    val (displayName, nameColor) = remember(row, floor.isOp, colors) {
-        resolveClassicNickname(row, floor.isOp, colors.accent, colors.titleRed)
+    val (displayName, nameColor) = remember(row, floor.isOp, floor.isInBlackList, colors) {
+        resolveClassicNickname(row, floor.isOp, floor.isInBlackList, colors.accent, colors.titleRed)
     }
-    val postsText = remember(row.postCount) {
+    val postsText = remember(row.postCount, floor.authorLocation) {
         val count = row.postCount?.takeIf { it.isNotBlank() } ?: "N/A"
-        context.getString(R.string.article_author_posts, count)
+        val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
+        if (loc != null) context.getString(R.string.article_author_location_posts, loc, count)
+        else context.getString(R.string.article_author_posts, count)
     }
-    val clientIconRes = remember(row.fromClientModel) {
-        when (row.fromClientModel?.lowercase()) {
-            "ios" -> R.drawable.ic_apple_12dp
-            "android" -> R.drawable.ic_android_12dp
-            else -> null
-        }
-    }
+    val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
 
     Row(
         modifier = Modifier
@@ -186,35 +164,33 @@ private fun ClassicFloorHeader(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showAvatars) {
-            val fallback = painterResource(MessageR.drawable.default_avatar)
-            Box(
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(avatarSizeDp)
-                    .clip(CircleShape)
-                    .clickable(enabled = userKnown, onClick = onAvatarClick),
-            ) {
-                if (!floor.avatarUrl.isNullOrBlank() && !floor.isAnonymous) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(floor.avatarUrl)
-                            .crossfade(false)
-                            .build(),
-                        contentDescription = stringResource(R.string.avatar),
-                        placeholder = fallback,
-                        error = fallback,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                } else {
-                    Image(
-                        painter = fallback,
-                        contentDescription = stringResource(R.string.avatar),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
+        val fallback = painterResource(MessageR.drawable.default_avatar)
+        Box(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .size(avatarSizeDp)
+                .clip(CircleShape)
+                .clickable(enabled = userKnown, onClick = onAvatarClick),
+        ) {
+            if (showAvatars && !floor.avatarUrl.isNullOrBlank() && !floor.isAnonymous) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(floor.avatarUrl)
+                        .crossfade(false)
+                        .build(),
+                    contentDescription = stringResource(R.string.avatar),
+                    placeholder = fallback,
+                    error = fallback,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                Image(
+                    painter = fallback,
+                    contentDescription = stringResource(R.string.avatar),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
         }
 
@@ -275,7 +251,7 @@ private fun ClassicFloorHeader(
                             .padding(end = 2.dp)
                             .size(14.dp)
                             .clickable {
-                                ToastUtils.showToast(formatClassicClientToast(row.fromClient, row.fromClientModel))
+                                ToastUtils.showToast(formatClientToast(row.fromClient, row.fromClientModel))
                             },
                     )
                 }
@@ -297,6 +273,7 @@ private fun ClassicFloorHeader(
 private fun ClassicFloorFooter(
     floor: ArticleFloorItem,
     isCacheMode: Boolean,
+    isSingleReplyMode: Boolean,
     isCurrentUser: Boolean,
     callbacks: ArticleReaderCallbacks,
 ) {
@@ -304,9 +281,11 @@ private fun ClassicFloorFooter(
     val row = floor.row
     val hasFloor = ArticleRowPresentation.hasFloor(row)
     val post = ArticleRowPresentation.isPost(row) && !FunctionUtils.isComment(row)
-    val addressable = row.tid > 0 && (row.pid > 0 || (hasFloor && row.lou == 0))
+    val addressable = floor.tid > 0 && (floor.pid > 0 || (hasFloor && floor.lou == 0))
     val scoreKnown = row.presentation?.scoreKnown ?: true
     val canReply = !isCacheMode && ArticleRowPresentation.canReply(row)
+    val hasUser = ArticleRowPresentation.hasUser(row)
+    val hasSource = ArticleRowPresentation.hasSource(row)
     var menuExpanded by remember { mutableStateOf(false) }
 
     Row(
@@ -320,7 +299,7 @@ private fun ClassicFloorFooter(
             Icon(
                 painter = painterResource(R.drawable.ic_baseline_thumb_up_24),
                 contentDescription = "赞",
-                tint = colors.textSecondary,
+                tint = if (floor.voteState > 0) colors.accent else colors.textSecondary,
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .size(24.dp)
@@ -331,7 +310,7 @@ private fun ClassicFloorFooter(
         if (scoreKnown) {
             Text(
                 text = floor.score.toString(),
-                color = colors.textPrimary,
+                color = if (floor.voteState != 0) colors.accent else colors.textPrimary,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(4.dp),
             )
@@ -340,7 +319,7 @@ private fun ClassicFloorFooter(
             Icon(
                 painter = painterResource(R.drawable.ic_baseline_thumb_down_24),
                 contentDescription = "踩",
-                tint = colors.textSecondary,
+                tint = if (floor.voteState < 0) colors.accent else colors.textSecondary,
                 modifier = Modifier
                     .padding(start = 4.dp)
                     .size(24.dp)
@@ -374,20 +353,36 @@ private fun ClassicFloorFooter(
                 containerColor = colors.dialogSurface,
                 shape = RoundedCornerShape(3.dp),
             ) {
+                if (!floor.isInBlackList) {
+                    FloorMenuEntry(stringResource(R.string.ai_summary_action), colors.textPrimary) {
+                        menuExpanded = false
+                        callbacks.onAiSummaryFloor(floor)
+                    }
+                }
                 if (!isCacheMode && canReply) {
                     FloorMenuEntry("引用回复", colors.textPrimary) { menuExpanded = false; callbacks.onQuoteFloor(floor) }
                     FloorMenuEntry("贴条", colors.textPrimary) { menuExpanded = false; callbacks.onCommentFloor(floor) }
                 }
-                if (!isCacheMode && isCurrentUser) {
+                if (!isCacheMode && isCurrentUser && post && hasSource) {
                     FloorMenuEntry("编辑", colors.textPrimary) { menuExpanded = false; callbacks.onEditFloor(floor) }
                 }
-                if (!isCacheMode && ArticleRowPresentation.hasUser(row) && !floor.isAnonymous) {
+                if (!isCacheMode && hasUser && !floor.isAnonymous) {
                     FloorMenuEntry("只看TA", colors.textPrimary) { menuExpanded = false; callbacks.onToggleOnlyAuthor(floor) }
+                    FloorMenuEntry(if (floor.isInBlackList) "移出黑名单" else "屏蔽TA", colors.textPrimary) {
+                        menuExpanded = false
+                        callbacks.onToggleBanAuthor(floor)
+                    }
+                }
+                if (isSingleReplyMode) {
+                    FloorMenuEntry(stringResource(R.string.show_whole_thread), colors.textPrimary) {
+                        menuExpanded = false
+                        callbacks.onOpenWholeThread()
+                    }
                 }
                 if (!isCacheMode && !row.vote.isNullOrEmpty()) {
                     FloorMenuEntry("投票/投注", colors.textPrimary) {
                         menuExpanded = false
-                        callbacks.onVoteSubmit(floor.tid.toString(), emptyList())
+                        callbacks.onOpenVoteDialog(floor)
                     }
                 }
                 FloorMenuEntry("复制内容", colors.textPrimary) { menuExpanded = false; callbacks.onCopyFloorText(floor) }
@@ -412,6 +407,7 @@ private fun FloorMenuEntry(label: String, textColor: Color, onClick: () -> Unit)
 private fun resolveClassicNickname(
     row: ThreadRowInfo,
     isOp: Boolean,
+    isBlacklisted: Boolean,
     accentColor: Color,
     redColor: Color,
 ): Pair<String, Color> {
@@ -424,7 +420,7 @@ private fun resolveClassicNickname(
         color = ClassicOrangeWarning
         name += "(禁言)"
     }
-    if (row.isInBlackList) {
+    if (isBlacklisted) {
         color = ClassicOrangeWarning
         name += "(黑名单)"
     }
@@ -436,38 +432,6 @@ private fun resolveClassicNickname(
         name += "(楼主)"
     }
     return name to color
-}
-
-private fun formatClassicClientToast(fromClient: String?, clientModel: String?): String {
-    if (clientModel.isNullOrEmpty() || fromClient == null) return "未知设备"
-    val spaceIdx = fromClient.indexOf(' ')
-    val code = if (spaceIdx < 0) fromClient else fromClient.substring(0, spaceIdx)
-    val suffix2 = if (fromClient.length <= 2) "未知" else fromClient.substring(2)
-    val suffix4 = if (fromClient.length <= 4) "未知" else fromClient.substring(4)
-    return when (code) {
-        "1" -> "发送自Life Style苹果客户端 机型及系统:$suffix2"
-        "7" -> "发送自NGA苹果官方客户端 机型及系统:$suffix2"
-        "8" -> {
-            if (fromClient.length <= 2) "发送自NGA安卓客户端 机型及系统:未知"
-            else {
-                val data = fromClient.substring(2)
-                if (data.startsWith("[") && data.contains("](Android")) {
-                    "发送自NGA安卓开源版客户端 机型及系统:${data.substring(1).replace("](Android", "(Android")}"
-                } else {
-                    "发送自NGA安卓官方客户端 机型及系统:$data"
-                }
-            }
-        }
-        "9" -> "发送自NGA Windows Phone官方客户端 机型及系统:$suffix2"
-        "100" -> "发送自安卓浏览器 机型及系统:$suffix4"
-        "101" -> "发送自苹果浏览器 机型及系统:$suffix4"
-        "102" -> "发送自Blackberry浏览器 机型及系统:$suffix4"
-        "103" -> "发送自Windows Phone客户端 机型及系统:$suffix4"
-        else -> {
-            val extra = if (spaceIdx < 0 || fromClient.length == spaceIdx + 1) "未知" else fromClient.substring(spaceIdx + 1)
-            "发送自未知浏览器 机型及系统:$extra"
-        }
-    }
 }
 
 private fun buildFallbackClassicHtml(

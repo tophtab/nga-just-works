@@ -503,6 +503,30 @@ class TopicListViewModelTest {
             assertTrue(cacheInvoked)
             assertEquals("离线缓存", vm.uiState.value.boardName)
             assertFalse(vm.uiState.value.hasNextPage)
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertTrue(vm.uiState.value.isLocalSource)
+            assertEquals(TopicListViewModel.CACHE_EMPTY_TEXT, vm.uiState.value.localEmptyText)
+
+            // Cache failure preserves local source and cache failure text instead of network error.
+            val failCacheVm = createVm(
+                scope,
+                disp,
+                emptyMap(),
+                filesDirProvider = { throw IOException("disk unreadable") },
+            )
+            failCacheVm.loadPage(1, TopicListParam().apply { loadCache = true })
+            drain()
+            assertTrue(failCacheVm.uiState.value.isLocalSource)
+            assertEquals(TopicListViewModel.CACHE_FAILED_TEXT, failCacheVm.uiState.value.localEmptyText)
+
+            // Refreshing a non-empty list increments scrollToTopSignal.
+            val refreshVm = createVm(scope, disp, mapOf("p1" to page(items = listOf(thread(10)))))
+            refreshVm.loadPage(1, board(7))
+            drain()
+            val signalBefore = refreshVm.uiState.value.scrollToTopSignal
+            refreshVm.refresh()
+            drain()
+            assertEquals(signalBefore + 1, refreshVm.uiState.value.scrollToTopSignal)
 
             vm.setLocalItems(listOf(thread(701), thread(702)), localEmptyText = "暂无历史")
             assertTrue(vm.uiState.value.isLocalSource)

@@ -33,7 +33,12 @@ class UserManagerImpl private constructor() : UserManager {
         get() = AccountUserManager.getActiveUser()?.nickName ?: ""
 
     override fun setAvatarUrl(userId: Int, url: String?) {
-        AccountUserManager.setAvatarUrl(userId.toString(), url ?: "")
+        val cleanUrl = url.orEmpty()
+        val uid = userId.toString()
+        if (userId > 0 && cleanUrl.isNotBlank()) {
+            mAvatarPreferences?.edit()?.putString(uid, cleanUrl)?.apply()
+        }
+        AccountUserManager.setAvatarUrl(uid, cleanUrl)
     }
 
     override val userId: String
@@ -86,7 +91,12 @@ class UserManagerImpl private constructor() : UserManager {
     override fun checkBlackList(authorId: String?): Boolean =
         authorId != null && FilterManager.filterUserById(authorId)
 
-    override fun getAvatarUrl(uid: String?): String = ""
+    override fun getAvatarUrl(uid: String?): String {
+        if (uid.isNullOrBlank() || uid == "0") return ""
+        val cached = mAvatarPreferences?.getString(uid, "").orEmpty()
+        if (cached.isNotBlank()) return cached
+        return AccountUserManager.getUserList().firstOrNull { it.userId == uid }?.avatarUrl.orEmpty()
+    }
 
     override fun clearAvatarUrl(): Boolean {
         val preferences = mAvatarPreferences ?: return false

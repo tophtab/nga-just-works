@@ -385,11 +385,14 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 }
             },
         ) { drawerState, isPersistent ->
-            M3ScaffoldApp(getTopAppBarData(navigationIconAction = {
-                scope.launch {
-                    drawerState.open()
-                }
-            }).apply { showNavigationIcon = !isPersistent }) {
+            M3ScaffoldApp(
+                topAppBarData = getTopAppBarData(navigationIconAction = {
+                    scope.launch {
+                        drawerState.open()
+                    }
+                }).apply { showNavigationIcon = !isPersistent },
+                consumeNavigationBarPadding = false,
+            ) {
                 ForumBoardView(
                     forumBoardViewModel = forumBoardViewModel,
                     pagerModifier = Modifier.onGloballyPositioned {

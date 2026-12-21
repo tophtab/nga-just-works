@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
@@ -38,14 +40,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.justwen.androidnga.base.router.AppRouter
-import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
@@ -58,6 +61,7 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import gov.anzong.androidnga.arouter.ARouterConstants
+import kotlinx.coroutines.delay
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.SubBoard
 import sp.phone.param.ParamKey
@@ -136,7 +140,7 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
                     }
                 } else {
                     ClassicTheme {
-                        Box(Modifier.fillMaxSize().background(LocalClassicColors.current.windowBackground)) {
+                        Box(Modifier.fillMaxSize().background(LocalClassicColors.current.rowPrimary)) {
                             body(null)
                         }
                     }
@@ -287,15 +291,60 @@ private fun SubBoardListContent(
     @Suppress("UNUSED_VARIABLE")
     val stateRevision = revision
     val lazyListState = rememberLazyListState()
+    val density = LocalDensity.current
+    val edgeZonePx = remember(density) { with(density) { 72.dp.toPx() } }
+    val maxScrollStepPx = remember(density) { with(density) { 14.dp.toPx() } }
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(dragResetSignal) { draggingIndex = -1; dragOffsetY = 0f }
+    var dragPointerY by remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(dragResetSignal) { draggingIndex = -1; dragOffsetY = 0f; dragPointerY = -1f }
 
     val latestBoards by rememberUpdatedState(boards)
     val latestOnDragStart by rememberUpdatedState(onDragStart)
     val latestOnDragMove by rememberUpdatedState(onDragMove)
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val latestOnDragCancel by rememberUpdatedState(onDragCancel)
+
+    fun trySwapDraggedItem() {
+        val visible = lazyListState.layoutInfo.visibleItemsInfo
+        val currentItem = visible.firstOrNull { it.index == draggingIndex } ?: return
+        val center = currentItem.offset + dragOffsetY + currentItem.size / 2f
+        val target = visible.firstOrNull {
+            it.index != draggingIndex && it.index in latestBoards.indices && center in it.offset.toFloat()..(it.offset + it.size).toFloat()
+        }
+        if (target != null && latestOnDragMove(draggingIndex, target.index)) {
+            dragOffsetY += (currentItem.offset - target.offset)
+            draggingIndex = target.index
+        }
+    }
+
+    LaunchedEffect(draggingIndex >= 0) {
+        while (draggingIndex >= 0) {
+            val pointerY = dragPointerY
+            val viewportHeight = lazyListState.layoutInfo.viewportSize.height.toFloat()
+            if (pointerY >= 0f && viewportHeight > 0f) {
+                val delta = when {
+                    pointerY < edgeZonePx -> {
+                        val factor = ((edgeZonePx - pointerY) / edgeZonePx).coerceIn(0.15f, 1f)
+                        -maxScrollStepPx * factor
+                    }
+                    pointerY > viewportHeight - edgeZonePx -> {
+                        val factor = ((pointerY - (viewportHeight - edgeZonePx)) / edgeZonePx).coerceIn(0.15f, 1f)
+                        maxScrollStepPx * factor
+                    }
+                    else -> 0f
+                }
+                if (delta != 0f) {
+                    val scrolled = lazyListState.scrollBy(delta)
+                    if (scrolled != 0f) {
+                        dragOffsetY += scrolled
+                        trySwapDraggedItem()
+                    }
+                }
+            }
+            delay(16L)
+        }
+    }
 
     val dragModifier = if (orderEnabled) Modifier.pointerInput(Unit) {
         detectDragGesturesAfterLongPress(
@@ -305,25 +354,31 @@ private fun SubBoardListContent(
                 val hit = layoutInfo.visibleItemsInfo.firstOrNull {
                     it.index in latestBoards.indices && contentY in it.offset.toFloat()..(it.offset + it.size).toFloat()
                 }
-                if (hit != null && latestOnDragStart(hit.index)) { draggingIndex = hit.index; dragOffsetY = 0f }
+                if (hit != null && latestOnDragStart(hit.index)) {
+                    draggingIndex = hit.index
+                    dragOffsetY = 0f
+                    dragPointerY = offset.y
+                }
             },
             onDrag = { change, dragAmount ->
                 if (draggingIndex < 0) return@detectDragGesturesAfterLongPress
                 change.consume()
+                dragPointerY = change.position.y
                 dragOffsetY += dragAmount.y
-                val visible = lazyListState.layoutInfo.visibleItemsInfo
-                val currentItem = visible.firstOrNull { it.index == draggingIndex } ?: return@detectDragGesturesAfterLongPress
-                val center = currentItem.offset + dragOffsetY + currentItem.size / 2f
-                val target = visible.firstOrNull {
-                    it.index != draggingIndex && it.index in latestBoards.indices && center in it.offset.toFloat()..(it.offset + it.size).toFloat()
-                }
-                if (target != null && latestOnDragMove(draggingIndex, target.index)) {
-                    dragOffsetY += (currentItem.offset - target.offset)
-                    draggingIndex = target.index
+                trySwapDraggedItem()
+            },
+            onDragEnd = {
+                if (draggingIndex >= 0) {
+                    draggingIndex = -1; dragOffsetY = 0f; dragPointerY = -1f
+                    latestOnDragEnd()
                 }
             },
-            onDragEnd = { if (draggingIndex >= 0) { draggingIndex = -1; dragOffsetY = 0f; latestOnDragEnd() } },
-            onDragCancel = { if (draggingIndex >= 0) { draggingIndex = -1; dragOffsetY = 0f; latestOnDragCancel() } },
+            onDragCancel = {
+                if (draggingIndex >= 0) {
+                    draggingIndex = -1; dragOffsetY = 0f; dragPointerY = -1f
+                    latestOnDragCancel()
+                }
+            },
         )
     } else Modifier
 
@@ -367,7 +422,11 @@ private fun SubBoardRow(
 ) {
     val rowContent: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (miuixStyle) Modifier else Modifier.heightIn(min = 64.dp))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = if (miuixStyle) 14.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -381,10 +440,22 @@ private fun SubBoardRow(
                     }
                 } else {
                     val classicColors = LocalClassicColors.current
-                    Text(name, fontSize = 16.sp, color = if (enabled) classicColors.textPrimary else classicColors.textDisabled)
+                    Text(
+                        text = name,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (enabled) classicColors.textPrimary else classicColors.textDisabled,
+                    )
                     if (!summary.isNullOrEmpty()) {
                         Spacer(Modifier.height(2.dp))
-                        Text(summary, fontSize = 14.sp, color = classicColors.textSecondary)
+                        Text(
+                            text = summary,
+                            fontSize = 14.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            color = classicColors.textSecondary,
+                        )
                     }
                 }
             }
@@ -398,5 +469,5 @@ private fun SubBoardRow(
         }
     }
     if (miuixStyle) MiuixGroupCard(modifier = modifier.fillMaxWidth()) { rowContent() }
-    else Column(modifier.fillMaxWidth()) { rowContent(); ClassicDivider(horizontalInset = 0.dp) }
+    else Box(modifier.fillMaxWidth().background(LocalClassicColors.current.rowPrimary)) { rowContent() }
 }
