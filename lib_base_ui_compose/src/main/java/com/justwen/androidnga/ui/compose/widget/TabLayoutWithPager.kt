@@ -5,15 +5,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -276,8 +279,16 @@ fun TabLayoutWithPager(
                         selectedContentColor = LocalContentColor.current,
                         unselectedContentColor = LocalContentColor.current.copy(alpha = 0.74f),
                         onClick = onTabClick,
-                        modifier = tabModifier,
-                        text = { Text(title, style = LocalTextStyle.current) },
+                        modifier = if (fixed) tabModifier else tabModifier.widthIn(min = 92.dp),
+                        text = {
+                            Text(
+                                text = title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.0.sp,
+                                maxLines = 1,
+                            )
+                        },
                     )
                 }
             }
@@ -287,6 +298,9 @@ fun TabLayoutWithPager(
     val tabsHeader: @Composable () -> Unit = {
         val rowModifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() }
         val classicPrimary = LocalClassicColors.current.primary
+        val classicTabDivider: @Composable () -> Unit = {
+            HorizontalDivider(thickness = 1.dp, color = Color.White.copy(alpha = 0.12f))
+        }
         when {
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
             fixed -> PrimaryTabRow(
@@ -297,7 +311,7 @@ fun TabLayoutWithPager(
                         TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), height = 2.dp, color = Color.White)
                     }
                 },
-                divider = {},
+                divider = classicTabDivider,
                 tabs = tabRowItems,
             )
             else -> PrimaryScrollableTabRow(
@@ -308,7 +322,7 @@ fun TabLayoutWithPager(
                         TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), height = 2.dp, color = Color.White)
                     }
                 },
-                divider = {},
+                divider = classicTabDivider,
                 tabs = tabRowItems,
             )
         }

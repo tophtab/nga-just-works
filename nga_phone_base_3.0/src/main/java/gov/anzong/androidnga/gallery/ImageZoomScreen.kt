@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 
 @Composable
@@ -31,7 +31,7 @@ fun ImageZoomScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize().background(LocalClassicColors.current.windowBackground)) {
         if (uiState.urls.isNotEmpty()) {
             ImageZoomPager(
                 urls = uiState.urls,

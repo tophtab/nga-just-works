@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.runtime.Composable
@@ -348,6 +350,8 @@ private fun HomeNavigationDrawerContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .background(scrimColor.copy(alpha = scrimColor.alpha * drawerState.progress))
                     .semantics { contentDescription = "关闭侧边栏" }
                     .clickable(

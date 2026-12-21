@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
@@ -59,7 +60,11 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun createClassicContentView(): View {
+        val tm = ThemeManager.getInstance()
+        val classicColors = classicColorsFor(tm.isNightMode(), tm.getThemeIndex())
         val topBar = ComposeView(this).apply {
+            setBackgroundColor(classicColors.primary.toArgb())
+            elevation = 4f * resources.displayMetrics.density
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 ClassicTheme {
@@ -67,6 +72,7 @@ class SettingsActivity : BaseActivity() {
                     ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
                     ClassicTopAppBar(
                         title = { ClassicTopAppBarTitle(classicTitle) },
+                        elevation = 0.dp,
                         navigationIcon = {
                             IconButton(onClick = { onBackPressedDispatcher.onBackPressed() }) {
                                 Icon(
@@ -93,11 +99,11 @@ class SettingsActivity : BaseActivity() {
             )
             insets
         }
-        val tm = ThemeManager.getInstance()
-        val settingsBg = classicColorsFor(tm.isNightMode(), tm.getThemeIndex()).windowBackground.toArgb()
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(settingsBg)
+            clipChildren = false
+            clipToPadding = false
+            setBackgroundColor(classicColors.windowBackground.toArgb())
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,

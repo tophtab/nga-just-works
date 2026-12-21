@@ -42,9 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,12 +88,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
@@ -250,12 +251,18 @@ fun ClassicTopicListScreen(
         ) {
             if (config.showTopBar) {
                 Surface(
+                    modifier = if (state.subBoardTabs.size > 1) Modifier else Modifier.zIndex(1f),
                     color = colors.primary,
                     contentColor = Color.White,
                     shadowElevation = if (state.subBoardTabs.size > 1) 0.dp else 4.dp,
                 ) {
                     Column(Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.fillMaxWidth().statusBarsPadding())
+                        Spacer(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(colors.primaryDark)
+                                .statusBarsPadding(),
+                        )
                         val visibleBarHeight = with(density) { (toolbarHeightPx + topBarOffsetPx).coerceAtLeast(0f).toDp() }
                         Box(
                             modifier = Modifier
@@ -284,15 +291,22 @@ fun ClassicTopicListScreen(
             if (state.subBoardTabs.size > 1) {
                 val selectedIndex = BoardSubTabs.selectedIndex(state.subBoardTabs, state.selectedTabKey)
                     .coerceIn(0, state.subBoardTabs.lastIndex)
+                val tabTint = if (colors.isDark) Color.White else colors.windowBackground
                 ClassicTabBar(
                     tabs = state.subBoardTabs.map { it.title },
                     selectedIndex = selectedIndex,
                     onSelectTab = { idx ->
                         callbacks.onBoardTabSelected(state.boardOwnerToken, state.subBoardTabs[idx].key)
                     },
+                    modifier = Modifier.zIndex(1f),
                     fixedMaxCount = 0,
                     height = 48.dp,
-                    indicatorColor = if (colors.isDark) colors.accent else Color.White,
+                    contentColor = tabTint,
+                    fontSize = 16.sp,
+                    selectedFontWeight = FontWeight.Normal,
+                    minTabWidth = 90.dp,
+                    indicatorColor = if (colors.isDark) colors.accent else colors.windowBackground,
+                    bottomDividerColor = colors.windowBackground.copy(alpha = 0.12f),
                     onSelectedTabLongPressRepeat = if (config.refreshEnabled) callbacks.onRefresh else null,
                 )
             }
@@ -367,11 +381,11 @@ fun ClassicTopicListScreen(
                                 Column {
                                     if (config.isReplyList) {
                                         ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                        ClassicDivider(horizontalInset = 0.dp, thickness = 0.5.dp)
+                                        ClassicDivider(horizontalInset = 0.dp)
                                     } else {
                                         ClassicTopicRow(row, info, titleSizeDp, rowBg, { callbacks.onItemClick(info) }, onLongClick)
                                         if (useSolidBg) {
-                                            ClassicDivider(horizontalInset = 0.dp, thickness = 0.5.dp)
+                                            ClassicDivider(horizontalInset = 12.dp)
                                         }
                                     }
                                 }
@@ -517,15 +531,10 @@ private fun ClassicTopicTopAppBar(
             }
             if (overflow.isNotEmpty()) {
                 Box {
-                    IconButton(onClick = { overflowExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "更多选项", tint = Color.White)
-                    }
-                    DropdownMenu(
+                    ClassicOverflowIconButton(onClick = { overflowExpanded = true })
+                    ClassicOverflowDropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
-                        shape = RoundedCornerShape(3.dp),
-                        containerColor = colors.dialogSurface,
-                        shadowElevation = 8.dp,
                     ) {
                         overflow.forEach { entry ->
                             DropdownMenuItem(
@@ -614,7 +623,6 @@ private fun ClassicTopicRow(
             text = styledTitle,
             color = colors.textPrimary,
             fontSize = titleFontSize,
-            lineHeight = titleFontSize * 1.28f,
         )
         Spacer(Modifier.height(12.dp))
         Row(
@@ -767,7 +775,7 @@ private fun ClassicRefreshErrorBanner(message: String?, canRetry: Boolean, onRet
             ClassicRetryButton(onClick = onRetry)
         }
     }
-    ClassicDivider(horizontalInset = 0.dp, thickness = 0.5.dp)
+    ClassicDivider(horizontalInset = 0.dp)
 }
 
 @Composable

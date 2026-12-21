@@ -65,7 +65,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.DrawableCompat
@@ -94,7 +96,7 @@ fun Drawable.toOpaqueIconBitmap(sizePx: Int): ImageBitmap {
 
 @Composable
 fun ClassicSystemBarsEffect(
-    statusBarColor: Color = LocalClassicColors.current.primary,
+    statusBarColor: Color = LocalClassicColors.current.primaryDark,
     navigationBarColor: Color = LocalClassicColors.current.rowPrimary,
     darkTheme: Boolean = LocalClassicColors.current.isDark,
 ) {
@@ -123,8 +125,10 @@ fun ClassicTopAppBar(
     navigationIcon: @Composable (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     containerColor: Color = LocalClassicColors.current.primary,
+    statusBarColor: Color = LocalClassicColors.current.primaryDark,
     elevation: Dp = 4.dp,
     applyStatusBarsPadding: Boolean = true,
+    endPadding: Dp = 0.dp,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -134,13 +138,18 @@ fun ClassicTopAppBar(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (applyStatusBarsPadding) {
-                Spacer(modifier = Modifier.statusBarsPadding())
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(statusBarColor)
+                        .statusBarsPadding(),
+                )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(ClassicToolbarHeight)
-                    .padding(horizontal = 4.dp),
+                    .padding(start = 4.dp, end = endPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (navigationIcon != null) {
@@ -164,6 +173,56 @@ fun ClassicTopAppBar(
     }
 }
 
+/**
+ * AppCompat Toolbar overflow button (40dp wide with 6dp start / 10dp end padding around the 24dp
+ * MoreVert glyph), aligning its icon center with legacy ActionMenuPresenter overflow buttons.
+ */
+@Composable
+fun ClassicOverflowIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "更多选项",
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .width(40.dp)
+            .height(48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = 20.dp, color = Color.White),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(start = 6.dp, end = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.MoreVert,
+            contentDescription = contentDescription,
+            tint = Color.White,
+        )
+    }
+}
+
+@Composable
+fun ClassicOverflowDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalClassicColors.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        offset = DpOffset(x = (-12).dp, y = 0.dp),
+        shape = RoundedCornerShape(3.dp),
+        containerColor = colors.dialogSurface,
+        shadowElevation = 8.dp,
+        content = content,
+    )
+}
+
 @Composable
 fun ClassicTopAppBarTitle(
     text: String,
@@ -181,7 +240,10 @@ fun ClassicTopAppBarTitle(
 }
 
 @Composable
-fun ClassicOptionActionMenu(optionActions: List<OptionMenuData>? = null) {
+fun ClassicOptionActionMenu(
+    optionActions: List<OptionMenuData>? = null,
+    compactOverflow: Boolean = true,
+) {
     if (optionActions.isNullOrEmpty()) return
     val colors = LocalClassicColors.current
     val showItems = optionActions.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }
@@ -218,19 +280,20 @@ fun ClassicOptionActionMenu(optionActions: List<OptionMenuData>? = null) {
         if (hideItems.isNotEmpty()) {
             var expanded by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "更多选项",
-                        tint = Color.White,
-                    )
+                if (compactOverflow) {
+                    ClassicOverflowIconButton(onClick = { expanded = !expanded })
+                } else {
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "更多选项",
+                            tint = Color.White,
+                        )
+                    }
                 }
-                DropdownMenu(
+                ClassicOverflowDropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    shape = RoundedCornerShape(3.dp),
-                    containerColor = colors.dialogSurface,
-                    shadowElevation = 8.dp,
                 ) {
                     hideItems.forEach { item ->
                         DropdownMenuItem(
@@ -257,11 +320,14 @@ fun ClassicOptionActionMenu(optionActions: List<OptionMenuData>? = null) {
 fun ClassicTopAppBarEx(
     topAppBarData: TopAppBarData,
     containerColor: Color = LocalClassicColors.current.primary,
+    statusBarColor: Color = LocalClassicColors.current.primaryDark,
     elevation: Dp = topAppBarData.elevation,
 ) {
     ClassicTopAppBar(
         containerColor = containerColor,
+        statusBarColor = statusBarColor,
         elevation = elevation,
+        endPadding = topAppBarData.actionEndPadding,
         title = {
             val custom = topAppBarData.customTopBar
             if (custom != null) custom() else ClassicTopAppBarTitle(topAppBarData.title)
@@ -282,7 +348,12 @@ fun ClassicTopAppBarEx(
         } else {
             null
         },
-        actions = { ClassicOptionActionMenu(topAppBarData.optionMenuData) },
+        actions = {
+            ClassicOptionActionMenu(
+                optionActions = topAppBarData.optionMenuData,
+                compactOverflow = topAppBarData.actionEndPadding == 0.dp,
+            )
+        },
     )
 }
 
@@ -362,19 +433,25 @@ fun ClassicScaffold(
     topAppBarData: TopAppBarData = TopAppBarData("App"),
     fabClick: (() -> Unit)? = null,
     containerColor: Color = LocalClassicColors.current.rowPrimary,
+    statusBarColor: Color = LocalClassicColors.current.primaryDark,
     consumeNavigationBarPadding: Boolean = true,
     appContent: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalClassicColors.current
     ClassicSystemBarsEffect(
-        statusBarColor = colors.primary,
+        statusBarColor = statusBarColor,
         navigationBarColor = if (consumeNavigationBarPadding) containerColor else Color.Transparent,
         darkTheme = colors.isDark,
     )
     Scaffold(
         containerColor = containerColor,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { ClassicTopAppBarEx(topAppBarData = topAppBarData) },
+        topBar = {
+            ClassicTopAppBarEx(
+                topAppBarData = topAppBarData,
+                statusBarColor = statusBarColor,
+            )
+        },
         floatingActionButton = {
             if (fabClick != null) {
                 ClassicFab(

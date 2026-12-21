@@ -67,7 +67,7 @@ internal fun ClassicSettingsSection(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.accent,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
             )
         }
         content()
@@ -160,7 +160,7 @@ private fun ClassicPreferenceRow(
                         role = Role.Switch,
                         onValueChange = item.onCheckedChange,
                     )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
                     .alpha(if (item.enabled) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -237,7 +237,7 @@ private fun ClassicRowText(
             color = colors.textPrimary,
         )
         if (summary != null) {
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = summary,
                 fontSize = 14.sp,
@@ -258,7 +258,7 @@ private fun ClassicClickableRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {

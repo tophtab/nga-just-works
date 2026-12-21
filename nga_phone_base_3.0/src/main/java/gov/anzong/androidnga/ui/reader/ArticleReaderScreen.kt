@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -17,6 +18,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,11 +35,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -90,6 +89,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
@@ -294,7 +295,13 @@ fun ArticleReaderScreen(
                         color = colors.primary,
                         shadowElevation = 4.dp,
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.primaryDark)
+                                    .statusBarsPadding(),
+                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -573,14 +580,10 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
             promoted.forEach { entry -> ClassicReaderHostActionIconButton(entry) { activity?.performHostMenuItem(entry.item) } }
             if (overflow.isNotEmpty()) {
                 Box {
-                    IconButton(onClick = { overflowExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, "更多选项", tint = Color.White)
-                    }
-                    DropdownMenu(
+                    ClassicOverflowIconButton(onClick = { overflowExpanded = true })
+                    ClassicOverflowDropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
-                        containerColor = colors.dialogSurface,
-                        shape = RoundedCornerShape(3.dp),
                     ) {
                         overflow.forEach { entry ->
                             DropdownMenuItem(

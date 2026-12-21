@@ -198,7 +198,7 @@ fun ClassicArticleWebView(
         },
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 4.dp)
             .defaultMinSize(minHeight = 48.dp),
     )
 }

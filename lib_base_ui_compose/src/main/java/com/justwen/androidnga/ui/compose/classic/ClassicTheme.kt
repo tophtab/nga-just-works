@@ -15,6 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -81,7 +86,7 @@ private fun classicLightColors(primary: Color, primaryDark: Color, accent: Color
     textSecondary = Color(0xFF66635A),
     textDisabled = Color(0xFFC4BEAE),
     link = Color(0xFF294563),
-    divider = Color(0xFFC4BEAE),
+    divider = Color(0x1F000000),
     titleBlue = Color(0xFF00039E),
     titleRed = Color(0xFFFF0000),
     profileCardBackground = Color(0xFFFFF5D7),
@@ -212,6 +217,35 @@ private fun ClassicColors.toM3ColorScheme() = if (isDark) {
     )
 }
 
+private val ClassicDefaultTextStyle = TextStyle(
+    fontFamily = FontFamily.Default,
+    fontWeight = FontWeight.Normal,
+    lineHeight = TextUnit.Unspecified,
+    letterSpacing = TextUnit.Unspecified,
+)
+
+/**
+ * Matches legacy Android AppCompat / Material 2 natural font metrics (no M3 forced 24sp lineHeight
+ * or 0.5sp letterSpacing that otherwise inflate small metadata text and widen rows).
+ */
+internal val ClassicTypography = Typography(
+    displayLarge = ClassicDefaultTextStyle.copy(fontSize = 57.sp),
+    displayMedium = ClassicDefaultTextStyle.copy(fontSize = 45.sp),
+    displaySmall = ClassicDefaultTextStyle.copy(fontSize = 36.sp),
+    headlineLarge = ClassicDefaultTextStyle.copy(fontSize = 32.sp),
+    headlineMedium = ClassicDefaultTextStyle.copy(fontSize = 28.sp),
+    headlineSmall = ClassicDefaultTextStyle.copy(fontSize = 24.sp),
+    titleLarge = ClassicDefaultTextStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+    titleMedium = ClassicDefaultTextStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+    titleSmall = ClassicDefaultTextStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = ClassicDefaultTextStyle.copy(fontSize = 16.sp),
+    bodyMedium = ClassicDefaultTextStyle.copy(fontSize = 14.sp),
+    bodySmall = ClassicDefaultTextStyle.copy(fontSize = 12.sp),
+    labelLarge = ClassicDefaultTextStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+    labelMedium = ClassicDefaultTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+    labelSmall = ClassicDefaultTextStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+)
+
 @Composable
 fun ClassicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -235,7 +269,7 @@ fun ClassicTheme(
     CompositionLocalProvider(LocalClassicColors provides classic) {
         MaterialTheme(
             colorScheme = classic.toM3ColorScheme(),
-            typography = Typography(),
+            typography = ClassicTypography,
             content = content,
         )
     }
