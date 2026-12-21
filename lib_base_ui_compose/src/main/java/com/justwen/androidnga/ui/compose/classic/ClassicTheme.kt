@@ -2,24 +2,19 @@ package com.justwen.androidnga.ui.compose.classic
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -68,6 +63,7 @@ data class ClassicColors(
     val quoteBackground: Color,
     val webText: Color,
     val toolbarText: Color = Color.White,
+    val error: Color = Color(0xFFD32F2F),
 )
 
 private val ClassicNightPrimary = Color(0xFF1F2021)
@@ -156,6 +152,7 @@ private val ClassicDarkColors = ClassicColors(
     editorHint = Color(0xFF9EA4AA),
     quoteBackground = Color(0xFF000000),
     webText = Color(0xFF999999),
+    error = Color(0xFFEF5350),
 )
 
 fun classicColorsFor(darkTheme: Boolean, themeIndex: Int): ClassicColors = when {
@@ -167,7 +164,7 @@ fun classicColorsFor(darkTheme: Boolean, themeIndex: Int): ClassicColors = when 
 
 val LocalClassicColors = staticCompositionLocalOf { ClassicBlackLight }
 
-private fun ClassicColors.toM3ColorScheme() = if (isDark) {
+internal fun ClassicColors.toM3ColorScheme() = if (isDark) {
     darkColorScheme(
         primary = accent,
         onPrimary = Color.White,
@@ -190,6 +187,7 @@ private fun ClassicColors.toM3ColorScheme() = if (isDark) {
         surfaceContainerHighest = dialogSurface,
         outline = textDisabled,
         outlineVariant = divider,
+        error = error,
     )
 } else {
     lightColorScheme(
@@ -214,37 +212,21 @@ private fun ClassicColors.toM3ColorScheme() = if (isDark) {
         surfaceContainerHighest = rowAlternate,
         outline = textDisabled,
         outlineVariant = divider,
+        error = error,
     )
 }
 
-private val ClassicDefaultTextStyle = TextStyle(
-    fontFamily = FontFamily.Default,
-    fontWeight = FontWeight.Normal,
-    lineHeight = TextUnit.Unspecified,
-    letterSpacing = TextUnit.Unspecified,
-)
+object ClassicTheme {
+    val colors: ClassicColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalClassicColors.current
 
-/**
- * Matches legacy Android AppCompat / Material 2 natural font metrics (no M3 forced 24sp lineHeight
- * or 0.5sp letterSpacing that otherwise inflate small metadata text and widen rows).
- */
-internal val ClassicTypography = Typography(
-    displayLarge = ClassicDefaultTextStyle.copy(fontSize = 57.sp),
-    displayMedium = ClassicDefaultTextStyle.copy(fontSize = 45.sp),
-    displaySmall = ClassicDefaultTextStyle.copy(fontSize = 36.sp),
-    headlineLarge = ClassicDefaultTextStyle.copy(fontSize = 32.sp),
-    headlineMedium = ClassicDefaultTextStyle.copy(fontSize = 28.sp),
-    headlineSmall = ClassicDefaultTextStyle.copy(fontSize = 24.sp),
-    titleLarge = ClassicDefaultTextStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
-    titleMedium = ClassicDefaultTextStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
-    titleSmall = ClassicDefaultTextStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = ClassicDefaultTextStyle.copy(fontSize = 16.sp),
-    bodyMedium = ClassicDefaultTextStyle.copy(fontSize = 14.sp),
-    bodySmall = ClassicDefaultTextStyle.copy(fontSize = 12.sp),
-    labelLarge = ClassicDefaultTextStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-    labelMedium = ClassicDefaultTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-    labelSmall = ClassicDefaultTextStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-)
+    val typography = ClassicTypography
+    val textStyles = ClassicTextStyles
+    val shapes = ClassicShapes
+    val dimens = ClassicDimens
+}
 
 @Composable
 fun ClassicTheme(
@@ -270,6 +252,7 @@ fun ClassicTheme(
         MaterialTheme(
             colorScheme = classic.toM3ColorScheme(),
             typography = ClassicTypography,
+            shapes = ClassicM3Shapes,
             content = content,
         )
     }

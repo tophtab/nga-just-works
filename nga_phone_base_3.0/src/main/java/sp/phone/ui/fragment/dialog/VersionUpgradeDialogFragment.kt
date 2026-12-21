@@ -5,10 +5,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.sp
-import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import gov.anzong.androidnga.BuildConfig
 import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.R
@@ -78,7 +77,7 @@ open class VersionUpgradeDialogFragment : BaseDialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val tip = mTip
         return ClassicComposeDialogHost.createDialog(this) { dismiss ->
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.prompt),
                 confirmText = stringResource(android.R.string.ok),
                 onConfirm = {
@@ -88,11 +87,7 @@ open class VersionUpgradeDialogFragment : BaseDialogFragment() {
                 },
             ) {
                 if (!tip.isNullOrEmpty()) {
-                    Text(
-                        text = tip,
-                        fontSize = 16.sp,
-                        color = LocalClassicColors.current.textPrimary,
-                    )
+                    ClassicDialogBodyText(text = tip)
                 }
             }
         }

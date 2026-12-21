@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
@@ -22,6 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.DialogFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 
@@ -73,27 +76,27 @@ abstract class MiuixLegacyProgressFragment : DialogFragment() {
         val content = args?.getString("content")
         val horizontal = isHorizontalProgress()
         return ClassicComposeDialogHost.createDialog(this) {
-            ClassicM3DialogCard(title = title) {
-                val primaryTextColor = LocalClassicColors.current.textPrimary
+            ClassicDialogSurface(title = title) {
+                val colors = LocalClassicColors.current
                 if (!content.isNullOrBlank()) {
-                    Text(
+                    ClassicDialogBodyText(
                         text = content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = primaryTextColor,
+                        style = ClassicTextStyles.subtitle,
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(ClassicDimens.spaceLG))
                 }
                 if (horizontal) {
                     val progress = progressState.intValue
                     LinearProgressIndicator(
                         progress = { progress / 100f },
+                        color = colors.accent,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         text = stringResource(R.string.miuix_remaining_progress, progress),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = primaryTextColor,
-                        modifier = Modifier.padding(top = 8.dp),
+                        style = ClassicTextStyles.caption,
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(top = ClassicDimens.spaceSM),
                     )
                 } else {
                     Row(
@@ -101,14 +104,15 @@ abstract class MiuixLegacyProgressFragment : DialogFragment() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(ClassicDimens.spaceXXL),
+                            color = colors.accent,
                             strokeWidth = 2.5.dp,
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(ClassicDimens.spaceMD))
                         Text(
                             text = stringResource(R.string.miuix_remaining_loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = primaryTextColor,
+                            style = ClassicTextStyles.subtitle,
+                            color = colors.textPrimary,
                         )
                     }
                 }

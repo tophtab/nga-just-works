@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,10 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -51,17 +48,20 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.classicCheckboxColors
+import com.justwen.androidnga.ui.compose.classic.classicRadioButtonColors
 import com.justwen.androidnga.ui.compose.widget.ClassicRetryAction
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
@@ -116,7 +116,7 @@ class SearchActivity : BaseComposeActivity() {
 
         Box(
             modifier = Modifier
-                .padding(top = 10.dp, bottom = 10.dp, end = 16.dp)
+                .padding(top = 10.dp, bottom = 10.dp, end = ClassicDimens.spaceLG)
                 .fillMaxSize(),
         ) {
             BasicTextField(
@@ -127,11 +127,11 @@ class SearchActivity : BaseComposeActivity() {
                     viewModel.query(searchText)
                 }),
                 singleLine = true,
-                textStyle = TextStyle(color = colors.editorText, fontSize = 15.sp),
+                textStyle = ClassicTextStyles.body.copy(color = colors.editorText),
                 cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
-                    .background(colors.editorBackground, shape = RoundedCornerShape(2.dp))
-                    .padding(horizontal = 8.dp)
+                    .background(colors.editorBackground, shape = ClassicShapes.surface)
+                    .padding(horizontal = ClassicDimens.spaceSM)
                     .fillMaxSize()
                     .focusRequester(focusRequester)
                     .wrapContentHeight(Alignment.CenterVertically),
@@ -161,7 +161,7 @@ class SearchActivity : BaseComposeActivity() {
                             Text(
                                 text = "请输入搜索关键词",
                                 color = colors.editorHint,
-                                fontSize = 15.sp,
+                                style = ClassicTextStyles.body,
                             )
                         }
                         innerTextField()
@@ -210,14 +210,14 @@ class SearchActivity : BaseComposeActivity() {
     fun SearchHistoryView() {
         val colors = LocalClassicColors.current
         val keyList by viewModel.keyList.collectAsState()
-        Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
+        Column(modifier = Modifier.padding(top = ClassicDimens.spaceLG, start = ClassicDimens.spaceLG, end = ClassicDimens.spaceLG)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "搜索历史",
-                    fontSize = 15.sp,
+                    style = ClassicTextStyles.body,
                     color = colors.textPrimary,
                     textAlign = TextAlign.Center,
                     fontWeight = FontWeight.SemiBold,
@@ -226,12 +226,12 @@ class SearchActivity : BaseComposeActivity() {
                 if (keyList.isNotEmpty()) {
                     Text(
                         text = "全部清除",
-                        fontSize = 14.sp,
+                        style = ClassicTextStyles.subtitle,
                         color = colors.accent,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(ClassicShapes.chip)
                             .clickable { viewModel.clearHistory() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = ClassicDimens.spaceSM, vertical = ClassicDimens.spaceXS),
                     )
                 }
             }
@@ -239,11 +239,11 @@ class SearchActivity : BaseComposeActivity() {
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = ClassicDimens.spaceSM),
             ) {
                 keyList.forEach {
                     SearchHistoryItemView(it)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
                 }
             }
         }
@@ -254,37 +254,37 @@ class SearchActivity : BaseComposeActivity() {
     fun SearchHistoryItemView(text: String = "搜索记录", deleteMode: Boolean = false) {
         val colors = LocalClassicColors.current
         val chipBackground = if (colors.isDark) Color(0xFF2B2B2B) else colors.rowAlternate
-        Box(modifier = Modifier.padding(top = 4.dp, bottom = 4.dp, end = 4.dp)) {
+        Box(modifier = Modifier.padding(top = ClassicDimens.spaceXS, bottom = ClassicDimens.spaceXS, end = ClassicDimens.spaceXS)) {
             Row(
                 Modifier
-                    .background(chipBackground, shape = RoundedCornerShape(4.dp))
+                    .background(chipBackground, shape = ClassicShapes.chip)
                     .height(30.dp)
                     .clickable(onClick = { viewModel.query(text) })
-                    .padding(all = 4.dp),
+                    .padding(all = ClassicDimens.spaceXS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = text,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = ClassicDimens.spaceSM),
                     color = colors.textPrimary,
-                    fontSize = 13.sp,
+                    style = ClassicTextStyles.meta,
                 )
                 VerticalDivider(
                     modifier = Modifier.fillMaxHeight(),
-                    thickness = 1.dp,
+                    thickness = ClassicDimens.dividerThickness,
                     color = colors.divider,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
                 Icon(
                     modifier = Modifier
                         .size(14.dp)
-                        .background(colors.textSecondary, shape = RoundedCornerShape(7.dp))
+                        .background(colors.textSecondary, shape = ClassicShapes.pill)
                         .clickable(onClick = { viewModel.deleteHistory(text) }),
                     tint = chipBackground,
                     imageVector = Icons.Default.Close,
                     contentDescription = "",
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
             }
         }
     }
@@ -303,10 +303,10 @@ class SearchActivity : BaseComposeActivity() {
         val colors = LocalClassicColors.current
         val modeData = viewModel.searchUserData
 
-        Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
+        Column(modifier = Modifier.padding(top = ClassicDimens.spaceLG, start = ClassicDimens.spaceLG, end = ClassicDimens.spaceLG)) {
             Text(
                 text = "搜索选项",
-                fontSize = 15.sp,
+                style = ClassicTextStyles.body,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.SemiBold,
@@ -314,7 +314,7 @@ class SearchActivity : BaseComposeActivity() {
             Row(
                 modifier = Modifier
                     .height(40.dp)
-                    .padding(top = 8.dp),
+                    .padding(top = ClassicDimens.spaceSM),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 modeData.forEach { pair ->
@@ -329,19 +329,16 @@ class SearchActivity : BaseComposeActivity() {
                         RadioButton(
                             selected = pair.second == selected,
                             onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = colors.accent,
-                                unselectedColor = colors.textSecondary,
-                            ),
+                            colors = classicRadioButtonColors(),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = pair.first,
-                            fontSize = 13.sp,
+                            style = ClassicTextStyles.meta,
                             color = colors.textPrimary,
                             modifier = Modifier.wrapContentSize(Alignment.CenterStart),
                         )
-                        Spacer(modifier = Modifier.width(24.dp))
+                        Spacer(modifier = Modifier.width(ClassicDimens.spaceXXL))
                     }
                 }
             }
@@ -354,15 +351,15 @@ class SearchActivity : BaseComposeActivity() {
         val colors = LocalClassicColors.current
         val modeData = viewModel.searchTopicData
 
-        Column(modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)) {
+        Column(modifier = Modifier.padding(top = ClassicDimens.spaceLG, start = ClassicDimens.spaceLG, end = ClassicDimens.spaceLG)) {
             Text(
                 text = "搜索选项",
-                fontSize = 15.sp,
+                style = ClassicTextStyles.body,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.SemiBold,
             )
-            FlowRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            FlowRow(modifier = Modifier.fillMaxWidth().padding(top = ClassicDimens.spaceSM)) {
                 modeData.forEach { pair ->
                     Row(
                         modifier = Modifier
@@ -371,25 +368,22 @@ class SearchActivity : BaseComposeActivity() {
                                 indication = null,
                                 onClick = { viewModel.selectTopicMode(pair.second) },
                             )
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = ClassicDimens.spaceXS),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = pair.second == options.topicMode,
                             onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = colors.accent,
-                                unselectedColor = colors.textSecondary,
-                            ),
+                            colors = classicRadioButtonColors(),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = pair.first,
-                            fontSize = 13.sp,
+                            style = ClassicTextStyles.meta,
                             color = colors.textPrimary,
                             modifier = Modifier.wrapContentSize(Alignment.CenterStart),
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(ClassicDimens.spaceMD))
                     }
                 }
 
@@ -400,21 +394,18 @@ class SearchActivity : BaseComposeActivity() {
                             indication = null,
                             onClick = { viewModel.includeContent(!options.withContent) },
                         )
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = ClassicDimens.spaceXS),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
                         checked = options.withContent,
                         onCheckedChange = null,
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = colors.accent,
-                            uncheckedColor = colors.textSecondary,
-                        ),
+                        colors = classicCheckboxColors(),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "包括正文",
-                        fontSize = 13.sp,
+                        style = ClassicTextStyles.meta,
                         color = colors.textPrimary,
                         modifier = Modifier.wrapContentSize(Alignment.CenterStart),
                     )
@@ -428,7 +419,7 @@ class SearchActivity : BaseComposeActivity() {
         val colors = LocalClassicColors.current
         val status by viewModel.boardStatus.collectAsState()
         if (status == SearchViewModel.BoardStatus.IDLE) return
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(ClassicDimens.spaceLG)) {
             Text(status.label, color = colors.textPrimary)
             if (status == SearchViewModel.BoardStatus.FAILURE) {
                 ClassicRetryAction(stringResource(R.string.btn_reload), viewModel::retryBoard)

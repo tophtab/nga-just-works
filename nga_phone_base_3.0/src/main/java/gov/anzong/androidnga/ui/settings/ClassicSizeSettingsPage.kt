@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +32,11 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicSeekBar
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.ui.miuix.MiuixSizeDraft
@@ -84,7 +86,7 @@ private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
             ) {
                 Text(
                     text = item.title,
-                    fontSize = 16.sp,
+                    style = ClassicTextStyles.itemTitle,
                     color = colors.textPrimary,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -138,14 +140,14 @@ private fun ClassicIndicatorSeekBar(
                 Box(
                     modifier = Modifier
                         .widthIn(min = bubbleWidth)
-                        .background(bubbleBg, RoundedCornerShape(3.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(bubbleBg, ClassicShapes.small)
+                        .padding(horizontal = 6.dp, vertical = ClassicDimens.spaceXXS),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = value.roundToInt().toString(),
                         color = Color.White,
-                        fontSize = 12.sp,
+                        style = ClassicTextStyles.caption,
                         lineHeight = 14.sp,
                     )
                 }

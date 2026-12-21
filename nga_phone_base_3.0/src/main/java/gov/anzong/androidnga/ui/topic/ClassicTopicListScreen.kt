@@ -39,7 +39,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -96,14 +95,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicToolbarHeight
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
@@ -283,7 +286,7 @@ fun ClassicTopicListScreen(
                     modifier = if (state.subBoardTabs.size > 1) Modifier else Modifier.zIndex(1f),
                     color = colors.primary,
                     contentColor = Color.White,
-                    shadowElevation = if (state.subBoardTabs.size > 1) 0.dp else 4.dp,
+                    shadowElevation = if (state.subBoardTabs.size > 1) 0.dp else ClassicDimens.toolbarElevation,
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Spacer(
@@ -329,7 +332,7 @@ fun ClassicTopicListScreen(
                     },
                     modifier = Modifier.zIndex(1f),
                     fixedMaxCount = 0,
-                    height = 48.dp,
+                    height = ClassicDimens.tabBarPrimaryHeight,
                     contentColor = tabTint,
                     fontSize = 16.sp,
                     selectedFontWeight = FontWeight.Normal,
@@ -353,7 +356,7 @@ fun ClassicTopicListScreen(
                         CircularProgressIndicator(color = colors.accent, strokeWidth = 3.5.dp)
                         Text(
                             text = tipRes?.let { stringResource(it) } ?: "正在加载…",
-                            fontSize = 14.sp,
+                            style = ClassicTextStyles.subtitle,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
@@ -368,7 +371,7 @@ fun ClassicTopicListScreen(
                         }
                         Text(
                             text = message,
-                            fontSize = 15.sp,
+                            style = ClassicTextStyles.body,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
@@ -379,7 +382,7 @@ fun ClassicTopicListScreen(
                     rows.isEmpty() -> CenteredScrollableState {
                         Text(
                             text = state.localEmptyText ?: config.emptyText,
-                            fontSize = 14.sp,
+                            style = ClassicTextStyles.subtitle,
                             color = colors.textPrimary,
                             textAlign = TextAlign.Center,
                         )
@@ -461,7 +464,7 @@ fun ClassicTopicListScreen(
             onConfirm = { pendingDelete = null; callbacks.onDelete(info) },
             onDismiss = { pendingDelete = null },
         ) {
-            Text(text = message, color = colors.textPrimary, fontSize = 15.sp)
+            ClassicDialogBodyText(text = message, style = ClassicTextStyles.body)
         }
     }
 }
@@ -548,16 +551,15 @@ private fun ClassicTopicTopAppBar(
                 } else {
                     Box(
                         modifier = Modifier
-                            .height(48.dp)
+                            .height(ClassicDimens.touchTargetSize)
                             .clickable(enabled = entry.enabled) { activity.performHostMenuItem(entry.item) }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = ClassicDimens.spaceMD),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = entry.title,
                             color = Color.White.copy(alpha = if (entry.enabled) 1f else 0.45f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = ClassicTextStyles.button,
                         )
                     }
                 }
@@ -740,21 +742,21 @@ private fun ClassicReplyRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (subject.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(ClassicDimens.spaceSM))
                 Text(
                     text = subject,
                     color = colors.textPrimary,
-                    fontSize = 14.sp,
+                    style = ClassicTextStyles.subtitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (postDate.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(ClassicDimens.spaceSM))
                 Text(
                     text = postDate,
                     color = colors.textDisabled,
-                    fontSize = 13.sp,
+                    style = ClassicTextStyles.meta,
                     maxLines = 1,
                 )
             }
@@ -764,8 +766,8 @@ private fun ClassicReplyRow(
 
 @Composable
 private fun CenteredScrollableState(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ClassicDimens.spaceXXL), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceMD)) { content() }
     }
 }
 
@@ -774,11 +776,11 @@ private fun ClassicRetryButton(onClick: () -> Unit) {
     val colors = LocalClassicColors.current
     OutlinedButton(
         onClick = onClick,
-        shape = RoundedCornerShape(3.dp),
-        border = BorderStroke(1.dp, colors.accent),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        shape = ClassicShapes.small,
+        border = BorderStroke(ClassicDimens.dividerThickness, colors.accent),
+        contentPadding = PaddingValues(horizontal = ClassicDimens.spaceLG, vertical = 6.dp),
     ) {
-        Text(stringResource(R.string.btn_reload), color = colors.accent, fontSize = 14.sp)
+        Text(stringResource(R.string.btn_reload), color = colors.accent, style = ClassicTextStyles.subtitle)
     }
 }
 
@@ -789,17 +791,17 @@ private fun ClassicRefreshErrorBanner(message: String?, canRetry: Boolean, onRet
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.rowAlternate)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = ClassicDimens.spaceLG, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         Text(
             text = message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.miuix_topic_first_load_failed),
-            fontSize = 14.sp,
+            style = ClassicTextStyles.subtitle,
             color = colors.textSecondary,
         )
         if (canRetry) {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(ClassicDimens.spaceMD))
             ClassicRetryButton(onClick = onRetry)
         }
     }
@@ -809,12 +811,12 @@ private fun ClassicRefreshErrorBanner(message: String?, canRetry: Boolean, onRet
 @Composable
 private fun ClassicAppendFooter(isAppending: Boolean, canRetry: Boolean, onRetry: () -> Unit) {
     val colors = LocalClassicColors.current
-    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(ClassicDimens.spaceLG), contentAlignment = Alignment.Center) {
         if (isAppending) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accent, strokeWidth = 2.5.dp)
+            CircularProgressIndicator(modifier = Modifier.size(ClassicDimens.spaceXXL), color = colors.accent, strokeWidth = 2.5.dp)
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.miuix_topic_append_load_failed), fontSize = 14.sp, color = colors.textSecondary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceMD)) {
+                Text(stringResource(R.string.miuix_topic_append_load_failed), style = ClassicTextStyles.subtitle, color = colors.textSecondary)
                 if (canRetry) ClassicRetryButton(onClick = onRetry)
             }
         }

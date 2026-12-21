@@ -5,20 +5,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,19 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.justwen.androidnga.ui.compose.classic.ClassicDivider
-import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.ClassicCheckboxRow
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
+import com.justwen.androidnga.ui.compose.classic.ClassicUnderlineTextField
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.util.ToastUtils
@@ -96,7 +81,6 @@ class PostCommentDialogFragment :
         invalidLength = false
 
         return ClassicComposeDialogHost.createDialog(this, softInputResize = true) { dismiss ->
-            val colors = LocalClassicColors.current
             val focusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -106,7 +90,7 @@ class PostCommentDialogFragment :
                 keyboardController?.show()
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.post_comment),
                 confirmText = stringResource(
                     if (sending) R.string.input_dialog_sending else R.string.input_dialog_send,
@@ -121,75 +105,34 @@ class PostCommentDialogFragment :
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            BasicTextField(
-                                value = commentText,
-                                onValueChange = {
-                                    commentText = it
-                                    if (invalidLength) invalidLength = false
-                                },
-                                enabled = !sending,
-                                singleLine = false,
-                                maxLines = 4,
-                                textStyle = TextStyle(color = colors.editorText, fontSize = 15.sp),
-                                cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
-                                    .focusRequester(focusRequester),
-                                decorationBox = { inner ->
-                                    Box(Modifier.fillMaxWidth()) {
-                                        if (commentText.isEmpty()) {
-                                            Text(
-                                                text = stringResource(R.string.input_dialog_comment_hint),
-                                                color = colors.editorHint,
-                                                fontSize = 15.sp,
-                                            )
-                                        }
-                                        inner()
-                                    }
-                                },
-                            )
-                            ClassicDivider(color = if (invalidLength) Color(0xFFD32F2F) else colors.accent)
-                        }
-                        Row(
+                        ClassicUnderlineTextField(
+                            value = commentText,
+                            onValueChange = {
+                                commentText = it
+                                if (invalidLength) invalidLength = false
+                            },
                             modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .toggleable(
-                                    value = anonymous,
-                                    enabled = !sending,
-                                    role = Role.Checkbox,
-                                    onValueChange = { anonymous = it },
-                                )
-                                .semantics(mergeDescendants = true) {},
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = anonymous,
-                                onCheckedChange = null,
-                                enabled = !sending,
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = colors.accent,
-                                    uncheckedColor = colors.textSecondary,
-                                    checkmarkColor = Color.White,
-                                ),
-                                modifier = Modifier.clearAndSetSemantics {},
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = stringResource(R.string.anony),
-                                color = colors.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                    if (invalidLength) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.input_dialog_comment_length),
-                            color = Color(0xFFD32F2F),
-                            fontSize = 12.sp,
+                                .weight(1f)
+                                .padding(end = ClassicDimens.spaceSM),
+                            fieldModifier = Modifier.focusRequester(focusRequester),
+                            placeholder = stringResource(R.string.input_dialog_comment_hint),
+                            errorText = if (invalidLength) {
+                                stringResource(R.string.input_dialog_comment_length)
+                            } else {
+                                null
+                            },
+                            enabled = !sending,
+                            singleLine = false,
+                            maxLines = 4,
+                        )
+                        ClassicCheckboxRow(
+                            text = stringResource(R.string.anony),
+                            checked = anonymous,
+                            onCheckedChange = { anonymous = it },
+                            enabled = !sending,
+                            compact = true,
+                            spacing = ClassicDimens.spaceXXS,
+                            textStyle = ClassicTextStyles.subtitle.copy(fontWeight = FontWeight.Bold),
                         )
                     }
                 }

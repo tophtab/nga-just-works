@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,7 +40,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,8 +49,13 @@ import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.module.account.R
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.classicRadioButtonColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwent.androidnga.bu.UserManager
 import sp.phone.common.User
@@ -131,14 +133,13 @@ class UserManagerFragment : BaseComposeFragment() {
                 dismissText = stringResource(android.R.string.cancel),
                 onDismiss = dismissRemoval,
             ) {
-                Text(
+                ClassicDialogBodyText(
                     text = stringResource(
                         R.string.miuix_account_delete_message,
                         request.nickname.ifBlank { accountFallback },
                         request.userId,
                     ),
-                    color = colors.textPrimary,
-                    fontSize = 15.sp,
+                    style = ClassicTextStyles.body,
                 )
             }
         }
@@ -174,7 +175,7 @@ class UserManagerFragment : BaseComposeFragment() {
                     contentDescription = "新增",
                     tint = colors.accent,
                 )
-                Text(text = "登录新账号", color = colors.textPrimary, fontSize = 16.sp)
+                Text(text = "登录新账号", color = colors.textPrimary, style = ClassicTextStyles.itemTitle)
             }
         }
     }
@@ -185,7 +186,7 @@ class UserManagerFragment : BaseComposeFragment() {
         val selected = activeIndex == index
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(vertical = 4.dp),
+            modifier = Modifier.padding(vertical = ClassicDimens.spaceXS),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -197,7 +198,7 @@ class UserManagerFragment : BaseComposeFragment() {
                     }
                     .weight(1f)
                     .padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceMD),
             ) {
                 val avatarPainter: Painter = rememberAsyncImagePainter(
                     model = user.avatarUrl ?: "",
@@ -207,16 +208,13 @@ class UserManagerFragment : BaseComposeFragment() {
                 RadioButton(
                     selected = selected,
                     onClick = null,
-                    colors = RadioButtonDefaults.colors(
-                        selectedColor = colors.accent,
-                        unselectedColor = colors.textSecondary,
-                    ),
+                    colors = classicRadioButtonColors(),
                 )
                 Image(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(shape = CircleShape),
+                        .clip(shape = ClassicShapes.pill),
                     painter = avatarPainter,
                     contentDescription = null,
                 )
@@ -224,11 +222,11 @@ class UserManagerFragment : BaseComposeFragment() {
                     text = user.mNickName.orEmpty(),
                     maxLines = 1,
                     color = colors.textPrimary,
-                    fontSize = 15.sp,
-                    modifier = Modifier.padding(end = 16.dp),
+                    style = ClassicTextStyles.body,
+                    modifier = Modifier.padding(end = ClassicDimens.spaceLG),
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
             IconButton(onClick = onRequestDelete) {
                 Icon(
                     imageVector = Icons.Default.Delete,

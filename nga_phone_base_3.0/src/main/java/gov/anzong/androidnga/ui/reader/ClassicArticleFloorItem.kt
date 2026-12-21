@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,12 +33,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
@@ -166,9 +167,9 @@ private fun ClassicFloorHeader(
         val fallback = painterResource(MessageR.drawable.default_avatar)
         Box(
             modifier = Modifier
-                .padding(end = 8.dp)
+                .padding(end = ClassicDimens.spaceSM)
                 .size(avatarSizeDp)
-                .clip(CircleShape)
+                .clip(ClassicShapes.pill)
                 .clickable(enabled = userKnown, onClick = onAvatarClick),
         ) {
             if (showAvatars && !floor.avatarUrl.isNullOrBlank() && !floor.isAnonymous) {
@@ -206,13 +207,13 @@ private fun ClassicFloorHeader(
                 Text(
                     text = displayName,
                     color = nameColor,
-                    fontSize = 14.sp,
+                    style = ClassicTextStyles.subtitle,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(top = 4.dp, end = 6.dp)
+                        .padding(top = ClassicDimens.spaceXS, end = 6.dp)
                         .clickable(enabled = userKnown, onClick = onAuthorClick),
                 )
                 Text(
@@ -316,8 +317,8 @@ private fun ClassicFloorFooter(
             Text(
                 text = floor.score.toString(),
                 color = if (floor.voteState != 0) colors.accent else colors.textPrimary,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(4.dp),
+                style = ClassicTextStyles.subtitle,
+                modifier = Modifier.padding(ClassicDimens.spaceXS),
             )
         }
         if (!isCacheMode && post && addressable) {

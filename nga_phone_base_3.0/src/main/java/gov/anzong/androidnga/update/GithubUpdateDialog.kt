@@ -15,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,20 +22,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,11 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,8 +50,14 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicBottomSheetSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
+import com.justwen.androidnga.ui.compose.classic.ClassicPrimaryButton
+import com.justwen.androidnga.ui.compose.classic.ClassicSecondaryButton
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.fragment.app.Fragment
@@ -85,8 +79,6 @@ import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import sp.phone.ui.fragment.dialog.ClassicComposeDialogHost
-import sp.phone.ui.fragment.dialog.ClassicM3DialogCard
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -445,133 +437,99 @@ private fun ClassicGithubUpdateDialogContent(
     var moreExpanded by remember { mutableStateOf(false) }
     val emptyNotes = stringResource(R.string.github_updater_empty_notes)
     val lines = remember(release.notes, emptyNotes) { GithubReleaseNotes.parse(release.notes.ifBlank { emptyNotes }) }
-    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
-    val accentArgb = colors.accent.toArgb()
-    val updateTextColor = if (
-        ColorUtils.calculateContrast(android.graphics.Color.WHITE, accentArgb) >=
-        ColorUtils.calculateContrast(android.graphics.Color.BLACK, accentArgb)
-    ) Color.White else Color.Black
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = maxSheetHeight),
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        color = colors.rowPrimary,
-        contentColor = colors.textPrimary,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.github_updater_title, release.version.tag),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                Box {
-                    IconButton(onClick = { moreExpanded = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_github_updater_more),
-                            stringResource(R.string.github_updater_more_actions),
-                            tint = colors.textPrimary,
-                        )
-                    }
-                    ClassicOverflowDropdownMenu(
-                        expanded = moreExpanded,
-                        onDismissRequest = { moreExpanded = false },
-                        overlapAnchor = false,
-                    ) {
-                        ClassicOverflowMenuItem(
-                            text = stringResource(R.string.github_updater_view_release),
-                            onClick = { moreExpanded = false; onOpenReleasePage() },
-                        )
-                        ClassicOverflowMenuItem(
-                            text = stringResource(R.string.github_updater_skip),
-                            onClick = { moreExpanded = false; onSkip() },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
+    ClassicBottomSheetSurface {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.github_updater_date, publishedDate),
-                fontSize = 13.sp,
-                color = colors.textSecondary,
-            )
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = stringResource(R.string.github_updater_notes_heading),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                text = stringResource(R.string.github_updater_title, release.version.tag),
+                style = ClassicTextStyles.sheetTitle,
                 color = colors.textPrimary,
-                modifier = Modifier.semantics { heading() },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
-            Spacer(Modifier.height(8.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                lines.forEach { line ->
-                    when (line.kind) {
-                        GithubReleaseNoteKind.HEADING -> Text(
-                            text = line.text,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp).semantics { heading() },
-                        )
-                        GithubReleaseNoteKind.BULLET -> Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                            Text("•", fontSize = 14.sp, color = colors.textPrimary)
-                            Spacer(Modifier.width(8.dp))
-                            Text(line.text, fontSize = 14.sp, color = colors.textPrimary)
-                        }
-                        GithubReleaseNoteKind.TEXT -> Text(
-                            line.text,
-                            fontSize = 14.sp,
-                            color = colors.textPrimary,
-                            modifier = Modifier.padding(vertical = 2.dp),
-                        )
-                    }
+            Box {
+                IconButton(onClick = { moreExpanded = true }, modifier = Modifier.size(ClassicDimens.touchTargetSize)) {
+                    Icon(
+                        painterResource(R.drawable.ic_github_updater_more),
+                        stringResource(R.string.github_updater_more_actions),
+                        tint = colors.textPrimary,
+                    )
+                }
+                ClassicOverflowDropdownMenu(
+                    expanded = moreExpanded,
+                    onDismissRequest = { moreExpanded = false },
+                    overlapAnchor = false,
+                ) {
+                    ClassicOverflowMenuItem(
+                        text = stringResource(R.string.github_updater_view_release),
+                        onClick = { moreExpanded = false; onOpenReleasePage() },
+                    )
+                    ClassicOverflowMenuItem(
+                        text = stringResource(R.string.github_updater_skip),
+                        onClick = { moreExpanded = false; onSkip() },
+                    )
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 14.dp), color = colors.divider)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+        }
+        Spacer(Modifier.height(ClassicDimens.spaceSM))
+        Text(
+            stringResource(R.string.github_updater_date, publishedDate),
+            style = ClassicTextStyles.meta,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(ClassicDimens.spaceXL))
+        Text(
+            text = stringResource(R.string.github_updater_notes_heading),
+            style = ClassicTextStyles.bodyBold,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(Modifier.height(ClassicDimens.spaceSM))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            lines.forEach { line ->
+                when (line.kind) {
+                    GithubReleaseNoteKind.HEADING -> Text(
+                        text = line.text,
+                        style = ClassicTextStyles.bodyBold.copy(fontSize = 15.5.sp),
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = ClassicDimens.spaceXS).semantics { heading() },
+                    )
+                    GithubReleaseNoteKind.BULLET -> Row(Modifier.fillMaxWidth().padding(vertical = ClassicDimens.spaceXXS)) {
+                        Text("•", style = ClassicTextStyles.subtitle, color = colors.textPrimary)
+                        Spacer(Modifier.width(ClassicDimens.spaceSM))
+                        Text(line.text, style = ClassicTextStyles.subtitle, color = colors.textPrimary)
+                    }
+                    GithubReleaseNoteKind.TEXT -> Text(
+                        line.text,
+                        style = ClassicTextStyles.subtitle,
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(vertical = ClassicDimens.spaceXXS),
+                    )
+                }
+            }
+        }
+        ClassicDivider(Modifier.padding(vertical = 14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceLG),
+        ) {
+            ClassicSecondaryButton(
+                onClick = onCancel,
+                modifier = Modifier.weight(1f).height(ClassicDimens.bottomSheetActionHeight),
             ) {
-                Button(
-                    onClick = onCancel,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.rowAlternate,
-                        contentColor = colors.textPrimary,
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-                ) {
-                    Text(stringResource(R.string.github_updater_cancel), fontSize = 15.sp)
-                }
-                Button(
-                    onClick = onUpdate,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = updateTextColor,
-                    ),
-                ) {
-                    Text(stringResource(R.string.github_updater_update), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                }
+                Text(stringResource(R.string.github_updater_cancel), style = ClassicTextStyles.body)
+            }
+            ClassicPrimaryButton(
+                onClick = onUpdate,
+                modifier = Modifier.weight(1f).height(ClassicDimens.bottomSheetActionHeight),
+            ) {
+                Text(stringResource(R.string.github_updater_update), style = ClassicTextStyles.bodyMedium)
             }
         }
     }

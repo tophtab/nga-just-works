@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,11 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
@@ -88,24 +89,12 @@ class FilterWordFragment : BaseComposeFragment() {
                     showAddDialog = false
                 },
             ) {
-                OutlinedTextField(
+                ClassicOutlinedTextField(
                     value = addDraft,
                     onValueChange = { addDraft = it },
-                    placeholder = {
-                        Text(
-                            text = "如果是用户名，请输入\"用户ID/用户名\"，如果是关键词，请直接输入关键词",
-                            fontSize = 13.sp,
-                            color = colors.editorHint,
-                        )
-                    },
+                    placeholder = "如果是用户名，请输入\"用户ID/用户名\"，如果是关键词，请直接输入关键词",
+                    textStyle = ClassicTextStyles.meta,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.divider,
-                        cursorColor = colors.accent,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary,
-                    ),
                 )
             }
         }
@@ -122,10 +111,9 @@ class FilterWordFragment : BaseComposeFragment() {
                 dismissText = "取消",
                 onDismiss = { deleteTarget = null },
             ) {
-                Text(
+                ClassicDialogBodyText(
                     text = "确定要删除屏蔽项 “$label” 吗？",
-                    color = colors.textPrimary,
-                    fontSize = 15.sp,
+                    style = ClassicTextStyles.body,
                 )
             }
         }
@@ -134,11 +122,11 @@ class FilterWordFragment : BaseComposeFragment() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.windowBackground)
-                .padding(16.dp),
+                .padding(ClassicDimens.spaceLG),
         ) {
             if (filterState.addAction != null) {
                 Row(
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -154,11 +142,11 @@ class FilterWordFragment : BaseComposeFragment() {
                                 contentDescription = "新增",
                                 tint = colors.accent,
                             )
-                            Text(text = "新增", fontSize = 14.sp, color = colors.accent)
+                            Text(text = "新增", style = ClassicTextStyles.subtitle, color = colors.accent)
                         }
                     }
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(text = "长按子项可删除", fontSize = 14.sp, color = colors.textSecondary)
+                        Text(text = "长按子项可删除", style = ClassicTextStyles.subtitle, color = colors.textSecondary)
                     }
                 }
             }
@@ -166,8 +154,8 @@ class FilterWordFragment : BaseComposeFragment() {
                 Text(
                     text = filterState.tips!!,
                     color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    style = ClassicTextStyles.meta,
+                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
                 )
             }
             LazyColumn {
@@ -205,11 +193,11 @@ class FilterWordFragment : BaseComposeFragment() {
                     onLongClick = if (filterState.removeAction != null) ({ onRequestDelete(dataStr) }) else null,
                     onClick = { filterState.showAction?.invoke(data) },
                 )
-                .padding(vertical = 12.dp),
+                .padding(vertical = ClassicDimens.spaceMD),
         ) {
             Text(
                 text = dataStr,
-                fontSize = 16.sp,
+                style = ClassicTextStyles.itemTitle,
                 color = colors.textPrimary,
             )
         }

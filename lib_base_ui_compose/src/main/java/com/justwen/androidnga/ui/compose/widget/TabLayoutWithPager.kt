@@ -15,9 +15,10 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -284,9 +285,7 @@ fun TabLayoutWithPager(
                         text = {
                             Text(
                                 text = title,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 1.0.sp,
+                                style = ClassicTextStyles.button.copy(letterSpacing = 1.0.sp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -301,7 +300,7 @@ fun TabLayoutWithPager(
         val rowModifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() }
         val classicPrimary = LocalClassicColors.current.primary
         val classicTabDivider: @Composable () -> Unit = {
-            HorizontalDivider(thickness = 1.dp, color = Color.White.copy(alpha = 0.12f))
+            HorizontalDivider(thickness = ClassicDimens.dividerThickness, color = Color.White.copy(alpha = 0.12f))
         }
         when {
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
@@ -310,7 +309,11 @@ fun TabLayoutWithPager(
                 containerColor = classicPrimary, contentColor = Color.White,
                 indicator = {
                     if (logicalSelectedIndex in tabs.indices) {
-                        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), height = 2.dp, color = Color.White)
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                            height = ClassicDimens.tabIndicatorHeight,
+                            color = Color.White,
+                        )
                     }
                 },
                 divider = classicTabDivider,
@@ -321,7 +324,11 @@ fun TabLayoutWithPager(
                 containerColor = classicPrimary, contentColor = Color.White, edgePadding = 0.dp,
                 indicator = {
                     if (logicalSelectedIndex in tabs.indices) {
-                        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false), height = 2.dp, color = Color.White)
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                            height = ClassicDimens.tabIndicatorHeight,
+                            color = Color.White,
+                        )
                     }
                 },
                 divider = classicTabDivider,

@@ -11,17 +11,9 @@ import android.widget.NumberPicker
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,12 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.DialogFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicRadioOptionRow
 import gov.anzong.androidnga.R
 import sp.phone.util.ActivityUtils
 
@@ -118,7 +109,7 @@ class GotoDialogFragment : DialogFragment() {
             val clampedValue = selectedValue.coerceIn(minimum, maximum)
             var pickerRef by remember { mutableStateOf<NumberPicker?>(null) }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.goto_floor_description),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
@@ -133,9 +124,9 @@ class GotoDialogFragment : DialogFragment() {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = ClassicDimens.spaceXS),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceLG),
                 ) {
                     AndroidView(
                         factory = { ctx ->
@@ -158,19 +149,19 @@ class GotoDialogFragment : DialogFragment() {
                         modifier = Modifier
                             .weight(1f)
                             .selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
                     ) {
-                        ModeOptionRow(
-                            label = stringResource(R.string.input_dialog_page),
+                        ClassicRadioOptionRow(
+                            text = stringResource(R.string.input_dialog_page),
                             selected = pageMode,
                             enabled = canPage,
-                            onSelect = { selectMode(true) },
+                            onClick = { selectMode(true) },
                         )
-                        ModeOptionRow(
-                            label = stringResource(R.string.input_dialog_floor),
+                        ClassicRadioOptionRow(
+                            text = stringResource(R.string.input_dialog_floor),
                             selected = !pageMode,
                             enabled = canFloor,
-                            onSelect = { selectMode(false) },
+                            onClick = { selectMode(false) },
                         )
                     }
                 }
@@ -208,44 +199,5 @@ class GotoDialogFragment : DialogFragment() {
     private companion object {
         private const val STATE_PAGE_MODE = "goto_page_mode"
         private const val STATE_SELECTED_VALUE = "goto_selected_value"
-    }
-}
-
-@Composable
-private fun ModeOptionRow(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onSelect: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onSelect,
-            )
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = enabled,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            },
-        )
     }
 }

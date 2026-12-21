@@ -95,16 +95,16 @@ fun ClassicTabBar(
     selectedIndex: Int,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 40.dp,
+    height: Dp = ClassicDimens.tabBarHeight,
     fixedMaxCount: Int = 5,
     containerColor: Color = LocalClassicColors.current.primary,
     contentColor: Color = Color.White,
     indicatorColor: Color = LocalClassicColors.current.accent,
-    fontSize: TextUnit = 14.sp,
+    fontSize: TextUnit = ClassicTextStyles.subtitle.fontSize,
     selectedFontWeight: FontWeight = FontWeight.Medium,
     minTabWidth: Dp = 64.dp,
     bottomDividerColor: Color = Color.Transparent,
-    shadowElevation: Dp = 4.dp,
+    shadowElevation: Dp = ClassicDimens.toolbarElevation,
     onSelectedTabLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
@@ -251,7 +251,7 @@ fun Modifier.longPressRepeatable(
                     triggeredLongPress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     while (true) {
-                        currentLongPress?.invoke()
+                        currentLongPress.invoke()
                         delay(repeatIntervalMs)
                     }
                 }
@@ -292,7 +292,7 @@ private fun ClassicTabItem(
             .then(clickModifier)
             .drawBehind {
                 if (selected && indicatorColor.alpha > 0f) {
-                    val indicatorHeight = 2.dp.toPx()
+                    val indicatorHeight = ClassicDimens.tabIndicatorHeight.toPx()
                     drawRect(
                         color = indicatorColor,
                         topLeft = Offset(0f, size.height - indicatorHeight),
@@ -300,7 +300,7 @@ private fun ClassicTabItem(
                     )
                 }
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = ClassicDimens.spaceMD),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -318,7 +318,7 @@ private fun ClassicTabItem(
 fun ClassicDivider(
     modifier: Modifier = Modifier,
     horizontalInset: Dp = 0.dp,
-    thickness: Dp = 1.dp,
+    thickness: Dp = ClassicDimens.dividerThickness,
     color: Color = LocalClassicColors.current.divider,
 ) {
     HorizontalDivider(
@@ -520,22 +520,22 @@ fun ClassicLoadingView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = ClassicDimens.spaceXXL),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(ClassicDimens.touchTargetSize),
             color = colors.accent,
-            strokeWidth = 4.dp,
+            strokeWidth = ClassicDimens.spaceXS,
         )
         if (!tipText.isNullOrBlank()) {
             Text(
                 text = tipText,
                 color = colors.textPrimary,
-                fontSize = 16.sp,
+                style = ClassicTextStyles.itemTitle,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = ClassicDimens.spaceLG),
             )
         }
     }
@@ -550,13 +550,13 @@ fun ClassicEmptyView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(ClassicDimens.spaceXXL),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = colors.textSecondary,
-            fontSize = 15.sp,
+            style = ClassicTextStyles.body,
         )
     }
 }
@@ -572,22 +572,21 @@ fun ClassicErrorView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(ClassicDimens.spaceXXL),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = text, color = colors.textPrimary, fontSize = 15.sp)
+        Text(text = text, color = colors.textPrimary, style = ClassicTextStyles.body)
         Box(
             modifier = Modifier
-                .padding(top = 8.dp)
+                .padding(top = ClassicDimens.spaceSM)
                 .clickable(role = Role.Button, onClick = onRetry)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = ClassicDimens.spaceLG, vertical = 10.dp),
         ) {
             Text(
                 text = retryText,
                 color = colors.accent,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                style = ClassicTextStyles.button,
             )
         }
     }

@@ -10,17 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,15 +27,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import com.justwen.androidnga.ui.compose.classic.ClassicRadioOptionRow
+import com.justwen.androidnga.ui.compose.classic.ClassicSectionHeader
 import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
 private sealed interface ClassicPreferenceDialog {
@@ -57,18 +55,19 @@ internal fun ClassicSettingsSection(
     showTopDivider: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = LocalClassicColors.current
     Column(modifier = modifier.fillMaxWidth()) {
         if (showTopDivider) {
             ClassicDivider(horizontalInset = 0.dp)
         }
         if (!title.isNullOrEmpty()) {
-            Text(
+            ClassicSectionHeader(
                 text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.accent,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                modifier = Modifier.padding(
+                    start = ClassicDimens.spaceLG,
+                    end = ClassicDimens.spaceLG,
+                    top = ClassicDimens.spaceLG,
+                    bottom = ClassicDimens.spaceSM,
+                ),
             )
         }
         content()
@@ -234,14 +233,14 @@ private fun ClassicRowText(
     Column(modifier = modifier) {
         Text(
             text = title,
-            fontSize = 16.sp,
+            style = ClassicTextStyles.itemTitle,
             color = colors.textPrimary,
         )
         if (summary != null) {
             Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = summary,
-                fontSize = 14.sp,
+                style = ClassicTextStyles.subtitle,
                 color = colors.textSecondary,
             )
         }
@@ -259,7 +258,7 @@ private fun ClassicClickableRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .padding(horizontal = ClassicDimens.spaceLG, vertical = ClassicDimens.spaceLG)
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -273,7 +272,6 @@ private fun ClassicListChoiceDialog(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
-    val colors = LocalClassicColors.current
     ClassicAlertDialog(
         onDismissRequest = onDismiss,
         title = item.dialogTitle.ifEmpty { item.title },
@@ -281,33 +279,13 @@ private fun ClassicListChoiceDialog(
         onDismiss = onDismiss,
     ) {
         item.entries.forEachIndexed { index, entry ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .selectable(
-                        selected = index == item.selectedIndex,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(index) },
-                    )
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = index == item.selectedIndex,
-                    onClick = null,
-                    colors = RadioButtonDefaults.colors(
-                        selectedColor = colors.accent,
-                        unselectedColor = colors.textSecondary,
-                    ),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = entry,
-                    fontSize = 16.sp,
-                    color = colors.textPrimary,
-                )
-            }
+            ClassicRadioOptionRow(
+                text = entry,
+                selected = index == item.selectedIndex,
+                onClick = { onSelect(index) },
+                labelSpacing = ClassicDimens.spaceMD,
+                modifier = Modifier.padding(vertical = ClassicDimens.spaceSM),
+            )
         }
     }
 }
@@ -330,25 +308,18 @@ private fun ClassicTextEditDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (!item.dialogMessage.isNullOrEmpty()) {
-                Text(
+                ClassicDialogBodyText(
                     text = item.dialogMessage,
-                    fontSize = 14.sp,
+                    style = ClassicTextStyles.subtitle,
                     color = colors.textSecondary,
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
                 )
             }
-            OutlinedTextField(
+            ClassicOutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = false,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.divider,
-                    cursorColor = colors.accent,
-                    focusedTextColor = colors.textPrimary,
-                    unfocusedTextColor = colors.textPrimary,
-                ),
             )
         }
     }

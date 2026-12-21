@@ -22,11 +22,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.paging.compose.LazyPagingItems
 import com.justwen.androidnga.core.data.MessageArticlePageInfo
 import com.justwen.androidnga.module.message.R
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.widget.PullRefreshColumn
 
@@ -59,7 +59,7 @@ internal fun MessageDetailItem(
             val text = section.first.orEmpty()
             val isLink = section.second == true
             if (!isLink) {
-                withStyle(SpanStyle(color = colors.textPrimary, fontSize = 16.sp)) {
+                withStyle(SpanStyle(color = colors.textPrimary, fontSize = ClassicTextStyles.itemTitle.fontSize)) {
                     append(text)
                 }
             } else {
@@ -70,7 +70,7 @@ internal fun MessageDetailItem(
                             style = SpanStyle(
                                 color = colors.link,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
+                                fontSize = ClassicTextStyles.itemTitle.fontSize,
                                 textDecoration = TextDecoration.Underline,
                             ),
                         ),
@@ -88,15 +88,15 @@ internal fun MessageDetailItem(
             .fillMaxWidth()
             .background(colors.rowPrimary)
             .height(IntrinsicSize.Min)
-            .padding(16.dp),
+            .padding(ClassicDimens.spaceLG),
     ) {
         if (!messageInfo.subject.isNullOrEmpty()) {
             Text(
                 text = messageInfo.subject,
+                style = ClassicTextStyles.cardTitle,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp,
                 color = colors.textPrimary,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = ClassicDimens.spaceSM),
             )
         }
 
@@ -109,19 +109,19 @@ internal fun MessageDetailItem(
 
         Box(
             modifier = Modifier
-                .padding(top = 12.dp)
+                .padding(top = ClassicDimens.spaceMD)
                 .fillMaxWidth(),
         ) {
             Text(
                 modifier = Modifier.align(Alignment.CenterStart),
                 text = userName,
-                fontSize = 14.sp,
+                style = ClassicTextStyles.subtitle,
                 color = colors.textSecondary,
             )
             Text(
                 modifier = Modifier.align(Alignment.CenterEnd),
                 text = messageInfo.time,
-                fontSize = 14.sp,
+                style = ClassicTextStyles.subtitle,
                 color = colors.textSecondary,
             )
         }

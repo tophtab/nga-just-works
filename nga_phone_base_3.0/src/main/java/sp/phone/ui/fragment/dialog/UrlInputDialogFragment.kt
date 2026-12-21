@@ -10,7 +10,6 @@ import android.os.Bundle
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +33,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.fragment.app.Fragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.ArticleListActivity
@@ -101,14 +102,14 @@ class UrlInputDialogFragment : BaseDialogFragment() {
                 }
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.board_tools_url_title),
                 confirmText = stringResource(android.R.string.ok),
                 dismissText = stringResource(android.R.string.cancel),
                 onConfirm = submit,
                 onDismiss = dismiss,
             ) {
-                OutlinedTextField(
+                ClassicOutlinedTextField(
                     value = urlValue,
                     onValueChange = {
                         urlValue = it
@@ -134,7 +135,7 @@ class UrlInputDialogFragment : BaseDialogFragment() {
                                 false
                             }
                         },
-                    label = { Text(text = stringResource(R.string.addfid_dialog_url)) },
+                    label = stringResource(R.string.addfid_dialog_url),
                     isError = errorMessage != null,
                     supportingText = errorMessage?.let { msg ->
                         { Text(text = msg) }

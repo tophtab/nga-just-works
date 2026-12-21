@@ -40,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -52,13 +51,14 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicShapes
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
@@ -199,7 +199,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(width = 55.dp, height = 55.dp)
-                    .clip(shape = CircleShape),
+                    .clip(shape = ClassicShapes.pill),
                 painter = avatarPainter,
                 colorFilter = avatarColorFilter,
                 contentDescription = ""
@@ -220,19 +220,20 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             Text(
                 text = msg,
                 modifier = Modifier
-                    .padding(top = 8.dp)
+                    .padding(top = ClassicDimens.spaceSM)
                     .then(
                         if (userCount > 1) Modifier.clickable { UserManager.toggleUser(true) }
                         else Modifier
                     ),
                 color = Color.White,
-                fontSize = 14.sp
+                style = ClassicTextStyles.subtitle,
             )
             Text(
                 text = subMsg,
                 maxLines = 2,
                 modifier = Modifier.padding(top = 6.dp),
-                color = Color.White, fontSize = 14.sp
+                color = Color.White,
+                style = ClassicTextStyles.subtitle,
             )
         }
     }
@@ -299,26 +300,24 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                     Text(
                         text = label,
                         color = colors.textPrimary,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 16.sp,
+                        style = ClassicTextStyles.itemTitleMedium,
                         modifier = Modifier.alignByBaseline(),
                     )
                     if (extra != null) {
                         Text(
                             text = extra,
                             color = Color.Red,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
+                            style = ClassicTextStyles.sectionHeader,
                             modifier = Modifier
                                 .alignByBaseline()
-                                .padding(start = 8.dp),
+                                .padding(start = ClassicDimens.spaceSM),
                         )
                     }
                 }
             },
             icon = {
                 if (iconId != null) {
-                    Box(modifier = Modifier.padding(start = 8.dp, end = 16.dp)) {
+                    Box(modifier = Modifier.padding(start = ClassicDimens.spaceSM, end = ClassicDimens.spaceLG)) {
                         Icon(
                             modifier = Modifier.size(26.dp),
                             painter = painterResource(iconId),

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +24,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
 import gov.anzong.androidnga.R
 
 /** Classic add-board form. Miuix presentation is selected by BoardSettingsActions. */
@@ -73,7 +74,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                 }
             }
 
-            ClassicM3DialogCard(
+            ClassicDialogSurface(
                 title = stringResource(R.string.addfid_title_hint),
                 confirmText = stringResource(R.string.board_tools_add),
                 dismissText = stringResource(R.string.cancel),
@@ -84,7 +85,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                 },
                 onDismiss = dismiss,
             ) {
-                OutlinedTextField(
+                ClassicOutlinedTextField(
                     value = boardName,
                     onValueChange = {
                         boardName = it
@@ -101,7 +102,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                                 boardName = boardName.copy(selection = TextRange(0, boardName.text.length))
                             }
                         },
-                    label = { Text(text = stringResource(R.string.addfid_dialog_hintA)) },
+                    label = stringResource(R.string.addfid_dialog_hintA),
                     isError = errorField == ErrorField.NAME,
                     supportingText = if (errorField == ErrorField.NAME && errorMessage != null) {
                         { Text(text = errorMessage.orEmpty()) }
@@ -117,8 +118,8 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                         onNext = { fidFocusRequester.requestFocus() },
                     ),
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
+                Spacer(modifier = Modifier.height(ClassicDimens.spaceMD))
+                ClassicOutlinedTextField(
                     value = boardFid,
                     onValueChange = {
                         boardFid = it
@@ -135,7 +136,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                                 boardFid = boardFid.copy(selection = TextRange(0, boardFid.text.length))
                             }
                         },
-                    label = { Text(text = stringResource(R.string.addfid_dialog_hintB)) },
+                    label = stringResource(R.string.addfid_dialog_hintB),
                     isError = errorField == ErrorField.FID,
                     supportingText = if (errorField == ErrorField.FID && errorMessage != null) {
                         { Text(text = errorMessage.orEmpty()) }
@@ -151,8 +152,8 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                         onNext = { stidFocusRequester.requestFocus() },
                     ),
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
+                Spacer(modifier = Modifier.height(ClassicDimens.spaceMD))
+                ClassicOutlinedTextField(
                     value = boardStid,
                     onValueChange = {
                         boardStid = it
@@ -169,7 +170,7 @@ class AddBoardDialogFragment : BaseDialogFragment() {
                                 boardStid = boardStid.copy(selection = TextRange(0, boardStid.text.length))
                             }
                         },
-                    label = { Text(text = stringResource(R.string.add_stid_dialog_hintB)) },
+                    label = stringResource(R.string.add_stid_dialog_hintB),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Ascii,
