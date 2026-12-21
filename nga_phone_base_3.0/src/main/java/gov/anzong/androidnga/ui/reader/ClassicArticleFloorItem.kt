@@ -1,8 +1,10 @@
 package gov.anzong.androidnga.ui.reader
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +33,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -302,15 +307,13 @@ private fun ClassicFloorFooter(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!isCacheMode && post && addressable) {
-            Icon(
-                painter = painterResource(R.drawable.ic_baseline_thumb_up_24),
+            ClassicFloorActionIcon(
+                iconRes = R.drawable.ic_baseline_thumb_up_24,
                 contentDescription = "赞",
                 tint = if (floor.voteState > 0) colors.accent else colors.textSecondary,
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(24.dp)
-                    .clickable { callbacks.onVoteFloor(floor.pid, true) }
-                    .padding(3.dp),
+                iconPadding = 3.dp,
+                modifier = Modifier.padding(end = 4.dp),
+                onClick = { callbacks.onVoteFloor(floor.pid, true) },
             )
         }
         if (scoreKnown) {
@@ -322,36 +325,30 @@ private fun ClassicFloorFooter(
             )
         }
         if (!isCacheMode && post && addressable) {
-            Icon(
-                painter = painterResource(R.drawable.ic_baseline_thumb_down_24),
+            ClassicFloorActionIcon(
+                iconRes = R.drawable.ic_baseline_thumb_down_24,
                 contentDescription = "踩",
                 tint = if (floor.voteState < 0) colors.accent else colors.textSecondary,
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .size(24.dp)
-                    .clickable { callbacks.onVoteFloor(floor.pid, false) }
-                    .padding(3.dp),
+                iconPadding = 3.dp,
+                modifier = Modifier.padding(start = 4.dp),
+                onClick = { callbacks.onVoteFloor(floor.pid, false) },
             )
         }
         if (canReply) {
-            Icon(
-                painter = painterResource(R.drawable.ic_reply_24dp),
+            ClassicFloorActionIcon(
+                iconRes = R.drawable.ic_reply_24dp,
                 contentDescription = stringResource(R.string.quote_subject),
                 tint = colors.textSecondary,
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .size(24.dp)
-                    .clickable { callbacks.onReplyFloor(floor) },
+                modifier = Modifier.padding(start = 4.dp),
+                onClick = { callbacks.onReplyFloor(floor) },
             )
         }
         Box(modifier = Modifier.padding(start = 4.dp)) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more_ver_24dp),
+            ClassicFloorActionIcon(
+                iconRes = R.drawable.ic_more_ver_24dp,
                 contentDescription = "更多",
                 tint = colors.textSecondary,
-                modifier = Modifier
-                    .size(24.dp)
-                    .clickable { menuExpanded = true },
+                onClick = { menuExpanded = true },
             )
             ClassicOverflowDropdownMenu(
                 expanded = menuExpanded,
@@ -371,6 +368,31 @@ private fun ClassicFloorFooter(
             }
         }
     }
+}
+
+@Composable
+private fun ClassicFloorActionIcon(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconPadding: Dp = 0.dp,
+) {
+    Icon(
+        painter = painterResource(iconRes),
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = modifier
+            .size(24.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = false),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(iconPadding),
+    )
 }
 
 private fun resolveClassicNickname(
