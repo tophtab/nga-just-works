@@ -28,6 +28,7 @@ internal object ReadThreadLegacyMapper {
         }
         return ThreadData().apply {
             rawData = raw
+            attachmentsPrefix = prefix
             threadInfo = wire.topic.value?.let(::topic)
             rowList = rows
             __ROWS = wire.totalRowCount.value!!

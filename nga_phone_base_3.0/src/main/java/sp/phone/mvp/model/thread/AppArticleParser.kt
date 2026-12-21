@@ -67,6 +67,7 @@ class AppArticleParser(
         }
         return ThreadData().apply {
             rawData = raw
+            attachmentsPrefix = prefix
             threadInfo = ThreadPageInfo().apply {
                 this.tid = tid
                 authorId = bean.tauthorid ?: 0

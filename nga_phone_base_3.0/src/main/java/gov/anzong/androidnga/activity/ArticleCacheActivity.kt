@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
@@ -19,10 +21,12 @@ import gov.anzong.androidnga.gallery.ImageZoomActivity
 import gov.anzong.androidnga.ui.reader.ArticleFloorItem
 import gov.anzong.androidnga.ui.reader.ArticlePageState
 import gov.anzong.androidnga.ui.reader.ArticleReaderCallbacks
+import gov.anzong.androidnga.ui.reader.ArticleReaderEvent
 import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
 import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import sp.phone.ai.summary.FloorSummaryInput
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
@@ -30,6 +34,7 @@ import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleRowPresentation
+import sp.phone.param.ArticleLinkParser
 import sp.phone.param.ArticleListParam
 import sp.phone.param.ParamKey
 import sp.phone.task.TaskCoroutineBridge
@@ -40,6 +45,7 @@ import sp.phone.ui.fragment.dialog.BaseDialogFragment
 import sp.phone.ui.fragment.dialog.VoteDialogHost
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
+import java.net.URLDecoder
 
 /** Reads one validated cache entry; its tabs always carry actual stored page numbers. */
 class ArticleCacheActivity : BaseActivity() {
@@ -118,6 +124,17 @@ class ArticleCacheActivity : BaseActivity() {
             emoticonSizePx = config.emoticonSize,
         )
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) viewModel.onReaderResumed()
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect { event ->
+                    when (event) {
+                        is ArticleReaderEvent.ShowMessage -> ToastUtils.showToast(event.message)
+                        else -> Unit
+                    }
+                }
+            }
+        }
 
         val callbacks = ArticleReaderCallbacks(
             onBack = { navigateBackFromReaderToolbar() },
@@ -258,18 +275,46 @@ class ArticleCacheActivity : BaseActivity() {
             trimmed.startsWith("/") -> Utils.getNGAHost().trimEnd('/') + trimmed
             else -> "https://$trimmed"
         }
+        ArticleLinkParser.parse(targetUrl)?.let { parsed ->
+            startActivity(Intent(this, ArticleListActivity::class.java).apply {
+                putExtra(ParamKey.KEY_PARAM, parsed)
+                putExtra("fromreplyactivity", 1)
+            })
+            return
+        }
+        if (ArticleLinkParser.isThreadListUrl(targetUrl)) {
+            startActivity(Intent(this, TopicListActivity::class.java).setData(Uri.parse(targetUrl)))
+            return
+        }
+        ArticleLinkParser.parseUserProfileQuery(targetUrl)?.let { (uid, username) ->
+            openUserProfile(uid, username)
+            return
+        }
+        if (kind == LinkKind.User) {
+            val uri = runCatching { Uri.parse(targetUrl) }.getOrNull()
+            val uid = uri?.getQueryParameter("uid")
+            val username = uri?.getQueryParameter("username")?.let { runCatching { URLDecoder.decode(it, "utf-8") }.getOrDefault(it) }
+            if (!uid.isNullOrBlank() || !username.isNullOrBlank()) {
+                openUserProfile(uid, username)
+                return
+            }
+        }
+        if (ArticleLinkParser.isImageUrl(targetUrl)) {
+            val pageImages = readerViewModel?.uiState?.value?.let { state ->
+                (state.pages[state.currentPage] as? ArticlePageState.Content)
+                    ?.floors?.flatMap { it.allImageUrls }?.distinct().orEmpty()
+            }.orEmpty()
+            openImageGallery(targetUrl, if (targetUrl in pageImages) pageImages else listOf(targetUrl))
+            return
+        }
         val uri = Uri.parse(targetUrl)
-        val intent = when {
-            kind == LinkKind.Post || kind == LinkKind.Topic || targetUrl.contains("/read.php?", ignoreCase = true) -> {
-                Intent(this, ArticleListActivity::class.java).apply {
-                    data = uri
-                    putExtra("fromreplyactivity", 1)
-                }
+        val intent = if (kind == LinkKind.Post || kind == LinkKind.Topic) {
+            Intent(this, ArticleListActivity::class.java).apply {
+                data = uri
+                putExtra("fromreplyactivity", 1)
             }
-            targetUrl.contains("/thread.php?", ignoreCase = true) -> {
-                Intent(this, TopicListActivity::class.java).apply { data = uri }
-            }
-            else -> Intent(Intent.ACTION_VIEW, uri)
+        } else {
+            Intent(Intent.ACTION_VIEW, uri)
         }
         try {
             startActivity(intent)

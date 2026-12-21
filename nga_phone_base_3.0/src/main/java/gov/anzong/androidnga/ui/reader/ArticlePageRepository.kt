@@ -4,6 +4,7 @@ import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.util.NgaImageHost
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +14,14 @@ import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.ArticleListModel
 import sp.phone.mvp.model.thread.ArticleAccount
 import sp.phone.mvp.model.thread.ArticleAccounts
+import sp.phone.mvp.model.thread.ArticleAttemptPolicy
+import sp.phone.mvp.model.thread.ArticleCacheEntry
+import sp.phone.mvp.model.thread.ArticleCacheReplay
+import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleOperation
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.param.ArticleListParam
+import sp.phone.replycontext.ReplyContextResolver
 import sp.phone.task.LikeTask
 import sp.phone.util.StringUtils
 import java.util.concurrent.ConcurrentHashMap
@@ -27,6 +33,8 @@ interface ArticleReaderEnvironment {
     fun captureAccount(): ArticleAccount
     fun currentOwner(): String?
     fun userAgent(): String
+    fun cookie(): String = ""
+    fun retryCookie(originalCookie: String): String? = null
     fun isBlacklisted(authorId: String): Boolean = false
     fun toggleBlacklist(authorName: String?, authorId: String): Boolean = false
 }
@@ -46,19 +54,24 @@ object DefaultArticleReaderEnvironment : ArticleReaderEnvironment {
     override fun captureAccount(): ArticleAccount = ArticleAccounts.capture()
     override fun currentOwner(): String? = ArticleAccounts.currentOwner()
     override fun userAgent(): String = RetrofitHelper.getInstance().userAgent.orEmpty()
+    override fun cookie(): String = UserManagerImpl.getInstance().cookie
+
+    override fun retryCookie(originalCookie: String): String? {
+        val manager = UserManagerImpl.getInstance()
+        return ArticleAttemptPolicy.retryCookie(manager.userSize, originalCookie) { manager.nextCookie }
+    }
 
     override fun isBlacklisted(authorId: String): Boolean =
         authorId.isNotBlank() && UserManagerImpl.getInstance().checkBlackList(authorId)
 
     override fun toggleBlacklist(authorName: String?, authorId: String): Boolean {
         val manager = UserManagerImpl.getInstance()
-        return if (manager.checkBlackList(authorId)) {
+        if (manager.checkBlackList(authorId)) {
             manager.removeFromBlackList(authorId)
-            false
         } else {
             manager.addToBlackList(authorName.orEmpty(), authorId)
-            true
         }
+        return manager.checkBlackList(authorId)
     }
 }
 
@@ -67,8 +80,21 @@ data class VoteOutcome(val message: String, val delta: Int)
 interface ArticlePageRepository {
     fun origin(): String = "https://bbs.nga.cn"
     suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData>
+    suspend fun loadPage(
+        param: ArticleListParam,
+        page: Int,
+        forceRefresh: Boolean,
+        headers: Map<String, String>,
+    ): Result<ThreadData> = loadPage(param, page, forceRefresh)
     suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
         Result.failure(UnsupportedOperationException("Scoped page loading is not configured"))
+
+    suspend fun loadCachedReplyParents(
+        requestParam: ArticleListParam,
+        currentPage: ThreadData,
+        owner: String?,
+        targets: Set<ReplyContextResolver.Target>,
+    ): Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent> = emptyMap()
 
     suspend fun addBookmark(tid: Int, pid: Int): Result<String>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
@@ -83,10 +109,82 @@ class DefaultArticlePageRepository(
 
     override fun origin(): String = articleListModel.getOrigin()
 
-    override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData> {
+    override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData> =
+        loadPage(param, page, forceRefresh, emptyMap())
+
+    override suspend fun loadPage(
+        param: ArticleListParam,
+        page: Int,
+        forceRefresh: Boolean,
+        headers: Map<String, String>,
+    ): Result<ThreadData> {
         val pageParam = (param.clone() as ArticleListParam).apply { this.page = page.coerceAtLeast(1) }
-        val result = if (pageParam.loadCache) articleListModel.loadCachePage(pageParam) else articleListModel.loadPage(pageParam)
+        val result = if (pageParam.loadCache) {
+            articleListModel.loadCachePage(pageParam)
+        } else {
+            articleListModel.loadPage(pageParam, headers)
+        }
         return result.onSuccess { if (pageParam.tid > 0) loadedPages[pageParam.tid to pageParam.page] = it }
+    }
+
+    override suspend fun loadCachedReplyParents(
+        requestParam: ArticleListParam,
+        currentPage: ThreadData,
+        owner: String?,
+        targets: Set<ReplyContextResolver.Target>,
+    ): Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent> = withContext(ioDispatcher) {
+        if (targets.isEmpty() || !ArticleCacheEntry.validOwner(owner)) return@withContext emptyMap()
+        if (requestParam.loadCache && (requestParam.cacheOwner == null || owner != requestParam.cacheOwner)) {
+            return@withContext emptyMap()
+        }
+        val layout = if (requestParam.loadCache) {
+            requestParam.cacheLayoutId
+        } else {
+            currentPage.pagingInfo?.let { info ->
+                info.pageSize?.let { "${info.source.format}-$it" }
+            }
+        } ?: return@withContext emptyMap()
+        val store = ArticleCacheStore(ContextUtils.getContext().filesDir)
+        val entries = LinkedHashMap<Int, ArticleCacheEntry>()
+        val available = LinkedHashMap<Int, List<Int>>()
+        for (target in targets) {
+            if (entries.containsKey(target.tid)) continue
+            if (entries.size >= 4) break
+            runCatching {
+                val entry = ArticleCacheEntry(target.tid, owner, layout)
+                entries[target.tid] = entry
+                available[target.tid] = store.pages(entry, owner)
+            }
+        }
+        val candidateOrder = LinkedHashSet<Pair<Int, Int>>()
+        for (target in targets) {
+            if (available[target.tid]?.contains(target.pageHint) == true) {
+                candidateOrder.add(target.tid to target.pageHint)
+            }
+        }
+        for ((tid, pages) in available) {
+            if (requestParam.page in pages) candidateOrder.add(tid to requestParam.page)
+            pages.sorted().forEach { candidateOrder.add(tid to it) }
+        }
+        val resolved = LinkedHashMap<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent>()
+        val replay = ArticleCacheReplay()
+        var readCount = 0
+        for ((tid, pageNum) in candidateOrder) {
+            if (readCount >= 4) break
+            if (targets.none { it.tid == tid && !resolved.containsKey(it) }) continue
+            val entry = entries[tid] ?: continue
+            readCount++
+            val cachedPage = runCatching { replay.parse(store.read(entry, pageNum, owner)) }.getOrNull() ?: continue
+            val prefix = cachedPage.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
+            for (target in targets) {
+                if (target.tid == tid && !resolved.containsKey(target)) {
+                    ReplyContextResolver.findExactParent(cachedPage, target)?.let { row ->
+                        resolved[target] = ReplyContextResolver.ResolvedParent(target, row, prefix)
+                    }
+                }
+            }
+        }
+        resolved
     }
 
     override suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =

@@ -15,6 +15,7 @@ class NgaDeepLinkParserTest {
             "bbs.ngacn.cc",
             "nga.178.com",
             "ngabbs.com",
+            "nga.donews.com",
             "BBS.NGA.CN",
         )
         for (scheme in listOf("http", "https")) {
@@ -105,6 +106,19 @@ class NgaDeepLinkParserTest {
             NgaDeepLinkParser.parse("https://bbs.ngacn.cc/nuke.php?func=ucp"),
         )
         assertNull(NgaDeepLinkParser.parse("https://bbs.nga.cn/nuke.php?func=login"))
+    }
+
+    @Test
+    fun parsesCustomNgaSchemeViaArticleLinkParser() {
+        assertEquals(
+            NgaRoute.ArticleReader(tid = 123456, pid = 0, page = 1),
+            NgaDeepLinkParser.parse("nga://openType=2?tid=123456"),
+        )
+        assertEquals(
+            NgaRoute.ArticleReader(tid = 0, pid = 987654, page = 1),
+            NgaDeepLinkParser.parse("nga://openType=5?pid=987654"),
+        )
+        assertNull(NgaDeepLinkParser.parse("nga://openType=9?tid=123"))
     }
 
     @Test

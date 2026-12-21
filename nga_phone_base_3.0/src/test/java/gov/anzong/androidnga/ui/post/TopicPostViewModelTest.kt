@@ -421,6 +421,38 @@ class TopicPostViewModelTest {
         )
     }
 
+    @Test
+    fun blocksSubmitAndDuplicateUploadWhileUploading() = runVmTest { vmScope ->
+        val pendingUpload = CompletableDeferred<Result<PostAttachmentItem>>()
+        var submitCalled = false
+        val vm = TopicPostViewModel(
+            repository = FakeTopicPostRepository(
+                onSubmit = { submitCalled = true; Result.success("发贴完毕") },
+                onUpload = { _, _, _ -> pendingUpload.await() },
+            ),
+            externalScope = vmScope,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val events = mutableListOf<TopicPostEvent>()
+        val collector = vmScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events += it } }
+        vm.initialize(createParam(action = PostParam.ACTION_REPLY, fid = 7, tid = "123"))
+        drain()
+
+        vm.startImageUpload { pendingUpload.await() }
+        assertTrue(vm.uiState.value.isUploading)
+
+        vm.submitPost(commitTitle = "", commitBody = "hello")
+        vm.startImageUpload { pendingUpload.await() }
+        drain()
+        assertFalse(submitCalled)
+        assertEquals(2, events.filterIsInstance<TopicPostEvent.ShowMessage>().count { it.message == "正在上传图片，请稍候" })
+
+        pendingUpload.complete(Result.failure(IllegalStateException("abort")))
+        drain()
+        assertFalse(vm.uiState.value.isUploading)
+        collector.cancel()
+    }
+
     private class FakeTopicPostRepository(
         private val onPrepare: suspend (PostParam) -> Result<PostParam> = { Result.success(it) },
         private val onSubmit: suspend (PostParam) -> Result<String> = { Result.success("发贴完毕") },

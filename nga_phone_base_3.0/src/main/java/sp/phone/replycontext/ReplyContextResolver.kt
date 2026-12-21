@@ -124,30 +124,49 @@ object ReplyContextResolver {
         loadedPages: Collection<ThreadData>,
         isCacheMode: Boolean,
         remoteFetch: suspend (ArticleListParam) -> Result<ThreadData>,
+        cachedLookup: (suspend (Set<Target>) -> Map<Target, ResolvedParent>)? = null,
     ): Map<Target, ResolvedParent> {
         val rows = currentPage.rowList.orEmpty()
         val fallbackTid = currentPage.pagingInfo?.resolvedTid?.takeIf { it > 0 }
             ?: currentPage.threadInfo?.tid?.takeIf { it > 0 } ?: 0
         val targets = rows.mapNotNull { row ->
             val tid = row.tid.takeIf { it > 0 } ?: fallbackTid
-            if (tid <= 0 || !ArticleRowPresentation.hasSource(row)) return@mapNotNull null
+            if (tid <= 0 || row.isInBlackList || !ArticleRowPresentation.isPost(row) || !ArticleRowPresentation.hasSource(row)) {
+                return@mapNotNull null
+            }
             findTarget(ArticleSourceText.renderBody(row), tid, row.pid)
         }.distinct()
         if (targets.isEmpty()) return emptyMap()
 
         val resolved = LinkedHashMap<Target, ResolvedParent>()
-        val missing = mutableListOf<Target>()
+        val unresolved = LinkedHashSet<Target>()
 
         for (target in targets) {
-            val local = findExactParent(currentPage, target)?.let { ResolvedParent(target, it, NgaImageHost.attachmentsPrefix()) }
-                ?: loadedPages.firstNotNullOfOrNull { p -> findExactParent(p, target)?.let { ResolvedParent(target, it, NgaImageHost.attachmentsPrefix()) } }
+            val local = findExactParent(currentPage, target)?.let {
+                ResolvedParent(target, it, currentPage.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix())
+            } ?: loadedPages.firstNotNullOfOrNull { p ->
+                findExactParent(p, target)?.let {
+                    ResolvedParent(target, it, p.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix())
+                }
+            }
             if (local != null) {
                 resolved[target] = local
-            } else if (!isCacheMode && missing.size < MAX_REMOTE_TARGETS_PER_PAGE) {
-                missing.add(target)
+            } else {
+                unresolved.add(target)
             }
         }
 
+        if (unresolved.isNotEmpty() && cachedLookup != null) {
+            val fromCache = suspendRunCatching { cachedLookup(unresolved) }.getOrDefault(emptyMap())
+            for ((target, parent) in fromCache) {
+                if (target in unresolved) {
+                    resolved[target] = parent
+                    unresolved.remove(target)
+                }
+            }
+        }
+
+        val missing = if (isCacheMode) emptyList() else unresolved.take(MAX_REMOTE_TARGETS_PER_PAGE)
         if (missing.isNotEmpty()) {
             val sem = Semaphore(2)
             val fetched = coroutineScope {
@@ -160,7 +179,9 @@ object ReplyContextResolver {
                                 page = 1
                             }
                             val data = suspendRunCatching { remoteFetch(param).getOrNull() }.getOrNull()
-                            findExactParent(data, target)?.let { ResolvedParent(target, it, NgaImageHost.attachmentsPrefix()) }
+                            findExactParent(data, target)?.let {
+                                ResolvedParent(target, it, data?.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix())
+                            }
                         }
                     }
                 }.awaitAll().filterNotNull()

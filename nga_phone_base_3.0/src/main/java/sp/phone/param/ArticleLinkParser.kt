@@ -10,12 +10,47 @@ import java.nio.charset.StandardCharsets
 object ArticleLinkParser {
 
     private val DIGITS_REGEX = Regex("[0-9]+")
+    private val IMAGE_SUFFIXES = arrayOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
 
     fun isNgaHost(host: String?): Boolean =
         host.equals("nga.178.com", ignoreCase = true) ||
             host.equals("bbs.ngacn.cc", ignoreCase = true) ||
             host.equals("bbs.nga.cn", ignoreCase = true) ||
-            host.equals("ngabbs.com", ignoreCase = true)
+            host.equals("ngabbs.com", ignoreCase = true) ||
+            host.equals("nga.donews.com", ignoreCase = true)
+
+    fun isThreadListUrl(url: String): Boolean = runCatching {
+        val uri = URI(url)
+        isNgaHost(uri.host) && uri.rawPath.equals("/thread.php", ignoreCase = true) && !uri.rawQuery.isNullOrEmpty()
+    }.getOrDefault(false)
+
+    fun parseUserProfileQuery(url: String): Pair<String?, String?>? = runCatching {
+        val uri = URI(url)
+        if (!isNgaHost(uri.host) || !uri.rawPath.equals("/nuke.php", ignoreCase = true)) return null
+        val query = uri.rawQuery ?: return null
+        var func: String? = null
+        var uid: String? = null
+        var username: String? = null
+        for (part in query.split('&')) {
+            if (part.isEmpty()) continue
+            val eq = part.indexOf('=')
+            if (eq <= 0) continue
+            val key = decode(part.substring(0, eq)).lowercase()
+            val value = decode(part.substring(eq + 1))
+            when (key) {
+                "func" -> func = value
+                "uid" -> uid = value
+                "username" -> username = value
+            }
+        }
+        if (!func.equals("ucp", ignoreCase = true)) return null
+        if (uid.isNullOrBlank() && username.isNullOrBlank()) null else (uid to username)
+    }.getOrNull()
+
+    fun isImageUrl(url: String): Boolean {
+        val clean = url.substringBefore('?').substringBefore('#').lowercase()
+        return IMAGE_SUFFIXES.any(clean::endsWith)
+    }
 
     fun parse(link: String?): ArticleListParam? {
         if (link == null) return null
@@ -34,8 +69,7 @@ object ArticleLinkParser {
                 val scheme = uri.scheme
                 val host = uri.host
                 if (!(scheme == "https" || scheme == "http") ||
-                    !(host == "nga.178.com" || host == "bbs.ngacn.cc" ||
-                        host == "bbs.nga.cn" || host == "ngabbs.com") ||
+                    !isNgaHost(host) ||
                     uri.rawUserInfo != null ||
                     (uri.port != -1 && uri.port != if (scheme == "https") 443 else 80) ||
                     uri.rawPath != "/read.php"

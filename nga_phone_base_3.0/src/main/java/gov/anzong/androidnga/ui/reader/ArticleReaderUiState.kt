@@ -55,6 +55,7 @@ sealed interface ArticlePageState {
         val pageData: ThreadData,
         val floors: List<ArticleFloorItem>,
         val isRefreshing: Boolean = false,
+        val replyContextEnriched: Boolean = false,
     ) : ArticlePageState
 
     data class Error(

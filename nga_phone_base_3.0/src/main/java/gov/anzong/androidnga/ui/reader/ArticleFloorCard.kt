@@ -155,13 +155,13 @@ internal fun rememberFloorOverflowActions(
             if (isSingleReplyMode) {
                 add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(floor) })
                 add(FloorOverflowAction(wholeThreadLabel) { callbacks.onOpenWholeThread() })
-                if (!isCacheMode && hasUser) {
+                if (!isCacheMode && hasUser && (!isCurrentUser || floor.isInBlackList)) {
                     add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(floor) })
                 }
                 if (!isCacheMode) {
                     add(FloorOverflowAction("收藏") { callbacks.onBookmarkFloor(floor) })
                 }
-                if (!isCacheMode && !row.vote.isNullOrEmpty()) {
+                if (!row.vote.isNullOrEmpty()) {
                     add(FloorOverflowAction(voteLabel) { callbacks.onOpenVoteDialog(floor) })
                 }
                 add(FloorOverflowAction(shareLabel) { callbacks.onShareFloor(floor) })
@@ -176,7 +176,7 @@ internal fun rememberFloorOverflowActions(
                 if (!isCacheMode) {
                     add(FloorOverflowAction(reportLabel) { callbacks.onReportFloor(floor) })
                 }
-                if (!isCacheMode && !row.vote.isNullOrEmpty()) {
+                if (!row.vote.isNullOrEmpty()) {
                     add(FloorOverflowAction(voteLabel) { callbacks.onOpenVoteDialog(floor) })
                 }
                 if (!isCacheMode) {
@@ -185,8 +185,11 @@ internal fun rememberFloorOverflowActions(
                 if (!isCacheMode && post && hasUser) {
                     add(FloorOverflowAction(onlyPersonLabel) { callbacks.onToggleOnlyAuthor(floor) })
                 }
-                if (!isCacheMode && hasUser) {
+                if (!isCacheMode && hasUser && (!isCurrentUser || floor.isInBlackList)) {
                     add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(floor) })
+                }
+                if (isCacheMode) {
+                    add(FloorOverflowAction(shareLabel) { callbacks.onShareFloor(floor) })
                 }
             }
         }

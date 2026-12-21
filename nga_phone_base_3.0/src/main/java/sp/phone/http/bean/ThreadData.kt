@@ -35,4 +35,9 @@ class ThreadData : JavaBean {
      * 从服务端获取的原始数据
      */
     var rawData: String? = null
+
+    @field:JSONField(serialize = false, deserialize = false)
+    @get:JSONField(serialize = false, deserialize = false)
+    @set:JSONField(serialize = false, deserialize = false)
+    var attachmentsPrefix: String? = null
 }

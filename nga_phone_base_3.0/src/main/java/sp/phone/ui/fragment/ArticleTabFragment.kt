@@ -221,7 +221,10 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             is ArticleReaderEvent.VoteUpdated -> ToastUtils.success(event.message)
             is ArticleReaderEvent.JumpToPage -> readerViewModel.selectPage(event.page)
             is ArticleReaderEvent.OpenPostReply -> launchReply(event.tid, event.fid, event.pid, event.action, event.prefix.orEmpty())
-            is ArticleReaderEvent.FallbackToWebView -> openInAppBrowser(event.url)
+            is ArticleReaderEvent.FallbackToWebView -> {
+                openInAppBrowser(event.url)
+                activity?.finish()
+            }
         }
     }
 
@@ -328,13 +331,11 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         val row = floor.row
         if (!ArticleRowPresentation.hasSource(row) || !ArticleRowPresentation.isPost(row)) return
         if (!UserManagerImpl.getInstance().hasValidUser()) { ActivityUtils.startLoginActivity(activity); return }
-        val prefix = ArticleQuote.replyPrefix(row).let { if (it.isNotEmpty()) "$it\n" else "" }
         PostCommentDialogFragment().apply {
             arguments = Bundle().apply {
                 putInt("pid", row.pid)
                 putInt("fid", row.fid.takeIf { it != 0 } ?: readerViewModel.uiState.value.fid)
                 putInt("tid", row.tid.takeIf { it > 0 } ?: currentTid())
-                putString("prefix", prefix)
                 if (postCommentResultKey.isNotEmpty()) putString(PostCommentDialogFragment.RESULT_KEY_ARGUMENT, postCommentResultKey)
             }
         }.show(requireActivity().supportFragmentManager)
@@ -432,18 +433,25 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             openArticle(ctx, it)
             return
         }
-        if (isNgaThreadListUrl(normalized)) {
+        if (ArticleLinkParser.isThreadListUrl(normalized)) {
             ctx.startActivity(Intent(ctx, PhoneConfiguration.getInstance().topicActivityClass).setData(Uri.parse(normalized)))
             return
         }
-        if (kind == LinkKind.User || normalized.contains("/nuke.php?func=ucp")) {
+        ArticleLinkParser.parseUserProfileQuery(normalized)?.let { (uid, username) ->
+            openUserProfile(uid, username)
+            return
+        }
+        if (kind == LinkKind.User) {
             val uri = runCatching { Uri.parse(normalized) }.getOrNull()
             val uid = uri?.getQueryParameter("uid")
             val username = uri?.getQueryParameter("username")?.let { runCatching { URLDecoder.decode(it, "utf-8") }.getOrDefault(it) }
             if (!uid.isNullOrBlank() || !username.isNullOrBlank()) { openUserProfile(uid, username); return }
         }
-        if (IMAGE_SUFFIXES.any(normalized.substringBefore('?').lowercase()::endsWith)) {
-            openImageViewer(normalized, listOf(normalized))
+        if (ArticleLinkParser.isImageUrl(normalized)) {
+            val pageImages = (readerViewModel.uiState.value.let { it.pages[it.currentPage] } as? ArticlePageState.Content)
+                ?.floors?.flatMap { it.allImageUrls }?.distinct().orEmpty()
+            val gallery = if (normalized in pageImages) pageImages else listOf(normalized)
+            openImageViewer(normalized, gallery)
             return
         }
         openExternalUrl(normalized)
@@ -507,11 +515,6 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             trimmed.startsWith("/") -> Utils.getNGAHost().trimEnd('/') + trimmed
             else -> "https://$trimmed"
         }
-    }
-
-    private fun isNgaThreadListUrl(url: String): Boolean {
-        val lower = url.lowercase()
-        return runCatching { Uri.parse(lower).host }.getOrNull().orEmpty() in NGA_HOSTS && lower.contains("/thread.php?")
     }
 
     protected fun currentTid(): Int = readerViewModel.uiState.value.tid.takeIf { it > 0 } ?: requestParam.tid
@@ -618,16 +621,15 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST && resultCode == Activity.RESULT_OK -> {
                 val key = PostParam.EXTRA_REPLY_REFRESH_TID
                 val refreshEnabled = PhoneConfiguration.getInstance().needUpdateAfterPost()
-                val shouldRefresh = if (data != null && data.hasExtra(key)) {
+                if (data != null && data.hasExtra(key)) {
                     val tid = data.getIntExtra(key, 0)
                     shareViewModel.handleReplySuccess(tid, readerViewModel.uiState.value.currentPage, refreshEnabled)
-                    tid > 0 && tid == currentTid() && refreshEnabled
+                    readerViewModel.handleReplySuccess(tid, refreshEnabled)
                 } else {
                     // Unmarked edit/legacy results refresh the current page unconditionally (matching 6.5.1).
                     shareViewModel.setRefreshPage(readerViewModel.uiState.value.currentPage)
-                    true
+                    readerViewModel.refreshCurrentPage()
                 }
-                if (shouldRefresh) readerViewModel.refreshCurrentPage()
             }
             requestCode == ActivityUtils.REQUEST_CODE_JUMP_PAGE && resultCode == Activity.RESULT_OK && data != null -> {
                 if (data.hasExtra("page")) {
@@ -653,7 +655,5 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     companion object {
         private const val GOTO_TAG = "goto"
-        private val NGA_HOSTS = setOf("bbs.nga.cn", "nga.178.com", "bbs.ngacn.cc", "ngabbs.com")
-        private val IMAGE_SUFFIXES = arrayOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
     }
 }

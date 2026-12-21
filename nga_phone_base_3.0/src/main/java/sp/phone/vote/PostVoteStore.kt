@@ -13,11 +13,18 @@ class SharedPrefsVoteChoiceStorage(
     private val prefsProvider: () -> SharedPreferences? = {
         runCatching { ContextUtils.getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
     },
+    private val fallbackPrefsProvider: () -> SharedPreferences? = {
+        runCatching { ContextUtils.getContext().getSharedPreferences(MIGRATED_PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
+    },
 ) : VoteChoiceStorage {
     override fun get(key: String): Int? {
-        val prefs = prefsProvider() ?: return null
-        if (!prefs.contains(key)) return null
-        return prefs.getInt(key, 0).takeIf { it in -1..1 }
+        val prefs = prefsProvider()
+        if (prefs != null && prefs.contains(key)) {
+            return runCatching { prefs.getInt(key, 0) }.getOrNull()?.takeIf { it in -1..1 }
+        }
+        val fallback = fallbackPrefsProvider() ?: return null
+        if (!fallback.contains(key)) return null
+        return runCatching { fallback.getInt(key, 0) }.getOrNull()?.takeIf { it in -1..1 }
     }
 
     override fun put(key: String, choice: Int) {
@@ -26,7 +33,8 @@ class SharedPrefsVoteChoiceStorage(
     }
 
     companion object {
-        private const val PREFS_NAME = "post_vote_choices"
+        private const val PREFS_NAME = "post-vote-v1"
+        private const val MIGRATED_PREFS_NAME = "post_vote_choices"
     }
 }
 
@@ -129,6 +137,7 @@ class PostVoteStore(
 
     companion object {
         private const val ANONYMOUS_OWNER = "guest"
+        val shared: PostVoteStore by lazy { PostVoteStore() }
 
         fun isValidDelta(command: Int, delta: Int?): Boolean {
             if (delta == null) return false

@@ -27,8 +27,11 @@ object ForumAstParser {
     private val IMG_TAG_REGEX = Regex("(?is)\\[img]\\s*(.*?)\\s*\\[/img]")
     private val STRIP_BBCODE_REGEX = Regex("\\[[^\\]]+]")
     private val WHITESPACE_REGEX = Regex("\\s+")
+    private val HTML_REPLY_HEADER_REGEX = Regex(
+        "(?is)(?>\\[uid=-?\\d{1,50}][\\s\\S]*?\\[/uid])|<b>((?:Reply\\s+to|回复|回应)\\s*(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])[^<]*?)</b>",
+    )
     private val STANDALONE_REPLY_REGEX = Regex(
-        "(?i)\\[b]Reply to \\[pid=(\\d{1,50}),(\\d{1,50}),(\\d{1,50})]Reply\\[/pid] ((?:(?!\\[/?(?:b|quote)]).)+?)\\[/b]",
+        "(?i)\\[b](?:Reply\\s+to|回复|回应)\\s*(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])(?:\\s*(?:(?!\\[/?(?:b|quote)]).)*?)\\[/b]",
     )
     private val COMMENT_LEADING_REPLY_REGEX = Regex(
         "(?is)^\\s*(?:\\[quote]\\s*)?\\[b]\\s*Reply\\s+to\\s+\\[pid=[^]]+]Reply\\[/pid][^\\[]*?(?:\\[uid=[^]]+][^\\[]*?\\[/uid])?[^\\[]*?\\[/b]\\s*(?:\\[/quote]\\s*)?(?:<br\\s*/?>|\\r?\\n)*",
@@ -43,7 +46,9 @@ object ForumAstParser {
     private val QUOTE_PID_REGEX = Regex("(?i)\\[pid=([^,\\]\\s]+)(?:,([^,\\]\\s]+))?[^\\]]*]")
     private val QUOTE_TID_REGEX = Regex("(?i)\\[tid=([^,\\]\\s]+)")
     private val QUOTE_UID_REGEX = Regex("(?i)\\[uid=([^\\]]+)](.*?)\\[/uid]")
-    private val QUOTE_POST_BY_REGEX = Regex("(?i)Post\\s+by\\s+([^(\\[\\n]+?)(?:\\s*\\(|$)")
+    private val QUOTE_POST_BY_REGEX = Regex("(?i)(?:Post\\s*by|发表者|发布者|作者)\\s+([^(\\[\\n]+?)(?:\\s*\\(|$)")
+    private val QUOTE_REPLY_TO_REGEX = Regex("(?i)(?:Reply\\s+to|回复|回应)")
+    private val QUOTE_AUTHOR_LABEL_REGEX = Regex("(?i)(?:Post\\s*by|发表者|发布者|作者)")
     private val QUOTE_TIMESTAMP_REGEX = Regex("\\((\\d{4}-\\d{1,2}-\\d{1,2}[^)]*)\\)")
     private val QUOTE_TRAILING_PAREN_REGEX = Regex("\\(([^)]+)\\)\\s*:?\\s*$")
 
@@ -133,6 +138,12 @@ object ForumAstParser {
                 }
             }
         }
+        if (content.contains("<b>", ignoreCase = true)) {
+            content = HTML_REPLY_HEADER_REGEX.replace(content) { m ->
+                val inner = m.groupValues.getOrNull(1).orEmpty()
+                if (inner.isEmpty()) m.value else "[b]$inner[/b]"
+            }
+        }
         if (STANDALONE_REPLY_REGEX.containsMatchIn(content)) {
             content = STANDALONE_REPLY_REGEX.replace(content) { match ->
                 val before = content.substring(0, match.range.first)
@@ -176,7 +187,7 @@ object ForumAstParser {
         }
         val attachments = htmlData?.attachmentList.orEmpty().mapNotNull { buildAttachmentItem(it, imageBaseUrl) }
         attachments.filter { it.isImage }.forEach { imageUrls.add(it.fullUrl) }
-        val comments = htmlData?.commentList.orEmpty().map { buildCommentItem(it, imageBaseUrl, htmlData) }
+        val comments = htmlData?.commentList.orEmpty().map { buildCommentItem(it, imageBaseUrl, htmlData, imageUrls) }
         val signature = htmlData?.signature?.takeIf { it.isNotBlank() }
             ?.let { parseBlocks(it, imageBaseUrl, htmlData) }.orEmpty()
         return PostDocument(
@@ -206,6 +217,12 @@ object ForumAstParser {
     private fun hasHttpScheme(url: String): Boolean =
         url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
 
+    private fun normalizeLinkUrl(rawUrl: String, ngaHost: String): String = when {
+        rawUrl.startsWith("//") -> "https:$rawUrl"
+        rawUrl.startsWith("/") -> "$ngaHost$rawUrl"
+        else -> rawUrl
+    }
+
     private fun resolveNgaHost(htmlData: HtmlData?): String {
         val host = htmlData?.getNGAHost()?.trim()?.takeIf { it.isNotEmpty() } ?: return DEFAULT_NGA_HOST
         return (if (hasHttpScheme(host)) host else "https://$host").trimEnd('/')
@@ -234,30 +251,36 @@ object ForumAstParser {
 
     private fun buildAttachmentItem(att: AttachmentData, imageBaseUrl: String): AttachmentItem? {
         val rawAttachUrl = att.attachUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val (_, fullUrl) = resolveImagePair(rawAttachUrl, imageBaseUrl)
+        val (resolvedDisplay, fullUrl) = resolveImagePair(rawAttachUrl, imageBaseUrl)
         val thumbVal = att.thumb?.trim()
-        val displayUrl = if (!thumbVal.isNullOrEmpty() &&
-            (hasHttpScheme(thumbVal) || thumbVal.startsWith("./") || thumbVal.startsWith("/"))
-        ) {
-            resolveMediaUrl(thumbVal, imageBaseUrl)
-        } else {
-            resolveMediaUrl(rawAttachUrl, imageBaseUrl)
-        }
         val name = fullUrl.substringBefore('?').substringBefore('#').substringAfterLast('/').ifBlank { rawAttachUrl }
         val ext = name.substringAfterLast('.', "").lowercase()
         val isImage = ext in IMAGE_EXTENSIONS ||
             (!thumbVal.isNullOrEmpty() && thumbVal != "0" && !thumbVal.equals("false", ignoreCase = true))
+        val displayUrl = when {
+            !thumbVal.isNullOrEmpty() &&
+                (hasHttpScheme(thumbVal) || thumbVal.startsWith("./") || thumbVal.startsWith("/")) ->
+                resolveMediaUrl(thumbVal, imageBaseUrl)
+            thumbVal == "1" && isImage && ext != "gif" && !THUMB_SUFFIX_REGEX.containsMatchIn(resolvedDisplay) ->
+                "$fullUrl.thumb.jpg"
+            else -> resolvedDisplay
+        }
         return AttachmentItem(name = name, url = displayUrl, fullUrl = fullUrl, isImage = isImage)
     }
 
-    private fun buildCommentItem(comment: CommentData, imageBaseUrl: String, htmlData: HtmlData?): CommentItem {
+    private fun buildCommentItem(
+        comment: CommentData,
+        imageBaseUrl: String,
+        htmlData: HtmlData?,
+        imageCollector: MutableList<String>? = null,
+    ): CommentItem {
         val cleanedContent = COMMENT_LEADING_REPLY_REGEX.replaceFirst(comment.content.orEmpty(), "")
         return CommentItem(
             author = comment.author.orEmpty(),
-            authorId = "",
+            authorId = comment.authorId.orEmpty(),
             avatarUrl = comment.avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
             postTime = comment.postTime.orEmpty(),
-            blocks = parseBlocks(cleanedContent, imageBaseUrl, htmlData),
+            blocks = parseBlocks(cleanedContent, imageBaseUrl, htmlData, imageCollector),
         )
     }
 
@@ -592,8 +615,9 @@ object ForumAstParser {
 
             if (name == "url" && openTag.attr.isNullOrBlank()) {
                 val (bodyEnd, afterClose) = findLiteralCloseTag(input, bodyStart, end, "url")
-                val url = input.substring(bodyStart, bodyEnd).trim()
-                if (url.isEmpty()) return null to afterClose
+                val rawUrl = input.substring(bodyStart, bodyEnd).trim()
+                if (rawUrl.isEmpty()) return null to afterClose
+                val url = normalizeLinkUrl(rawUrl, ngaHost)
                 return PostInline.Link(url, listOf(PostInline.Text(url)), classifyUrl(url)) to afterClose
             }
 
@@ -618,7 +642,7 @@ object ForumAstParser {
                 "size" -> PostInline.Styled(InlineStyle(sizePercent = parseSizePercent(attr)), children)
                 "font" -> PostInline.Styled(InlineStyle(font = attr?.takeIf { it.isNotEmpty() }), children)
                 "url" -> {
-                    val href = attr.orEmpty()
+                    val href = normalizeLinkUrl(attr.orEmpty(), ngaHost)
                     PostInline.Link(href, children.ifEmpty { listOf(PostInline.Text(href)) }, classifyUrl(href))
                 }
                 "tid" -> {
@@ -664,8 +688,8 @@ object ForumAstParser {
         }
 
         private fun parseQuoteHeaderCandidate(candidate: String): QuoteHeader? {
-            val hasReplyTo = candidate.contains("Reply to", ignoreCase = true)
-            val hasPostBy = candidate.contains("Post by", ignoreCase = true)
+            val hasReplyTo = QUOTE_REPLY_TO_REGEX.containsMatchIn(candidate)
+            val hasPostBy = QUOTE_AUTHOR_LABEL_REGEX.containsMatchIn(candidate)
             val pidMatch = QUOTE_PID_REGEX.find(candidate)
             val tidMatch = QUOTE_TID_REGEX.find(candidate)
             val uidMatch = QUOTE_UID_REGEX.find(candidate)

@@ -496,6 +496,7 @@ private fun MiuixTopicPostScreen(
                                 onFocused = { latestOnClosePanel() },
                             )
                             editText.applyColors(textArgb, hintArgb, accentArgb, isDark = isDark)
+                            editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
                             editText.updateLocalPreviews(localPreviews)
                             editText.syncState(state.body, state.isWysiwyg, bodyHint)
                         },
@@ -573,7 +574,7 @@ private fun MiuixTopicPostScreen(
                         selected = false,
                         badgeCount = state.attachments.size,
                         modifier = Modifier.weight(1f),
-                        onClick = onPickImage,
+                        onClick = { if (!state.isUploading) onPickImage() },
                     )
                     MiuixToolbarIconButton(
                         iconRes = R.drawable.ic_miuix_emoticon,
@@ -1001,6 +1002,7 @@ private fun ClassicTopicPostScreen(
                             onFocused = { latestOnClosePanel() },
                         )
                         editText.applyColors(editorTextArgb, editorHintArgb, accentArgb, isDark = colors.isDark)
+                        editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
                         editText.updateLocalPreviews(localPreviews)
                         editText.syncState(state.body, state.isWysiwyg, bodyHint)
                     },
@@ -1058,7 +1060,7 @@ private fun ClassicTopicPostScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(ClassicDimens.touchTargetSize)
-                            .clickable(onClick = onPickImage),
+                            .clickable(enabled = !state.isUploading, onClick = onPickImage),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
