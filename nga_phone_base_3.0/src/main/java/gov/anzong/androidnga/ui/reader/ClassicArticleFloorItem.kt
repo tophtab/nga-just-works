@@ -194,6 +194,7 @@ private fun ClassicFloorHeader(
             }
         }
 
+        val metaFontSize = with(LocalDensity.current) { 14.dp.toSp() }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -218,7 +219,7 @@ private fun ClassicFloorHeader(
                 Text(
                     text = floor.postDate,
                     color = colors.textDisabled,
-                    fontSize = 13.sp,
+                    fontSize = metaFontSize,
                     maxLines = 1,
                 )
             }
@@ -233,7 +234,7 @@ private fun ClassicFloorHeader(
                     Text(
                         text = postsText,
                         color = colors.textDisabled,
-                        fontSize = 13.sp,
+                        fontSize = metaFontSize,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -249,7 +250,7 @@ private fun ClassicFloorHeader(
                         colorFilter = ColorFilter.tint(colors.textDisabled),
                         modifier = Modifier
                             .padding(end = 2.dp)
-                            .size(14.dp)
+                            .size(12.dp)
                             .clickable {
                                 ToastUtils.showToast(formatClientToast(row.fromClient, row.fromClientModel))
                             },
@@ -260,7 +261,7 @@ private fun ClassicFloorHeader(
                     Text(
                         text = "[${floor.lou} 楼]",
                         color = colors.textDisabled,
-                        fontSize = 13.sp,
+                        fontSize = metaFontSize,
                         maxLines = 1,
                     )
                 }

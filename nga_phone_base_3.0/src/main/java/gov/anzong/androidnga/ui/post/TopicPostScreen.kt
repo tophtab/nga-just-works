@@ -1,8 +1,11 @@
 package gov.anzong.androidnga.ui.post
 
 import android.content.Context
+import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.DrawableRes
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,9 +42,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,27 +187,52 @@ fun TopicPostScreen(
     }
 }
 
+private var cachedKeyboardHeightDp: Dp = 260.dp
+
 @Composable
-private fun rememberPanelHeight(availableHeight: Dp): Dp {
+private fun rememberMeasuredKeyboardHeightDp(): Dp {
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
-    var lastKeyboardHeight by remember { mutableStateOf(260.dp) }
+    var lastKeyboardHeight by remember { mutableStateOf(cachedKeyboardHeightDp) }
     if (imeBottomPx > 0) {
         val imeDp = with(density) { imeBottomPx.toDp() }
-        if (imeDp >= 180.dp) lastKeyboardHeight = imeDp
+        if (imeDp >= 180.dp) {
+            lastKeyboardHeight = imeDp
+            cachedKeyboardHeightDp = imeDp
+        }
     }
+    return lastKeyboardHeight
+}
+
+private fun resolvePanelHeight(availableHeight: Dp, keyboardHeight: Dp): Dp {
     val maxPanelHeight = (availableHeight - 160.dp).coerceAtLeast(180.dp)
-    return lastKeyboardHeight.coerceIn(180.dp, maxPanelHeight)
+    return keyboardHeight.coerceIn(180.dp, maxPanelHeight)
 }
 
 private fun showEditorIme(target: InlineMediaEditText?) {
     target ?: return
-    target.post {
+    val showNow = {
         if (target.isAttachedToWindow) {
             target.requestFocus()
+            ViewCompat.getWindowInsetsController(target)?.show(WindowInsetsCompat.Type.ime())
             val imm = target.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+    if (target.hasWindowFocus()) {
+        target.post(showNow)
+    } else {
+        target.viewTreeObserver.addOnWindowFocusChangeListener(
+            object : ViewTreeObserver.OnWindowFocusChangeListener {
+                override fun onWindowFocusChanged(hasFocus: Boolean) {
+                    if (hasFocus) {
+                        target.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                        target.post(showNow)
+                    }
+                }
+            },
+        )
+        target.post(showNow)
     }
 }
 
@@ -310,6 +340,7 @@ private fun MiuixTopicPostScreen(
             }
         },
     ) { page ->
+        val keyboardHeight = rememberMeasuredKeyboardHeightDp()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -318,7 +349,7 @@ private fun MiuixTopicPostScreen(
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
-            val panelHeight = rememberPanelHeight(maxHeight)
+            val panelHeight = resolvePanelHeight(maxHeight, keyboardHeight)
             Column(Modifier.fillMaxSize()) {
                 if (state.isPreparing || state.isUploading) {
                     Row(
@@ -689,6 +720,8 @@ private fun ClassicTopicPostScreen(
     } else {
         stringResource(R.string.titlecannull)
     }
+    val bodyHint = stringResource(R.string.replycontent)
+    var titleFocused by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = colors.windowBackground,
@@ -696,54 +729,10 @@ private fun ClassicTopicPostScreen(
         topBar = {
             ClassicTopAppBar(
                 title = {
-                    if (state.accounts.isNotEmpty() && currentAccount != null) {
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .clickable { accountMenuExpanded = true }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "$screenTitle (${currentAccount.nickName.ifBlank { currentAccount.userId }})",
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "切换账号",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = accountMenuExpanded,
-                                onDismissRequest = { accountMenuExpanded = false },
-                                containerColor = colors.dialogSurface,
-                                shape = RoundedCornerShape(3.dp),
-                            ) {
-                                state.accounts.forEach { account ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = account.nickName.ifBlank { account.userId },
-                                                color = if (account.index == state.selectedAccountIndex) colors.accent else colors.textPrimary,
-                                                fontWeight = if (account.index == state.selectedAccountIndex) FontWeight.Bold else FontWeight.Normal,
-                                            )
-                                        },
-                                        onClick = {
-                                            accountMenuExpanded = false
-                                            onSelectAccount(account.index)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         Text(
                             text = screenTitle,
                             color = Color.White,
@@ -752,6 +741,53 @@ private fun ClassicTopicPostScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (state.accounts.isNotEmpty() && currentAccount != null) {
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .clickable { accountMenuExpanded = true }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = currentAccount.nickName.ifBlank { currentAccount.userId },
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "切换账号",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = accountMenuExpanded,
+                                    onDismissRequest = { accountMenuExpanded = false },
+                                    containerColor = colors.dialogSurface,
+                                    shape = RoundedCornerShape(3.dp),
+                                ) {
+                                    state.accounts.forEach { account ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = account.nickName.ifBlank { account.userId },
+                                                    color = if (account.index == state.selectedAccountIndex) colors.accent else colors.textPrimary,
+                                                    fontWeight = if (account.index == state.selectedAccountIndex) FontWeight.Bold else FontWeight.Normal,
+                                                )
+                                            },
+                                            onClick = {
+                                                accountMenuExpanded = false
+                                                onSelectAccount(account.index)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 },
                 navigationIcon = {
@@ -773,6 +809,7 @@ private fun ClassicTopicPostScreen(
             )
         },
     ) { innerPadding ->
+        val keyboardHeight = rememberMeasuredKeyboardHeightDp()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -781,7 +818,7 @@ private fun ClassicTopicPostScreen(
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
-            val panelHeight = rememberPanelHeight(maxHeight)
+            val panelHeight = resolvePanelHeight(maxHeight, keyboardHeight)
             Column(Modifier.fillMaxSize()) {
                 if (state.isPreparing || state.isUploading) {
                     Row(
@@ -813,19 +850,22 @@ private fun ClassicTopicPostScreen(
                             value = state.title,
                             onValueChange = onTitleChange,
                             singleLine = true,
-                            textStyle = TextStyle(color = colors.editorText, fontSize = 16.sp),
+                            textStyle = TextStyle(color = colors.editorText, fontSize = 18.sp),
                             cursorBrush = SolidColor(colors.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                                .onFocusChanged { if (it.isFocused) onClosePanel() },
+                                .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)
+                                .onFocusChanged {
+                                    titleFocused = it.isFocused
+                                    if (it.isFocused) onClosePanel()
+                                },
                             decorationBox = { inner ->
                                 Box(Modifier.fillMaxWidth()) {
                                     if (state.title.isEmpty()) {
                                         Text(
                                             text = titleHint,
                                             color = colors.editorHint,
-                                            fontSize = 15.sp,
+                                            fontSize = 18.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -834,21 +874,31 @@ private fun ClassicTopicPostScreen(
                                 }
                             },
                         )
-                        ClassicDivider()
+                        ClassicDivider(
+                            horizontalInset = 4.dp,
+                            thickness = if (titleFocused) 2.dp else 1.dp,
+                            color = if (titleFocused) colors.accent else colors.textSecondary,
+                        )
                     }
                     Row(
-                        modifier = Modifier.clickable { onToggleAnonymous(!state.isAnonymous) },
+                        modifier = Modifier
+                            .clickable { onToggleAnonymous(!state.isAnonymous) }
+                            .padding(start = 2.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Checkbox(
-                            checked = state.isAnonymous,
-                            onCheckedChange = onToggleAnonymous,
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = colors.accent,
-                                uncheckedColor = colors.textSecondary,
-                                checkmarkColor = Color.White,
-                            ),
-                        )
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            Checkbox(
+                                checked = state.isAnonymous,
+                                onCheckedChange = onToggleAnonymous,
+                                modifier = Modifier.size(24.dp),
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = colors.accent,
+                                    uncheckedColor = colors.textSecondary,
+                                    checkmarkColor = Color.White,
+                                ),
+                            )
+                        }
                         Text("匿名", color = colors.editorText, fontSize = 14.sp)
                     }
                 }
@@ -877,7 +927,7 @@ private fun ClassicTopicPostScreen(
                         )
                         editText.applyColors(editorTextArgb, editorHintArgb, accentArgb, isDark = colors.isDark)
                         editText.updateLocalPreviews(localPreviews)
-                        editText.syncState(state.body, state.isWysiwyg, "回复内容")
+                        editText.syncState(state.body, state.isWysiwyg, bodyHint)
                     },
                     onRelease = { editText ->
                         if (editTextRef === editText) editTextRef = null

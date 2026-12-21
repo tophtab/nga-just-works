@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.MenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.ui.fragment.BasePreferenceFragment
 import sp.phone.ui.fragment.BaseFragment
 import sp.phone.ui.fragment.BoardSubListFragment
 
@@ -74,7 +73,8 @@ open class LauncherSubActivity : BaseActivity() {
                     fragment.arguments = intent.extras
                     supportFragmentManager.beginTransaction().replace(R.id.main_content, fragment).commit()
                 }
-                is BasePreferenceFragment -> {
+                is androidx.fragment.app.Fragment -> {
+                    fragment.arguments = intent.extras
                     supportFragmentManager.beginTransaction().replace(R.id.main_content, fragment).commit()
                 }
                 else -> {

@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -93,34 +94,54 @@ fun ClassicTabBar(
     height: Dp = 40.dp,
     fixedMaxCount: Int = 5,
     containerColor: Color = LocalClassicColors.current.primary,
+    contentColor: Color = Color.White,
     indicatorColor: Color = LocalClassicColors.current.accent,
+    fontSize: TextUnit = 14.sp,
+    selectedFontWeight: FontWeight = FontWeight.Medium,
+    minTabWidth: Dp = 64.dp,
+    bottomDividerColor: Color = Color.Transparent,
     onSelectedTabLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
     if (tabs.isEmpty()) return
     val useFixed = tabs.size <= fixedMaxCount
     val safeSelected = selectedIndex.coerceIn(0, tabs.lastIndex)
-    val scope = rememberCoroutineScope()
     val currentLongPress by rememberUpdatedState(onSelectedTabLongPressRepeat)
+    val dividerModifier = if (bottomDividerColor.alpha > 0f) {
+        Modifier.drawBehind {
+            val h = 1.dp.toPx()
+            drawRect(
+                color = bottomDividerColor,
+                topLeft = Offset(0f, size.height - h),
+                size = Size(size.width, h),
+            )
+        }
+    } else {
+        Modifier
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
-        contentColor = Color.White,
+        contentColor = contentColor,
         shadowElevation = 4.dp,
     ) {
         if (useFixed) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(height),
+                    .height(height)
+                    .then(dividerModifier),
             ) {
                 tabs.forEachIndexed { index, label ->
                     val selected = index == safeSelected
                     ClassicTabItem(
                         label = label,
                         selected = selected,
+                        contentColor = contentColor,
                         indicatorColor = indicatorColor,
+                        fontSize = fontSize,
+                        selectedFontWeight = selectedFontWeight,
                         onClick = { onSelectTab(index) },
                         onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
                             { currentLongPress?.invoke() }
@@ -151,6 +172,7 @@ fun ClassicTabBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(height)
+                    .then(dividerModifier)
                     .onSizeChanged { viewportWidth = it.width }
                     .horizontalScroll(scrollState),
             ) {
@@ -159,7 +181,10 @@ fun ClassicTabBar(
                     ClassicTabItem(
                         label = label,
                         selected = selected,
+                        contentColor = contentColor,
                         indicatorColor = indicatorColor,
+                        fontSize = fontSize,
+                        selectedFontWeight = selectedFontWeight,
                         onClick = { onSelectTab(index) },
                         onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
                             { currentLongPress?.invoke() }
@@ -169,7 +194,7 @@ fun ClassicTabBar(
                         repeatIntervalMs = repeatIntervalMs,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .widthIn(min = 64.dp)
+                            .widthIn(min = minTabWidth)
                             .onGloballyPositioned { coords ->
                                 tabOffsets[index] = coords.positionInParent().x.roundToInt() to coords.size.width
                             },
@@ -184,7 +209,10 @@ fun ClassicTabBar(
 private fun ClassicTabItem(
     label: String,
     selected: Boolean,
+    contentColor: Color,
     indicatorColor: Color,
+    fontSize: TextUnit,
+    selectedFontWeight: FontWeight,
     onClick: () -> Unit,
     onLongPressRepeat: (() -> Unit)?,
     repeatIntervalMs: Long,
@@ -250,9 +278,9 @@ private fun ClassicTabItem(
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) contentColor else contentColor.copy(alpha = 0.74f),
+            fontSize = fontSize,
+            fontWeight = if (selected) selectedFontWeight else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -263,7 +291,7 @@ private fun ClassicTabItem(
 fun ClassicDivider(
     modifier: Modifier = Modifier,
     horizontalInset: Dp = 0.dp,
-    thickness: Dp = 0.5.dp,
+    thickness: Dp = 1.dp,
     color: Color = LocalClassicColors.current.divider,
 ) {
     HorizontalDivider(
@@ -274,7 +302,7 @@ fun ClassicDivider(
 }
 
 /**
- * Compact AppCompat SwitchCompat visual equivalent (36x14dp track + 20dp circular elevated thumb).
+ * Compact AppCompat SwitchCompat visual equivalent (32x14dp track + 20dp circular elevated thumb).
  */
 @Composable
 fun ClassicSwitch(
@@ -297,13 +325,13 @@ fun ClassicSwitch(
         else -> Color(0x42000000)
     }
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 0.dp,
+        targetValue = if (checked) 14.dp else 0.dp,
         label = "classicSwitchThumb",
     )
 
     Box(
         modifier = modifier
-            .width(38.dp)
+            .width(34.dp)
             .height(24.dp)
             .then(
                 if (onCheckedChange != null) {
@@ -324,7 +352,7 @@ fun ClassicSwitch(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp)
+                .padding(horizontal = 1.dp)
                 .height(14.dp)
                 .clip(CircleShape)
                 .background(trackColor),

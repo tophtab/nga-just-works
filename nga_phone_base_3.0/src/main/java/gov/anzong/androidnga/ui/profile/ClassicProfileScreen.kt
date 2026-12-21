@@ -129,7 +129,7 @@ fun ClassicProfileScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
-    ClassicSystemBarsEffect()
+    ClassicSystemBarsEffect(statusBarColor = colors.primary)
 
     val density = LocalDensity.current
     val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - COLLAPSED_HEADER_HEIGHT).toPx() }

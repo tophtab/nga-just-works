@@ -122,7 +122,11 @@ fun ForumBoardView(
     val boardSurface = if (miuix) rememberMiuixChromeSurface(captureContent = true) else null
     val boardContent: @Composable (Int) -> Unit = { pageIndex ->
         HomePage(compact) {
-            ForumBoardContent(pageIndex, forumBoardViewModel) { active ->
+            ForumBoardContent(
+                index = pageIndex,
+                forumBoardViewModel = forumBoardViewModel,
+                includeSystemBottomInset = miuix,
+            ) { active ->
                 favoriteReorderActive = active
                 currentOnFavoriteReorderActiveChanged(active)
             }

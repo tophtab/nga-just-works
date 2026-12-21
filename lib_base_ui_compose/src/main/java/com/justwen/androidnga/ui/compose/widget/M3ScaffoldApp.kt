@@ -15,6 +15,7 @@ data class TopAppBarData(val title: String) {
     var optionMenuData: List<OptionMenuData>? = null
     var customTopBar: @Composable (() -> Unit)? = null
     var elevation: Dp = 4.dp
+    var actionEndPadding: Dp = 0.dp
 }
 
 enum class TopAppBarNavigationIcon(val contentDescription: String) {
@@ -38,10 +39,12 @@ data class OptionMenuData(
 fun M3TopAppBarEx(
     topAppBarData: TopAppBarData,
     containerColor: Color = LocalClassicColors.current.primary,
+    statusBarColor: Color = LocalClassicColors.current.primaryDark,
 ) {
     ClassicTopAppBarEx(
         topAppBarData = topAppBarData,
         containerColor = containerColor,
+        statusBarColor = statusBarColor,
     )
 }
 
@@ -49,12 +52,14 @@ fun M3TopAppBarEx(
 fun M3ScaffoldApp(
     topAppBarData: TopAppBarData = TopAppBarData("App"),
     fabClick: (() -> Unit)? = null,
+    statusBarColor: Color = LocalClassicColors.current.primaryDark,
     consumeNavigationBarPadding: Boolean = true,
     appContent: @Composable (() -> Unit)? = null,
 ) {
     ClassicScaffold(
         topAppBarData = topAppBarData,
         fabClick = fabClick,
+        statusBarColor = statusBarColor,
         consumeNavigationBarPadding = consumeNavigationBarPadding,
         appContent = appContent,
     )

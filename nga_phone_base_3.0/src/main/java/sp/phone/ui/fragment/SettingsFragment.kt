@@ -5,6 +5,7 @@ import android.content.Intent
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
+import com.justwent.androidnga.bu.user.UserManagerFragment
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.AboutActivity
 import gov.anzong.androidnga.activity.BaseActivity
@@ -12,6 +13,7 @@ import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.compose.TemplateComposeActivity
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository
+import gov.anzong.androidnga.activity.compose.filter.FilterWordFragment
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThreadUtils
@@ -130,7 +132,7 @@ class SettingsFragment : BasePreferenceFragment(),
                         onClick = { ImageDomainDialogFragment().show(childFragmentManager) },
                     ),
                     SettingsItem.Action("pref_user_compose", getString(R.string.setting_title_user), showChevron = true) {
-                        openFragment(TemplateComposeActivity::class.java, "com.justwent.androidnga.bu.user.UserManagerFragment")
+                        openFragment(TemplateComposeActivity::class.java, UserManagerFragment::class.java.name)
                     },
                 ),
             ),
@@ -201,7 +203,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 title = "其他设置",
                 items = listOf(
                     SettingsItem.Action("pref_black_list_new", "屏蔽规则", showChevron = true) {
-                        openFragment(TemplateComposeActivity::class.java, "gov.anzong.androidnga.activity.compose.filter.FilterWordFragment")
+                        openFragment(TemplateComposeActivity::class.java, FilterWordFragment::class.java.name)
                     },
                     SettingsItem.Action(PreferenceKey.KEY_CLEAR_CACHE, "清除缓存", onClick = ::showClearCacheDialog),
                     prefChoiceRes(AutoClearCachePolicy.PREFERENCE_KEY, R.string.settings_auto_cache_cleanup_title, R.array.auto_cache_cleanup_entries, R.array.auto_cache_cleanup_values, "0"),

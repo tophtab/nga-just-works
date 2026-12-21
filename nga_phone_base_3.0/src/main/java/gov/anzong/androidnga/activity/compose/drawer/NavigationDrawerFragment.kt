@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -26,6 +28,8 @@ import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -135,6 +139,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         topAppBarData.navigationIconAction = navigationIconAction
         topAppBarData.navigationIcon = TopAppBarNavigationIcon.Menu
         topAppBarData.optionMenuData = getOptionMenuData()
+        topAppBarData.actionEndPadding = 4.dp
         return topAppBarData
     }
 
@@ -288,40 +293,47 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         extra: String? = null
     ) {
         val colors = LocalClassicColors.current
-        val rowModifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .let { base -> if (onClick != null) base.clickable(onClick = onClick) else base }
-            .padding(horizontal = 16.dp)
-        Row(
-            modifier = rowModifier,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (iconId != null) {
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    painter = painterResource(iconId),
-                    tint = colors.textPrimary,
-                    contentDescription = "",
-                )
-                Spacer(modifier = Modifier.size(24.dp))
-            }
-            Text(
-                text = label,
-                color = if (iconId == null) colors.textSecondary else colors.textPrimary,
-                fontWeight = FontWeight.Medium,
-                fontSize = if (iconId == null) 14.sp else 15.sp,
-            )
-            if (extra != null) {
-                Text(
-                    text = extra,
-                    color = Color.Red,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-        }
+        NavigationDrawerItem(
+            label = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = label,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 16.sp,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    if (extra != null) {
+                        Text(
+                            text = extra,
+                            color = Color.Red,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .alignByBaseline()
+                                .padding(start = 8.dp),
+                        )
+                    }
+                }
+            },
+            icon = {
+                if (iconId != null) {
+                    Box(modifier = Modifier.padding(start = 8.dp, end = 16.dp)) {
+                        Icon(
+                            modifier = Modifier.size(26.dp),
+                            painter = painterResource(iconId),
+                            tint = colors.textPrimary,
+                            contentDescription = "",
+                        )
+                    }
+                }
+            },
+            selected = false,
+            colors = NavigationDrawerItemDefaults.colors(
+                unselectedContainerColor = Color.Transparent,
+            ),
+            onClick = { onClick?.invoke() },
+        )
     }
 
     @Composable
@@ -333,20 +345,22 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             drawerWidth = 280.dp,
             gestureState = drawerGestureState,
             drawerContent = { _, isPersistent ->
+                val baseInsets = DrawerDefaults.windowInsets.exclude(WindowInsets.navigationBars)
                 ModalDrawerSheet(
-                    drawerShape = RectangleShape,
+                    drawerShape = if (isPersistent) RectangleShape else DrawerDefaults.shape,
                     drawerContainerColor = Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
                     windowInsets = if (isPersistent) {
-                        DrawerDefaults.windowInsets.exclude(WindowInsets.statusBars)
+                        baseInsets.exclude(WindowInsets.statusBars)
                     } else {
-                        DrawerDefaults.windowInsets
+                        baseInsets
                     },
                 ) {
                     Column(
                         modifier = Modifier
                             .background(colors.rowPrimary)
                             .fillMaxHeight()
+                            .navigationBarsPadding()
                     ) {
                         UserHeaderView(isPersistent = isPersistent)
                         ClassicDivider()
@@ -391,7 +405,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         drawerState.open()
                     }
                 }).apply { showNavigationIcon = !isPersistent },
-                consumeNavigationBarPadding = false,
+                statusBarColor = colors.primary,
+                consumeNavigationBarPadding = true,
             ) {
                 ForumBoardView(
                     forumBoardViewModel = forumBoardViewModel,

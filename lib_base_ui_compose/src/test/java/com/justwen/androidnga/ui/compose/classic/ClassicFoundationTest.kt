@@ -1,6 +1,7 @@
 package com.justwen.androidnga.ui.compose.classic
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.TextUnit
 import com.justwen.androidnga.ui.compose.theme.PrimaryBlack
 import com.justwen.androidnga.ui.compose.theme.PrimaryBrown
 import com.justwen.androidnga.ui.compose.theme.PrimaryGreen
@@ -17,6 +18,7 @@ class ClassicFoundationTest {
         assertEquals(PrimaryBrown, brown.primary)
         assertEquals(Color(0xFFFFF8E7), brown.rowPrimary)
         assertEquals(Color(0xFFFFF1CD), brown.rowAlternate)
+        assertEquals(Color(0x1F000000), brown.divider)
         assertEquals(Color(0xFFFFF5D7), brown.profileCardBackground)
 
         val green = classicColorsFor(darkTheme = false, themeIndex = 1)
@@ -59,5 +61,20 @@ class ClassicFoundationTest {
             EdgeSwipeBackPolicy.shouldEnable(false, false, true, true, true),
             EdgeSwipeBackPolicy.shouldEnable(false, false, true, false, false),
         ).forEach { assertFalse(it) }
+    }
+
+    @Test
+    fun classicTypographyUsesNaturalLineHeightAndLetterSpacing() {
+        listOf(
+            ClassicTypography.titleLarge,
+            ClassicTypography.titleMedium,
+            ClassicTypography.bodyLarge,
+            ClassicTypography.bodyMedium,
+            ClassicTypography.bodySmall,
+            ClassicTypography.labelLarge,
+        ).forEach { style ->
+            assertEquals(TextUnit.Unspecified, style.lineHeight)
+            assertEquals(TextUnit.Unspecified, style.letterSpacing)
+        }
     }
 }
