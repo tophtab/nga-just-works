@@ -550,5 +550,13 @@ class ForumAstParserTest {
         val commentText = (audioDoc.comments.single().blocks.single() as PostBlock.Paragraph).inlines
             .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
         assertEquals("正文", commentText)
+
+        // 6. Unclosed [b] before a block tag must not propagate bold across subsequent blocks
+        val unclosedBoldDoc = ForumAstParser.parse(
+            "[b]未闭合\n[collapse=标题]内容[/collapse]\n后续普通段落",
+            imageBaseUrl = testImageBase,
+        )
+        val trailingPara = unclosedBoldDoc.blocks.last() as PostBlock.Paragraph
+        assertTrue(trailingPara.inlines.filterIsInstance<PostInline.Styled>().none { it.style.bold })
     }
 }

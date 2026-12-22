@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -104,10 +105,15 @@ data class BuiltInlineContent(
     val slots: List<InlineMediaSlot>,
 )
 
+/** Converts a CSS px (1px = 1dp in 6.5.1 reader WebView) into Compose sp without double-applying system fontScale. */
+internal fun cssPxToSp(px: Float, fontScale: Float = 1f): TextUnit =
+    (px / fontScale.coerceAtLeast(0.1f)).sp
+
 fun buildPostInlineContent(
     inlines: List<PostInline>,
     tokens: PostBodyTokens,
     callbacks: PostBodyCallbacks,
+    fontScale: Float = 1f,
 ): BuiltInlineContent {
     val slots = mutableListOf<InlineMediaSlot>()
     val annotated = buildAnnotatedString {
@@ -116,6 +122,7 @@ fun buildPostInlineContent(
             tokens = tokens,
             callbacks = callbacks,
             slots = slots,
+            fontScale = fontScale,
         )
     }
     return BuiltInlineContent(annotatedString = annotated, slots = slots)
@@ -126,15 +133,16 @@ private fun AnnotatedString.Builder.appendInlines(
     tokens: PostBodyTokens,
     callbacks: PostBodyCallbacks,
     slots: MutableList<InlineMediaSlot>,
+    fontScale: Float,
 ) {
     for (node in inlines) {
         when (node) {
             is PostInline.Text -> append(node.text)
             PostInline.LineBreak -> append("\n")
             is PostInline.Styled -> {
-                val spanStyle = node.style.toSpanStyle(tokens)
+                val spanStyle = node.style.toSpanStyle(tokens, fontScale)
                 withStyle(spanStyle) {
-                    appendInlines(node.children, tokens, callbacks, slots)
+                    appendInlines(node.children, tokens, callbacks, slots, fontScale)
                 }
             }
             is PostInline.Link -> {
@@ -156,7 +164,7 @@ private fun AnnotatedString.Builder.appendInlines(
                     if (node.label.isEmpty()) {
                         append(node.url)
                     } else {
-                        appendInlines(node.label, tokens, callbacks, slots)
+                        appendInlines(node.label, tokens, callbacks, slots, fontScale)
                     }
                 }
             }
@@ -194,7 +202,7 @@ private fun AnnotatedString.Builder.appendInlines(
     }
 }
 
-internal fun InlineStyle.toSpanStyle(tokens: PostBodyTokens): SpanStyle {
+internal fun InlineStyle.toSpanStyle(tokens: PostBodyTokens, fontScale: Float = 1f): SpanStyle {
     val decorations = mutableListOf<TextDecoration>()
     if (underline) decorations += TextDecoration.Underline
     if (strike || deleted) decorations += TextDecoration.LineThrough
@@ -226,7 +234,7 @@ internal fun InlineStyle.toSpanStyle(tokens: PostBodyTokens): SpanStyle {
 
     return SpanStyle(
         color = resolvedColor,
-        fontSize = scriptSize?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+        fontSize = scriptSize?.let { cssPxToSp(it, fontScale) } ?: TextUnit.Unspecified,
         fontWeight = if (bold) FontWeight.Bold else null,
         fontStyle = if (italic) FontStyle.Italic else null,
         fontFamily = fontFamily,
@@ -249,11 +257,12 @@ fun PostInlineText(
     fontWeightOverride: FontWeight? = null,
     modifier: Modifier = Modifier,
 ) {
-    val built = remember(inlines, tokens, callbacks) {
-        buildPostInlineContent(inlines, tokens, callbacks)
-    }
     val context = LocalContext.current
     val density = LocalDensity.current
+    val fontScale = density.fontScale
+    val built = remember(inlines, tokens, callbacks, fontScale) {
+        buildPostInlineContent(inlines, tokens, callbacks, fontScale)
+    }
     val effectiveSize = fontSizeOverrideSp ?: tokens.fontSizeSp
 
     val inlineContent = remember(built.slots, effectiveSize, tokens.emoticonSizeDp, showImages, allImages, tokens, callbacks, context, density) {
@@ -308,7 +317,7 @@ fun PostInlineText(
                                                 text = "[${emo.code}]",
                                                 style = TextStyle(
                                                     color = tokens.secondaryTextColor,
-                                                    fontSize = (effectiveSize * 0.75f).sp,
+                                                    fontSize = cssPxToSp(effectiveSize * 0.75f, fontScale),
                                                 ),
                                             )
                                         }
@@ -317,8 +326,8 @@ fun PostInlineText(
                             )
                         }
                         img != null -> {
-                            val boxWidth = if (showImages) (effectiveSize * 2.4f).sp else (effectiveSize * 2.2f).sp
-                            val boxHeight = if (showImages) (effectiveSize * 1.8f).sp else (effectiveSize * 1.3f).sp
+                            val boxWidth = cssPxToSp(if (showImages) effectiveSize * 2.4f else effectiveSize * 2.2f, fontScale)
+                            val boxHeight = cssPxToSp(if (showImages) effectiveSize * 1.8f else effectiveSize * 1.3f, fontScale)
                             val targetList = if (allImages.contains(img.fullUrl)) allImages else listOf(img.fullUrl)
                             val imgRequest = if (showImages) {
                                 ImageRequest.Builder(context)
@@ -357,8 +366,8 @@ fun PostInlineText(
                                                 text = "图",
                                                 style = TextStyle(
                                                     color = tokens.chipTextColor,
-                                                    fontSize = (effectiveSize * 0.75f).sp,
-                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = cssPxToSp(effectiveSize * 0.75f, fontScale),
+                                                    fontWeight = FontWeight.Normal,
                                                 ),
                                             )
                                         }
@@ -377,9 +386,9 @@ fun PostInlineText(
         modifier = modifier,
         style = TextStyle(
             color = colorOverride ?: tokens.textColor,
-            fontSize = effectiveSize.sp,
-            lineHeight = (effectiveSize * tokens.lineHeightMultiplier).sp,
-            fontWeight = fontWeightOverride,
+            fontSize = cssPxToSp(effectiveSize, fontScale),
+            lineHeight = cssPxToSp(effectiveSize * tokens.lineHeightMultiplier, fontScale),
+            fontWeight = fontWeightOverride ?: FontWeight.Normal,
             textAlign = textAlign,
         ),
         inlineContent = inlineContent,

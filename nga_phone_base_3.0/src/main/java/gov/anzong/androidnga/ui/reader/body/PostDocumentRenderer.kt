@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -92,8 +94,38 @@ private fun Modifier.postCard(
 }
 
 @Composable
+private fun cssSp(px: Float): TextUnit = cssPxToSp(px, LocalDensity.current.fontScale)
+
+@Composable
 private fun PostHairline(color: Color, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(color))
+}
+
+@Composable
+private fun ClassicActionButton(
+    text: String,
+    tokens: PostBodyTokens,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(2.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(tokens.classicButtonBackground)
+            .border(BorderStroke(1.dp, tokens.classicButtonBorderColor), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        BasicText(
+            text = text,
+            style = TextStyle(
+                color = tokens.classicButtonTextColor,
+                fontSize = cssSp(14f),
+                fontWeight = FontWeight.Normal,
+            ),
+        )
+    }
 }
 
 @Composable
@@ -144,15 +176,11 @@ private fun PostBlockNode(block: PostBlock, textAlign: TextAlign) {
         is PostBlock.Paragraph -> if (block.inlines.isNotEmpty()) {
             ParagraphBlockView(block.inlines, textAlign)
         }
-        is PostBlock.Heading -> Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            PostInlineText(
-                block.title, tokens, env.showImages, env.allImages, env.callbacks, textAlign,
-                fontSizeOverrideSp = (tokens.fontSizeSp * 1.15f).coerceAtMost(28f),
-                fontWeightOverride = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PostHairline(tokens.dividerColor)
-        }
+        is PostBlock.Heading -> PostInlineText(
+            block.title, tokens, env.showImages, env.allImages, env.callbacks, textAlign,
+            fontWeightOverride = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        )
         is PostBlock.Align -> PostBlockList(
             block.children,
             when (block.alignment) {
@@ -194,7 +222,7 @@ private fun NoticeBlockView(block: PostBlock.Notice) {
     ) {
         BasicText(
             text = block.title,
-            style = TextStyle(color = warningTitle, fontSize = (tokens.fontSizeSp * 0.88f).coerceAtLeast(12f).sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = warningTitle, fontSize = cssSp((tokens.fontSizeSp * 0.88f).coerceAtLeast(12f)), fontWeight = FontWeight.Normal),
         )
         if (block.children.isNotEmpty()) PostBlockList(block.children)
     }
@@ -312,15 +340,14 @@ private fun ParagraphBlockView(inlines: List<PostInline>, textAlign: TextAlign) 
 private fun QuoteBlockView(block: PostBlock.Quote) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
-    val quoteTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.94f).coerceAtLeast(12f)) }
     if (tokens.isMiuix) {
         val bg = tokens.miuixSurfaceAtDepth(env.surfaceDepth)
-        WithTokens(quoteTokens, surfaceDepthDelta = 1) {
+        WithTokens(tokens, surfaceDepthDelta = 1) {
             Column(
                 modifier = Modifier
                     .postCard(tokens, background = bg, borderColor = null, radiusDp = 16f)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (block.children.isEmpty()) 0.dp else 8.dp),
             ) {
                 block.header?.let { MiuixQuoteHeaderRow(it) }
                 if (block.children.isNotEmpty()) PostBlockList(block.children)
@@ -328,7 +355,7 @@ private fun QuoteBlockView(block: PostBlock.Quote) {
         }
         return
     }
-    WithTokens(quoteTokens, surfaceDepthDelta = 1) {
+    WithTokens(tokens, surfaceDepthDelta = 1) {
         Column(
             modifier = Modifier
                 .postCard(tokens, background = tokens.quoteBackground, borderColor = tokens.quoteBorderColor)
@@ -341,21 +368,45 @@ private fun QuoteBlockView(block: PostBlock.Quote) {
     }
 }
 
+@Composable
+private fun MiuixMetaChip(
+    label: String,
+    tokens: PostBodyTokens,
+    nested: Boolean,
+    metaSize: TextUnit,
+    onClick: (() -> Unit)? = null,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(tokens.miuixMetaChipBackground(nested))
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = tokens.miuixMetaChipText(clickable = onClick != null),
+                fontSize = metaSize,
+                fontWeight = FontWeight.Normal,
+            ),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
-    val canJump = !header.pid.isNullOrBlank() || !header.tid.isNullOrBlank()
-    val pillLabel = when {
-        !header.pid.isNullOrBlank() -> "回复"
-        !header.tid.isNullOrBlank() -> "主题"
-        else -> "引用"
-    }
+    val hasPid = !header.pid.isNullOrBlank()
+    val hasTid = !header.tid.isNullOrBlank()
     val author = header.author?.takeIf { it.isNotBlank() }
     val canClickAuthor = author != null && isClickableQuoteAuthor(header.uid, author)
     val timestamp = header.timestamp?.takeIf { it.isNotBlank() }
-    val metaSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp
+    val metaPx = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f)
+    val metaSize = cssSp(metaPx)
+    val nested = env.surfaceDepth > 0
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -363,23 +414,20 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(tokens.miuixMetaChipBackground(nested = env.surfaceDepth > 0))
-                .let { if (canJump) it.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else it }
-                .padding(horizontal = 6.dp, vertical = 1.dp),
-        ) {
-            BasicText(
-                text = pillLabel,
-                style = TextStyle(
-                    color = tokens.miuixMetaChipText(canJump),
-                    fontSize = metaSize,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
+        when {
+            hasPid -> MiuixMetaChip("回复", tokens, nested, metaSize) {
+                env.callbacks.onQuoteJump(header.pid, header.tid)
+            }
+            hasTid -> {
+                MiuixMetaChip("回复", tokens, nested, metaSize)
+                MiuixMetaChip("主题", tokens, nested, metaSize) {
+                    env.callbacks.onQuoteJump(header.pid, header.tid)
+                }
+            }
+            else -> MiuixMetaChip("引用", tokens, nested, metaSize)
         }
         if (author != null) {
+            MiuixMetaChip("发表者", tokens, nested, metaSize)
             BasicText(
                 text = author,
                 style = TextStyle(
@@ -405,10 +453,11 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
         }
         if (timestamp != null) {
             BasicText(
-                text = timestamp,
+                text = "($timestamp)",
                 style = TextStyle(
                     color = tokens.miuixMetaTimeColor,
-                    fontSize = (tokens.fontSizeSp * 0.78f).coerceAtLeast(11f).sp,
+                    fontSize = cssSp((metaPx * 0.9f).coerceAtLeast(10f)),
+                    fontWeight = FontWeight.Normal,
                 ),
             )
         }
@@ -424,70 +473,57 @@ private fun QuoteHeaderRow(header: QuoteHeader) {
     val author = header.author?.takeIf { it.isNotBlank() }
     val canClickAuthor = author != null && isClickableQuoteAuthor(header.uid, author)
     val timestamp = header.timestamp?.takeIf { it.isNotBlank() }
-    val metaSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp
+    val metaSize = cssSp(tokens.fontSizeSp)
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (author != null || timestamp != null) {
+        if (author != null || timestamp != null) {
+            val targetLabel = if (!header.pid.isNullOrBlank()) "[回复]" else if (!header.tid.isNullOrBlank()) "[主题]" else "引用"
+            BasicText(
+                text = targetLabel,
+                style = TextStyle(
+                    color = if (canJump) tokens.linkColor else tokens.textColor,
+                    fontSize = metaSize,
+                    fontWeight = FontWeight.Bold,
+                ),
+                modifier = if (canJump) Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else Modifier,
+            )
+            if (author != null) {
                 BasicText(
-                    text = "回复",
+                    text = if (canClickAuthor) "[$author]" else author,
                     style = TextStyle(
-                        color = if (canJump) tokens.linkColor else tokens.secondaryTextColor,
+                        color = if (canClickAuthor) tokens.linkColor else tokens.textColor,
                         fontSize = metaSize,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Bold,
                     ),
-                    modifier = if (canJump) Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else Modifier,
-                )
-                if (author != null) {
-                    BasicText(
-                        text = author,
-                        style = TextStyle(
-                            color = if (canClickAuthor) tokens.linkColor else tokens.secondaryTextColor,
-                            fontSize = metaSize,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        modifier = if (canClickAuthor) {
-                            Modifier.clickable { env.callbacks.onUserClick(header.uid, author) }
-                        } else {
-                            Modifier
-                        },
-                    )
-                }
-                if (timestamp != null) {
-                    BasicText(
-                        text = if (author != null) "· $timestamp" else timestamp,
-                        style = TextStyle(color = tokens.secondaryTextColor, fontSize = metaSize),
-                    )
-                }
-            } else {
-                BasicText(
-                    text = header.rawSummary?.takeIf { it.isNotBlank() } ?: "引用内容",
-                    style = TextStyle(
-                        color = if (canJump) tokens.linkColor else tokens.secondaryTextColor,
-                        fontSize = metaSize,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = if (canJump) Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else Modifier,
+                    modifier = if (canClickAuthor) {
+                        Modifier.clickable { env.callbacks.onUserClick(header.uid, author) }
+                    } else {
+                        Modifier
+                    },
                 )
             }
-        }
-        if (canJump) {
-            Spacer(Modifier.width(6.dp))
+            if (timestamp != null) {
+                BasicText(
+                    text = "($timestamp)",
+                    style = TextStyle(color = tokens.textColor, fontSize = metaSize, fontWeight = FontWeight.Bold),
+                )
+            }
+        } else {
             BasicText(
-                "跳转 ›",
-                style = TextStyle(color = tokens.linkColor, fontSize = (tokens.fontSizeSp * 0.8f).coerceAtLeast(11f).sp, fontWeight = FontWeight.Medium),
-                modifier = Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) },
+                text = header.rawSummary?.takeIf { it.isNotBlank() } ?: "引用内容",
+                style = TextStyle(
+                    color = if (canJump) tokens.linkColor else tokens.textColor,
+                    fontSize = metaSize,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (canJump) Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else Modifier,
             )
         }
     }
@@ -498,36 +534,27 @@ private fun CollapseBlockView(block: PostBlock.Collapse) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
     var expanded by rememberSaveable(block.title, block.children.size) { mutableStateOf(false) }
-    val headerLabel = block.title?.takeIf { it.isNotBlank() } ?: "折叠内容"
+    val titleSuffix = block.title?.takeIf { it.isNotBlank() }?.let { " : $it" }.orEmpty()
+    val buttonLabel = "${if (expanded) "点击隐藏内容" else "点击显示内容"}$titleSuffix"
     if (tokens.isMiuix) {
         val nested = env.surfaceDepth > 0
         Column(Modifier.fillMaxWidth()) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(tokens.miuixCollapseButtonBackground(nested))
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 BasicText(
-                    text = "${if (expanded) "▾" else "▸"} $headerLabel",
+                    text = buttonLabel,
                     style = TextStyle(
                         color = tokens.miuixCollapseButtonText,
-                        fontSize = (tokens.fontSizeSp * 0.92f).coerceAtLeast(12f).sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                BasicText(
-                    text = if (expanded) "收起" else "展开",
-                    style = TextStyle(
-                        color = tokens.miuixCollapseButtonText.copy(alpha = 0.65f),
-                        fontSize = (tokens.fontSizeSp * 0.8f).coerceAtLeast(11f).sp,
+                        fontSize = cssSp(15f),
+                        lineHeight = cssSp(20f),
+                        fontWeight = FontWeight.Normal,
                     ),
                 )
             }
@@ -547,22 +574,16 @@ private fun CollapseBlockView(block: PostBlock.Collapse) {
         }
         return
     }
-    Column(Modifier.postCard(tokens)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            BasicText(
-                text = "${if (expanded) "▾" else "▸"} $headerLabel",
-                style = TextStyle(color = tokens.accentColor, fontSize = (tokens.fontSizeSp * 0.92f).coerceAtLeast(12f).sp, fontWeight = FontWeight.Medium),
-                modifier = Modifier.weight(1f),
-            )
-            BasicText(if (expanded) "收起" else "展开", style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.8f).coerceAtLeast(11f).sp))
-        }
+    Column(Modifier.fillMaxWidth()) {
+        ClassicActionButton(text = buttonLabel, tokens = tokens, onClick = { expanded = !expanded })
         AnimatedVisibility(visible = expanded) {
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-                PostHairline(tokens.dividerColor, Modifier.padding(bottom = 8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 5.dp)
+                    .border(BorderStroke(1.dp, tokens.collapseBorderColor))
+                    .padding(5.dp),
+            ) {
                 PostBlockList(block.children)
             }
         }
@@ -577,7 +598,7 @@ private fun ListBlockView(block: PostBlock.ListBlock) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 BasicText(
                     text = if (block.ordered) "${index + 1}." else "•",
-                    style = TextStyle(color = tokens.secondaryTextColor, fontSize = tokens.fontSizeSp.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = tokens.secondaryTextColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
                     modifier = Modifier.widthIn(min = 20.dp).padding(end = 6.dp),
                 )
                 Box(Modifier.weight(1f)) { PostBlockList(itemBlocks) }
@@ -733,8 +754,8 @@ private fun CodeBlockView(block: PostBlock.CodeBlock) {
             BasicText(
                 text = block.code,
                 style = TextStyle(
-                    color = tokens.codeTextColor, fontSize = (tokens.fontSizeSp * 0.85f).coerceIn(11f, 18f).sp,
-                    lineHeight = (tokens.fontSizeSp * 1.28f).sp, fontFamily = FontFamily.Monospace,
+                    color = tokens.codeTextColor, fontSize = cssSp((tokens.fontSizeSp * 0.85f).coerceIn(11f, 18f)),
+                    lineHeight = cssSp(tokens.fontSizeSp * 1.28f), fontFamily = FontFamily.Monospace,
                 ),
             )
         }
@@ -799,16 +820,16 @@ private fun ImageBlockView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                BasicText("点击加载图片", style = TextStyle(color = tokens.accentColor, fontSize = (tokens.fontSizeSp * 0.9f).sp, fontWeight = FontWeight.Medium))
+                BasicText("点击加载图片", style = TextStyle(color = tokens.accentColor, fontSize = cssSp(tokens.fontSizeSp * 0.9f), fontWeight = FontWeight.Normal))
                 BasicText(
                     "查看大图",
-                    style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.8f).sp),
+                    style = TextStyle(color = tokens.secondaryTextColor, fontSize = cssSp(tokens.fontSizeSp * 0.8f)),
                     modifier = Modifier.clickable(onClick = onOpen),
                 )
             }
         }
         block.caption?.takeIf { it.isNotBlank() }?.let { caption ->
-            BasicText(caption, style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.82f).coerceAtLeast(11f).sp))
+            BasicText(caption, style = TextStyle(color = tokens.secondaryTextColor, fontSize = cssSp((tokens.fontSizeSp * 0.82f).coerceAtLeast(11f))))
         }
     }
 }
@@ -949,22 +970,34 @@ private fun AttachmentSection(attachments: List<AttachmentItem>) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BasicText(
                 text = "附件",
-                style = TextStyle(color = tokens.miuixMetaTimeColor, fontSize = 14.sp),
+                style = TextStyle(color = tokens.miuixAttachTitleColor, fontSize = cssSp(14f), fontWeight = FontWeight.Normal),
             )
             Column(
                 modifier = Modifier
                     .postCard(tokens, background = tokens.miuixSurfaceAtDepth(0), borderColor = null, radiusDp = 16f)
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AttachmentItemsList(attachments)
             }
         }
         return
     }
-    Column(Modifier.postCard(tokens).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText("附件 (${attachments.size})", style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp, fontWeight = FontWeight.SemiBold))
-        AttachmentItemsList(attachments)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            text = "附件",
+            style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
+        )
+        PostHairline(tokens.dividerColor)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(BorderStroke(1.dp, tokens.classicAttachBorderColor))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AttachmentItemsList(attachments)
+        }
     }
 }
 
@@ -976,99 +1009,109 @@ private fun AttachmentItemsList(attachments: List<AttachmentItem>) {
         val ext = item.name.substringAfterLast('.', "").lowercase()
         when {
             item.isImage -> CollapsibleImageAttachment(item)
-            ext in AUDIO_EXTENSIONS -> MediaCardView("音频附件", item.name.ifBlank { "播放音频" }, item.fullUrl) {
-                env.callbacks.onAudioClick(item.fullUrl, item.name)
+            ext in AUDIO_EXTENSIONS -> if (tokens.isMiuix) {
+                MediaCardView("音频附件", item.name.ifBlank { "播放音频" }, item.fullUrl) {
+                    env.callbacks.onAudioClick(item.fullUrl, item.name)
+                }
+            } else {
+                ClassicAttachmentLink(item.name.ifBlank { "nga_audio.mp3" }, tokens) {
+                    env.callbacks.onAudioClick(item.fullUrl, item.name)
+                }
             }
-            ext in VIDEO_EXTENSIONS -> MediaCardView("视频附件", item.name.ifBlank { "播放视频" }, item.fullUrl) {
-                env.callbacks.onVideoClick(item.fullUrl, item.name)
+            ext in VIDEO_EXTENSIONS -> if (tokens.isMiuix) {
+                MediaCardView("视频附件", item.name.ifBlank { "播放视频" }, item.fullUrl) {
+                    env.callbacks.onVideoClick(item.fullUrl, item.name)
+                }
+            } else {
+                ClassicAttachmentLink(item.name.ifBlank { "nga_video.mp4" }, tokens) {
+                    env.callbacks.onVideoClick(item.fullUrl, item.name)
+                }
             }
-            else -> Row(
-                modifier = Modifier.postCard(
-                    tokens,
-                    background = if (tokens.isMiuix) tokens.miuixAttachButtonBackground else tokens.quoteBackground,
-                    borderColor = null,
-                    radiusDp = if (tokens.isMiuix) 12f else 8f,
-                ).clickable { env.callbacks.onAttachmentClick(item) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(item.name.ifBlank { item.url }, style = TextStyle(color = if (tokens.isMiuix) tokens.miuixAttachButtonTint else tokens.linkColor, fontSize = (tokens.fontSizeSp * 0.88f).sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                item.sizeBytes?.let { BasicText(formatFileSize(it), style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp)) }
+            else -> if (tokens.isMiuix) {
+                Row(
+                    modifier = Modifier.postCard(
+                        tokens,
+                        background = tokens.miuixAttachButtonBackground,
+                        borderColor = null,
+                        radiusDp = 12f,
+                    ).clickable { env.callbacks.onAttachmentClick(item) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        item.name.ifBlank { item.url },
+                        style = TextStyle(color = tokens.miuixAttachButtonTint, fontSize = cssSp(15f)),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    item.sizeBytes?.let { BasicText(formatFileSize(it), style = TextStyle(color = tokens.secondaryTextColor, fontSize = cssSp(11f))) }
+                }
+            } else {
+                ClassicAttachmentLink(item.name.ifBlank { item.url }, tokens) {
+                    env.callbacks.onAttachmentClick(item)
+                }
             }
         }
     }
 }
 
 @Composable
+private fun ClassicAttachmentLink(label: String, tokens: PostBodyTokens, onClick: () -> Unit) {
+    BasicText(
+        text = label,
+        style = TextStyle(
+            color = tokens.linkColor,
+            fontSize = cssSp(tokens.fontSizeSp * 0.9f),
+            textDecoration = TextDecoration.Underline,
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
 private fun CollapsibleImageAttachment(item: AttachmentItem) {
-    val env = LocalPostBodyEnv.current
-    val tokens = env.tokens
+    val tokens = LocalPostBodyEnv.current.tokens
     var expanded by rememberSaveable(item.fullUrl) { mutableStateOf(false) }
-    val targetList = remember(item.fullUrl, env.allImages) {
-        if (env.allImages.contains(item.fullUrl)) env.allImages else listOf(item.fullUrl)
+    if (expanded) {
+        ImageBlockView(
+            block = PostBlock.ImageBlock(item.url, item.fullUrl, caption = null),
+            forceShow = true,
+            cornerRadiusDp = if (tokens.isMiuix) 12f else 0f,
+        )
+        return
     }
     if (tokens.isMiuix) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tokens.miuixAttachButtonBackground)
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_miuix_image),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(tokens.miuixAttachButtonTint),
-                    modifier = Modifier.size(18.dp),
-                )
-                BasicText(
-                    text = if (expanded) "隐藏图片" else "点击显示图片",
-                    style = TextStyle(
-                        color = tokens.miuixAttachButtonTint,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-            }
-            AnimatedVisibility(visible = expanded) {
-                ImageBlockView(
-                    block = PostBlock.ImageBlock(item.url, item.fullUrl, caption = null),
-                    forceShow = true,
-                    cornerRadiusDp = 12f,
-                )
-            }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(tokens.miuixAttachButtonBackground)
+                .clickable { expanded = true }
+                .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_miuix_image),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(tokens.miuixAttachButtonTint),
+                modifier = Modifier.size(20.dp),
+            )
+            BasicText(
+                text = "点击显示附件",
+                style = TextStyle(
+                    color = tokens.miuixAttachButtonTint,
+                    fontSize = cssSp(15f),
+                    lineHeight = cssSp(20f),
+                    fontWeight = FontWeight.Normal,
+                ),
+            )
         }
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier
-                .postCard(tokens, background = tokens.quoteBackground, borderColor = null, radiusDp = 8f)
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                text = "${if (expanded) "▾ 隐藏附件" else "▸ 点击显示附件"}${item.name.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
-                style = TextStyle(color = tokens.accentColor, fontSize = (tokens.fontSizeSp * 0.88f).sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            BasicText(
-                text = "大图",
-                style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp),
-                modifier = Modifier.clickable { env.callbacks.onImageClick(item.fullUrl, targetList) },
-            )
-        }
-        AnimatedVisibility(visible = expanded) {
-            ImageBlockView(PostBlock.ImageBlock(item.url, item.fullUrl, caption = null), forceShow = true)
-        }
-    }
+    ClassicActionButton(text = "点击显示附件", tokens = tokens, onClick = { expanded = true })
 }
 
 @Composable
@@ -1077,14 +1120,14 @@ private fun CommentSection(comments: List<CommentItem>) {
     val tokens = env.tokens
     val context = LocalContext.current
     if (tokens.isMiuix) {
-        val commentTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.94f).coerceAtLeast(12f)) }
-        val metaSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp
+        val metaPx = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f)
+        val metaSize = cssSp(metaPx)
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(
-                text = "贴条 (${comments.size})",
-                style = TextStyle(color = tokens.miuixMetaTimeColor, fontSize = metaSize),
+                text = "贴条",
+                style = TextStyle(color = tokens.miuixMetaTimeColor, fontSize = metaSize, fontWeight = FontWeight.Normal),
             )
-            WithTokens(commentTokens, surfaceDepthDelta = 1) {
+            WithTokens(tokens, surfaceDepthDelta = 1) {
                 for (comment in comments) {
                     val canClickAuthor = isClickableUser(comment.authorId, comment.author)
                     Column(
@@ -1141,10 +1184,11 @@ private fun CommentSection(comments: List<CommentItem>) {
                                 )
                                 if (comment.postTime.isNotBlank()) {
                                     BasicText(
-                                        text = comment.postTime,
+                                        text = "(${comment.postTime})",
                                         style = TextStyle(
                                             color = tokens.miuixMetaTimeColor,
-                                            fontSize = (tokens.fontSizeSp * 0.78f).coerceAtLeast(11f).sp,
+                                            fontSize = cssSp((metaPx * 0.9f).coerceAtLeast(10f)),
+                                            fontWeight = FontWeight.Normal,
                                         ),
                                     )
                                 }
@@ -1157,43 +1201,69 @@ private fun CommentSection(comments: List<CommentItem>) {
         }
         return
     }
-    val commentTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.88f).coerceAtLeast(12f)) }
-    Column(Modifier.postCard(tokens, background = tokens.quoteBackground, borderColor = null).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText("贴条 (${comments.size})", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
-        WithTokens(commentTokens, surfaceDepthDelta = 1) {
-            comments.forEachIndexed { idx, comment ->
-                val canClickAuthor = isClickableUser(comment.authorId, comment.author)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!comment.avatarUrl.isNullOrBlank()) {
-                            val avatarRequest = remember(context, comment.avatarUrl) {
-                                ImageRequest.Builder(context).data(comment.avatarUrl).crossfade(false).build()
-                            }
-                            AsyncImage(
-                                model = avatarRequest,
-                                contentDescription = comment.author,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(18.dp).clip(CircleShape),
-                            )
-                        }
-                        BasicText(
-                            comment.author,
-                            style = TextStyle(
-                                color = if (canClickAuthor) tokens.linkColor else tokens.textColor,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            modifier = if (canClickAuthor) {
-                                Modifier.clickable { env.callbacks.onUserClick(comment.authorId.takeIf { it.isNotBlank() }, comment.author) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            text = "评论",
+            style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
+        )
+        PostHairline(tokens.dividerColor)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(BorderStroke(1.dp, tokens.classicCommentBorderColor)),
+        ) {
+            WithTokens(tokens, surfaceDepthDelta = 1) {
+                comments.forEachIndexed { idx, comment ->
+                    val canClickAuthor = isClickableUser(comment.authorId, comment.author)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!comment.avatarUrl.isNullOrBlank()) {
+                                val avatarRequest = remember(context, comment.avatarUrl) {
+                                    ImageRequest.Builder(context).data(comment.avatarUrl).crossfade(false).build()
+                                }
+                                AsyncImage(
+                                    model = avatarRequest,
+                                    contentDescription = comment.author,
+                                    placeholder = painterResource(R.drawable.ic_person),
+                                    error = painterResource(R.drawable.ic_person),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(32.dp).clip(CircleShape),
+                                )
                             } else {
-                                Modifier
-                            },
-                        )
-                        if (comment.postTime.isNotBlank()) BasicText(comment.postTime, style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp))
+                                Image(
+                                    painter = painterResource(R.drawable.ic_person),
+                                    contentDescription = comment.author,
+                                    colorFilter = ColorFilter.tint(tokens.secondaryTextColor),
+                                    modifier = Modifier.size(32.dp).clip(CircleShape),
+                                )
+                            }
+                            BasicText(
+                                text = comment.author,
+                                style = TextStyle(
+                                    color = if (canClickAuthor) tokens.linkColor else tokens.textColor,
+                                    fontSize = cssSp(tokens.fontSizeSp),
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                modifier = if (canClickAuthor) {
+                                    Modifier.clickable { env.callbacks.onUserClick(comment.authorId.takeIf { it.isNotBlank() }, comment.author) }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            if (comment.postTime.isNotBlank()) {
+                                BasicText(
+                                    text = "(${comment.postTime})",
+                                    style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Bold),
+                                )
+                            }
+                        }
+                        PostBlockList(comment.blocks)
                     }
-                    PostBlockList(comment.blocks)
+                    if (idx < comments.lastIndex) PostHairline(tokens.classicCommentBorderColor)
                 }
-                if (idx < comments.lastIndex) PostHairline(tokens.dividerColor)
             }
         }
     }
@@ -1202,16 +1272,13 @@ private fun CommentSection(comments: List<CommentItem>) {
 @Composable
 private fun SignatureSection(blocks: List<PostBlock>) {
     val tokens = LocalPostBodyEnv.current.tokens
-    val sigTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f), textColor = tokens.secondaryTextColor) }
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (!tokens.isMiuix) {
-            BasicText(
-                text = "签名",
-                style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.82f).coerceAtLeast(11f).sp),
-            )
-        }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            text = "签名",
+            style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
+        )
         PostHairline(tokens.dividerColor)
-        WithTokens(sigTokens) { PostBlockList(blocks) }
+        PostBlockList(blocks)
     }
 }
 
