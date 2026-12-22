@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -49,6 +51,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
@@ -78,11 +82,13 @@ fun ClassicArticleFloorItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
-    val baseBg = if (!useSolidBackground && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
-    val rowBg = if (isHighlighted) {
-        if (colors.isDark) colors.accent.copy(alpha = 0.14f).compositeOver(baseBg) else colors.rowAlternate
-    } else {
-        baseBg
+    val expressive = isExpressiveComposition
+    val baseBg = if (!expressive && !useSolidBackground && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
+    val rowBg = when {
+        isHighlighted && expressive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f).compositeOver(baseBg)
+        isHighlighted && colors.isDark -> colors.accent.copy(alpha = 0.14f).compositeOver(baseBg)
+        isHighlighted -> colors.rowAlternate
+        else -> baseBg
     }
 
     val currentFloor by rememberUpdatedState(floor)
@@ -99,11 +105,7 @@ fun ClassicArticleFloorItem(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(rowBg),
-    ) {
+    val floorContent: @Composable () -> Unit = {
         ClassicFloorHeader(
             floor = floor,
             showAvatars = showAvatars,
@@ -122,7 +124,7 @@ fun ClassicArticleFloorItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = if (expressive) 14.dp else 10.dp, vertical = 4.dp),
         ) {
             PostDocumentRenderer(
                 document = floor.document,
@@ -140,7 +142,29 @@ fun ClassicArticleFloorItem(
             isCurrentUser = isCurrentUser,
             callbacks = callbacks,
         )
+    }
 
+    if (expressive) {
+        Surface(
+            shape = ExpressiveShapes.card,
+            color = rowBg,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                floorContent()
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(rowBg),
+    ) {
+        floorContent()
         if (useSolidBackground) {
             ClassicDivider()
         }
@@ -176,10 +200,11 @@ private fun ClassicFloorHeader(
     }
     val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
 
+    val expressive = isExpressiveComposition
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(10.dp),
+            .padding(horizontal = if (expressive) 14.dp else 10.dp, vertical = if (expressive) 12.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fallback = painterResource(MessageR.drawable.default_avatar)
@@ -279,12 +304,34 @@ private fun ClassicFloorHeader(
                 }
 
                 if (hasFloor) {
-                    Text(
-                        text = "[${floor.lou} 楼]",
-                        color = colors.textDisabled,
-                        fontSize = metaFontSize,
-                        maxLines = 1,
-                    )
+                    if (expressive) {
+                        val isOpFloor = floor.lou == 0
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 6.dp)
+                                .clip(ExpressiveShapes.pill)
+                                .background(
+                                    if (isOpFloor) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.secondaryContainer,
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "#${floor.lou}",
+                                color = if (isOpFloor) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "[${floor.lou} 楼]",
+                            color = colors.textDisabled,
+                            fontSize = metaFontSize,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -315,10 +362,14 @@ private fun ClassicFloorFooter(
     )
     var menuExpanded by remember { mutableStateOf(false) }
 
+    val expressive = isExpressiveComposition
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(10.dp),
+            .padding(
+                horizontal = if (expressive) 14.dp else 10.dp,
+                vertical = if (expressive) 10.dp else 10.dp,
+            ),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {

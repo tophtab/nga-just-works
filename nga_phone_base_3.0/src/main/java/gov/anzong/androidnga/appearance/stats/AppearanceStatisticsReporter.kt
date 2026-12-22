@@ -42,7 +42,7 @@ class AppearanceStatisticsReporter private constructor(application: Application)
     private fun sampleEffectiveAppearance() {
         // Maximum window metrics must come from a real resumed host, never an app context/pane.
         val activity = resumed.lastOrNull() ?: return
-        val appearance = if (ThemeManager.getInstance().isMiuixStyle) "miuix" else "classic"
+        val appearance = ThemeManager.getInstance().getUiStyle()
         val bottomBar = if (appearance == "miuix") MiuixHomeNavigationPolicy.platformStyle(
             MiuixHomeNavigationRepository.initialStyle(), Build.VERSION.SDK_INT,
         ) else AppearanceStatisticsProfile.NOT_APPLICABLE

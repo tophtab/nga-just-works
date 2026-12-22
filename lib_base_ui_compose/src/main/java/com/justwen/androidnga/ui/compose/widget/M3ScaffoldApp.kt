@@ -38,7 +38,7 @@ data class OptionMenuData(
 @Composable
 fun M3TopAppBarEx(
     topAppBarData: TopAppBarData,
-    containerColor: Color = LocalClassicColors.current.primary,
+    containerColor: Color = LocalClassicColors.current.toolbarBackground,
     statusBarColor: Color = LocalClassicColors.current.primaryDark,
 ) {
     ClassicTopAppBarEx(

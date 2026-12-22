@@ -27,17 +27,25 @@ class MiuixChromeState {
     }
 }
 
-/** Implemented by Activities whose pages may render with Miuix. */
+/** Implemented by Activities whose pages may render with Miuix or Material 3 Expressive. */
 interface MiuixChromeOwner {
     val miuixChrome: MiuixChromeState
 
     /** Appearance captured when the Activity was created; stable for the Activity's lifetime. */
     val isMiuixStyle: Boolean
+
+    /** Material 3 Expressive appearance captured when the Activity was created. */
+    val isExpressiveStyle: Boolean
+        get() = false
 }
 
 /** Whether [activity] renders its pages with Miuix; falls back to the global setting. */
 fun isMiuixHost(activity: android.app.Activity?): Boolean =
     (activity as? MiuixChromeOwner)?.isMiuixStyle ?: NgaUiStyle.isMiuix()
+
+/** Whether [activity] renders its pages with Material 3 Expressive; falls back to the global setting. */
+fun isExpressiveHost(activity: android.app.Activity?): Boolean =
+    (activity as? MiuixChromeOwner)?.isExpressiveStyle ?: NgaUiStyle.isExpressive()
 
 /**
  * Marker for fragments that draw a complete Miuix page, including its top app bar, while the

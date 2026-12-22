@@ -10,17 +10,20 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -276,6 +279,27 @@ fun TabLayoutWithPager(
                 val onTabClick: () -> Unit = { coroutineScope.launch { pagerState.animateScrollToPage(index) } }
                 if (miuixTabs != null) {
                     MiuixTab(title, logicalSelectedIndex == index, isDragging, miuixTabs, onTabClick, tabModifier, index)
+                } else if (isExpressiveComposition) {
+                    val selected = logicalSelectedIndex == index
+                    val scheme = MaterialTheme.colorScheme
+                    Tab(
+                        selected = selected,
+                        selectedContentColor = scheme.primary,
+                        unselectedContentColor = scheme.onSurfaceVariant,
+                        onClick = onTabClick,
+                        modifier = if (fixed) tabModifier else tabModifier.widthIn(min = 84.dp),
+                        text = {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                maxLines = if (fixed) 2 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        },
+                    )
                 } else {
                     Tab(
                         selected = logicalSelectedIndex == index,
@@ -300,22 +324,41 @@ fun TabLayoutWithPager(
 
     val tabsHeader: @Composable () -> Unit = {
         val rowModifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() }
-        val classicPrimary = LocalClassicColors.current.primary
+        val classicColors = LocalClassicColors.current
+        val expressive = isExpressiveComposition
+        val containerColor = classicColors.toolbarBackground
+        val tabContentColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
         val classicTabDivider: @Composable () -> Unit = {
-            HorizontalDivider(thickness = ClassicDimens.dividerThickness, color = Color.White.copy(alpha = 0.12f))
+            HorizontalDivider(
+                thickness = ClassicDimens.dividerThickness,
+                color = if (expressive) {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                } else {
+                    Color.White.copy(alpha = 0.12f)
+                },
+            )
         }
         when {
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
             fixed -> PrimaryTabRow(
                 selectedTabIndex = logicalSelectedIndex, modifier = rowModifier,
-                containerColor = classicPrimary, contentColor = Color.White,
+                containerColor = containerColor, contentColor = tabContentColor,
                 indicator = {
                     if (logicalSelectedIndex in tabs.indices) {
-                        TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
-                            height = ClassicDimens.tabIndicatorHeight,
-                            color = Color.White,
-                        )
+                        if (expressive) {
+                            TabRowDefaults.PrimaryIndicator(
+                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = true),
+                                width = Dp.Unspecified,
+                                height = 3.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            TabRowDefaults.SecondaryIndicator(
+                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                                height = ClassicDimens.tabIndicatorHeight,
+                                color = Color.White,
+                            )
+                        }
                     }
                 },
                 divider = classicTabDivider,
@@ -323,14 +366,24 @@ fun TabLayoutWithPager(
             )
             else -> PrimaryScrollableTabRow(
                 selectedTabIndex = rowSelectedIndex, modifier = rowModifier,
-                containerColor = classicPrimary, contentColor = Color.White, edgePadding = 0.dp,
+                containerColor = containerColor, contentColor = tabContentColor,
+                edgePadding = if (expressive) 12.dp else 0.dp,
                 indicator = {
                     if (logicalSelectedIndex in tabs.indices) {
-                        TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
-                            height = ClassicDimens.tabIndicatorHeight,
-                            color = Color.White,
-                        )
+                        if (expressive) {
+                            TabRowDefaults.PrimaryIndicator(
+                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = true),
+                                width = Dp.Unspecified,
+                                height = 3.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            TabRowDefaults.SecondaryIndicator(
+                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                                height = ClassicDimens.tabIndicatorHeight,
+                                color = Color.White,
+                            )
+                        }
                     }
                 },
                 divider = classicTabDivider,

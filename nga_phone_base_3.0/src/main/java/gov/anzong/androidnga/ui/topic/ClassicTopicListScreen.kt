@@ -42,8 +42,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -66,8 +68,10 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -109,6 +113,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBarState
 import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
@@ -158,10 +164,12 @@ fun ClassicTopicListScreen(
     callbacks: TopicListScreenCallbacks,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
+    val canvasColor = if (expressive) colors.windowBackground else colors.rowPrimary
     if (config.showTopBar) {
         ClassicSystemBarsEffect(
             statusBarColor = colors.primaryDark,
-            navigationBarColor = colors.rowPrimary,
+            navigationBarColor = canvasColor,
             darkTheme = colors.isDark,
         )
     }
@@ -186,10 +194,11 @@ fun ClassicTopicListScreen(
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val toolbarHeightPx = remember(density) { with(density) { ClassicToolbarHeight.toPx() } }
+    val effectiveToolbarHeight = if (expressive) 64.dp else ClassicToolbarHeight
+    val toolbarHeightPx = remember(density, effectiveToolbarHeight) { with(density) { effectiveToolbarHeight.toPx() } }
     val allowCollapse = config.showTopBar && config.collapsibleTopBar
     val hasSubTabs = state.subBoardTabs.size > 1
-    val topInset = (if (config.showTopBar) ClassicToolbarHeight else 0.dp) +
+    val topInset = (if (config.showTopBar) effectiveToolbarHeight else 0.dp) +
         (if (hasSubTabs) ClassicDimens.tabBarPrimaryHeight else 0.dp)
     val topBarState = rememberClassicCollapsibleTopBarState(
         maxCollapsePx = toolbarHeightPx,
@@ -239,7 +248,7 @@ fun ClassicTopicListScreen(
     val titleOrange = colorResource(R.color.title_orange)
 
     Scaffold(
-        containerColor = colors.rowPrimary,
+        containerColor = canvasColor,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             callbacks.onFabClick?.let { onFabClick ->
@@ -248,12 +257,12 @@ fun ClassicTopicListScreen(
                         onClick = onFabClick,
                         onLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
                         modifier = if (config.showTopBar) Modifier.navigationBarsPadding() else Modifier,
-                        containerColor = colors.accent,
+                        containerColor = if (expressive) MaterialTheme.colorScheme.primaryContainer else colors.accent,
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.btn_ic_create),
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
                             )
                         },
                     )
@@ -329,7 +338,7 @@ fun ClassicTopicListScreen(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                top = topInset,
+                                top = topInset + if (expressive) 6.dp else 0.dp,
                                 bottom = if (callbacks.onFabClick != null) 80.dp else 12.dp,
                             ),
                         ) {
@@ -348,7 +357,7 @@ fun ClassicTopicListScreen(
                                 contentType = { _, _ -> if (config.isReplyList) "reply_row" else "topic_row" },
                             ) { index, row ->
                                 val info = MiuixTopicRows.info(row)
-                                val rowBg = if (config.isReplyList || useSolidBg || index % 2 == 0) {
+                                val rowBg = if (expressive || config.isReplyList || useSolidBg || index % 2 == 0) {
                                     colors.rowPrimary
                                 } else {
                                     colors.rowAlternate
@@ -359,23 +368,48 @@ fun ClassicTopicListScreen(
                                     { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
                                 }
                                 val rowBody: @Composable () -> Unit = {
-                                    Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
-                                        if (config.isReplyList) {
-                                            ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                            ClassicDivider(horizontalInset = 0.dp)
-                                        } else {
-                                            ClassicTopicRow(
-                                                row = row,
-                                                info = info,
-                                                titleFontSize = titleFontSize,
-                                                metaFontSize = metaFontSize,
-                                                titleOrange = titleOrange,
-                                                rowBackground = rowBg,
-                                                onClick = { callbacks.onItemClick(info) },
-                                                onLongClick = onLongClick,
-                                            )
-                                            if (useSolidBg || config.alwaysShowDivider) {
-                                                ClassicDivider(horizontalInset = 12.dp)
+                                    if (expressive) {
+                                        Surface(
+                                            shape = ExpressiveShapes.itemCard,
+                                            color = rowBg,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        ) {
+                                            if (config.isReplyList) {
+                                                ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
+                                            } else {
+                                                ClassicTopicRow(
+                                                    row = row,
+                                                    info = info,
+                                                    titleFontSize = titleFontSize,
+                                                    metaFontSize = metaFontSize,
+                                                    titleOrange = titleOrange,
+                                                    rowBackground = rowBg,
+                                                    onClick = { callbacks.onItemClick(info) },
+                                                    onLongClick = onLongClick,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
+                                            if (config.isReplyList) {
+                                                ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
+                                                ClassicDivider(horizontalInset = 0.dp)
+                                            } else {
+                                                ClassicTopicRow(
+                                                    row = row,
+                                                    info = info,
+                                                    titleFontSize = titleFontSize,
+                                                    metaFontSize = metaFontSize,
+                                                    titleOrange = titleOrange,
+                                                    rowBackground = rowBg,
+                                                    onClick = { callbacks.onItemClick(info) },
+                                                    onLongClick = onLongClick,
+                                                )
+                                                if (useSolidBg || config.alwaysShowDivider) {
+                                                    ClassicDivider(horizontalInset = 12.dp)
+                                                }
                                             }
                                         }
                                     }
@@ -417,9 +451,9 @@ fun ClassicTopicListScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .offset { IntOffset(0, topBarState.offsetPx.roundToInt()) },
-                        color = colors.primary,
-                        contentColor = Color.White,
-                        shadowElevation = ClassicDimens.toolbarElevation,
+                        color = colors.toolbarBackground,
+                        contentColor = colors.toolbarText,
+                        shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
                     ) {
                         Column(Modifier.fillMaxWidth()) {
                             if (config.showTopBar) {
@@ -439,7 +473,11 @@ fun ClassicTopicListScreen(
                             if (hasSubTabs) {
                                 val selectedIndex = BoardSubTabs.selectedIndex(state.subBoardTabs, state.selectedTabKey)
                                     .coerceIn(0, state.subBoardTabs.lastIndex)
-                                val tabTint = if (colors.isDark) Color.White else colors.windowBackground
+                                val tabTint = when {
+                                    expressive -> colors.toolbarText
+                                    colors.isDark -> Color.White
+                                    else -> colors.windowBackground
+                                }
                                 ClassicTabBar(
                                     tabs = state.subBoardTabs.map { it.title },
                                     selectedIndex = selectedIndex,
@@ -448,12 +486,17 @@ fun ClassicTopicListScreen(
                                     },
                                     fixedMaxCount = 0,
                                     height = ClassicDimens.tabBarPrimaryHeight,
+                                    containerColor = colors.toolbarBackground,
                                     contentColor = tabTint,
-                                    fontSize = 16.sp,
-                                    selectedFontWeight = FontWeight.Normal,
-                                    minTabWidth = 90.dp,
-                                    indicatorColor = if (colors.isDark) colors.accent else colors.windowBackground,
-                                    bottomDividerColor = colors.windowBackground.copy(alpha = 0.12f),
+                                    fontSize = if (expressive) 14.sp else 16.sp,
+                                    selectedFontWeight = if (expressive) FontWeight.SemiBold else FontWeight.Normal,
+                                    minTabWidth = if (expressive) 72.dp else 90.dp,
+                                    indicatorColor = when {
+                                        expressive -> colors.primary
+                                        colors.isDark -> colors.accent
+                                        else -> colors.windowBackground
+                                    },
+                                    bottomDividerColor = if (expressive) colors.divider else colors.windowBackground.copy(alpha = 0.12f),
                                     shadowElevation = 0.dp,
                                     onSelectedTabLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
                                 )
@@ -568,7 +611,7 @@ private fun ClassicTopicTopAppBar(
         },
         navigationIcon = {
             IconButton(onClick = onNavigateUp) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = colors.toolbarText)
             }
         },
         actions = {
@@ -585,7 +628,7 @@ private fun ClassicTopicTopAppBar(
                     ) {
                         Text(
                             text = entry.title,
-                            color = Color.White.copy(alpha = if (entry.enabled) 1f else 0.45f),
+                            color = colors.toolbarText.copy(alpha = if (entry.enabled) 1f else 0.45f),
                             style = ClassicTextStyles.button,
                         )
                     }
@@ -629,12 +672,13 @@ private fun ClassicSwipeToDeleteRow(
         },
     )
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = false,
         backgroundContent = {
-            Box(modifier = Modifier.fillMaxSize().background(colors.rowPrimary))
+            Box(modifier = Modifier.fillMaxSize().background(if (expressive) colors.windowBackground else colors.rowPrimary))
         },
         content = { content() },
     )
@@ -642,12 +686,13 @@ private fun ClassicSwipeToDeleteRow(
 
 @Composable
 private fun ClassicHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Unit) {
+    val colors = LocalClassicColors.current
     val iconSizePx = with(LocalDensity.current) { 24.dp.toPx().roundToInt().coerceAtLeast(1) }
     val bitmap = remember(entry.icon, iconSizePx) {
         entry.icon?.toOpaqueIconBitmap(iconSizePx)
     }
     IconButton(onClick = onClick, enabled = entry.enabled) {
-        if (bitmap != null) Icon(bitmap, contentDescription = entry.title, modifier = Modifier.size(24.dp), tint = Color.White)
+        if (bitmap != null) Icon(bitmap, contentDescription = entry.title, modifier = Modifier.size(24.dp), tint = colors.toolbarText)
     }
 }
 
@@ -664,20 +709,22 @@ private fun ClassicTopicRow(
     onLongClick: (() -> Unit)?,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val styledTitle = row.styledTitle(subtle = colors.textDisabled, accent = titleOrange)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(rowBackground)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(12.dp),
+            .padding(horizontal = if (expressive) 16.dp else 12.dp, vertical = if (expressive) 14.dp else 12.dp),
     ) {
         Text(
             text = styledTitle,
             color = colors.textPrimary,
             fontSize = titleFontSize,
+            lineHeight = if (expressive) (titleFontSize.value * 1.38f).sp else TextUnit.Unspecified,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (expressive) 10.dp else 12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -685,15 +732,16 @@ private fun ClassicTopicRow(
             Image(
                 painter = painterResource(R.drawable.ic_person),
                 contentDescription = null,
+                colorFilter = if (expressive) ColorFilter.tint(colors.textSecondary) else null,
                 modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(4.dp))
             Box(modifier = Modifier.weight(1f)) {
                 Text(
                     text = info.author.orEmpty(),
-                    color = colors.link,
+                    color = if (expressive) colors.textSecondary else colors.link,
                     fontSize = metaFontSize,
-                    maxLines = 2,
+                    maxLines = if (expressive) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 140.dp),
                 )
@@ -703,27 +751,51 @@ private fun ClassicTopicRow(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = lastPoster,
-                    color = colors.link,
+                    color = if (expressive) colors.textSecondary else colors.link,
                     fontSize = metaFontSize,
-                    maxLines = 2,
+                    maxLines = if (expressive) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,
                     modifier = Modifier.widthIn(max = 140.dp),
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Image(
-                painter = painterResource(R.drawable.replies_icon),
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = info.replies.toString(),
-                color = colors.link,
-                fontSize = metaFontSize,
-                maxLines = 1,
-            )
+            if (expressive) {
+                Row(
+                    modifier = Modifier
+                        .clip(ExpressiveShapes.pill)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.replies_icon),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSecondaryContainer),
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = info.replies.toString(),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.replies_icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = info.replies.toString(),
+                    color = colors.link,
+                    fontSize = metaFontSize,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -808,6 +880,16 @@ private fun CenteredScrollableState(
 
 @Composable
 private fun ClassicRetryButton(onClick: () -> Unit) {
+    if (isExpressiveComposition) {
+        FilledTonalButton(
+            onClick = onClick,
+            shape = ExpressiveShapes.pill,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            Text(stringResource(R.string.btn_reload), style = MaterialTheme.typography.labelLarge)
+        }
+        return
+    }
     val colors = LocalClassicColors.current
     OutlinedButton(
         onClick = onClick,
@@ -822,6 +904,34 @@ private fun ClassicRetryButton(onClick: () -> Unit) {
 @Composable
 private fun ClassicRefreshErrorBanner(message: String?, canRetry: Boolean, onRetry: () -> Unit) {
     val colors = LocalClassicColors.current
+    if (isExpressiveComposition) {
+        Surface(
+            shape = ExpressiveShapes.itemCard,
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.miuix_topic_first_load_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                if (canRetry) {
+                    Spacer(Modifier.width(ClassicDimens.spaceMD))
+                    ClassicRetryButton(onClick = onRetry)
+                }
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()

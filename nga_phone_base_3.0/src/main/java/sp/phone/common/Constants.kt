@@ -30,5 +30,13 @@ object Constants {
     const val NIGHT_MODE_FOLLOW_SYSTEM_DEFAULT: Boolean = true
     const val UI_STYLE_CLASSIC: String = "classic"
     const val UI_STYLE_MIUIX: String = "miuix"
+    const val UI_STYLE_EXPRESSIVE: String = "expressive"
     const val UI_STYLE_DEFAULT: String = UI_STYLE_CLASSIC
+    const val EXPRESSIVE_DYNAMIC_COLOR_DEFAULT: Boolean = true
+
+    fun normalizeUiStyle(raw: String?): String = when (raw) {
+        UI_STYLE_MIUIX -> UI_STYLE_MIUIX
+        UI_STYLE_EXPRESSIVE -> UI_STYLE_EXPRESSIVE
+        else -> UI_STYLE_CLASSIC
+    }
 }

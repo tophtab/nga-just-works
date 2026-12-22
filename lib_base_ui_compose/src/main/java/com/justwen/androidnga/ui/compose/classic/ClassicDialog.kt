@@ -1,5 +1,6 @@
 package com.justwen.androidnga.ui.compose.classic
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,17 +22,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonColors
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -71,6 +79,7 @@ fun ClassicDialogSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val outsideDismiss = LocalClassicDialogOutsideDismiss.current
     val buttonColors = ButtonDefaults.textButtonColors(
         contentColor = colors.accent,
@@ -112,30 +121,30 @@ fun ClassicDialogSurface(
                         Modifier
                     },
                 ),
-            shape = ClassicShapes.dialog,
+            shape = if (expressive) ExpressiveShapes.dialog else ClassicShapes.dialog,
             color = colors.dialogSurface,
             contentColor = colors.textPrimary,
-            shadowElevation = ClassicDimens.dialogElevation,
+            shadowElevation = if (expressive) 6.dp else ClassicDimens.dialogElevation,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        top = ClassicDimens.dialogTitleTopPadding,
-                        bottom = ClassicDimens.dialogBottomPadding,
+                        top = if (expressive) 24.dp else ClassicDimens.dialogTitleTopPadding,
+                        bottom = if (expressive) 20.dp else ClassicDimens.dialogBottomPadding,
                     ),
             ) {
                 if (!title.isNullOrBlank()) {
                     Text(
                         text = title,
                         color = colors.textPrimary,
-                        style = ClassicTextStyles.dialogTitle,
+                        style = if (expressive) MaterialTheme.typography.headlineSmall else ClassicTextStyles.dialogTitle,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = ClassicDimens.dialogContentPaddingH)
                             .semantics { heading() },
                     )
-                    Spacer(modifier = Modifier.height(ClassicDimens.dialogTitleBottomSpacing))
+                    Spacer(modifier = Modifier.height(if (expressive) 16.dp else ClassicDimens.dialogTitleBottomSpacing))
                 }
                 val bodyModifier = Modifier
                     .fillMaxWidth()
@@ -153,35 +162,54 @@ fun ClassicDialogSurface(
                     content = content,
                 )
                 if (confirmText != null || dismissText != null || neutralText != null) {
-                    Spacer(modifier = Modifier.height(ClassicDimens.dialogActionsTopSpacing))
+                    Spacer(modifier = Modifier.height(if (expressive) 20.dp else ClassicDimens.dialogActionsTopSpacing))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = ClassicDimens.dialogActionsPaddingH),
+                            .padding(horizontal = if (expressive) 20.dp else ClassicDimens.dialogActionsPaddingH),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (neutralText != null && onNeutral != null) {
-                            TextButton(onClick = onNeutral, colors = buttonColors) {
+                            TextButton(
+                                onClick = onNeutral,
+                                colors = buttonColors,
+                                shape = if (expressive) ExpressiveShapes.pill else ButtonDefaults.textShape,
+                            ) {
                                 Text(text = neutralText, style = ClassicTextStyles.button)
                             }
                             Spacer(modifier = Modifier.weight(1f))
                         }
                         if (dismissText != null && onDismiss != null) {
-                            TextButton(onClick = onDismiss, colors = buttonColors) {
+                            TextButton(
+                                onClick = onDismiss,
+                                colors = buttonColors,
+                                shape = if (expressive) ExpressiveShapes.pill else ButtonDefaults.textShape,
+                            ) {
                                 Text(text = dismissText, style = ClassicTextStyles.button)
                             }
                         }
                         if (dismissText != null && confirmText != null) {
-                            Spacer(modifier = Modifier.width(ClassicDimens.spaceXS))
+                            Spacer(modifier = Modifier.width(if (expressive) 8.dp else ClassicDimens.spaceXS))
                         }
                         if (confirmText != null && onConfirm != null) {
-                            TextButton(
-                                onClick = onConfirm,
-                                enabled = confirmEnabled,
-                                colors = buttonColors,
-                            ) {
-                                Text(text = confirmText, style = ClassicTextStyles.button)
+                            if (expressive) {
+                                Button(
+                                    onClick = onConfirm,
+                                    enabled = confirmEnabled,
+                                    shape = ExpressiveShapes.pill,
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                ) {
+                                    Text(text = confirmText, style = MaterialTheme.typography.labelLarge)
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = onConfirm,
+                                    enabled = confirmEnabled,
+                                    colors = buttonColors,
+                                ) {
+                                    Text(text = confirmText, style = ClassicTextStyles.button)
+                                }
                             }
                         }
                     }
@@ -265,10 +293,11 @@ fun classicRadioButtonColors(): RadioButtonColors {
 @Composable
 fun classicCheckboxColors(): CheckboxColors {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     return CheckboxDefaults.colors(
         checkedColor = colors.accent,
         uncheckedColor = colors.textSecondary,
-        checkmarkColor = Color.White,
+        checkmarkColor = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
         disabledCheckedColor = colors.textDisabled,
         disabledUncheckedColor = colors.textDisabled,
     )
@@ -290,6 +319,7 @@ fun ClassicRadioOptionRow(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val minHeight = if (compact) {
         ClassicDimens.choiceRowCompactMinHeight
     } else {
@@ -298,13 +328,30 @@ fun ClassicRadioOptionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (expressive) {
+                    Modifier
+                        .padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                Color.Transparent
+                            },
+                        )
+                } else {
+                    Modifier
+                },
+            )
             .heightIn(min = minHeight)
             .selectable(
                 selected = selected,
                 enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick,
-            ),
+            )
+            .padding(horizontal = if (expressive) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -425,7 +472,11 @@ fun ClassicCheckboxRow(
 @Composable
 fun ClassicBottomSheetSurface(
     modifier: Modifier = Modifier,
-    containerColor: Color = LocalClassicColors.current.rowPrimary,
+    containerColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        LocalClassicColors.current.rowPrimary
+    },
     maxHeightFraction: Float = ClassicDimens.bottomSheetMaxHeightFraction,
     contentPadding: PaddingValues = PaddingValues(
         start = ClassicDimens.bottomSheetPaddingH,
@@ -436,22 +487,44 @@ fun ClassicBottomSheetSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * maxHeightFraction).dp
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(max = maxSheetHeight),
-        shape = ClassicShapes.bottomSheet,
+        shape = if (expressive) ExpressiveShapes.bottomSheet else ClassicShapes.bottomSheet,
         color = containerColor,
         contentColor = colors.textPrimary,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(contentPadding),
-            content = content,
-        )
+                .navigationBarsPadding(),
+        ) {
+            if (expressive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content,
+            )
+        }
     }
 }

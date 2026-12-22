@@ -20,6 +20,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveTheme
+import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.theme.PrimaryBlack
 import com.justwen.androidnga.ui.compose.theme.PrimaryBrown
 import com.justwen.androidnga.ui.compose.theme.PrimaryGreen
@@ -65,6 +67,7 @@ data class ClassicColors(
     val webText: Color,
     val toolbarText: Color = Color.White,
     val error: Color = Color(0xFFD32F2F),
+    val toolbarBackground: Color = primary,
 )
 
 private val ClassicNightPrimary = Color(0xFF1F2021)
@@ -248,6 +251,10 @@ fun ClassicTheme(
     }
     @Suppress("UNUSED_EXPRESSION")
     resumeTick
+    if (NgaUiStyle.isExpressive()) {
+        ExpressiveTheme(darkTheme = darkTheme, content = content)
+        return
+    }
     val useDark = resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
     val classic = classicColorsFor(useDark, themeManager?.getThemeIndex() ?: 2)
 

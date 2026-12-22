@@ -2,6 +2,7 @@ package gov.anzong.androidnga.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +44,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicSectionHeader
 import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 
 private sealed interface ClassicPreferenceDialog {
     data class ListChoice(val item: SettingsItem.Choice) : ClassicPreferenceDialog
@@ -118,24 +123,71 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
         }
     }
 
+    val expressive = isExpressiveComposition
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.windowBackground),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(
+            top = if (expressive) 4.dp else 0.dp,
+            bottom = if (expressive) 24.dp else 16.dp,
+        ),
     ) {
         itemsIndexed(
             items = visibleSections,
             key = { index, section -> "section:$index:${section.title.orEmpty()}" },
         ) { sectionIndex, section ->
-            ClassicSettingsSection(
-                title = section.title,
-                showTopDivider = sectionIndex > 0,
-            ) {
-                section.items.forEach { item ->
+            if (expressive) {
+                ExpressiveSettingsSection(
+                    title = section.title,
+                    items = section.items,
+                    onOpenDialog = { activeDialog = it },
+                )
+            } else {
+                ClassicSettingsSection(
+                    title = section.title,
+                    showTopDivider = sectionIndex > 0,
+                ) {
+                    section.items.forEach { item ->
+                        ClassicPreferenceRow(
+                            item = item,
+                            onOpenDialog = { activeDialog = it },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveSettingsSection(
+    title: String?,
+    items: List<SettingsItem>,
+    onOpenDialog: (ClassicPreferenceDialog) -> Unit,
+) {
+    val colors = LocalClassicColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        if (!title.isNullOrEmpty()) {
+            ClassicSectionHeader(
+                text = title,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items.forEachIndexed { index, item ->
+                Surface(
+                    shape = ExpressiveShapes.segmentedItem(index, items.size),
+                    color = colors.rowPrimary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     ClassicPreferenceRow(
                         item = item,
-                        onOpenDialog = { activeDialog = it },
+                        onOpenDialog = onOpenDialog,
                     )
                 }
             }

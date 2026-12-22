@@ -232,7 +232,12 @@ object TabletSplit {
                 if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         }
         val themed = context.createConfigurationContext(config)
-        return ContextCompat.getColor(themed, if (theme.isMiuixStyle()) R.color.miuix_surface else R.color.background_color)
+        val bgRes = when {
+            theme.isMiuixStyle() -> R.color.miuix_surface
+            theme.isExpressiveStyle() -> R.color.expressive_surface
+            else -> R.color.background_color
+        }
+        return ContextCompat.getColor(themed, bgRes)
     }
 
     private fun pair(

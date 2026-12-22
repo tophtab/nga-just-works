@@ -3,6 +3,7 @@ package gov.anzong.androidnga.activity.compose.board
 import android.content.SharedPreferences
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,6 +60,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -66,6 +72,8 @@ import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
 import coil.compose.rememberAsyncImagePainter
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
@@ -253,6 +261,34 @@ fun ForumBoardGroupView(board: BoardEntity) {
         SmallTitle(text = board.name)
         return
     }
+    if (isExpressiveComposition) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.default_board_icon),
+                    contentDescription = "",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = board.name,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 10.dp),
+            )
+        }
+        return
+    }
     Row(Modifier.padding(16.dp)) {
         Image(painterResource(R.drawable.default_board_icon), contentDescription = "", modifier = Modifier.size(24.dp))
         Text(
@@ -271,15 +307,24 @@ private fun ForumBoardGridItemView(
     clickEnabled: Boolean = true,
 ) {
     val miuix = isMiuixComposition
+    val expressive = !miuix && isExpressiveComposition
     val sourceActivity = LocalActivity.current
-    val tileInset = if (miuix) 10.dp else 4.dp
+    val tileInset = if (miuix || expressive) 10.dp else 4.dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .padding(4.dp)
+            .padding(if (expressive) 5.dp else 4.dp)
             .fillMaxWidth()
-            .then(if (miuix) Modifier.miuixBoardTile() else Modifier)
+            .then(
+                when {
+                    miuix -> Modifier.miuixBoardTile()
+                    expressive -> Modifier
+                        .clip(ExpressiveShapes.itemCard)
+                        .background(LocalClassicColors.current.rowPrimary)
+                    else -> Modifier
+                },
+            )
             .clickable { if (clickEnabled && sourceActivity != null) forumBoardViewModel.showTopicList(child, sourceActivity) },
     ) {
         Spacer(Modifier.height(tileInset))
@@ -293,9 +338,13 @@ private fun ForumBoardGridItemView(
         Text(
             text = child.name,
             color = if (miuix) miuixBoardTextColor() else LocalClassicColors.current.textPrimary,
-            maxLines = if (miuix) 1 else Int.MAX_VALUE,
-            overflow = if (miuix) TextOverflow.Ellipsis else TextOverflow.Clip,
-            modifier = Modifier.padding(vertical = 4.dp).then(if (miuix) Modifier.padding(horizontal = 8.dp) else Modifier),
+            style = if (expressive) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+            textAlign = if (expressive) TextAlign.Center else TextAlign.Start,
+            maxLines = if (miuix || expressive) 1 else Int.MAX_VALUE,
+            overflow = if (miuix || expressive) TextOverflow.Ellipsis else TextOverflow.Clip,
+            modifier = Modifier
+                .padding(vertical = 4.dp)
+                .then(if (miuix || expressive) Modifier.padding(horizontal = 8.dp) else Modifier),
         )
         Spacer(Modifier.height(tileInset))
     }
@@ -383,6 +432,7 @@ fun ForumBoardBookmarkContent(
     }
 
     val miuix = isMiuixComposition
+    val expressive = !miuix && isExpressiveComposition
     val accountState by UserManager.accountState.collectAsState()
     val singleAccount = accountState.users.size == 1
     val inlineAccountHint = miuix && singleAccount
@@ -390,16 +440,36 @@ fun ForumBoardBookmarkContent(
 
     Column(Modifier.fillMaxSize()) {
         if (!miuix && singleAccount) {
-            Text(
-                text = MULTI_ACCOUNT_HINT,
-                color = LocalClassicColors.current.textPrimary,
-                modifier = Modifier.padding(8.dp),
-            )
+            if (expressive) {
+                Surface(
+                    shape = ExpressiveShapes.itemCard,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = MULTI_ACCOUNT_HINT,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = MULTI_ACCOUNT_HINT,
+                    color = LocalClassicColors.current.textPrimary,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
         }
         LazyVerticalGrid(
             columns = boardGridColumns(),
             state = gridState,
-            contentPadding = PaddingValues(top = LocalMiuixHomeContentTopPadding.current, bottom = contentBottomPadding),
+            contentPadding = PaddingValues(
+                top = if (expressive) 6.dp else LocalMiuixHomeContentTopPadding.current,
+                bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
+            ),
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
         ) {
             if (miuix) {
@@ -516,9 +586,13 @@ fun ForumBoardContent(
     }
     val revision = forumBoardViewModel.boardContentRevision
     val boardList = remember(boardData.id, revision) { boardRenderSnapshot(boardData) }
+    val expressive = !isMiuixComposition && isExpressiveComposition
     LazyVerticalGrid(
         columns = boardGridColumns(),
-        contentPadding = PaddingValues(top = LocalMiuixHomeContentTopPadding.current, bottom = contentBottomPadding),
+        contentPadding = PaddingValues(
+            top = if (expressive) 6.dp else LocalMiuixHomeContentTopPadding.current,
+            bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
+        ),
         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
     ) {
         boardList.forEach { group ->

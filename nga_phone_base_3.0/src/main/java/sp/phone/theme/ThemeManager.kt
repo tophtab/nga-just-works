@@ -34,6 +34,10 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     // Field name preserved for instrumented tests reflecting on mMiuixStyle.
     private var mMiuixStyle: Boolean = false
 
+    private var mUiStyle: String = Constants.UI_STYLE_DEFAULT
+
+    private var mExpressiveDynamicColor: Boolean = Constants.EXPRESSIVE_DYNAMIC_COLOR_DEFAULT
+
     private var mThemeIndex: Int = 0
 
     private var mNightMode: Boolean = false
@@ -54,7 +58,12 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
             PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM,
             Constants.NIGHT_MODE_FOLLOW_SYSTEM_DEFAULT,
         )
-        mMiuixStyle = readMiuixStyle(sp)
+        mExpressiveDynamicColor = sp.getBoolean(
+            PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR,
+            Constants.EXPRESSIVE_DYNAMIC_COLOR_DEFAULT,
+        )
+        mUiStyle = readUiStyle(sp)
+        mMiuixStyle = mUiStyle == Constants.UI_STYLE_MIUIX
         applyDayNightDelay(0)
     }
 
@@ -72,9 +81,12 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
                 mNightModeFollowSystem = sp.getBoolean(key, Constants.NIGHT_MODE_FOLLOW_SYSTEM_DEFAULT)
                 applyDayNight()
             }
+            PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR -> {
+                mExpressiveDynamicColor = sp.getBoolean(key, Constants.EXPRESSIVE_DYNAMIC_COLOR_DEFAULT)
+            }
             PreferenceKey.KEY_UI_STYLE -> {
-                val desired = readMiuixStyle(sp)
-                if (desired != mMiuixStyle) {
+                val desired = readUiStyle(sp)
+                if (desired != mUiStyle) {
                     // Keep the rendered appearance stable while its task exits. Changing the
                     // launcher alias here can make ActivityTaskManager remove the task first.
                     AppearanceExitController.request()
@@ -86,9 +98,10 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
 
     /** Called after the old UI has left, or reconciled on the next process start. */
     fun applySavedAppearance() {
-        mMiuixStyle = readMiuixStyle(
+        mUiStyle = readUiStyle(
             mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE),
         )
+        mMiuixStyle = mUiStyle == Constants.UI_STYLE_MIUIX
         TabletSplit.apply(mContext)
         AppearanceStatisticsReporter.onEffectiveAppearanceChanged()
     }
@@ -158,11 +171,20 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
      */
     fun isMiuixStyle(): Boolean = mMiuixStyle
 
+    fun isExpressiveStyle(): Boolean = mUiStyle == Constants.UI_STYLE_EXPRESSIVE
+
+    fun getUiStyle(): String = mUiStyle
+
+    fun isExpressiveDynamicColor(): Boolean = mExpressiveDynamicColor
+
     @StyleRes
     fun getTheme(toolbarEnabled: Boolean): Int {
         if (mMiuixStyle) {
             // Miuix pages draw their own top app bar; a window ActionBar would add a second one.
             return R.style.AppThemeDayNightMiuix_NoActionBar
+        }
+        if (isExpressiveStyle()) {
+            return R.style.AppThemeDayNightExpressive_NoActionBar
         }
         val index = if (isNightMode()) 0 else mThemeIndex
         return if (toolbarEnabled) mAppThemes[index] else mAppThemesActionBar[index]
@@ -178,8 +200,8 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     }
 
     companion object {
-        private fun readMiuixStyle(sp: SharedPreferences): Boolean =
-            Constants.UI_STYLE_MIUIX == sp.getString(PreferenceKey.KEY_UI_STYLE, Constants.UI_STYLE_DEFAULT)
+        private fun readUiStyle(sp: SharedPreferences): String =
+            Constants.normalizeUiStyle(sp.getString(PreferenceKey.KEY_UI_STYLE, Constants.UI_STYLE_DEFAULT))
 
         fun getInstance(): ThemeManager = ThemeManagerHolder.sInstance
     }

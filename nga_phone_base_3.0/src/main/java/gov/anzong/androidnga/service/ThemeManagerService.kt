@@ -19,4 +19,12 @@ class ThemeManagerService : IThemeManagerService {
     override fun isMiuixStyle(): Boolean {
         return ThemeManager.getInstance().isMiuixStyle()
     }
+
+    override fun isExpressiveStyle(): Boolean {
+        return ThemeManager.getInstance().isExpressiveStyle()
+    }
+
+    override fun isExpressiveDynamicColor(): Boolean {
+        return ThemeManager.getInstance().isExpressiveDynamicColor()
+    }
 }

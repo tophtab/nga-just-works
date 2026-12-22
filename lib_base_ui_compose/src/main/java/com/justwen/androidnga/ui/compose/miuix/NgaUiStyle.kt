@@ -19,5 +19,11 @@ object NgaUiStyle {
     /** Whether pages render with Miuix (HyperOS) components instead of the classic UI. */
     fun isMiuix(): Boolean = service()?.isMiuixStyle() == true
 
+    /** Whether pages render with the Material 3 Expressive design system. */
+    fun isExpressive(): Boolean = service()?.isExpressiveStyle() == true
+
+    /** Whether Material 3 Expressive follows system wallpaper colors (Material You). */
+    fun isExpressiveDynamicColor(): Boolean = service()?.isExpressiveDynamicColor() != false
+
     fun isNightMode(): Boolean = service()?.isNightMode() == true
 }

@@ -28,7 +28,7 @@ internal data class AppearanceStatisticsProfile(
         }
 
     fun isValidFor(appearance: String?): Boolean = isValid() && when (appearance) {
-        "classic" -> bottomBar == NOT_APPLICABLE
+        "classic", "expressive" -> bottomBar == NOT_APPLICABLE
         "miuix" -> bottomBar in setOf("classic", "floating", "os4")
         else -> false
     }
@@ -46,7 +46,7 @@ internal data class AppearanceStatisticsProfile(
                               splitEnabled: Boolean, homeLayout: String,
                               predictiveBack: Boolean? = null, autoClearCache: String? = null,
                               boardTabs: Boolean? = null, autoCheckUpdates: Boolean? = null): AppearanceStatisticsProfile =
-            AppearanceStatisticsProfile(version, if (appearance == "classic") NOT_APPLICABLE else bottomBar,
+            AppearanceStatisticsProfile(version, if (appearance != "miuix") NOT_APPLICABLE else bottomBar,
                 if (tablet) "tablet" else "phone",
                 if (!tablet) NOT_APPLICABLE else if (splitEnabled) "enabled" else "disabled",
                 if (!tablet) NOT_APPLICABLE else if (homeLayout == "compact") "compact" else "fill",
@@ -243,7 +243,7 @@ internal class AppearanceStatisticsCoordinator(
         private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val RETRY_MAX_MS = 6 * 60 * 60 * 1000L
         private val RETRY_DELAYS = longArrayOf(60_000, 300_000, 1_800_000, RETRY_MAX_MS)
-        private val APPEARANCES = setOf("classic", "miuix")
+        private val APPEARANCES = setOf("classic", "miuix", "expressive")
     }
 }
 

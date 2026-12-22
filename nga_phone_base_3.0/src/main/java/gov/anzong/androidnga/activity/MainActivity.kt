@@ -40,6 +40,7 @@ open class MainActivity : BaseActivity() {
 
     private var mIsNightMode = false
     private var mThemeIndex = 0
+    private var mExpressiveDynamicColor = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
@@ -47,9 +48,10 @@ open class MainActivity : BaseActivity() {
         enableEdgeToEdge()
         installStartupExitTransition()
         super.onCreate(savedInstanceState)
+        val tm = ThemeManager.getInstance()
         mMiuixRecommendationPending = MIUIX_RECOMMENDATION_POLICY.onMainCreated(
             savedInstanceState != null,
-            ThemeManager.getInstance().isMiuixStyle(),
+            tm.isMiuixStyle() || tm.isExpressiveStyle(),
             PreferenceUtils.getData(MiuixRecommendationPolicy.KEY_DONT_REMIND, false),
         )
         if (mMiuixRecommendationPending) {
@@ -60,8 +62,9 @@ open class MainActivity : BaseActivity() {
         checkPermission()
         checkNewVersion()
         initView()
-        mIsNightMode = ThemeManager.getInstance().isNightMode()
-        mThemeIndex = ThemeManager.getInstance().getThemeIndex()
+        mIsNightMode = tm.isNightMode()
+        mThemeIndex = tm.getThemeIndex()
+        mExpressiveDynamicColor = tm.isExpressiveDynamicColor()
         setTitle(R.string.start_title)
         fixMultiMainActivityIssue()
         GithubUpdateDialog.attach(this)
@@ -87,8 +90,9 @@ open class MainActivity : BaseActivity() {
         ) {
             return
         }
+        val tm = ThemeManager.getInstance()
         if (!MiuixRecommendationPolicy.isEligible(
-                ThemeManager.getInstance().isMiuixStyle(),
+                tm.isMiuixStyle() || tm.isExpressiveStyle(),
                 PreferenceUtils.getData(MiuixRecommendationPolicy.KEY_DONT_REMIND, false),
                 NgaUiStyle.appearanceExitInProgress,
             )
@@ -153,7 +157,10 @@ open class MainActivity : BaseActivity() {
 
     override fun onResume() {
         val tm = ThemeManager.getInstance()
-        if (mIsNightMode != tm.isNightMode() || mThemeIndex != tm.getThemeIndex()) {
+        if (mIsNightMode != tm.isNightMode() ||
+            mThemeIndex != tm.getThemeIndex() ||
+            (isExpressiveStyle && mExpressiveDynamicColor != tm.isExpressiveDynamicColor())
+        ) {
             // Preserve the real appearance-specific target instead of a disabled alias.
             val restart = Intent(intent).setClass(this, javaClass)
             finish()

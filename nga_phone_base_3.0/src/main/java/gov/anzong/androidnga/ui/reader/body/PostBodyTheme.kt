@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.reader.body
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -7,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import gov.anzong.androidnga.core.ast.AttachmentItem
 import gov.anzong.androidnga.core.ast.LinkKind
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -106,6 +108,14 @@ fun rememberClassicPostBodyTokens(
     emoticonSizeDp: Int = 60,
     avatarSizePx: Int = 100,
 ): PostBodyTokens {
+    if (isExpressiveComposition) {
+        return rememberExpressivePostBodyTokens(
+            fontSizeSp = fontSizeSp,
+            isDark = isDark,
+            emoticonSizeDp = emoticonSizeDp,
+            avatarSizePx = avatarSizePx,
+        )
+    }
     val colors = LocalClassicColors.current
     return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, colors) {
         val bodyText = if (isDark) colors.textPrimary else colors.webText
@@ -130,6 +140,43 @@ fun rememberClassicPostBodyTokens(
             errorColor = colors.error,
             cornerRadiusDp = 0f,
             blockSpacingDp = 8f,
+            isDark = isDark,
+            isMiuix = false,
+            emoticonSizeDp = emoticonSizeDp.coerceAtLeast(1),
+            avatarSizePx = avatarSizePx.coerceAtLeast(1),
+        )
+    }
+}
+
+@Composable
+fun rememberExpressivePostBodyTokens(
+    fontSizeSp: Float,
+    isDark: Boolean,
+    emoticonSizeDp: Int = 60,
+    avatarSizePx: Int = 100,
+): PostBodyTokens {
+    val scheme = MaterialTheme.colorScheme
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
+        PostBodyTokens(
+            fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
+            textColor = scheme.onSurface,
+            secondaryTextColor = scheme.onSurfaceVariant,
+            linkColor = scheme.primary,
+            quoteBackground = scheme.surfaceContainerHigh,
+            quoteBorderColor = scheme.primary.copy(alpha = 0.65f),
+            collapseBackground = scheme.surfaceContainerHigh,
+            collapseBorderColor = scheme.outlineVariant,
+            codeBackground = scheme.surfaceContainerHighest,
+            codeTextColor = scheme.onSurface,
+            tableHeaderBackground = scheme.secondaryContainer.copy(alpha = 0.65f),
+            tableBorderColor = scheme.outlineVariant,
+            dividerColor = scheme.outlineVariant,
+            chipBackground = scheme.secondaryContainer,
+            chipTextColor = scheme.onSecondaryContainer,
+            accentColor = scheme.primary,
+            errorColor = scheme.error,
+            cornerRadiusDp = 16f,
+            blockSpacingDp = 10f,
             isDark = isDark,
             isMiuix = false,
             emoticonSizeDp = emoticonSizeDp.coerceAtLeast(1),

@@ -43,6 +43,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,6 +95,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.classicCheckboxColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
@@ -831,7 +834,7 @@ private fun ClassicTopicPostScreen(
                                 ) {
                                     Text(
                                         text = currentAccount.nickName.ifBlank { currentAccount.userId },
-                                        color = Color.White,
+                                        color = colors.toolbarText,
                                         style = ClassicTextStyles.itemTitle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -839,7 +842,7 @@ private fun ClassicTopicPostScreen(
                                     Icon(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = "切换账号",
-                                        tint = Color.White,
+                                        tint = colors.toolbarText,
                                         modifier = Modifier.size(ClassicDimens.spaceXL),
                                     )
                                 }
@@ -847,7 +850,7 @@ private fun ClassicTopicPostScreen(
                                     expanded = accountMenuExpanded,
                                     onDismissRequest = { accountMenuExpanded = false },
                                     containerColor = colors.dialogSurface,
-                                    shape = ClassicShapes.small,
+                                    shape = if (isExpressiveComposition) ExpressiveShapes.menu else ClassicShapes.small,
                                 ) {
                                     state.accounts.forEach { account ->
                                         DropdownMenuItem(
@@ -871,17 +874,17 @@ private fun ClassicTopicPostScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.toolbarText)
                     }
                 },
                 actions = {
                     if (state.isSending) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.toolbarText)
                         }
                     } else {
                         IconButton(onClick = onSubmit) {
-                            Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = Color.White)
+                            Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = colors.toolbarText)
                         }
                     }
                 },
@@ -1036,22 +1039,29 @@ private fun ClassicTopicPostScreen(
                     }
                 }
 
-                // Classic 5-equal-column bottom toolbar in ?colorPrimary
+                // Classic 5-equal-column bottom toolbar (?colorPrimary in Classic, tonal surfaceContainerHigh in Expressive)
+                val expressive = isExpressiveComposition
+                val bottomBarBg = if (expressive) MaterialTheme.colorScheme.surfaceContainerHigh else colors.primary
+                val bottomBarContent = if (expressive) MaterialTheme.colorScheme.onSurface else Color.White
+                val badgeBg = if (expressive) MaterialTheme.colorScheme.primary else colors.accent
+                val badgeContent = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(ClassicDimens.touchTargetSize)
-                        .background(colors.primary),
+                        .height(if (expressive) 52.dp else ClassicDimens.touchTargetSize)
+                        .background(bottomBarBg),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ClassicBottomBarIconButton(
                         iconRes = R.drawable.ic_subtitles_24dp,
                         contentDescription = "主题分类",
+                        tint = bottomBarContent,
                         modifier = Modifier.weight(1f),
                     ) { toggleOrRestoreIme(PostEditorPanel.Category) }
                     ClassicBottomBarIconButton(
                         iconRes = R.drawable.btn_ic_text_fields,
                         contentDescription = "文字格式",
+                        tint = bottomBarContent,
                         modifier = Modifier.weight(1f),
                     ) { toggleOrRestoreIme(PostEditorPanel.Format) }
                     Box(
@@ -1063,7 +1073,7 @@ private fun ClassicTopicPostScreen(
                     ) {
                         Text(
                             text = if (state.isWysiwyg) "源码" else "可视",
-                            color = Color.White,
+                            color = bottomBarContent,
                             style = ClassicTextStyles.subtitle,
                         )
                     }
@@ -1077,7 +1087,7 @@ private fun ClassicTopicPostScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_image_24dp),
                             contentDescription = "附件",
-                            tint = Color.White,
+                            tint = bottomBarContent,
                             modifier = Modifier.size(ClassicDimens.spaceXXL),
                         )
                         if (state.attachments.isNotEmpty()) {
@@ -1086,16 +1096,17 @@ private fun ClassicTopicPostScreen(
                                     .align(Alignment.TopEnd)
                                     .padding(top = 6.dp, end = 14.dp)
                                     .clip(ClassicShapes.pill)
-                                    .background(colors.accent)
+                                    .background(badgeBg)
                                     .padding(horizontal = ClassicDimens.spaceXS, vertical = 1.dp),
                             ) {
-                                Text(state.attachments.size.toString(), color = Color.White, fontSize = 10.sp)
+                                Text(state.attachments.size.toString(), color = badgeContent, fontSize = 10.sp)
                             }
                         }
                     }
                     ClassicBottomBarIconButton(
                         iconRes = R.drawable.btn_ic_insert_emoticon,
                         contentDescription = "表情",
+                        tint = bottomBarContent,
                         modifier = Modifier.weight(1f),
                     ) { toggleOrRestoreIme(PostEditorPanel.Emoticon) }
                 }
@@ -1139,6 +1150,7 @@ private fun ClassicBottomBarIconButton(
     @DrawableRes iconRes: Int,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    tint: Color = Color.White,
     onClick: () -> Unit,
 ) {
     Box(
@@ -1150,7 +1162,7 @@ private fun ClassicBottomBarIconButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = tint,
             modifier = Modifier.size(24.dp),
         )
     }

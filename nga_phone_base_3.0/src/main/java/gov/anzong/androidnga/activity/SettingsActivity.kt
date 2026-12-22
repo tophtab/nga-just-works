@@ -26,6 +26,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.classicColorsFor
+import com.justwen.androidnga.ui.compose.expressive.expressiveColorsFor
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ThemeUtils
 import sp.phone.theme.ThemeManager
@@ -61,15 +62,22 @@ class SettingsActivity : BaseActivity() {
 
     private fun createClassicContentView(): View {
         val tm = ThemeManager.getInstance()
-        val classicColors = classicColorsFor(tm.isNightMode(), tm.getThemeIndex())
+        val palette = if (isExpressiveStyle) {
+            expressiveColorsFor(this, tm.isNightMode(), tm.getThemeIndex(), tm.isExpressiveDynamicColor())
+        } else {
+            classicColorsFor(tm.isNightMode(), tm.getThemeIndex())
+        }
         val topBar = ComposeView(this).apply {
-            setBackgroundColor(classicColors.primary.toArgb())
-            elevation = 4f * resources.displayMetrics.density
+            setBackgroundColor(palette.toolbarBackground.toArgb())
+            elevation = if (isExpressiveStyle) 0f else 4f * resources.displayMetrics.density
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 ClassicTheme {
                     val colors = LocalClassicColors.current
-                    ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
+                    ClassicSystemBarsEffect(
+                        statusBarColor = colors.primaryDark,
+                        navigationBarColor = colors.windowBackground,
+                    )
                     ClassicTopAppBar(
                         title = { ClassicTopAppBarTitle(classicTitle) },
                         elevation = 0.dp,
@@ -103,7 +111,7 @@ class SettingsActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setBackgroundColor(classicColors.windowBackground.toArgb())
+            setBackgroundColor(palette.windowBackground.toArgb())
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,

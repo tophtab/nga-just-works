@@ -15,6 +15,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.classicColorsFor
+import com.justwen.androidnga.ui.compose.expressive.expressiveColorsFor
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
@@ -65,6 +66,9 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
     final override var isMiuixStyle: Boolean = false
         private set
 
+    final override var isExpressiveStyle: Boolean = false
+        private set
+
     private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
 
     /** Controls whether the Miuix top bar uses a collapsible large title or a compact bar. */
@@ -81,6 +85,7 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
+        isExpressiveStyle = NgaUiStyle.isExpressive()
         ServiceRegistry.getOrNull<IThemeManagerService>()?.getTheme()?.takeIf { it != 0 }?.let(::setTheme)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -105,7 +110,10 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && isMiuixStyle != NgaUiStyle.isMiuix()) {
+        if (!isFinishing &&
+            !NgaUiStyle.appearanceExitInProgress &&
+            (isMiuixStyle != NgaUiStyle.isMiuix() || isExpressiveStyle != NgaUiStyle.isExpressive())
+        ) {
             recreate()
             return
         }
@@ -118,14 +126,24 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
         if (isMiuixStyle) {
             return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
         }
-        val colors = classicColorsFor(
-            darkTheme = isDark,
-            themeIndex = tm?.getThemeIndex() ?: 2,
-        )
+        val colors = if (isExpressiveStyle) {
+            expressiveColorsFor(
+                context = this,
+                darkTheme = isDark,
+                themeIndex = tm?.getThemeIndex() ?: 2,
+                dynamicColor = tm?.isExpressiveDynamicColor() != false,
+            )
+        } else {
+            classicColorsFor(
+                darkTheme = isDark,
+                themeIndex = tm?.getThemeIndex() ?: 2,
+            )
+        }
         return classicContainerColor(colors).toArgb()
     }
 
-    open fun classicContainerColor(colors: ClassicColors): Color = colors.rowPrimary
+    open fun classicContainerColor(colors: ClassicColors): Color =
+        if (isExpressiveStyle) colors.windowBackground else colors.rowPrimary
 
     fun buildContentView() {
         setContent {

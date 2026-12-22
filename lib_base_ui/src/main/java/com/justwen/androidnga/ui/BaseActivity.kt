@@ -21,6 +21,7 @@ import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
+import com.justwen.androidnga.ui.compose.expressive.expressiveViewShell
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
@@ -37,10 +38,14 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     final override var isMiuixStyle: Boolean = false
         private set
 
+    final override var isExpressiveStyle: Boolean = false
+        private set
+
     private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
+        isExpressiveStyle = NgaUiStyle.isExpressive()
         initTheme()
         super.onCreate(savedInstanceState)
         // Before initHandleBackEvent, so that callback keeps running first.
@@ -115,8 +120,8 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     private fun initEdgeToEdge() {
         enableEdgeToEdge()
         val contentView = findViewById<View>(android.R.id.content)
-        // Miuix pages pad the system bars inside their own Scaffold.
-        if (contentView != null && !isMiuixStyle) {
+        // Miuix and Expressive pages pad the system bars inside their own Compose shell.
+        if (contentView != null && !isMiuixStyle && !isExpressiveStyle) {
             val initialPaddingLeft = contentView.paddingLeft
             val initialPaddingTop = contentView.paddingTop
             val initialPaddingRight = contentView.paddingRight
@@ -224,6 +229,10 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             setContentView(miuixViewShell(this, classic, classic.findViewById(R.id.main_content)))
             return
         }
+        if (isExpressiveStyle) {
+            setContentView(expressiveViewShell(this, classic, classic.findViewById(R.id.main_content)))
+            return
+        }
         setContentView(classic)
         setupToolbar()
     }
@@ -241,13 +250,16 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     override fun onResume() {
         super.onResume()
         // The appearance may have been switched on another screen; rebuild with the new one.
-        if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && isMiuixStyle != NgaUiStyle.isMiuix()) {
+        if (!isFinishing &&
+            !NgaUiStyle.appearanceExitInProgress &&
+            (isMiuixStyle != NgaUiStyle.isMiuix() || isExpressiveStyle != NgaUiStyle.isExpressive())
+        ) {
             recreate()
         }
     }
 
     open fun setupToolbar(toolbar: Toolbar = findViewById(R.id.toolbar)) {
-        if (isMiuixStyle) {
+        if (isMiuixStyle || isExpressiveStyle) {
             return
         }
         if (supportActionBar == null) {

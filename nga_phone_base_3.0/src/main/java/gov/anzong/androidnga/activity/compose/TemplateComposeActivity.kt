@@ -7,6 +7,7 @@ import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.classic.classicColorsFor
+import com.justwen.androidnga.ui.compose.expressive.expressiveColorsFor
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
@@ -22,10 +23,14 @@ class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
     final override var isMiuixStyle: Boolean = false
         private set
 
+    final override var isExpressiveStyle: Boolean = false
+        private set
+
     private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         isMiuixStyle = NgaUiStyle.isMiuix()
+        isExpressiveStyle = NgaUiStyle.isExpressive()
         setTheme(ThemeManager.getInstance().getTheme(true))
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -50,7 +55,10 @@ class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && !NgaUiStyle.appearanceExitInProgress && isMiuixStyle != NgaUiStyle.isMiuix()) {
+        if (!isFinishing &&
+            !NgaUiStyle.appearanceExitInProgress &&
+            (isMiuixStyle != NgaUiStyle.isMiuix() || isExpressiveStyle != NgaUiStyle.isExpressive())
+        ) {
             recreate()
             return
         }
@@ -61,6 +69,9 @@ class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
         val tm = ThemeManager.getInstance()
         val isDark = tm.isNightMode()
         if (isMiuixStyle) return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+        if (isExpressiveStyle) {
+            return expressiveColorsFor(this, isDark, tm.getThemeIndex(), tm.isExpressiveDynamicColor()).windowBackground.toArgb()
+        }
         return classicColorsFor(isDark, tm.getThemeIndex()).rowPrimary.toArgb()
     }
 
