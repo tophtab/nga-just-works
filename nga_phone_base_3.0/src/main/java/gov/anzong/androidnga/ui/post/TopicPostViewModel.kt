@@ -247,22 +247,18 @@ class TopicPostViewModel(
         persistDraft()
     }
 
-    fun setWysiwyg(enabled: Boolean) {
-        _uiState.update { it.copy(isWysiwyg = enabled) }
-        persistDraft()
-    }
-
-    fun toggleWysiwyg() {
-        _uiState.update { it.copy(isWysiwyg = !it.isWysiwyg) }
-        persistDraft()
-    }
-
     fun togglePanel(panel: PostEditorPanel) {
         var shouldLoadCategories = false
+        var wysiwygChanged = false
         _uiState.update { state ->
             val next = if (state.activePanel == panel) PostEditorPanel.None else panel
             shouldLoadCategories = next == PostEditorPanel.Category && state.categories.isEmpty()
-            state.copy(activePanel = next)
+            val nextWysiwyg = if (panel == PostEditorPanel.Format) false else state.isWysiwyg
+            wysiwygChanged = nextWysiwyg != state.isWysiwyg
+            state.copy(activePanel = next, isWysiwyg = nextWysiwyg)
+        }
+        if (wysiwygChanged) {
+            persistDraft()
         }
         if (shouldLoadCategories) {
             loadCategories()

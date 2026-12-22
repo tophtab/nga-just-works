@@ -53,8 +53,6 @@ class GotoDialogFragment : DialogFragment() {
         isMiuix = MiuixInputDialogHost.isMiuixHost(this)
         if (isMiuix) {
             showsDialog = false
-        } else {
-            setStyle(STYLE_NO_FRAME, 0)
         }
     }
 
@@ -139,8 +137,13 @@ class GotoDialogFragment : DialogFragment() {
                         },
                         update = { picker ->
                             pickerRef = picker
-                            if (picker.minValue != minimum) picker.minValue = minimum
-                            if (picker.maxValue != maximum) picker.maxValue = maximum
+                            if (picker.minValue > maximum) {
+                                picker.minValue = minimum
+                                picker.maxValue = maximum
+                            } else {
+                                if (picker.maxValue != maximum) picker.maxValue = maximum
+                                if (picker.minValue != minimum) picker.minValue = minimum
+                            }
                             if (picker.value != clampedValue) picker.value = clampedValue
                         },
                         modifier = Modifier.weight(1f),

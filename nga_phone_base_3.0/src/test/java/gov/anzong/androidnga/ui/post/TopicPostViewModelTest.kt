@@ -347,25 +347,37 @@ class TopicPostViewModelTest {
         )
         drain()
 
-        // togglePanel opens panel, switches between panels, and closes when toggled again.
+        // Default is visual mode; non-format panels keep visual mode active.
         assertEquals(PostEditorPanel.None, vm.uiState.value.activePanel)
+        assertTrue(vm.uiState.value.isWysiwyg)
         vm.togglePanel(PostEditorPanel.Emoticon)
         assertEquals(PostEditorPanel.Emoticon, vm.uiState.value.activePanel)
+        assertTrue(vm.uiState.value.isWysiwyg)
+        vm.togglePanel(PostEditorPanel.Category)
+        assertEquals(PostEditorPanel.Category, vm.uiState.value.activePanel)
+        assertTrue(vm.uiState.value.isWysiwyg)
+
+        // Clicking Format switches to non-visual mode and persists across panel close/switch until next entry.
         vm.togglePanel(PostEditorPanel.Format)
         assertEquals(PostEditorPanel.Format, vm.uiState.value.activePanel)
+        assertFalse(vm.uiState.value.isWysiwyg)
         vm.togglePanel(PostEditorPanel.Format)
         assertEquals(PostEditorPanel.None, vm.uiState.value.activePanel)
+        assertFalse(vm.uiState.value.isWysiwyg)
 
         vm.togglePanel(PostEditorPanel.Attachment)
         assertEquals(PostEditorPanel.Attachment, vm.uiState.value.activePanel)
         vm.closePanel()
         assertEquals(PostEditorPanel.None, vm.uiState.value.activePanel)
-
-        // toggleWysiwyg / setWysiwyg flips boolean (defaults to true).
-        assertTrue(vm.uiState.value.isWysiwyg)
-        vm.toggleWysiwyg()
         assertFalse(vm.uiState.value.isWysiwyg)
-        vm.setWysiwyg(true)
+
+        // Re-entering a post/reply resets back to default visual mode.
+        vm.initialize(
+            param = createParam(action = PostParam.ACTION_REPLY, fid = 7, tid = "999"),
+            accounts = accounts,
+            selectedAccountIndex = 0,
+        )
+        drain()
         assertTrue(vm.uiState.value.isWysiwyg)
 
         // setAnonymous.
@@ -393,7 +405,7 @@ class TopicPostViewModelTest {
         first.updateTitle("草稿标题")
         first.updateBody(TextFieldValue("草稿正文", TextRange(2, 4)))
         first.setAnonymous(true)
-        first.setWysiwyg(false)
+        first.togglePanel(PostEditorPanel.Format)
 
         val recreated = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined, handle)
         recreated.initialize(param, initialTitle = "旧标题", initialBody = "旧正文")

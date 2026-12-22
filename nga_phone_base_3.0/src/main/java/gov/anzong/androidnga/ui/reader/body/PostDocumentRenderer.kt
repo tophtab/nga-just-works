@@ -31,7 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.foundation.text.selection.SelectionContainer
+import com.justwen.androidnga.ui.compose.widget.TextSelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -183,7 +183,7 @@ fun PostDocumentRenderer(
     val allImages = remember(document) { document.imageUrls.ifEmpty { collectImageUrls(document) } }
     val env = remember(tokens, showImages, allImages, callbacks) { PostBodyEnv(tokens, showImages, allImages, callbacks) }
     CompositionLocalProvider(LocalPostBodyEnv provides env) {
-        SelectionContainer(modifier = modifier.fillMaxWidth()) {
+        TextSelectionContainer(modifier = modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(tokens.blockSpacingDp.dp)) {
                 if (tokens.isClassic) {
                     val (voteBlocks, bodyBlocks) = remember(document.blocks) {
