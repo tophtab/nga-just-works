@@ -449,13 +449,13 @@ object ForumAstParser {
                         continue
                     }
                     if (tag != null && !tag.isClosing && tag.nameLower in STYLE_WRAPPER_TAGS) {
-                        val (bodyEnd, afterClose) = findMatchingCloseTag(input, tag.endPos, end, tag.nameLower)
-                        if (containsBlockTag(input, tag.endPos, bodyEnd)) {
+                        val closed = findMatchingCloseTagOrNull(input, tag.endPos, end, tag.nameLower)
+                        if (closed != null && containsBlockTag(input, tag.endPos, closed.first)) {
                             flushInlineBuffer(inlineBuffer, blocks)
-                            val innerBlocks = parseBlocksRange(input, tag.endPos, bodyEnd, depth + 1)
+                            val innerBlocks = parseBlocksRange(input, tag.endPos, closed.first, depth + 1)
                             val style = styleForTag(tag)
                             blocks.addAll(if (style != null) applyStyleToBlocks(innerBlocks, style) else innerBlocks)
-                            pos = afterClose
+                            pos = closed.second
                             if (pos < end && input[pos] == '\n') pos++
                             continue
                         }
@@ -516,6 +516,7 @@ object ForumAstParser {
                         if (tag.nameLower !in ALL_KNOWN_TAGS) appendText(out, tag.rawTag)
                         return tag.endPos
                     }
+                    if (stopTags.isNotEmpty() && tag.nameLower in BLOCK_TAGS) return -1
                     if (tag.nameLower in INLINE_TAGS) {
                         val (node, nextPos) = parseInlineTag(input, tag, end, depth, stopTags)
                         if (node != null) out.add(node)
@@ -1139,7 +1140,10 @@ object ForumAstParser {
             return TagToken(nameLower, attr, isClosing, closeBracket + 1, input.substring(pos, closeBracket + 1))
         }
 
-        private fun findMatchingCloseTag(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int> {
+        private fun findMatchingCloseTag(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int> =
+            findMatchingCloseTagOrNull(input, bodyStart, end, tagName) ?: (end to end)
+
+        private fun findMatchingCloseTagOrNull(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int>? {
             var pos = bodyStart
             var nesting = 1
             while (pos < end) {
@@ -1157,7 +1161,7 @@ object ForumAstParser {
                     pos = bracket + 1
                 }
             }
-            return end to end
+            return null
         }
 
         private fun findLiteralCloseTag(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int> {

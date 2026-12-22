@@ -150,5 +150,11 @@ class PostBodyInlineTest {
         // Emoticon sizing: ac/a2 scale by configuredWidthDp; other packs preserve intrinsic dimensions
         assertEquals(60f to 52f, resolveEmoticonDisplayDp("ac/ac13.png", 60, 150 to 130))
         assertEquals(65f to 60f, resolveEmoticonDisplayDp("ng/ng_6.png", 120, 65 to 60))
+
+        // CSS px -> Compose sp cancels system fontScale so reader body matches 6.5.1 WebView sizing
+        assertEquals(16f, cssPxToSp(19.2f, fontScale = 1.2f).value, 0.01f)
+        assertEquals(16f, InlineStyle(sizePercent = 120).toSpanStyle(sampleTokens(), fontScale = 1.2f).fontSize.value, 0.01f)
+        assertEquals(Color(0xFFB9986E), light.classicAttachBorderColor)
+        assertEquals(Color(0xFFA1A1A1), light.classicCommentBorderColor)
     }
 }

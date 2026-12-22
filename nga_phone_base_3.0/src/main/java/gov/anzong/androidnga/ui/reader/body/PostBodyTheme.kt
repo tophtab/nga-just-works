@@ -14,7 +14,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Immutable
 data class PostBodyTokens(
     val fontSizeSp: Float,
-    val lineHeightMultiplier: Float = 1.55f,
+    val lineHeightMultiplier: Float = 1.45f,
     val textColor: Color,
     val secondaryTextColor: Color,
     val linkColor: Color,
@@ -66,6 +66,8 @@ data class PostBodyTokens(
 
     val miuixMetaTimeColor: Color get() = if (isDark) Color(0xFFB6B6B6) else Color(0xFF616161)
 
+    val miuixAttachTitleColor: Color get() = if (isDark) Color.White.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.6f)
+
     fun miuixCollapseButtonBackground(nested: Boolean): Color = if (nested) Color.White else Color(0xFFF0F0F0)
 
     val miuixCollapseButtonText: Color get() = Color(0xFF333333)
@@ -73,6 +75,16 @@ data class PostBodyTokens(
     val miuixAttachButtonBackground: Color get() = if (isDark) Color(0xFF3A3A3A) else Color.White
 
     val miuixAttachButtonTint: Color get() = if (isDark) Color(0xFF277AF7) else Color(0xFF3482FF)
+
+    val classicAttachBorderColor: Color get() = Color(0xFFB9986E)
+
+    val classicCommentBorderColor: Color get() = Color(0xFFA1A1A1)
+
+    val classicButtonBackground: Color get() = if (isDark) Color(0xFF2B2E33) else Color(0xFFEFEFEF)
+
+    val classicButtonBorderColor: Color get() = if (isDark) Color(0xFF555555) else Color(0xFF767676)
+
+    val classicButtonTextColor: Color get() = if (isDark) Color(0xFFE0E0E0) else Color(0xFF000000)
 }
 
 @Immutable
@@ -116,7 +128,7 @@ fun rememberClassicPostBodyTokens(
             chipTextColor = colors.textPrimary,
             accentColor = colors.accent,
             errorColor = colors.error,
-            cornerRadiusDp = 2f,
+            cornerRadiusDp = 0f,
             blockSpacingDp = 8f,
             isDark = isDark,
             isMiuix = false,
@@ -139,7 +151,7 @@ fun rememberMiuixPostBodyTokens(
         val containerTint = if (isDark) Color(0xFF2D2D2D) else Color(0xFFF0F0F0)
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
-            textColor = scheme.onSurface,
+            textColor = if (isDark) Color(0xFFCFCFCF) else Color.Black,
             secondaryTextColor = scheme.onSurfaceVariantSummary,
             linkColor = scheme.primary,
             quoteBackground = containerTint,
