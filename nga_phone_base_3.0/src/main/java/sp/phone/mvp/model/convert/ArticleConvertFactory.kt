@@ -2,17 +2,13 @@ package sp.phone.mvp.model.convert
 
 import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONObject
-import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.common.util.NgaImageHost
-import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.AttachmentData
 import gov.anzong.androidnga.core.data.CommentData
-import gov.anzong.androidnga.core.data.HtmlData
 import gov.anzong.androidnga.core.thread.ReadDecodeMode
 import gov.anzong.androidnga.core.thread.ReadShapeProblem
 import gov.anzong.androidnga.core.thread.ReadThreadDecodeResult
 import gov.anzong.androidnga.core.thread.ReadThreadWireDecoder
-import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.http.bean.Attachment
 import sp.phone.http.bean.ThreadData
@@ -23,7 +19,6 @@ import sp.phone.mvp.model.thread.ArticleFailure
 import sp.phone.mvp.model.thread.ArticleFailureKind
 import sp.phone.mvp.model.thread.ArticleRowRenderer
 import sp.phone.mvp.model.thread.ArticleSourceText
-import sp.phone.theme.ThemeManager
 import sp.phone.util.FunctionUtils
 
 /**
@@ -146,40 +141,11 @@ object ArticleConvertFactory {
         return NgaImageHost.attachmentsPrefix(serverAttachmentBaseView)
     }
 
-    /** Source-neutral rendering seam. Normal-only WP preprocessing stays above this boundary. */
-    fun renderRow(row: ThreadRowInfo, attachmentsPrefix: String?) {
-        val htmlData = buildHtmlData(row, attachmentsPrefix)
-        val document = ForumAstParser.buildFromHtmlData(htmlData.rawData, htmlData)
-        row.imageUrls.clear()
-        row.imageUrls.addAll(document.imageUrls)
-    }
-
-    private fun buildHtmlData(row: ThreadRowInfo, attachmentsPrefix: String?): HtmlData {
-        val htmlData = HtmlData(ArticleSourceText.renderBody(row))
-        htmlData.attachmentsPrefix = attachmentsPrefix
-        htmlData.alertInfo = row.alterinfo
-        htmlData.isDarkMode = ThemeManager.getInstance().isNightMode()
-        htmlData.isInBackList = row.get_isInBlackList()
-        htmlData.textSize = PhoneConfiguration.getInstance().topicContentSize
-        htmlData.emotionSize = PhoneConfiguration.getInstance().emoticonSize
-        htmlData.signature = if (PhoneConfiguration.getInstance().isShowSignature()) row.signature else null
-        htmlData.vote = row.vote
-        htmlData.subject = row.subject
-        htmlData.isShowImage = PhoneConfiguration.getInstance().isImageLoadEnabled()
-        htmlData.setNGAHost(Utils.getNGAHost())
-        htmlData.pid = row.pid.toString()
-        htmlData.tid = row.tid.toString()
-        htmlData.uid = row.authorid.toString()
-        val attachs = row.attachs
-        if (attachs != null) {
-            htmlData.attachmentList = buildAttachmentData(attachs)
-        }
-        val comments = row.comments
-        if (comments != null) {
-            htmlData.commentList = buildCommentData(comments)
-        }
-        return htmlData
-    }
+    /**
+     * Source-neutral rendering seam. Floor ASTs and image lists are built once in
+     * `ArticleReaderViewModel.buildFloorItems`, so the default decode hook avoids duplicate parsing.
+     */
+    fun renderRow(row: ThreadRowInfo, attachmentsPrefix: String?) = Unit
 
     /** Same projection for ordinary and App comments; does not require Android display settings. */
     fun buildCommentData(source: List<ThreadRowInfo>?): MutableList<CommentData> {

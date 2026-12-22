@@ -489,6 +489,7 @@ fun ClassicPullRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    indicatorTopPadding: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalClassicColors.current
@@ -502,7 +503,9 @@ fun ClassicPullRefreshBox(
             PullToRefreshDefaults.Indicator(
                 state = state,
                 isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = indicatorTopPadding),
                 containerColor = if (colors.isDark) Color(0xFF424242) else Color.White,
                 color = colors.accent,
             )

@@ -4,8 +4,6 @@ import android.app.Activity
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -37,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +56,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,15 +63,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -87,10 +81,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -112,6 +107,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicToolbarHeight
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBarState
 import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
@@ -152,6 +148,7 @@ fun classicTopicListView(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ClassicTopicListScreen(
     activity: Activity,
@@ -179,7 +176,8 @@ fun ClassicTopicListScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val listState = rememberLazyListState()
+    val cacheWindow = remember { LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp) }
+    val listState = rememberLazyListState(cacheWindow = cacheWindow)
     val rowCache = remember(config.isReplyList) { MiuixTopicRows.RowCache(config.isReplyList) }
     val rows = remember(rowCache, state.items) { rowCache.rebuild(state.items, reuseRows = true) }
     val titleSizeDp = remember(resumeTick) { MiuixTopicRows.titleSize() }
@@ -189,48 +187,33 @@ fun ClassicTopicListScreen(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val toolbarHeightPx = remember(density) { with(density) { ClassicToolbarHeight.toPx() } }
-    val topBarOffset = remember { Animatable(0f) }
+    val allowCollapse = config.showTopBar && config.collapsibleTopBar
+    val hasSubTabs = state.subBoardTabs.size > 1
+    val topInset = (if (config.showTopBar) ClassicToolbarHeight else 0.dp) +
+        (if (hasSubTabs) ClassicDimens.tabBarPrimaryHeight else 0.dp)
+    val topBarState = rememberClassicCollapsibleTopBarState(
+        maxCollapsePx = toolbarHeightPx,
+        enabled = allowCollapse,
+        canSnapCollapsed = {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= toolbarHeightPx
+        },
+    )
 
     LaunchedEffect(state.scrollToTopSignal, state.selectedTabKey, rows.isEmpty()) {
         if (state.scrollToTopSignal > 0) listState.scrollToItem(0)
-        if (rows.isEmpty() || state.scrollToTopSignal > 0) topBarOffset.snapTo(0f)
+        if (rows.isEmpty() || state.scrollToTopSignal > 0) topBarState.reset()
     }
-    LaunchedEffect(state.selectedTabKey, config.collapsibleTopBar) { topBarOffset.snapTo(0f) }
+    LaunchedEffect(state.selectedTabKey, config.collapsibleTopBar) { topBarState.reset() }
 
     val scrollToTopAndRefresh = {
         scope.launch {
             listState.scrollToItem(0)
-            topBarOffset.snapTo(0f)
+            topBarState.reset()
         }
         callbacks.onRefresh()
     }
 
     val fabScrollConnection = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
-    val allowCollapse = config.showTopBar && config.collapsibleTopBar
-    val topBarScrollConnection = remember(allowCollapse, toolbarHeightPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!allowCollapse || available.y == 0f) return Offset.Zero
-                val previous = topBarOffset.value
-                val updated = (previous + available.y).coerceIn(-toolbarHeightPx, 0f)
-                if (updated != previous) {
-                    scope.launch { topBarOffset.snapTo(updated) }
-                }
-                return Offset(0f, updated - previous)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (allowCollapse) {
-                    val current = topBarOffset.value
-                    if (current < 0f && current > -toolbarHeightPx) {
-                        val target = if (current > -toolbarHeightPx * 0.5f) 0f else -toolbarHeightPx
-                        topBarOffset.animateTo(target, animationSpec = tween(160))
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
     val pageGate = remember { TopicPageGate() }
     val currentOnLoadNextPage by rememberUpdatedState(callbacks.onLoadNextPage)
     val currentCanAppend by rememberUpdatedState(state.canAppend)
@@ -251,6 +234,9 @@ fun ClassicTopicListScreen(
     val resolvedTitle = config.title
         .ifEmpty { state.boardName.orEmpty() }
         .ifEmpty { activity.title?.toString().orEmpty() }
+    val titleFontSize = remember(density, titleSizeDp) { with(density) { titleSizeDp.dp.toSp() } }
+    val metaFontSize = remember(density) { with(density) { 12.dp.toSp() } }
+    val titleOrange = colorResource(R.color.title_orange)
 
     Scaffold(
         containerColor = colors.rowPrimary,
@@ -282,175 +268,199 @@ fun ClassicTopicListScreen(
                 .then(if (config.showTopBar) Modifier.navigationBarsPadding() else Modifier),
         ) {
             if (config.showTopBar) {
-                Surface(
-                    modifier = if (state.subBoardTabs.size > 1) Modifier else Modifier.zIndex(1f),
-                    color = colors.primary,
-                    contentColor = Color.White,
-                    shadowElevation = if (state.subBoardTabs.size > 1) 0.dp else ClassicDimens.toolbarElevation,
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Spacer(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(colors.primaryDark)
-                                .statusBarsPadding(),
-                        )
-                        val visibleBarHeight = with(density) { (toolbarHeightPx + topBarOffset.value).coerceAtLeast(0f).toDp() }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(visibleBarHeight)
-                                .clipToBounds(),
-                        ) {
-                            ClassicTopicTopAppBar(
-                                activity = activity,
-                                title = resolvedTitle,
-                                elevation = 0.dp,
-                                applyStatusBarsPadding = false,
-                                modifier = Modifier.offset { IntOffset(0, topBarOffset.value.roundToInt()) },
-                                onNavigateUp = {
-                                    callbacks.onNavigateUp?.invoke()
-                                        ?: (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
-                                        ?: activity.finish()
-                                },
-                                onTitleClick = callbacks.onTitleClick,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (state.subBoardTabs.size > 1) {
-                val selectedIndex = BoardSubTabs.selectedIndex(state.subBoardTabs, state.selectedTabKey)
-                    .coerceIn(0, state.subBoardTabs.lastIndex)
-                val tabTint = if (colors.isDark) Color.White else colors.windowBackground
-                ClassicTabBar(
-                    tabs = state.subBoardTabs.map { it.title },
-                    selectedIndex = selectedIndex,
-                    onSelectTab = { idx ->
-                        callbacks.onBoardTabSelected(state.boardOwnerToken, state.subBoardTabs[idx].key)
-                    },
-                    modifier = Modifier.zIndex(1f),
-                    fixedMaxCount = 0,
-                    height = ClassicDimens.tabBarPrimaryHeight,
-                    contentColor = tabTint,
-                    fontSize = 16.sp,
-                    selectedFontWeight = FontWeight.Normal,
-                    minTabWidth = 90.dp,
-                    indicatorColor = if (colors.isDark) colors.accent else colors.windowBackground,
-                    bottomDividerColor = colors.windowBackground.copy(alpha = 0.12f),
-                    onSelectedTabLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(colors.primaryDark)
+                        .statusBarsPadding(),
                 )
             }
 
-            val contentModifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .then(swipeModifier)
-                .nestedScroll(topBarScrollConnection)
-                .nestedScroll(fabScrollConnection)
-            val listContent: @Composable () -> Unit = {
-                when {
-                    rows.isEmpty() && state.isInitialLoading -> CenteredScrollableState {
-                        val tipRes = remember { LoadingTipCatalog.eligibleTips(false).randomOrNull() }
-                        CircularProgressIndicator(color = colors.accent, strokeWidth = 3.5.dp)
-                        Text(
-                            text = tipRes?.let { stringResource(it) } ?: "正在加载…",
-                            style = ClassicTextStyles.subtitle,
-                            color = colors.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    rows.isEmpty() && state.failedPage > 0 && !state.isPageLoading -> CenteredScrollableState {
-                        val isNonRetryable = state.isLocalSource || !config.refreshEnabled
-                        val message = if (isNonRetryable) {
-                            state.localEmptyText ?: stringResource(R.string.topic_cache_failed)
-                        } else {
-                            state.errorMessage?.takeIf { it.isNotBlank() }
-                                ?: stringResource(R.string.miuix_topic_first_load_failed)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds(),
+            ) {
+                val contentModifier = Modifier
+                    .fillMaxSize()
+                    .then(swipeModifier)
+                    .nestedScroll(topBarState.nestedScrollConnection)
+                    .nestedScroll(fabScrollConnection)
+                val listContent: @Composable () -> Unit = {
+                    when {
+                        rows.isEmpty() && state.isInitialLoading -> CenteredScrollableState(topInset) {
+                            val tipRes = remember { LoadingTipCatalog.eligibleTips(false).randomOrNull() }
+                            CircularProgressIndicator(color = colors.accent, strokeWidth = 3.5.dp)
+                            Text(
+                                text = tipRes?.let { stringResource(it) } ?: "正在加载…",
+                                style = ClassicTextStyles.subtitle,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center,
+                            )
                         }
-                        Text(
-                            text = message,
-                            style = ClassicTextStyles.body,
-                            color = colors.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        if (!isNonRetryable) {
-                            ClassicRetryButton(onClick = callbacks.onRetry)
-                        }
-                    }
-                    rows.isEmpty() -> CenteredScrollableState {
-                        Text(
-                            text = state.localEmptyText ?: config.emptyText,
-                            style = ClassicTextStyles.subtitle,
-                            color = colors.textPrimary,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    else -> LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = if (callbacks.onFabClick != null) 80.dp else 12.dp),
-                    ) {
-                        if (state.failedPage == 1 && !state.isPageLoading && state.localEmptyText == null) {
-                            item(key = REFRESH_ERROR_HEADER_KEY) {
-                                ClassicRefreshErrorBanner(
-                                    message = state.errorMessage,
-                                    canRetry = !state.isLocalSource && config.refreshEnabled,
-                                    onRetry = callbacks.onRetry,
-                                )
-                            }
-                        }
-                        itemsIndexed(items = rows, key = { _, row -> row.key }) { index, row ->
-                            val info = MiuixTopicRows.info(row)
-                            val rowBg = if (config.isReplyList || useSolidBg || index % 2 == 0) {
-                                colors.rowPrimary
+                        rows.isEmpty() && state.failedPage > 0 && !state.isPageLoading -> CenteredScrollableState(topInset) {
+                            val isNonRetryable = state.isLocalSource || !config.refreshEnabled
+                            val message = if (isNonRetryable) {
+                                state.localEmptyText ?: stringResource(R.string.topic_cache_failed)
                             } else {
-                                colors.rowAlternate
+                                state.errorMessage?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.miuix_topic_first_load_failed)
                             }
-                            val onLongClick: (() -> Unit)? = if (config.swipeToDelete) {
-                                null
-                            } else {
-                                { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
+                            Text(
+                                text = message,
+                                style = ClassicTextStyles.body,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                            if (!isNonRetryable) {
+                                ClassicRetryButton(onClick = callbacks.onRetry)
                             }
-                            val rowBody: @Composable () -> Unit = {
-                                Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
-                                    if (config.isReplyList) {
-                                        ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                        ClassicDivider(horizontalInset = 0.dp)
-                                    } else {
-                                        ClassicTopicRow(row, info, titleSizeDp, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                        if (useSolidBg || config.alwaysShowDivider) {
-                                            ClassicDivider(horizontalInset = 12.dp)
+                        }
+                        rows.isEmpty() -> CenteredScrollableState(topInset) {
+                            Text(
+                                text = state.localEmptyText ?: config.emptyText,
+                                style = ClassicTextStyles.subtitle,
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        else -> LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                top = topInset,
+                                bottom = if (callbacks.onFabClick != null) 80.dp else 12.dp,
+                            ),
+                        ) {
+                            if (state.failedPage == 1 && !state.isPageLoading && state.localEmptyText == null) {
+                                item(key = REFRESH_ERROR_HEADER_KEY, contentType = "refresh_error") {
+                                    ClassicRefreshErrorBanner(
+                                        message = state.errorMessage,
+                                        canRetry = !state.isLocalSource && config.refreshEnabled,
+                                        onRetry = callbacks.onRetry,
+                                    )
+                                }
+                            }
+                            itemsIndexed(
+                                items = rows,
+                                key = { _, row -> row.key },
+                                contentType = { _, _ -> if (config.isReplyList) "reply_row" else "topic_row" },
+                            ) { index, row ->
+                                val info = MiuixTopicRows.info(row)
+                                val rowBg = if (config.isReplyList || useSolidBg || index % 2 == 0) {
+                                    colors.rowPrimary
+                                } else {
+                                    colors.rowAlternate
+                                }
+                                val onLongClick: (() -> Unit)? = if (config.swipeToDelete) {
+                                    null
+                                } else {
+                                    { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
+                                }
+                                val rowBody: @Composable () -> Unit = {
+                                    Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
+                                        if (config.isReplyList) {
+                                            ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
+                                            ClassicDivider(horizontalInset = 0.dp)
+                                        } else {
+                                            ClassicTopicRow(
+                                                row = row,
+                                                info = info,
+                                                titleFontSize = titleFontSize,
+                                                metaFontSize = metaFontSize,
+                                                titleOrange = titleOrange,
+                                                rowBackground = rowBg,
+                                                onClick = { callbacks.onItemClick(info) },
+                                                onLongClick = onLongClick,
+                                            )
+                                            if (useSolidBg || config.alwaysShowDivider) {
+                                                ClassicDivider(horizontalInset = 12.dp)
+                                            }
                                         }
                                     }
                                 }
+                                if (config.swipeToDelete) {
+                                    ClassicSwipeToDeleteRow(onDelete = { callbacks.onDelete(info) }, content = rowBody)
+                                } else {
+                                    rowBody()
+                                }
                             }
-                            if (config.swipeToDelete) {
-                                ClassicSwipeToDeleteRow(onDelete = { callbacks.onDelete(info) }, content = rowBody)
-                            } else {
-                                rowBody()
+                            if (state.isAppending || (state.failedPage > 1 && !state.isPageLoading)) {
+                                item(key = APPEND_FOOTER_KEY, contentType = "append_footer") {
+                                    ClassicAppendFooter(
+                                        isAppending = state.isAppending,
+                                        canRetry = !state.isLocalSource && config.refreshEnabled,
+                                        onRetry = callbacks.onRetry,
+                                    )
+                                }
                             }
                         }
-                        if (state.isAppending || (state.failedPage > 1 && !state.isPageLoading)) {
-                            item(key = APPEND_FOOTER_KEY) {
-                                ClassicAppendFooter(
-                                    isAppending = state.isAppending,
-                                    canRetry = !state.isLocalSource && config.refreshEnabled,
-                                    onRetry = callbacks.onRetry,
+                    }
+                }
+
+                if (config.refreshEnabled) {
+                    ClassicPullRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = callbacks.onRefresh,
+                        indicatorTopPadding = topInset,
+                        modifier = contentModifier,
+                    ) {
+                        listContent()
+                    }
+                } else {
+                    Box(modifier = contentModifier) { listContent() }
+                }
+
+                if (config.showTopBar || hasSubTabs) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset { IntOffset(0, topBarState.offsetPx.roundToInt()) },
+                        color = colors.primary,
+                        contentColor = Color.White,
+                        shadowElevation = ClassicDimens.toolbarElevation,
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (config.showTopBar) {
+                                ClassicTopicTopAppBar(
+                                    activity = activity,
+                                    title = resolvedTitle,
+                                    elevation = 0.dp,
+                                    applyStatusBarsPadding = false,
+                                    onNavigateUp = {
+                                        callbacks.onNavigateUp?.invoke()
+                                            ?: (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+                                            ?: activity.finish()
+                                    },
+                                    onTitleClick = callbacks.onTitleClick,
+                                )
+                            }
+                            if (hasSubTabs) {
+                                val selectedIndex = BoardSubTabs.selectedIndex(state.subBoardTabs, state.selectedTabKey)
+                                    .coerceIn(0, state.subBoardTabs.lastIndex)
+                                val tabTint = if (colors.isDark) Color.White else colors.windowBackground
+                                ClassicTabBar(
+                                    tabs = state.subBoardTabs.map { it.title },
+                                    selectedIndex = selectedIndex,
+                                    onSelectTab = { idx ->
+                                        callbacks.onBoardTabSelected(state.boardOwnerToken, state.subBoardTabs[idx].key)
+                                    },
+                                    fixedMaxCount = 0,
+                                    height = ClassicDimens.tabBarPrimaryHeight,
+                                    contentColor = tabTint,
+                                    fontSize = 16.sp,
+                                    selectedFontWeight = FontWeight.Normal,
+                                    minTabWidth = 90.dp,
+                                    indicatorColor = if (colors.isDark) colors.accent else colors.windowBackground,
+                                    bottomDividerColor = colors.windowBackground.copy(alpha = 0.12f),
+                                    shadowElevation = 0.dp,
+                                    onSelectedTabLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
                                 )
                             }
                         }
                     }
                 }
-            }
-
-            if (config.refreshEnabled) {
-                ClassicPullRefreshBox(isRefreshing = state.isRefreshing, onRefresh = callbacks.onRefresh, modifier = contentModifier) {
-                    listContent()
-                }
-            } else {
-                Box(modifier = contentModifier) { listContent() }
             }
         }
     }
@@ -629,16 +639,14 @@ private fun ClassicHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Un
 private fun ClassicTopicRow(
     row: MiuixTopicRow,
     info: ThreadPageInfo,
-    titleSizeDp: Float,
+    titleFontSize: TextUnit,
+    metaFontSize: TextUnit,
+    titleOrange: Color,
     rowBackground: Color,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
 ) {
     val colors = LocalClassicColors.current
-    val density = LocalDensity.current
-    val titleFontSize = with(density) { titleSizeDp.dp.toSp() }
-    val metaFontSize = with(density) { 12.dp.toSp() }
-    val titleOrange = colorResource(R.color.title_orange)
     val styledTitle = row.styledTitle(subtle = colors.textDisabled, accent = titleOrange)
     Column(
         modifier = Modifier
@@ -765,8 +773,18 @@ private fun ClassicReplyRow(
 }
 
 @Composable
-private fun CenteredScrollableState(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ClassicDimens.spaceXXL), contentAlignment = Alignment.Center) {
+private fun CenteredScrollableState(
+    topInset: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = topInset)
+            .padding(ClassicDimens.spaceXXL),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceMD)) { content() }
     }
 }

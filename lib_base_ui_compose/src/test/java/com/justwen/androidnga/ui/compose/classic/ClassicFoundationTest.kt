@@ -2,13 +2,17 @@ package com.justwen.androidnga.ui.compose.classic
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.theme.PrimaryBlack
 import com.justwen.androidnga.ui.compose.theme.PrimaryBrown
 import com.justwen.androidnga.ui.compose.theme.PrimaryGreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -137,5 +141,38 @@ class ClassicFoundationTest {
         assertEquals(Color.Black, classicContrastingContentColor(PrimaryGreen))
         assertEquals(Color.Black, classicContrastingContentColor(Color(0xFFFFF8E7)))
         assertEquals(Color.Black, classicContrastingContentColor(Color.White))
+    }
+
+    @Test
+    fun classicCollapsibleTopBarStateTracksScrollAndClamps() {
+        var enabled = true
+        val deltas = mutableListOf<Float>()
+        val state = ClassicCollapsibleTopBarState(
+            maxCollapsePx = 100f,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            enabledProvider = { enabled },
+            canSnapCollapsed = { true },
+            onScrollDelta = { consumedY, _ -> deltas += consumedY },
+        )
+
+        state.nestedScrollConnection.onPostScroll(Offset(0f, -40f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(-40f, state.offsetPx, 0.001f)
+        state.nestedScrollConnection.onPostScroll(Offset(0f, -90f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(-100f, state.offsetPx, 0.001f)
+        // Overscroll down at top still expands a partially/fully collapsed bar.
+        state.nestedScrollConnection.onPostScroll(Offset.Zero, Offset(0f, 60f), NestedScrollSource.UserInput)
+        assertEquals(-40f, state.offsetPx, 0.001f)
+        state.nestedScrollConnection.onPostScroll(Offset(0f, 80f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(0f, state.offsetPx, 0.001f)
+
+        enabled = false
+        state.nestedScrollConnection.onPostScroll(Offset(0f, -50f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(0f, state.offsetPx, 0.001f)
+        assertEquals(listOf(-40f, -90f, 0f, 80f, -50f), deltas)
+
+        enabled = true
+        state.nestedScrollConnection.onPostScroll(Offset(0f, -30f), Offset.Zero, NestedScrollSource.UserInput)
+        state.reset()
+        assertEquals(0f, state.offsetPx, 0.001f)
     }
 }

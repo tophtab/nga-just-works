@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,12 +55,14 @@ private val DARK_EMOTICON_INVERT_FILTER = ColorFilter.colorMatrix(
     ),
 )
 
+@Immutable
 data class InlineMediaSlot(
     val id: String,
     val emoticon: PostInline.Emoticon? = null,
     val inlineImage: PostInline.InlineImage? = null,
 )
 
+@Immutable
 data class BuiltInlineContent(
     val annotatedString: AnnotatedString,
     val slots: List<InlineMediaSlot>,
@@ -220,95 +223,109 @@ fun PostInlineText(
         with(density) { tokens.emoticonSizeDp.coerceAtLeast(1).dp.toSp() }
     }
 
-    val inlineContent = remember(built.slots, effectiveSize, emoticonSizeSp, showImages, allImages, tokens, callbacks) {
-        buildMap<String, InlineTextContent>(built.slots.size) {
-            for (slot in built.slots) {
-                val emo = slot.emoticon
-                val img = slot.inlineImage
-                when {
-                    emo != null -> {
-                        put(
-                            slot.id,
-                            InlineTextContent(
-                                placeholder = Placeholder(
-                                    width = emoticonSizeSp,
-                                    height = emoticonSizeSp,
-                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                                ),
-                            ) {
-                                if (emo.assetPath.isNotBlank()) {
-                                    val invert = tokens.isDark && EmoticonUtils.usesConfiguredWidth(emo.assetPath)
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data("file:///android_asset/${emo.assetPath}")
-                                            .crossfade(false)
-                                            .build(),
-                                        contentDescription = emo.code,
-                                        contentScale = ContentScale.Fit,
-                                        colorFilter = if (invert) DARK_EMOTICON_INVERT_FILTER else null,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        BasicText(
-                                            text = "[${emo.code}]",
-                                            style = TextStyle(
-                                                color = tokens.secondaryTextColor,
-                                                fontSize = (effectiveSize * 0.75f).sp,
-                                            ),
-                                        )
-                                    }
-                                }
-                            },
-                        )
-                    }
-                    img != null -> {
-                        val boxWidth = if (showImages) (effectiveSize * 2.4f).sp else (effectiveSize * 2.2f).sp
-                        val boxHeight = if (showImages) (effectiveSize * 1.8f).sp else (effectiveSize * 1.3f).sp
-                        put(
-                            slot.id,
-                            InlineTextContent(
-                                placeholder = Placeholder(
-                                    width = boxWidth,
-                                    height = boxHeight,
-                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                                ),
-                            ) {
-                                val targetList = if (allImages.contains(img.fullUrl)) allImages else listOf(img.fullUrl)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(tokens.chipBackground)
-                                        .clickable { callbacks.onImageClick(img.fullUrl, targetList) },
-                                    contentAlignment = Alignment.Center,
+    val inlineContent = remember(built.slots, effectiveSize, emoticonSizeSp, showImages, allImages, tokens, callbacks, context) {
+        if (built.slots.isEmpty()) {
+            emptyMap()
+        } else {
+            buildMap<String, InlineTextContent>(built.slots.size) {
+                for (slot in built.slots) {
+                    val emo = slot.emoticon
+                    val img = slot.inlineImage
+                    when {
+                        emo != null -> {
+                            val invert = tokens.isDark && EmoticonUtils.usesConfiguredWidth(emo.assetPath)
+                            val emoRequest = if (emo.assetPath.isNotBlank()) {
+                                ImageRequest.Builder(context)
+                                    .data("file:///android_asset/${emo.assetPath}")
+                                    .crossfade(false)
+                                    .build()
+                            } else {
+                                null
+                            }
+                            put(
+                                slot.id,
+                                InlineTextContent(
+                                    placeholder = Placeholder(
+                                        width = emoticonSizeSp,
+                                        height = emoticonSizeSp,
+                                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                    ),
                                 ) {
-                                    if (showImages) {
+                                    if (emoRequest != null) {
                                         AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(img.url)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = "行内图片",
-                                            contentScale = ContentScale.Crop,
+                                            model = emoRequest,
+                                            contentDescription = emo.code,
+                                            contentScale = ContentScale.Fit,
+                                            colorFilter = if (invert) DARK_EMOTICON_INVERT_FILTER else null,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     } else {
-                                        BasicText(
-                                            text = "图",
-                                            style = TextStyle(
-                                                color = tokens.chipTextColor,
-                                                fontSize = (effectiveSize * 0.75f).sp,
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                        )
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            BasicText(
+                                                text = "[${emo.code}]",
+                                                style = TextStyle(
+                                                    color = tokens.secondaryTextColor,
+                                                    fontSize = (effectiveSize * 0.75f).sp,
+                                                ),
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
+                        img != null -> {
+                            val boxWidth = if (showImages) (effectiveSize * 2.4f).sp else (effectiveSize * 2.2f).sp
+                            val boxHeight = if (showImages) (effectiveSize * 1.8f).sp else (effectiveSize * 1.3f).sp
+                            val targetList = if (allImages.contains(img.fullUrl)) allImages else listOf(img.fullUrl)
+                            val imgRequest = if (showImages) {
+                                ImageRequest.Builder(context)
+                                    .data(img.url)
+                                    .crossfade(false)
+                                    .build()
+                            } else {
+                                null
+                            }
+                            put(
+                                slot.id,
+                                InlineTextContent(
+                                    placeholder = Placeholder(
+                                        width = boxWidth,
+                                        height = boxHeight,
+                                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                    ),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(tokens.chipBackground)
+                                            .clickable { callbacks.onImageClick(img.fullUrl, targetList) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (imgRequest != null) {
+                                            AsyncImage(
+                                                model = imgRequest,
+                                                contentDescription = "行内图片",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            BasicText(
+                                                text = "图",
+                                                style = TextStyle(
+                                                    color = tokens.chipTextColor,
+                                                    fontSize = (effectiveSize * 0.75f).sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -3,6 +3,8 @@ package com.justwen.androidnga.ui.compose.classic
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.Drawable
 import android.os.Build
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,19 +41,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -63,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -74,9 +84,110 @@ import com.justwen.androidnga.ui.compose.miuix.findActivity
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 const val CLASSIC_LONG_PRESS_REPEAT_MS = 5_000L
 val ClassicToolbarHeight = ClassicDimens.toolbarHeight
+
+/**
+ * Zero-recomposition overlay controller for Classic `scroll|enterAlways|snap` toolbars.
+ *
+ * Scroll updates write directly to [offsetPx] inside [NestedScrollConnection.onPostScroll] without
+ * launching per-frame coroutines or resizing the underlying list; read [offsetPx] only inside
+ * placement (`Modifier.offset { IntOffset(0, state.offsetPx.roundToInt()) }`) so scrolling never
+ * triggers composition or list re-measurement.
+ */
+@Stable
+class ClassicCollapsibleTopBarState(
+    private val maxCollapsePx: Float,
+    private val scope: CoroutineScope,
+    private val enabledProvider: () -> Boolean,
+    private val canSnapCollapsed: () -> Boolean,
+    private val onScrollDelta: ((consumedY: Float, source: NestedScrollSource) -> Unit)? = null,
+) {
+    var offsetPx by mutableFloatStateOf(0f)
+        private set
+
+    private var snapJob: Job? = null
+
+    fun reset() {
+        snapJob?.cancel()
+        offsetPx = 0f
+    }
+
+    fun animateExpand() {
+        if (offsetPx == 0f) return
+        snapJob?.cancel()
+        snapJob = scope.launch {
+            animate(
+                initialValue = offsetPx,
+                targetValue = 0f,
+                animationSpec = tween(160),
+            ) { value, _ -> offsetPx = value }
+        }
+    }
+
+    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            onScrollDelta?.invoke(consumed.y, source)
+            if (!enabledProvider() || maxCollapsePx <= 0f) return Offset.Zero
+            val deltaY = consumed.y + if (available.y > 0f && offsetPx < 0f) available.y else 0f
+            if (deltaY != 0f) {
+                snapJob?.cancel()
+                offsetPx = (offsetPx + deltaY).coerceIn(-maxCollapsePx, 0f)
+            }
+            return Offset.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            if (enabledProvider() && maxCollapsePx > 0f) {
+                val current = offsetPx
+                if (current < 0f && current > -maxCollapsePx) {
+                    val target = if (!canSnapCollapsed() || current > -maxCollapsePx * 0.5f) {
+                        0f
+                    } else {
+                        -maxCollapsePx
+                    }
+                    snapJob?.cancel()
+                    animate(
+                        initialValue = current,
+                        targetValue = target,
+                        animationSpec = tween(160),
+                    ) { value, _ -> offsetPx = value }
+                }
+            }
+            return Velocity.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberClassicCollapsibleTopBarState(
+    maxCollapsePx: Float,
+    enabled: Boolean,
+    canSnapCollapsed: () -> Boolean = { true },
+    onScrollDelta: ((consumedY: Float, source: NestedScrollSource) -> Unit)? = null,
+): ClassicCollapsibleTopBarState {
+    val scope = rememberCoroutineScope()
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentCanSnap by rememberUpdatedState(canSnapCollapsed)
+    val currentOnScrollDelta by rememberUpdatedState(onScrollDelta)
+    return remember(maxCollapsePx, scope) {
+        ClassicCollapsibleTopBarState(
+            maxCollapsePx = maxCollapsePx,
+            scope = scope,
+            enabledProvider = { currentEnabled },
+            canSnapCollapsed = { currentCanSnap() },
+            onScrollDelta = { consumedY, source -> currentOnScrollDelta?.invoke(consumedY, source) },
+        )
+    }
+}
 
 /**
  * Rasterizes a menu [Drawable] with an opaque white tint so XML drawables tinted with

@@ -5,7 +5,6 @@ import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.ast.PostBlock
 import gov.anzong.androidnga.core.data.HtmlData
-import gov.anzong.androidnga.core.decode.ForumDecoder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -21,7 +20,7 @@ import sp.phone.param.ArticleListParam
 
 /**
  * Resolves missing parent post content for bare direct replies (`[b]Reply to [pid=...]...[/b]`
- * or empty `[quote][b]Reply to ...[/b][/quote]`) and attaches it for both Classic HTML and Miuix AST.
+ * or empty `[quote][b]Reply to ...[/b][/quote]`) and attaches it to the post AST.
  */
 object ReplyContextResolver {
 
@@ -51,11 +50,6 @@ object ReplyContextResolver {
     private val UNSAFE_AUTHOR_REGEX = Regex("\\[/?(?:quote|b|uid)(?:=|])|</?b>", RegexOption.IGNORE_CASE)
     private val BREAK_REGEX = Regex("<br[\\t\\n\\r\\f ]*/?>", RegexOption.IGNORE_CASE)
     private val EXISTING_QUOTE_REGEX = Regex("\\[/?quote]|<blockquote\\b|<div\\b[^>]*\\bclass\\s*=\\s*['\"][^'\"]*\\bquote\\b", RegexOption.IGNORE_CASE)
-    private val BODY_OPEN_REGEX = Regex("<body\\b[^>]*>", RegexOption.IGNORE_CASE)
-    private val BODY_CLOSE_REGEX = Regex("</body\\s*>", RegexOption.IGNORE_CASE)
-    private val DIV_TAG_REGEX = Regex("</?div\\b[^>]*>", RegexOption.IGNORE_CASE)
-    private val CLASS_ATTR_REGEX = Regex("\\bclass\\s*=\\s*(['\"])(.*?)\\1", RegexOption.IGNORE_CASE)
-    private const val MARKER = "data-nga-reply-context"
     private const val MAX_HEADER_CHARS = 8192
     private const val MAX_SOURCE_CHARS = 1024 * 1024
     private const val MAX_REMOTE_TARGETS_PER_PAGE = 8
@@ -192,52 +186,7 @@ object ReplyContextResolver {
         return resolved
     }
 
-    /** Injects parent HTML inside the decoded Classic reply quote card. */
-    fun attachToClassicHtml(
-        originalHtml: String,
-        parent: ResolvedParent,
-        isDark: Boolean,
-        showImages: Boolean,
-        ngaHost: String,
-        imageCollector: MutableList<String>? = null,
-    ): String {
-        if (MARKER in originalHtml) return originalHtml
-        val parentHtmlData = buildParentHtmlData(parent, isDark, showImages, ngaHost)
-        val parentImages = mutableListOf<String>()
-        val decodedParent = ForumDecoder.decode(parentHtmlData.rawData, parentHtmlData, parentImages).trim()
-        if (decodedParent.isEmpty()) return originalHtml
-        imageCollector?.addAll(parentImages)
-
-        val fragment = "<div class='reply-context-body' $MARKER='true'>$decodedParent</div>"
-        val bodyOpen = BODY_OPEN_REGEX.find(originalHtml) ?: return originalHtml
-        val bodyClose = BODY_CLOSE_REGEX.find(originalHtml, bodyOpen.range.last + 1) ?: return originalHtml
-        val limit = bodyClose.range.first
-        var cursor = skipHtmlSpacing(originalHtml, bodyOpen.range.last + 1, limit)
-
-        val firstTag = DIV_TAG_REGEX.matchAt(originalHtml, cursor)
-        if (firstTag != null && hasClass(firstTag.value, "title")) {
-            val titleClose = findClosingDiv(originalHtml, firstTag.range.last + 1, limit) ?: return originalHtml
-            cursor = skipHtmlSpacing(originalHtml, titleClose.range.last + 1, limit)
-        }
-        val quoteTag = DIV_TAG_REGEX.matchAt(originalHtml, cursor)
-        if (quoteTag != null && hasClass(quoteTag.value, "quote")) {
-            val quoteClose = findClosingDiv(originalHtml, quoteTag.range.last + 1, limit) ?: return originalHtml
-            val insertion = quoteClose.range.first
-            return originalHtml.substring(0, insertion) + fragment + originalHtml.substring(insertion)
-        }
-
-        val fallbackLabel = if (parent.target.pid == 0) "原帖" else "原回复"
-        val (header, after) = if (originalHtml.startsWith("<b>Reply to ", cursor)) {
-            val closeIdx = originalHtml.indexOf("</b>", cursor)
-            if (closeIdx < 0 || closeIdx >= limit) return originalHtml
-            originalHtml.substring(cursor, closeIdx + 4) to (closeIdx + 4)
-        } else {
-            "<span class='reply-context-source'>$fallbackLabel</span>" to cursor
-        }
-        return originalHtml.substring(0, cursor) + "<div class='quote'>$header$fragment</div>" + originalHtml.substring(after)
-    }
-
-    /** Injects parent AST blocks into the first empty Quote block (Miuix native AST). */
+    /** Injects parent AST blocks into the first empty Quote block (shared by Classic & Miuix). */
     fun attachToAstBlocks(
         blocks: List<PostBlock>,
         parent: ResolvedParent,
@@ -317,32 +266,5 @@ object ReplyContextResolver {
             cursor = br.range.last + 1
         }
         return cursor
-    }
-
-    private fun skipHtmlSpacing(html: String, start: Int, limit: Int): Int {
-        var cursor = start
-        while (cursor < limit) {
-            if (html[cursor].isWhitespace()) { cursor++; continue }
-            val br = BREAK_REGEX.matchAt(html, cursor) ?: break
-            if (br.range.last + 1 > limit) break
-            cursor = br.range.last + 1
-        }
-        return cursor
-    }
-
-    private fun hasClass(tag: String, name: String): Boolean {
-        val m = CLASS_ATTR_REGEX.find(tag) ?: return false
-        return m.groupValues[2].split(Regex("\\s+")).any { it.equals(name, ignoreCase = true) }
-    }
-
-    private fun findClosingDiv(html: String, start: Int, limit: Int): MatchResult? {
-        var depth = 1
-        var match = DIV_TAG_REGEX.find(html, start)
-        while (match != null && match.range.last < limit) {
-            if (match.value.startsWith("</")) depth-- else depth++
-            if (depth == 0) return match
-            match = match.next()
-        }
-        return null
     }
 }

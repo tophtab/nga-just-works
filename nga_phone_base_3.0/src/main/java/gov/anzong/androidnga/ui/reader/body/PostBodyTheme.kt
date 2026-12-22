@@ -1,12 +1,12 @@
 package gov.anzong.androidnga.ui.reader.body
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.core.ast.AttachmentItem
 import gov.anzong.androidnga.core.ast.LinkKind
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -94,27 +94,29 @@ fun rememberClassicPostBodyTokens(
     emoticonSizeDp: Int = 60,
     avatarSizePx: Int = 100,
 ): PostBodyTokens {
-    val scheme = MaterialTheme.colorScheme
-    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
+    val colors = LocalClassicColors.current
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, colors) {
+        val bodyText = if (isDark) colors.textPrimary else colors.webText
+        val classicBorder = Color(0xFF888888)
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
-            textColor = scheme.onSurface,
-            secondaryTextColor = scheme.onSurfaceVariant,
-            linkColor = scheme.primary,
-            quoteBackground = scheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.72f else 0.85f),
-            quoteBorderColor = scheme.primary.copy(alpha = 0.65f),
-            collapseBackground = scheme.surfaceContainerLow,
-            collapseBorderColor = scheme.outlineVariant,
-            codeBackground = scheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.85f else 0.9f),
-            codeTextColor = scheme.onSurface,
-            tableHeaderBackground = scheme.surfaceContainerHigh,
-            tableBorderColor = scheme.outlineVariant,
-            dividerColor = scheme.outlineVariant.copy(alpha = 0.7f),
-            chipBackground = scheme.secondaryContainer,
-            chipTextColor = scheme.onSecondaryContainer,
-            accentColor = scheme.primary,
-            errorColor = scheme.error,
-            cornerRadiusDp = 12f,
+            textColor = bodyText,
+            secondaryTextColor = colors.textSecondary,
+            linkColor = if (isDark) colors.titleBlue else colors.link,
+            quoteBackground = if (isDark) Color(0xFF1F2021) else colors.quoteBackground,
+            quoteBorderColor = classicBorder,
+            collapseBackground = if (isDark) Color(0xFF181B1E) else colors.rowPrimary,
+            collapseBorderColor = classicBorder,
+            codeBackground = if (isDark) Color(0xFF1F2021) else colors.quoteBackground,
+            codeTextColor = bodyText,
+            tableHeaderBackground = if (isDark) Color(0xFF1F2021) else colors.rowAlternate,
+            tableBorderColor = if (isDark) Color(0xFF666666) else Color(0xFFAAAAAA),
+            dividerColor = colors.divider,
+            chipBackground = if (isDark) Color(0xFF2B3035) else colors.rowAlternate,
+            chipTextColor = colors.textPrimary,
+            accentColor = colors.accent,
+            errorColor = colors.error,
+            cornerRadiusDp = 2f,
             blockSpacingDp = 8f,
             isDark = isDark,
             isMiuix = false,
