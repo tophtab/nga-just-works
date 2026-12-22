@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
@@ -109,6 +110,32 @@ data class BuiltInlineContent(
 internal fun cssPxToSp(px: Float, fontScale: Float = 1f): TextUnit =
     (px / fontScale.coerceAtLeast(0.1f)).sp
 
+internal fun List<PostInline>.hasOversizedText(): Boolean = any { node ->
+    when (node) {
+        is PostInline.Styled -> (node.style.sizePercent ?: 100) > 100 || node.children.hasOversizedText()
+        is PostInline.Link -> node.label.hasOversizedText()
+        else -> false
+    }
+}
+
+/**
+ * Classic uses natural font metrics (`TextUnit.Unspecified`) matching 6.5.1 CSS `line-height: normal`.
+ * Paragraphs with inline media (emoticons/avatars) or oversized spans also omit fixed `lineHeight`,
+ * otherwise Compose's `LineHeightStyleSpan` clamps the line box below `PlaceholderSpan` height and
+ * causes emoticons or large spans to collide with adjacent text lines.
+ */
+internal fun resolvePostTextLineHeight(
+    tokens: PostBodyTokens,
+    effectiveSizePx: Float,
+    fontScale: Float,
+    hasInlineMedia: Boolean,
+    hasOversizedText: Boolean,
+): TextUnit = if (tokens.isClassic || hasInlineMedia || hasOversizedText) {
+    TextUnit.Unspecified
+} else {
+    cssPxToSp(effectiveSizePx * tokens.lineHeightMultiplier, fontScale)
+}
+
 fun buildPostInlineContent(
     inlines: List<PostInline>,
     tokens: PostBodyTokens,
@@ -151,7 +178,6 @@ private fun AnnotatedString.Builder.appendInlines(
                 val linkStyle = TextLinkStyles(
                     style = SpanStyle(
                         color = tokens.linkColor,
-                        fontWeight = if (tokens.isClassic) FontWeight.Bold else null,
                         textDecoration = TextDecoration.Underline,
                     ),
                 )
@@ -222,7 +248,7 @@ internal fun InlineStyle.toSpanStyle(tokens: PostBodyTokens, fontScale: Float = 
         else -> TextDecoration.combine(decorations)
     }
 
-    val resolvedColor = PostColorResolver.resolveNgaColor(color, tokens.isDark)
+    val resolvedColor = PostColorResolver.resolveNgaColor(color, tokens.isDark, adjustContrast = !tokens.isClassic)
         ?: if (deleted) tokens.secondaryTextColor else Color.Unspecified
 
     val baseSize = sizePercent?.let { tokens.fontSizeSp * (it.coerceIn(50, 220) / 100f) }
@@ -238,7 +264,7 @@ internal fun InlineStyle.toSpanStyle(tokens: PostBodyTokens, fontScale: Float = 
     val fontFamily = when (font?.trim()?.lowercase()) {
         "monospace", "courier", "courier new", "consolas", "code" -> FontFamily.Monospace
         "serif", "simsun", "georgia", "times" -> FontFamily.Serif
-        "sans-serif", "arial", "helvetica", "simhei" -> FontFamily.SansSerif
+        "sans-serif", "arial", "helvetica", "simhei" -> tokens.bodyFontFamily ?: FontFamily.SansSerif
         else -> null
     }
 
@@ -310,7 +336,7 @@ fun PostInlineText(
                                     placeholder = Placeholder(
                                         width = emoWidthSp,
                                         height = emoHeightSp,
-                                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                        placeholderVerticalAlign = PlaceholderVerticalAlign.AboveBaseline,
                                     ),
                                 ) {
                                     if (emoRequest != null) {
@@ -331,6 +357,7 @@ fun PostInlineText(
                                                 style = TextStyle(
                                                     color = tokens.secondaryTextColor,
                                                     fontSize = cssPxToSp(effectiveSize * 0.75f, fontScale),
+                                                    fontFamily = tokens.bodyFontFamily,
                                                 ),
                                             )
                                         }
@@ -356,7 +383,7 @@ fun PostInlineText(
                                     placeholder = Placeholder(
                                         width = boxWidth,
                                         height = boxHeight,
-                                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                        placeholderVerticalAlign = PlaceholderVerticalAlign.AboveBaseline,
                                     ),
                                 ) {
                                     Box(
@@ -381,6 +408,7 @@ fun PostInlineText(
                                                     color = tokens.chipTextColor,
                                                     fontSize = cssPxToSp(effectiveSize * 0.75f, fontScale),
                                                     fontWeight = FontWeight.Normal,
+                                                    fontFamily = tokens.bodyFontFamily,
                                                 ),
                                             )
                                         }
@@ -394,17 +422,34 @@ fun PostInlineText(
         }
     }
 
+    val hasOversizedText = remember(inlines) { inlines.hasOversizedText() }
+    val resolvedLineHeight = resolvePostTextLineHeight(
+        tokens = tokens,
+        effectiveSizePx = effectiveSize,
+        fontScale = fontScale,
+        hasInlineMedia = inlineContent.isNotEmpty(),
+        hasOversizedText = hasOversizedText,
+    )
+
     BasicText(
         text = built.annotatedString,
         modifier = modifier,
         style = TextStyle(
             color = colorOverride ?: tokens.textColor,
             fontSize = cssPxToSp(effectiveSize, fontScale),
-            lineHeight = cssPxToSp(effectiveSize * tokens.lineHeightMultiplier, fontScale),
+            lineHeight = resolvedLineHeight,
             fontWeight = fontWeightOverride ?: FontWeight.Normal,
+            fontFamily = tokens.bodyFontFamily,
             textAlign = textAlign,
+            lineBreak = if (tokens.isClassic) CLASSIC_LINE_BREAK else LineBreak.Unspecified,
         ),
         inlineContent = inlineContent,
         maxLines = maxLines,
     )
 }
+
+private val CLASSIC_LINE_BREAK = LineBreak(
+    strategy = LineBreak.Strategy.Simple,
+    strictness = LineBreak.Strictness.Loose,
+    wordBreak = LineBreak.WordBreak.Default,
+)
