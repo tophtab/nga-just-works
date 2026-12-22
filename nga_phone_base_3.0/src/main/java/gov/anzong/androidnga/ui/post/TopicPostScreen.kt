@@ -7,12 +7,9 @@ import androidx.annotation.DrawableRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,7 +31,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -45,22 +41,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +77,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -117,8 +105,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
-import androidx.compose.ui.state.ToggleableState
-import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -144,7 +130,6 @@ fun TopicPostScreen(
     onSelectCategory: (String) -> Unit,
     onRetryCategories: () -> Unit,
     onToggleAnonymous: (Boolean) -> Unit,
-    onToggleWysiwyg: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
     onOpenAccountPicker: () -> Unit = {},
@@ -181,7 +166,6 @@ fun TopicPostScreen(
                 onSelectCategory = onSelectCategory,
                 onRetryCategories = onRetryCategories,
                 onToggleAnonymous = onToggleAnonymous,
-                onToggleWysiwyg = onToggleWysiwyg,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
                 onOpenAccountPicker = onOpenAccountPicker,
@@ -207,7 +191,6 @@ fun TopicPostScreen(
                 onSelectCategory = onSelectCategory,
                 onRetryCategories = onRetryCategories,
                 onToggleAnonymous = onToggleAnonymous,
-                onToggleWysiwyg = onToggleWysiwyg,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
                 onOpenAccountPicker = onOpenAccountPicker,
@@ -455,7 +438,6 @@ private fun MiuixTopicPostScreen(
     onSelectCategory: (String) -> Unit,
     onRetryCategories: () -> Unit,
     onToggleAnonymous: (Boolean) -> Unit,
-    onToggleWysiwyg: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
     onOpenAccountPicker: () -> Unit,
@@ -625,7 +607,7 @@ private fun MiuixTopicPostScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(scheme.surfaceContainer)
                         .padding(14.dp),
@@ -658,28 +640,6 @@ private fun MiuixTopicPostScreen(
                     )
                 }
 
-                // Equal-width Miuix Checkbox row (可视化 + 匿名) matching 6.5.1 MiuixPostEditorOptions
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MiuixCheckboxCell(
-                        label = stringResource(R.string.miuix_post_editor_visual),
-                        checked = state.isWysiwyg,
-                        onCheckedChange = onToggleWysiwyg,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MiuixCheckboxCell(
-                        label = stringResource(R.string.anony),
-                        checked = state.isAnonymous,
-                        onCheckedChange = onToggleAnonymous,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
                 if (state.attachments.isNotEmpty()) {
                     MiuixAttachmentStrip(
                         attachments = state.attachments,
@@ -687,7 +647,7 @@ private fun MiuixTopicPostScreen(
                     )
                 }
 
-                // 4-equal-column icon-only bottom toolbar: 分类, 格式, 附件 (direct picker), 表情
+                // 5-equal-column icon-only bottom toolbar: 分类, 格式, 匿名, 附件 (direct picker), 表情
                 val toggleOrRestoreIme: (PostEditorPanel) -> Unit = { panel ->
                     if (state.activePanel == panel) {
                         closePanelForIme()
@@ -719,6 +679,14 @@ private fun MiuixTopicPostScreen(
                         selected = state.activePanel == PostEditorPanel.Format,
                         modifier = Modifier.weight(1f),
                         onClick = { toggleOrRestoreIme(PostEditorPanel.Format) },
+                    )
+                    MiuixToolbarIconButton(
+                        iconRes = if (state.isAnonymous) R.drawable.ic_anonymous_filled else R.drawable.ic_anonymous_outline,
+                        contentDescription = stringResource(R.string.anony),
+                        selected = state.isAnonymous,
+                        isToggle = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onToggleAnonymous(!state.isAnonymous) },
                     )
                     MiuixToolbarIconButton(
                         iconRes = R.drawable.ic_miuix_image,
@@ -781,68 +749,48 @@ private fun MiuixTopicPostScreen(
 }
 
 @Composable
-private fun MiuixCheckboxCell(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MiuixTheme.colorScheme
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MiuixCheckbox(
-            state = if (checked) ToggleableState.On else ToggleableState.Off,
-            onClick = null,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            style = MiuixTheme.textStyles.body2,
-            color = scheme.onSurface,
-        )
-    }
-}
-
-@Composable
 private fun MiuixToolbarIconButton(
     @DrawableRes iconRes: Int,
     contentDescription: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    isToggle: Boolean = false,
     badgeCount: Int = 0,
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val clickModifier = if (isToggle) {
+        Modifier.toggleable(value = selected, role = Role.Switch, onValueChange = { onClick() })
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
     Box(
         modifier = modifier
             .height(48.dp)
-            .clickable(onClick = onClick),
+            .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = if (selected) scheme.primary else scheme.onSurfaceVariantSummary,
-            modifier = Modifier.size(22.dp),
-        )
-        if (badgeCount > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 18.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            ) {
-                Text(badgeCount.toString(), color = scheme.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Box(
+            modifier = Modifier.size(width = 48.dp, height = 34.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = if (selected) scheme.primary else scheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(22.dp),
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 1.dp, end = 4.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Text(badgeCount.toString(), color = scheme.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -904,7 +852,6 @@ private fun ClassicTopicPostScreen(
     onSelectCategory: (String) -> Unit,
     onRetryCategories: () -> Unit,
     onToggleAnonymous: (Boolean) -> Unit,
-    onToggleWysiwyg: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
     onOpenAccountPicker: () -> Unit,
@@ -1230,11 +1177,11 @@ private fun ClassicTopicPostScreen(
                     }
                 }
 
-                // Unified two-row bottom bar: options (可视化 + 匿名) + 4-column icon toolbar share bottomBarBg.
+                // 5-equal-column icon-only bottom toolbar: 分类, 格式, 匿名, 附件, 表情
                 if (!expressive && colors.isDark) {
                     ClassicDivider(color = colors.divider)
                 }
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(bottomBarBg)
@@ -1244,98 +1191,53 @@ private fun ClassicTopicPostScreen(
                             } else {
                                 Modifier
                             },
-                        ),
+                        )
+                        .height(if (expressive) 52.dp else ClassicDimens.touchTargetSize),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (expressive) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExpressiveEditorOptionToggle(
-                                label = stringResource(R.string.miuix_post_editor_visual),
-                                checked = state.isWysiwyg,
-                                onCheckedChange = onToggleWysiwyg,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ExpressiveEditorOptionToggle(
-                                label = stringResource(R.string.anony),
-                                checked = state.isAnonymous,
-                                onCheckedChange = onToggleAnonymous,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = ClassicDimens.spaceSM),
-                            horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceSM),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ClassicEditorOptionCheckbox(
-                                label = stringResource(R.string.miuix_post_editor_visual),
-                                checked = state.isWysiwyg,
-                                onCheckedChange = onToggleWysiwyg,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ClassicEditorOptionCheckbox(
-                                label = stringResource(R.string.anony),
-                                checked = state.isAnonymous,
-                                onCheckedChange = onToggleAnonymous,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = Color.White.copy(alpha = 0.12f),
-                        )
-                    }
-
-                    // 4-equal-column icon-only bottom toolbar: 分类, 格式, 附件, 表情
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (expressive) 52.dp else ClassicDimens.touchTargetSize),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ClassicBottomBarIconButton(
-                            iconRes = R.drawable.ic_subtitles_24dp,
-                            contentDescription = "主题分类",
-                            selected = state.activePanel == PostEditorPanel.Category,
-                            expressive = expressive,
-                            modifier = Modifier.weight(1f),
-                            onClick = { toggleOrRestoreIme(PostEditorPanel.Category) },
-                        )
-                        ClassicBottomBarIconButton(
-                            iconRes = R.drawable.btn_ic_text_fields,
-                            contentDescription = "文字格式",
-                            selected = state.activePanel == PostEditorPanel.Format,
-                            expressive = expressive,
-                            modifier = Modifier.weight(1f),
-                            onClick = { toggleOrRestoreIme(PostEditorPanel.Format) },
-                        )
-                        ClassicBottomBarIconButton(
-                            iconRes = R.drawable.ic_image_24dp,
-                            contentDescription = "附件",
-                            selected = false,
-                            expressive = expressive,
-                            enabled = !state.isUploading,
-                            badgeCount = state.attachments.size,
-                            modifier = Modifier.weight(1f),
-                            onClick = onPickImage,
-                        )
-                        ClassicBottomBarIconButton(
-                            iconRes = R.drawable.btn_ic_insert_emoticon,
-                            contentDescription = "表情",
-                            selected = state.activePanel == PostEditorPanel.Emoticon,
-                            expressive = expressive,
-                            modifier = Modifier.weight(1f),
-                            onClick = { toggleOrRestoreIme(PostEditorPanel.Emoticon) },
-                        )
-                    }
+                    ClassicBottomBarIconButton(
+                        iconRes = R.drawable.ic_subtitles_24dp,
+                        contentDescription = "主题分类",
+                        selected = state.activePanel == PostEditorPanel.Category,
+                        expressive = expressive,
+                        modifier = Modifier.weight(1f),
+                        onClick = { toggleOrRestoreIme(PostEditorPanel.Category) },
+                    )
+                    ClassicBottomBarIconButton(
+                        iconRes = R.drawable.btn_ic_text_fields,
+                        contentDescription = "文字格式",
+                        selected = state.activePanel == PostEditorPanel.Format,
+                        expressive = expressive,
+                        modifier = Modifier.weight(1f),
+                        onClick = { toggleOrRestoreIme(PostEditorPanel.Format) },
+                    )
+                    ClassicBottomBarIconButton(
+                        iconRes = if (state.isAnonymous) R.drawable.ic_anonymous_filled else R.drawable.ic_anonymous_outline,
+                        contentDescription = stringResource(R.string.anony),
+                        selected = state.isAnonymous,
+                        expressive = expressive,
+                        isToggle = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onToggleAnonymous(!state.isAnonymous) },
+                    )
+                    ClassicBottomBarIconButton(
+                        iconRes = R.drawable.ic_image_24dp,
+                        contentDescription = "附件",
+                        selected = false,
+                        expressive = expressive,
+                        enabled = !state.isUploading,
+                        badgeCount = state.attachments.size,
+                        modifier = Modifier.weight(1f),
+                        onClick = onPickImage,
+                    )
+                    ClassicBottomBarIconButton(
+                        iconRes = R.drawable.btn_ic_insert_emoticon,
+                        contentDescription = "表情",
+                        selected = state.activePanel == PostEditorPanel.Emoticon,
+                        expressive = expressive,
+                        modifier = Modifier.weight(1f),
+                        onClick = { toggleOrRestoreIme(PostEditorPanel.Emoticon) },
+                    )
                 }
 
                 if (state.activePanel != PostEditorPanel.None) {
@@ -1379,135 +1281,6 @@ private fun ClassicTopicPostScreen(
 }
 
 @Composable
-private fun ClassicEditorOptionCheckbox(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalClassicColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val checkboxColors = CheckboxDefaults.colors(
-        checkedColor = if (colors.isDark) colors.accent else Color.White,
-        uncheckedColor = colors.toolbarText.copy(alpha = 0.75f),
-        checkmarkColor = if (colors.isDark) Color.White else colors.primary,
-        disabledCheckedColor = colors.toolbarText.copy(alpha = 0.38f),
-        disabledUncheckedColor = colors.toolbarText.copy(alpha = 0.38f),
-    )
-    Row(
-        modifier = modifier
-            .clip(ClassicShapes.chip)
-            .heightIn(min = 44.dp)
-            .toggleable(
-                value = checked,
-                interactionSource = interactionSource,
-                indication = ripple(color = colors.toolbarText),
-                role = Role.Checkbox,
-                onValueChange = onCheckedChange,
-            )
-            .padding(horizontal = ClassicDimens.spaceSM, vertical = ClassicDimens.spaceXS),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = null,
-                modifier = Modifier
-                    .size(ClassicDimens.spaceXXL)
-                    .clearAndSetSemantics { },
-                colors = checkboxColors,
-            )
-        }
-        Spacer(Modifier.width(ClassicDimens.spaceSM))
-        Text(
-            text = label,
-            color = colors.toolbarText,
-            style = ClassicTextStyles.subtitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun ExpressiveEditorOptionToggle(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalClassicColors.current
-    val scheme = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    // Material 3 Expressive Filled Toggle Button (Small, 40dp) seated on surfaceContainerHigh:
-    // Unselected = full pill (20dp) + contrasting surface (surfaceContainerLowest light / surfaceContainerHighest dark);
-    // Selected = rounded square (12dp) + primary / onPrimary + check icon; Pressed = 8dp.
-    val cornerRadius by animateDpAsState(
-        targetValue = when {
-            pressed -> 8.dp
-            checked -> 12.dp
-            else -> 20.dp
-        },
-        animationSpec = ExpressiveMotion.spatialSpring(),
-        label = "expressiveOptionCorner",
-    )
-    val unselectedContainerColor = if (colors.isDark) {
-        scheme.surfaceContainerHighest
-    } else {
-        scheme.surfaceContainerLowest
-    }
-    val containerColor by animateColorAsState(
-        targetValue = if (checked) scheme.primary else unselectedContainerColor,
-        animationSpec = ExpressiveMotion.effectsSpring(),
-        label = "expressiveOptionContainer",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (checked) scheme.onPrimary else scheme.onSurfaceVariant,
-        animationSpec = ExpressiveMotion.effectsSpring(),
-        label = "expressiveOptionContent",
-    )
-    val shape = RoundedCornerShape(cornerRadius)
-    Box(
-        modifier = modifier
-            .height(40.dp)
-            .clip(shape)
-            .background(containerColor)
-            .toggleable(
-                value = checked,
-                interactionSource = interactionSource,
-                indication = ripple(),
-                role = Role.Checkbox,
-                onValueChange = onCheckedChange,
-            )
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (checked) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Text(
-                text = label,
-                color = contentColor,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ClassicBottomBarIconButton(
     @DrawableRes iconRes: Int,
     contentDescription: String,
@@ -1515,6 +1288,7 @@ private fun ClassicBottomBarIconButton(
     expressive: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    isToggle: Boolean = false,
     badgeCount: Int = 0,
     onClick: () -> Unit,
 ) {
@@ -1523,6 +1297,9 @@ private fun ClassicBottomBarIconButton(
     val indicatorColor by animateColorAsState(
         targetValue = when {
             !selected -> Color.Transparent
+            isToggle && expressive -> scheme.primary
+            isToggle && colors.isDark -> colors.accent
+            isToggle -> Color.White
             expressive -> scheme.secondaryContainer
             else -> Color.White.copy(alpha = 0.18f)
         },
@@ -1530,6 +1307,9 @@ private fun ClassicBottomBarIconButton(
         label = "editorBarIndicator",
     )
     val iconTint = when {
+        isToggle && selected && expressive -> scheme.onPrimary
+        isToggle && selected && colors.isDark -> Color.White
+        isToggle && selected -> colors.primary
         expressive && selected -> scheme.onSecondaryContainer
         expressive -> scheme.onSurfaceVariant
         else -> Color.White
@@ -1545,11 +1325,16 @@ private fun ClassicBottomBarIconButton(
         else -> colors.primary
     }
     val indicatorShape = if (expressive) ExpressiveShapes.pill else ClassicShapes.chip
-    val indicatorWidth = if (expressive) 56.dp else 48.dp
+    val indicatorWidth = if (expressive) 52.dp else 44.dp
+    val clickModifier = if (isToggle) {
+        Modifier.toggleable(value = selected, enabled = enabled, role = Role.Switch, onValueChange = { onClick() })
+    } else {
+        Modifier.clickable(enabled = enabled, onClick = onClick)
+    }
     Box(
         modifier = modifier
             .height(if (expressive) 52.dp else ClassicDimens.touchTargetSize)
-            .clickable(enabled = enabled, onClick = onClick),
+            .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(

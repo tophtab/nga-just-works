@@ -1,26 +1,32 @@
 package gov.anzong.androidnga.activity
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.view.WindowCompat
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
-import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
-import com.justwen.androidnga.ui.compose.classic.ClassicTheme
-import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
-import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.post.PostAccountChoiceSession
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -39,12 +45,11 @@ class PostActivity : BaseActivity() {
 
     private lateinit var viewModel: TopicPostViewModel
 
-    private var initialTitle: String = ""
-    private var initialBody: String = ""
-    private var showDiscardDialog by mutableStateOf(false)
     private var closePanelRestoreImeTick by mutableStateOf(0)
     private var accountChoiceSession: PostAccountChoiceSession? = null
     private var accountSnapshot: List<PostAccountItem> = emptyList()
+    private var preImeBackInvokedCallback: OnBackInvokedCallback? = null
+    private var preImeBackCallbackRegistered: Boolean = false
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -54,9 +59,12 @@ class PostActivity : BaseActivity() {
         }
     }
 
-    private val backCallback = object : OnBackPressedCallback(true) {
+    private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            handleBackNavigation()
+            if (viewModel.uiState.value.activePanel != PostEditorPanel.None) {
+                viewModel.closePanel()
+                closePanelRestoreImeTick++
+            }
         }
     }
 
@@ -76,119 +84,162 @@ class PostActivity : BaseActivity() {
         setTitle(getTitleResId(action))
         viewModel = ViewModelProvider(this)[TopicPostViewModel::class.java]
 
-        initialTitle = param.postSubject.orEmpty()
-        initialBody = param.postContent.orEmpty()
         val (accounts, selectedAccountIndex) = loadAccounts()
         accountSnapshot = accounts
         viewModel.initialize(
             param = param,
-            initialTitle = initialTitle,
-            initialBody = initialBody,
+            initialTitle = param.postSubject.orEmpty(),
+            initialBody = param.postContent.orEmpty(),
             accounts = accounts,
             selectedAccountIndex = selectedAccountIndex,
             isMiuixStyle = isMiuixPage(),
         )
 
         onBackPressedDispatcher.addCallback(this, backCallback)
-        observeEvents()
+        observeStateAndEvents()
 
-        setContent {
-            val uiState by viewModel.uiState.collectAsState()
-            TopicPostScreen(
-                state = uiState,
-                restoreImeTick = closePanelRestoreImeTick,
-                onBack = ::handleBackNavigation,
-                onSubmit = { viewModel.submitPost() },
-                onTitleChange = viewModel::updateTitle,
-                onBodyChange = viewModel::updateBody,
-                onTransformBody = viewModel::transformBody,
-                onInsertSnippet = viewModel::insertSnippet,
-                onSelectCategory = viewModel::prependTitle,
-                onRetryCategories = { viewModel.loadCategories(force = true) },
-                onToggleAnonymous = { enabled ->
-                    if (enabled) ToastUtils.info(ANONYMOUS_WARNING_TEXT)
-                    viewModel.setAnonymous(enabled)
-                },
-                onToggleWysiwyg = viewModel::setWysiwyg,
-                onTogglePanel = viewModel::togglePanel,
-                onClosePanel = viewModel::closePanel,
-                onOpenAccountPicker = ::prepareAccountPicker,
-                onSelectAccount = ::selectAccount,
-                onPickImage = { pickImageLauncher.launch(IMAGE_MIME_TYPE) },
-                onInsertAttachment = { attachment ->
-                    viewModel.insertSnippet(TopicPostViewModel.formatImageTag(attachment.url))
-                },
-            )
-            DiscardDraftDialog(
-                show = showDiscardDialog,
-                isMiuixStyle = uiState.isMiuixStyle,
-                onDismiss = { showDiscardDialog = false },
-                onConfirmDiscard = {
-                    showDiscardDialog = false
-                    finishWithBackNavigation()
-                },
+        val composeView = ComposeView(this).apply {
+            setContent {
+                val uiState by viewModel.uiState.collectAsState()
+                TopicPostScreen(
+                    state = uiState,
+                    restoreImeTick = closePanelRestoreImeTick,
+                    onBack = ::exitPost,
+                    onSubmit = { viewModel.submitPost() },
+                    onTitleChange = viewModel::updateTitle,
+                    onBodyChange = viewModel::updateBody,
+                    onTransformBody = viewModel::transformBody,
+                    onInsertSnippet = viewModel::insertSnippet,
+                    onSelectCategory = viewModel::prependTitle,
+                    onRetryCategories = { viewModel.loadCategories(force = true) },
+                    onToggleAnonymous = { enabled ->
+                        if (enabled) ToastUtils.info(ANONYMOUS_WARNING_TEXT)
+                        viewModel.setAnonymous(enabled)
+                    },
+                    onTogglePanel = viewModel::togglePanel,
+                    onClosePanel = viewModel::closePanel,
+                    onOpenAccountPicker = ::prepareAccountPicker,
+                    onSelectAccount = ::selectAccount,
+                    onPickImage = { pickImageLauncher.launch(IMAGE_MIME_TYPE) },
+                    onInsertAttachment = { attachment ->
+                        viewModel.insertSnippet(TopicPostViewModel.formatImageTag(attachment.url))
+                    },
+                )
+            }
+        }
+        val rootContainer = PreImeBackContainer(
+            context = this,
+            onImeVisibilityChanged = ::updatePreImeBackRegistration,
+            onPreImeBack = { onBackPressedDispatcher.onBackPressed() },
+        ).apply {
+            addView(
+                composeView,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
             )
         }
+        setContentView(rootContainer)
     }
 
     override fun isMiuixPage(): Boolean = isMiuixStyle
 
-    private fun observeEvents() {
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            val imeVisible = ViewCompat.getRootWindowInsets(window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            updatePreImeBackRegistration(imeVisible)
+        }
+    }
+
+    override fun finish() {
+        unregisterPreImeBackCallback()
+        hideSoftKeyboard()
+        super.finish()
+    }
+
+    override fun onDestroy() {
+        unregisterPreImeBackCallback()
+        super.onDestroy()
+    }
+
+    private fun exitPost() {
+        finish()
+        if (isMiuixStyle) MiuixTransitions.applyClose(this)
+    }
+
+    private fun hideSoftKeyboard() {
+        val target = currentFocus ?: window?.decorView ?: return
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        target.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
+        window?.let { WindowCompat.getInsetsController(it, it.decorView).hide(WindowInsetsCompat.Type.ime()) }
+    }
+
+    private fun updatePreImeBackRegistration(imeVisible: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (isDestroyed || isFinishing) {
+            unregisterPreImeBackCallback()
+            return
+        }
+        if (imeVisible) {
+            if (!preImeBackCallbackRegistered) {
+                val callback = preImeBackInvokedCallback
+                    ?: OnBackInvokedCallback { onBackPressedDispatcher.onBackPressed() }
+                        .also { preImeBackInvokedCallback = it }
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                    callback,
+                )
+                preImeBackCallbackRegistered = true
+            }
+        } else {
+            unregisterPreImeBackCallback()
+        }
+    }
+
+    private fun unregisterPreImeBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !preImeBackCallbackRegistered) return
+        preImeBackInvokedCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        preImeBackCallbackRegistered = false
+    }
+
+    private fun observeStateAndEvents() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.events.collect { event ->
-                    when (event) {
-                        is TopicPostEvent.PostSucceeded -> {
-                            if (event.message.isNotBlank()) ToastUtils.success(event.message)
-                            val replyTid = event.replyRefreshTid
-                            if (replyTid != null && replyTid > 0) {
-                                setResult(
-                                    Activity.RESULT_OK,
-                                    Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID, replyTid),
-                                )
-                            } else {
-                                setResult(Activity.RESULT_OK)
+                launch {
+                    viewModel.uiState.collect { state ->
+                        backCallback.isEnabled = state.activePanel != PostEditorPanel.None
+                    }
+                }
+                launch {
+                    viewModel.events.collect { event ->
+                        when (event) {
+                            is TopicPostEvent.PostSucceeded -> {
+                                if (event.message.isNotBlank()) ToastUtils.success(event.message)
+                                val replyTid = event.replyRefreshTid
+                                if (replyTid != null && replyTid > 0) {
+                                    setResult(
+                                        Activity.RESULT_OK,
+                                        Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID, replyTid),
+                                    )
+                                } else {
+                                    setResult(Activity.RESULT_OK)
+                                }
+                                finish()
                             }
-                            finish()
-                        }
 
-                        is TopicPostEvent.ShowMessage -> {
-                            if (event.isError) ToastUtils.error(event.message) else ToastUtils.info(event.message)
-                        }
+                            is TopicPostEvent.ShowMessage -> {
+                                if (event.isError) ToastUtils.error(event.message) else ToastUtils.info(event.message)
+                            }
 
-                        is TopicPostEvent.UploadFailed -> ToastUtils.error(event.message)
+                            is TopicPostEvent.UploadFailed -> ToastUtils.error(event.message)
+                        }
                     }
                 }
             }
         }
-    }
-
-    private fun handleBackNavigation() {
-        if (showDiscardDialog) {
-            showDiscardDialog = false
-            return
-        }
-        val state = viewModel.uiState.value
-        if (state.activePanel != PostEditorPanel.None) {
-            viewModel.closePanel()
-            closePanelRestoreImeTick++
-            return
-        }
-        if (hasUnsavedChanges()) {
-            showDiscardDialog = true
-            return
-        }
-        finishWithBackNavigation()
-    }
-
-    private fun hasUnsavedChanges(): Boolean {
-        val state = viewModel.uiState.value
-        return state.title != initialTitle || state.body.text != initialBody
-    }
-
-    private fun finishWithBackNavigation() {
-        backCallback.isEnabled = false
-        onBackPressedDispatcher.onBackPressed()
     }
 
     private fun prepareAccountPicker() {
@@ -265,40 +316,38 @@ class PostActivity : BaseActivity() {
     }
 }
 
-@Composable
-private fun DiscardDraftDialog(
-    show: Boolean,
-    isMiuixStyle: Boolean,
-    onDismiss: () -> Unit,
-    onConfirmDiscard: () -> Unit,
-) {
-    if (isMiuixStyle) {
-        NgaMiuixTheme {
-            MiuixConfirmationDialog(
-                show = show,
-                title = "放弃编辑？",
-                message = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？",
-                confirmText = "放弃",
-                cancelText = "继续编辑",
-                onConfirm = onConfirmDiscard,
-                onNegative = onDismiss,
-                onCancel = onDismiss,
-            )
+private class PreImeBackContainer(
+    context: Context,
+    private val onImeVisibilityChanged: (Boolean) -> Unit,
+    private val onPreImeBack: () -> Unit,
+) : FrameLayout(context) {
+
+    private var imeVisible: Boolean = false
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val visible = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+            .isVisible(WindowInsetsCompat.Type.ime())
+        if (visible != imeVisible) {
+            imeVisible = visible
+            onImeVisibilityChanged(visible)
         }
-    } else if (show) {
-        ClassicTheme {
-            ClassicAlertDialog(
-                onDismissRequest = onDismiss,
-                title = "放弃编辑？",
-                confirmText = "放弃",
-                onConfirm = onConfirmDiscard,
-                dismissText = "继续编辑",
-                onDismiss = onDismiss,
-            ) {
-                ClassicDialogBodyText(
-                    text = "当前内容尚未发送，确定要退出并放弃已输入的内容吗？",
-                )
+        return super.onApplyWindowInsets(insets)
+    }
+
+    override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && isImeCurrentlyVisible()) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) keyDispatcherState?.startTracking(event, this)
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && event.isTracking) {
+                onPreImeBack()
+                return true
             }
         }
+        return super.dispatchKeyEventPreIme(event)
     }
+
+    private fun isImeCurrentlyVisible(): Boolean =
+        imeVisible || ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
 }

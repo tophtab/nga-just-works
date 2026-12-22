@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import com.justwen.androidnga.ui.compose.widget.TextSelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -351,7 +351,7 @@ private fun ClassicAiSummaryContent(
             if (!result?.answer.isNullOrEmpty()) {
                 val answer = result?.answer.orEmpty()
                 if (state.canCopy) {
-                    SelectionContainer {
+                    TextSelectionContainer {
                         ClassicDialogBodyText(
                             text = answer,
                             modifier = Modifier.fillMaxWidth(),
