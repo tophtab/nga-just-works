@@ -544,6 +544,47 @@ class ArticleReaderViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun legacyPagingInfoGuestVoteGuardBackgroundFallbackAndZoomMatchBaseline() = runVmTest { vmScope ->
+        assertEquals(9.6f, bodyFontSizeFromZoom(40), 0.01f)
+
+        val page1Deferred = CompletableDeferred<Result<ThreadData>>()
+        val repo = FakeArticlePageRepository(
+            onLoadPage = { _, page, _ ->
+                if (page == 1) page1Deferred.await()
+                else Result.success(sampleThreadData(totalRows = 40, pageSize = 20).apply { __PAGE = 2 })
+            },
+        )
+        val guestEnv = FakeArticleReaderEnvironment(
+            compatEnabled = false,
+            account = ArticleAccount.from(false, "", ""),
+        )
+        val vm = createVm(repo, vmScope, guestEnv)
+        val events = mutableListOf<ArticleReaderEvent>()
+        val collector = launch(Dispatchers.Unconfined) { vm.events.collect { events += it } }
+        try {
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+            vm.selectPage(2)
+            drain()
+            // Page 1 fails after user moved to page 2 -> must NOT emit FallbackToWebView
+            page1Deferred.complete(Result.failure(sp.phone.mvp.model.ArticleListModel.ServerException("boom")))
+            drain()
+            assertFalse(events.any { it is ArticleReaderEvent.FallbackToWebView })
+
+            val page2 = vm.uiState.value.pages[2] as ArticlePageState.Content
+            assertNotNull("Legacy load must populate pagingInfo", page2.pageData.pagingInfo)
+            assertEquals(2, page2.pageData.pagingInfo?.effectivePage)
+
+            // Guest must not optimistically mutate floor score
+            val beforeScore = page2.floors.first { it.pid == 50001 }.score
+            vm.voteFloor(pid = 50001, isUpvote = true)
+            drain()
+            assertEquals(beforeScore, (vm.uiState.value.pages[2] as ArticlePageState.Content).floors.first { it.pid == 50001 }.score)
+        } finally {
+            collector.cancel()
+        }
+    }
+
     private open class FakeArticleReaderEnvironment(
         var compatEnabled: Boolean = false,
         var fingerprint: String = "fp-42",

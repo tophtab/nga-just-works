@@ -129,6 +129,7 @@ fun TopicPostScreen(
     onToggleWysiwyg: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
+    onOpenAccountPicker: () -> Unit = {},
     onSelectAccount: (Int) -> Unit,
     onPickImage: () -> Unit,
     onInsertAttachment: (PostAttachmentItem) -> Unit,
@@ -165,6 +166,7 @@ fun TopicPostScreen(
                 onToggleWysiwyg = onToggleWysiwyg,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
+                onOpenAccountPicker = onOpenAccountPicker,
                 onSelectAccount = onSelectAccount,
                 onPickImage = onPickImage,
                 onInsertAttachment = onInsertAttachment,
@@ -190,6 +192,7 @@ fun TopicPostScreen(
                 onToggleWysiwyg = onToggleWysiwyg,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
+                onOpenAccountPicker = onOpenAccountPicker,
                 onSelectAccount = onSelectAccount,
                 onPickImage = onPickImage,
                 onInsertAttachment = onInsertAttachment,
@@ -305,6 +308,7 @@ private fun MiuixTopicPostScreen(
     onToggleWysiwyg: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
+    onOpenAccountPicker: () -> Unit,
     onSelectAccount: (Int) -> Unit,
     onPickImage: () -> Unit,
     onInsertAttachment: (PostAttachmentItem) -> Unit,
@@ -381,6 +385,7 @@ private fun MiuixTopicPostScreen(
                                 index = 0,
                                 onSelectedIndexChange = {
                                     dismiss?.invoke()
+                                    onOpenAccountPicker()
                                     showAccountPicker = true
                                 },
                             )
@@ -542,6 +547,7 @@ private fun MiuixTopicPostScreen(
                         closePanelForIme()
                         showEditorIme(editTextRef)
                     } else {
+                        editTextRef?.captureSelection()
                         keyboardController?.hide()
                         hideEditorIme(editTextRef)
                         onTogglePanel(panel)
@@ -598,9 +604,9 @@ private fun MiuixTopicPostScreen(
                                 isMiuixStyle = true,
                                 onTransform = onTransformBody,
                                 modifier = Modifier.fillMaxSize(),
-                                onFormatTags = if (state.isWysiwyg) { open, close ->
-                                    editTextRef?.applyVisualFormat(open, close) == true
-                                } else null,
+                                onFormatTags = { open, close ->
+                                    editTextRef?.applyFormatInPlace(open, close) == true
+                                },
                             )
                             PostEditorPanel.Category -> PostCategoryPanel(
                                 state.categories, state.isLoadingCategories, true, onSelectCategory, onRetryCategories, Modifier.fillMaxSize(),
@@ -755,6 +761,7 @@ private fun ClassicTopicPostScreen(
     onToggleWysiwyg: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
+    onOpenAccountPicker: () -> Unit,
     onSelectAccount: (Int) -> Unit,
     onPickImage: () -> Unit,
     onInsertAttachment: (PostAttachmentItem) -> Unit,
@@ -814,7 +821,10 @@ private fun ClassicTopicPostScreen(
                             Box {
                                 Row(
                                     modifier = Modifier
-                                        .clickable { accountMenuExpanded = true }
+                                        .clickable {
+                                        onOpenAccountPicker()
+                                        accountMenuExpanded = true
+                                    }
                                         .padding(vertical = ClassicDimens.spaceXS),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXXS),
@@ -1020,6 +1030,7 @@ private fun ClassicTopicPostScreen(
                         closePanelForIme()
                         showEditorIme(editTextRef)
                     } else {
+                        editTextRef?.captureSelection()
                         hideClassicKeyboard()
                         onTogglePanel(panel)
                     }
@@ -1102,9 +1113,9 @@ private fun ClassicTopicPostScreen(
                                 isMiuixStyle = false,
                                 onTransform = onTransformBody,
                                 modifier = Modifier.fillMaxSize(),
-                                onFormatTags = if (state.isWysiwyg) { open, close ->
-                                    editTextRef?.applyVisualFormat(open, close) == true
-                                } else null,
+                                onFormatTags = { open, close ->
+                                    editTextRef?.applyFormatInPlace(open, close) == true
+                                },
                             )
                             PostEditorPanel.Category -> PostCategoryPanel(
                                 state.categories, state.isLoadingCategories, false, onSelectCategory, onRetryCategories, Modifier.fillMaxSize(),

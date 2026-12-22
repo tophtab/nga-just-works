@@ -19,6 +19,7 @@ data class TopicListUiState(
     val selectedTabKey: String = "",
     val boardOwnerToken: String = "",
     val scrollToTopSignal: Int = 0,
+    val page1SyncVersion: Long = 0L,
     val isLocalSource: Boolean = false,
     val localEmptyText: String? = null,
 ) {

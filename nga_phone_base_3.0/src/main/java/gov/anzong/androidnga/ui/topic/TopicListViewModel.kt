@@ -20,15 +20,15 @@ import sp.phone.common.User
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.ThreadPageKey
 import sp.phone.mvp.model.entity.TopicListInfo
-import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.param.TopicListParam
+import sp.phone.task.SubBoardSubscriptionOperations
 import sp.phone.ui.fragment.BoardSubTabs
 import java.util.Objects
 
 class TopicListViewModel(
     private val repository: TopicListRepository = TopicListRepository(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val accountOwnerProvider: () -> Any? = { ArticleAccounts.currentOwner() },
+    private val accountOwnerProvider: () -> Any? = { SubBoardSubscriptionOperations.session() },
     private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -305,6 +305,7 @@ class TopicListViewModel(
                 boardName = pageInfo.name?.takeIf { it.isNotEmpty() } ?: param.title ?: state.boardName,
                 subBoards = pageInfo.subBoardList.toList(),
                 scrollToTopSignal = if (replacedExisting) state.scrollToTopSignal + 1 else state.scrollToTopSignal,
+                page1SyncVersion = state.page1SyncVersion + 1L,
                 isLocalSource = isCache,
                 localEmptyText = if (isCache && deduped.isEmpty()) CACHE_EMPTY_TEXT else null,
             )
@@ -434,6 +435,7 @@ class TopicListViewModel(
 
     private fun resolveCacheOwner(accountOwner: Any?): String? = when (accountOwner) {
         null -> null
+        is SubBoardSubscriptionOperations.Session -> accountOwner.uid?.ifBlank { null }
         is User -> accountOwner.userId.ifBlank { null }
         is String -> accountOwner.ifBlank { null }
         else -> accountOwner.toString().ifBlank { null }

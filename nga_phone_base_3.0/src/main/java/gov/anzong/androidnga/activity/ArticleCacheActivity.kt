@@ -144,6 +144,7 @@ class ArticleCacheActivity : BaseActivity() {
             },
             onPageSelected = { page -> viewModel.selectPage(page) },
             onRefreshPage = { page -> viewModel.selectPage(page, forceRefresh = true) },
+            onToggleBanAuthor = { viewModel.toggleBanUser(it) },
             onAiSummaryFloor = { floor -> openFloorAiSummary(floor, viewModel) },
             onOpenVoteDialog = { floor -> VoteDialogHost.show(this, floor.row) },
             onAuthorClick = ::openUserProfile,

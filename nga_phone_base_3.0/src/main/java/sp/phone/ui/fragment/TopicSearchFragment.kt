@@ -29,6 +29,7 @@ import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.thread.ArticleNavigation
 import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
+import sp.phone.task.SubBoardSubscriptionOperations
 import sp.phone.ui.scroll.FabScrollController
 import sp.phone.ui.scroll.FabScrollPreferenceBinding
 import sp.phone.util.ARouterUtils
@@ -49,14 +50,14 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     private var fabScrollController: FabScrollController? = null
     private var fabScrollPreferenceBinding: FabScrollPreferenceBinding? = null
-    private var observedActiveUid: String? = null
+    private var observedAccountSession: SubBoardSubscriptionOperations.Session? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         @Suppress("DEPRECATION")
         setHasOptionsMenu(true)
         @Suppress("DEPRECATION")
         mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
-        observedActiveUid = UserManagerImpl.getInstance().userId
+        observedAccountSession = SubBoardSubscriptionOperations.session()
         super.onCreate(savedInstanceState)
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]
         configFlow.update {
@@ -189,14 +190,17 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     override fun onResume() {
         super.onResume()
-        val currentUid = UserManagerImpl.getInstance().userId
         val param = mRequestParam
-        if (observedActiveUid != currentUid) {
-            observedActiveUid = currentUid
+        if (!SubBoardSubscriptionOperations.isCurrent(observedAccountSession)) {
+            observedAccountSession = SubBoardSubscriptionOperations.session()
             if (param != null && !param.loadCache && viewModel.requestParam != null) {
-                viewModel.loadPage(1, param)
+                reloadOnAccountSessionChanged(param)
             }
         }
+    }
+
+    protected open fun reloadOnAccountSessionChanged(param: TopicListParam) {
+        viewModel.loadPage(1, param)
     }
 
     private fun bindFabScroll() {

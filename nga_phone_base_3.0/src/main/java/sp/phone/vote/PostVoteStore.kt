@@ -130,13 +130,13 @@ class PostVoteStore(
     }
 
     private fun makeKey(tid: Int, pid: Int): Key? {
-        val owner = activeOwner.ifEmpty { ANONYMOUS_OWNER }
+        val owner = activeOwner
+        if (owner.isEmpty() || !owner.all(Char::isDigit)) return null
         if (tid <= 0 || pid < 0) return null
         return Key(owner, tid, pid)
     }
 
     companion object {
-        private const val ANONYMOUS_OWNER = "guest"
         val shared: PostVoteStore by lazy { PostVoteStore() }
 
         fun isValidDelta(command: Int, delta: Int?): Boolean {

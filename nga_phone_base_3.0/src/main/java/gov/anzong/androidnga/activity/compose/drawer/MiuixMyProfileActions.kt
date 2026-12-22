@@ -136,7 +136,7 @@ internal class MiuixMyProfileActions(
         val lease = fence.capture() ?: return {}
         return fence.guard(lease, Action.TOPICS) { state ->
             if (state.details?.adminForums?.any { it.fid == fid } == true) withHost {
-                // Same handler and data URI as WebViewClientEx's existing thread.php branch.
+                // Same handler and data URI as TopicListActivity's thread.php deep-link branch.
                 startActivity(Intent(this, TopicListActivity::class.java).setData(
                     Uri.parse("http://nga.178.com/thread.php?fid=$fid")))
             }

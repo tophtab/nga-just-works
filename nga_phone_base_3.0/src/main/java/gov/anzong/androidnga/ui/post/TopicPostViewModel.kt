@@ -297,6 +297,11 @@ class TopicPostViewModel(
         }
     }
 
+    fun updateAccounts(accounts: List<PostAccountItem>, selectedIndex: Int) {
+        val safeIndex = if (accounts.isEmpty()) 0 else selectedIndex.coerceIn(0, accounts.lastIndex)
+        _uiState.update { it.copy(accounts = accounts, selectedAccountIndex = safeIndex) }
+    }
+
     fun selectAccount(index: Int) {
         _uiState.update { state ->
             if (state.accounts.isEmpty() || index !in state.accounts.indices) state

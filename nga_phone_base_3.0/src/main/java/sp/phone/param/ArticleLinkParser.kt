@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets
 object ArticleLinkParser {
 
     private val DIGITS_REGEX = Regex("[0-9]+")
+    private val FRAGMENT_PID_REGEX = Regex("(?i)^pid([0-9]+).*$")
     private val IMAGE_SUFFIXES = arrayOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
 
     fun isNgaHost(host: String?): Boolean =
@@ -104,6 +105,10 @@ object ArticleLinkParser {
                     return null
                 }
             } else {
+                if (param.pid == 0) {
+                    val fragPid = uri.rawFragment?.let { FRAGMENT_PID_REGEX.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+                    if (fragPid != null && fragPid > 0) param.pid = fragPid
+                }
                 param.authorId = number(fields, "authorid", 0, false)
                 param.searchPost = number(fields, "searchpost", 0, false)
                 if (param.tid <= 0 && param.pid <= 0) return null

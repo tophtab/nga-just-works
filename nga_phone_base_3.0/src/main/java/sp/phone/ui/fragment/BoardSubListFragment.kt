@@ -323,15 +323,18 @@ private fun SubBoardListContent(
     LaunchedEffect(draggingIndex >= 0) {
         while (draggingIndex >= 0) {
             val pointerY = dragPointerY
-            val viewportHeight = lazyListState.layoutInfo.viewportSize.height.toFloat()
+            val layoutInfo = lazyListState.layoutInfo
+            val viewportHeight = layoutInfo.viewportSize.height.toFloat()
+            val topEdgeThreshold = layoutInfo.beforeContentPadding.toFloat() + edgeZonePx
+            val bottomEdgeThreshold = viewportHeight - layoutInfo.afterContentPadding.toFloat() - edgeZonePx
             if (pointerY >= 0f && viewportHeight > 0f) {
                 val delta = when {
-                    pointerY < edgeZonePx -> {
-                        val factor = ((edgeZonePx - pointerY) / edgeZonePx).coerceIn(0.15f, 1f)
+                    pointerY < topEdgeThreshold -> {
+                        val factor = ((topEdgeThreshold - pointerY) / edgeZonePx).coerceIn(0.15f, 1f)
                         -maxScrollStepPx * factor
                     }
-                    pointerY > viewportHeight - edgeZonePx -> {
-                        val factor = ((pointerY - (viewportHeight - edgeZonePx)) / edgeZonePx).coerceIn(0.15f, 1f)
+                    pointerY > bottomEdgeThreshold -> {
+                        val factor = ((pointerY - bottomEdgeThreshold) / edgeZonePx).coerceIn(0.15f, 1f)
                         maxScrollStepPx * factor
                     }
                     else -> 0f

@@ -125,8 +125,10 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             postCommentResultKey = "post_comment:${requestParam.tid}:${requestParam.page}:$generation"
             requireActivity().supportFragmentManager.setFragmentResultListener(postCommentResultKey, this) { _, result ->
                 val tid = result.getInt(PostParam.EXTRA_REPLY_REFRESH_TID, 0)
-                if (tid > 0 && tid == currentTid() && PhoneConfiguration.getInstance().needUpdateAfterPost()) {
-                    readerViewModel.refreshCurrentPage()
+                if (tid > 0 && tid == currentTid()) {
+                    val refreshEnabled = PhoneConfiguration.getInstance().needUpdateAfterPost()
+                    shareViewModel.handleReplySuccess(tid, readerViewModel.uiState.value.currentPage, refreshEnabled)
+                    readerViewModel.handleReplySuccess(tid, refreshEnabled)
                 }
             }
         }
@@ -611,7 +613,8 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         pageData?.rowList?.asSequence()?.filter(ArticleRowPresentation::hasFloor)?.maxOfOrNull { it.lou }
 
     private fun canEstimateFloorPage(pageData: ThreadData?): Boolean =
-        pageData?.pagingInfo?.let { it.canEstimateFloorPage && (it.totalRows ?: 0) > 0 } ?: ((pageData?.__ROWS ?: 0) > 0)
+        pageData?.pagingInfo?.let { it.canEstimateFloorPage && (it.totalRows ?: 0) > 0 }
+            ?: (requestParam.authorId == 0 && requestParam.pid == 0 && requestParam.searchPost == 0 && (pageData?.__ROWS ?: 0) > 0)
 
     private fun canGoToFloor(): Boolean = currentPageData().let { canEstimateFloorPage(it) || maxKnownFloor(it) != null }
 

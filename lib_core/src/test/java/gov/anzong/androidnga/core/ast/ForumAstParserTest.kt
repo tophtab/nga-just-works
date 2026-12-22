@@ -486,4 +486,69 @@ class ForumAstParserTest {
         assertEquals("777", doc.comments.single().authorId)
         assertTrue(doc.imageUrls.contains("$testImageBase/mon_202501/01/c.png"))
     }
+
+    @Test
+    fun migrationParityFixesGameScoresNestedBlocksQuoteBodyEscapedBracketsAndAnonymousUid() {
+        // 1. Game rating card style innerHTML votedata placeholders survive wrapper stripping
+        val gameRaw = "[randomblock][style font 4 line-height 1.3 innerHTML &#36;votedata_voteavgvalue][/style] / [style innerHTML &#36;votedata_usernum][/style]人[/randomblock]"
+        val gameDoc = ForumAstParser.buildFromHtmlData(
+            rawContent = gameRaw,
+            htmlData = HtmlData(gameRaw).apply { vote = "1~总评~_1~20,170~type~2~max~10" },
+        )
+        val gameText = (gameDoc.blocks.first() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertTrue("Expected substituted score 8.5 in '$gameText'", gameText.contains("8.5"))
+        assertTrue("Expected substituted voter count 20 in '$gameText'", gameText.contains("20人"))
+
+        // 2. Block tags nested inside inline formatting tags parse cleanly without leaking raw tags
+        val nestedDoc = ForumAstParser.parse(
+            "[b][collapse=剧透]秘密[/collapse][/b]\n[color=red][dice]1d6[/dice][/color]\n[size=120%][align=center]居中[/align][/size]",
+            imageBaseUrl = testImageBase,
+        )
+        assertTrue(nestedDoc.blocks.any { it is PostBlock.Collapse && it.title == "剧透" })
+        assertTrue(nestedDoc.blocks.any { it is PostBlock.Dice })
+        assertTrue(nestedDoc.blocks.any { it is PostBlock.Align && it.alignment == TextAlignMode.Center })
+
+        // 3. Quote starting with [pid=...] before [b]...[/b] preserves inline body after [/b]
+        val quoteDoc = ForumAstParser.parse(
+            "[quote][pid=100,200,1]Reply[/pid] [b]Post by [uid=42]Alice[/uid] (2026-01-01 10:00)[/b] 同行正文[/quote]",
+            imageBaseUrl = testImageBase,
+        )
+        val quote = quoteDoc.blocks.single() as PostBlock.Quote
+        assertEquals("100", quote.header?.pid)
+        assertEquals("Alice", quote.header?.author)
+        val quoteBodyText = (quote.children.single() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertTrue(quoteBodyText.contains("同行正文"))
+
+        // 4. Escaped brackets stay literal & anonymous [uid=0]/[-1] are non-clickable text
+        val escapedDoc = ForumAstParser.parse(
+            "&#91;b&#93;literal&#91;/b&#93; [uid=1]&#91;/uid&#93;Name[/uid] [uid=0]匿名[/uid] [uid=-5]隐身[/uid]",
+            imageBaseUrl = testImageBase,
+        )
+        val escapedPara = escapedDoc.blocks.single() as PostBlock.Paragraph
+        assertTrue(escapedPara.inlines.filterIsInstance<PostInline.Styled>().none { it.style.bold })
+        val links = escapedPara.inlines.filterIsInstance<PostInline.Link>()
+        assertEquals(1, links.size)
+        assertEquals(listOf(PostInline.Text("[/uid]Name")), links.single().label)
+
+        // 5. [flash=audio] with query appends &filename=nga_audio.mp3; Chinese comment header strips cleanly
+        val audioDoc = ForumAstParser.buildFromHtmlData(
+            rawContent = "[flash=audio]./mon_202501/01/v.mp3?duration=9[/flash]",
+            htmlData = HtmlData("").apply {
+                attachmentsPrefix = testImageBase
+                commentList = listOf(
+                    CommentData().apply {
+                        author = "C"
+                        content = "[b]回复 [pid=1,2,1]回复[/pid] 发表者 [uid=3]&#91;Bob&#93;[/uid] (2026-01-01 09:00)[/b]<br/>正文"
+                    },
+                )
+            },
+        )
+        val audio = audioDoc.blocks.single() as PostBlock.Audio
+        assertTrue(audio.url.endsWith("&filename=nga_audio.mp3"))
+        val commentText = (audioDoc.comments.single().blocks.single() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertEquals("正文", commentText)
+    }
 }

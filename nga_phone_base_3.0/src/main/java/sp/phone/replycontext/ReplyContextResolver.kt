@@ -170,6 +170,7 @@ object ReplyContextResolver {
                             val param = ArticleListParam().apply {
                                 tid = target.tid
                                 pid = target.pid
+                                searchPost = if (target.pid > 0) 1 else 0
                                 page = 1
                             }
                             val data = suspendRunCatching { remoteFetch(param).getOrNull() }.getOrNull()

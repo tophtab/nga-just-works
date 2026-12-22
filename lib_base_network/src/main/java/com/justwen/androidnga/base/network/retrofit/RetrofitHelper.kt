@@ -125,8 +125,6 @@ class RetrofitHelper private constructor() {
     }
 
     companion object {
-        private const val URL_NGA_BASE_CC = "https://bbs.ngacn.cc/"
-
         private var mCookieProvider: CookieProvider? = null
 
         fun setCookieProvider(cookieProvider: CookieProvider?) {

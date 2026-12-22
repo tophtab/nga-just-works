@@ -161,7 +161,7 @@ internal fun rememberFloorOverflowActions(
             if (isSingleReplyMode) {
                 add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(currentFloor) })
                 add(FloorOverflowAction(wholeThreadLabel) { callbacks.onOpenWholeThread() })
-                if (!isCacheMode && hasUser && (!isCurrentUser || floor.isInBlackList)) {
+                if (hasUser && (!isCurrentUser || floor.isInBlackList)) {
                     add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(currentFloor) })
                 }
                 if (!isCacheMode) {
@@ -191,7 +191,7 @@ internal fun rememberFloorOverflowActions(
                 if (!isCacheMode && post && hasUser) {
                     add(FloorOverflowAction(onlyPersonLabel) { callbacks.onToggleOnlyAuthor(currentFloor) })
                 }
-                if (!isCacheMode && hasUser && (!isCurrentUser || floor.isInBlackList)) {
+                if (hasUser && (!isCurrentUser || floor.isInBlackList)) {
                     add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(currentFloor) })
                 }
                 if (isCacheMode) {
