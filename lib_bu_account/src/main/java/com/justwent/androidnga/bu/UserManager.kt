@@ -43,6 +43,8 @@ object UserManager {
         override fun close()
     }
 
+    private const val KEY_USER_SNAPSHOT = "user_list_snapshot_v1"
+
     private val stateVersion = AtomicLong(0L)
     private val _accountState: MutableStateFlow<AccountState>
     val accountState: StateFlow<AccountState>
@@ -59,8 +61,12 @@ object UserManager {
             val saved = PreferenceUtils.getData(PreferenceKey.USER_ACTIVE_INDEX, 0)
             val readStarted = AccountStartupObserver.accountReadStarted()
             val users = try {
-                AccountStartupObserver.firstDatabaseUseStarted()
-                AppDatabase.getInstance().userDao().loadUser().orEmpty()
+                readUserSnapshot() ?: run {
+                    AccountStartupObserver.firstDatabaseUseStarted()
+                    val loaded = AppDatabase.getInstance().userDao().loadUser().orEmpty()
+                    writeUserSnapshot(loaded)
+                    loaded
+                }
             } finally {
                 AccountStartupObserver.accountReadFinished(readStarted)
             }
@@ -72,6 +78,16 @@ object UserManager {
         } finally {
             AccountStartupObserver.accountInitializationFinished(initializationStarted)
         }
+    }
+
+    private fun readUserSnapshot(): List<User>? {
+        val raw = PreferenceUtils.getDefaultPreferences().getString(KEY_USER_SNAPSHOT, null)
+            ?: return null
+        return UserSnapshotCodec.decode(raw)
+    }
+
+    private fun writeUserSnapshot(users: List<User>) {
+        PreferenceUtils.putData(KEY_USER_SNAPSHOT, UserSnapshotCodec.encode(users))
     }
 
     private fun updateState(
@@ -233,6 +249,7 @@ object UserManager {
         }
         val activeIndex = getActiveIndex()
         activeUser = userList[activeIndex]
+        writeUserSnapshot(userList)
         updateState(users = userList, activeIndex = activeIndex, notifyUsers = true)
         saveUsers()
     }
@@ -253,6 +270,7 @@ object UserManager {
             users[index] = user
         }
         activeUser = user
+        writeUserSnapshot(users)
         PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, index)
         updateState(users = users, activeIndex = index, notifyUsers = true, notifyIndex = true)
         saveUsers()
@@ -270,6 +288,7 @@ object UserManager {
             activeIndex = 0
         }
         activeUser = userList.getOrNull(activeIndex)
+        writeUserSnapshot(userList)
         PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, activeIndex)
         updateState(users = userList, activeIndex = activeIndex, notifyIndex = true, notifyUsers = true)
         ThreadProvider.runOnSingleThread {
@@ -306,8 +325,10 @@ object UserManager {
             if (it.userId == uid) {
                 if (it.avatarUrl != url) {
                     it.avatarUrl = url
+                    val snapshot = users.toList()
+                    writeUserSnapshot(snapshot)
                     updateState(
-                        users = users.toList(),
+                        users = snapshot,
                         activeIndex = getActiveIndex(),
                         notifyUsers = false,
                     )
@@ -320,4 +341,92 @@ object UserManager {
         }
     }
 
+}
+
+internal object UserSnapshotCodec {
+    private const val PREFIX = "v1:"
+
+    fun encode(users: List<User>): String = buildString {
+        append(PREFIX)
+        append(users.size)
+        append(';')
+        for (user in users) {
+            appendField(user.userId)
+            appendField(user.nickName)
+            appendField(user.cid)
+            appendField(user.avatarUrl)
+        }
+    }
+
+    fun decode(raw: String): List<User>? {
+        if (!raw.startsWith(PREFIX)) return null
+        val cursor = IntArray(1) { PREFIX.length }
+        val count = readIntUntil(raw, cursor, ';') ?: return null
+        if (count < 0) return null
+        val users = ArrayList<User>(count)
+        repeat(count) {
+            val uid = readField(raw, cursor) ?: return null
+            val nick = readField(raw, cursor)
+            if (cursor[0] < 0) return null
+            val cid = readField(raw, cursor)
+            if (cursor[0] < 0) return null
+            val avatar = readField(raw, cursor)
+            if (cursor[0] < 0) return null
+            users.add(
+                User().apply {
+                    mUserId = uid
+                    mNickName = nick
+                    mCid = cid
+                    mAvatarUrl = avatar
+                },
+            )
+        }
+        return if (cursor[0] == raw.length) users else null
+    }
+
+    private fun StringBuilder.appendField(value: String?) {
+        if (value == null) {
+            append("-1;")
+        } else {
+            append(value.length)
+            append(':')
+            append(value)
+            append(';')
+        }
+    }
+
+    private fun readIntUntil(raw: String, cursor: IntArray, delimiter: Char): Int? {
+        val start = cursor[0]
+        if (start < 0 || start >= raw.length) return null
+        val end = raw.indexOf(delimiter, start)
+        if (end < 0) return null
+        val parsed = raw.substring(start, end).toIntOrNull() ?: return null
+        cursor[0] = end + 1
+        return parsed
+    }
+
+    private fun readField(raw: String, cursor: IntArray): String? {
+        val start = cursor[0]
+        if (start < 0 || start >= raw.length) {
+            cursor[0] = -1
+            return null
+        }
+        if (raw.startsWith("-1;", start)) {
+            cursor[0] = start + 3
+            return null
+        }
+        val length = readIntUntil(raw, cursor, ':')
+        if (length == null || length < 0 || cursor[0] + length >= raw.length) {
+            cursor[0] = -1
+            return null
+        }
+        val valueStart = cursor[0]
+        val valueEnd = valueStart + length
+        if (raw[valueEnd] != ';') {
+            cursor[0] = -1
+            return null
+        }
+        cursor[0] = valueEnd + 1
+        return raw.substring(valueStart, valueEnd)
+    }
 }

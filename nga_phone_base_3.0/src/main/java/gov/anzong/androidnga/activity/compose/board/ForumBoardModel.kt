@@ -113,6 +113,9 @@ class ForumBoardModel {
     }
 
     private fun transferBookmarkBoards() {
+        if (!PreferenceUtils.getDefaultPreferences().contains(PreferenceKey.BOOKMARK_BOARD)) {
+            return
+        }
         val context = ContextUtils.getContext()
         if (ForumBoardRepository.bookmarkFileExists(context)) {
             // The JSON file is the single source of truth from this point on,

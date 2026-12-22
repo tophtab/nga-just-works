@@ -100,7 +100,7 @@
         <activity
             android:name=".activity.PostActivity"
             android:configChanges="orientation|screenSize"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateVisible|adjustResize" />
         <activity
             android:name=".activity.SignPostActivity"
             android:windowSoftInputMode="adjustResize" />

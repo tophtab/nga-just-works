@@ -52,7 +52,10 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         StartupTiming.stage("version") { checkNewVersion() }
         StartupTiming.stage("upgrade") { VersionUpgradeHelper.upgrade() }
         StartupTiming.stage("launcher") {
-            LauncherIconManager.sync(this, ThemeManager.getInstance().isMiuixStyle())
+            val useMiuix = ThemeManager.getInstance().isMiuixStyle()
+            ThreadUtils.postOnSubThread {
+                LauncherIconManager.sync(this, useMiuix)
+            }
         }
         AppearanceStatisticsReporter.install(this)
         StartupTiming.stage("database") { AppDatabase.init(this) }
@@ -81,10 +84,14 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         StartupTiming.stage("checkin") { checkIn() }
         super.onCreate()
 
-        StartupTiming.stage("cloud") { CloudServerManager.init(this) }
         Thread.setDefaultUncaughtExceptionHandler(
             ExceptionHandlerProxy(Thread.getDefaultUncaughtExceptionHandler()),
         )
+        StartupTiming.stage("cloud") {
+            ThreadUtils.postOnSubThread {
+                CloudServerManager.init(this)
+            }
+        }
         StartupTiming.applicationReady()
     }
 
@@ -135,9 +142,7 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
     }
 
     private fun initCoreModuleAsync() {
-        ThreadUtils.postOnSubThread {
-            ForumBoardViewModel.boardLiveData
-        }
+        ForumBoardViewModel.preloadAsync()
     }
 
     private fun checkNewVersion() {

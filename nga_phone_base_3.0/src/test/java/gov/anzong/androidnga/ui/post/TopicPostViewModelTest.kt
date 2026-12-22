@@ -453,6 +453,24 @@ class TopicPostViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun resolveInitialFocusTargetMatchesPostAndReplyModes() {
+        listOf(
+            Triple(TopicPostViewModel.ACTION_NEW, true, InitialFocusTarget.Title),
+            Triple(TopicPostViewModel.ACTION_NEW, false, InitialFocusTarget.Body),
+            Triple(PostParam.ACTION_REPLY, true, InitialFocusTarget.Body),
+            Triple(PostParam.ACTION_REPLY, false, InitialFocusTarget.Body),
+            Triple(TopicPostViewModel.ACTION_QUOTE, true, InitialFocusTarget.Body),
+            Triple(TopicPostViewModel.ACTION_MODIFY, true, InitialFocusTarget.Body),
+        ).forEach { (action, showTitle, expected) ->
+            assertEquals(
+                "action=$action showTitle=$showTitle",
+                expected,
+                resolveInitialFocusTarget(action, showTitle),
+            )
+        }
+    }
+
     private class FakeTopicPostRepository(
         private val onPrepare: suspend (PostParam) -> Result<PostParam> = { Result.success(it) },
         private val onSubmit: suspend (PostParam) -> Result<String> = { Result.success("发贴完毕") },

@@ -75,7 +75,8 @@ android {
 
             pseudoLocalesEnabled false
             minifyEnabled true
-            proguardFiles 'proguard.cfg'
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard.cfg'
 
             if (signingConfigured) {
                 signingConfig signingConfigs.release
@@ -87,6 +88,8 @@ android {
             minifyEnabled false
         }
     }
+
+    experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
 
     lint {
         abortOnError false
@@ -175,6 +178,9 @@ dependencies {
 
     // paging
     implementation "androidx.paging:paging-compose:$paging_version"
+
+    // Install Baseline Profile on sideloaded / non-Play installs as well as Play builds.
+    implementation "androidx.profileinstaller:profileinstaller:1.4.0"
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'com.alibaba:fastjson:1.1.71.android' // Migration oracle only; never runtime.

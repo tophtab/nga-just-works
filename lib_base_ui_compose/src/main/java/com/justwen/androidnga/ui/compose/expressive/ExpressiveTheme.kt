@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -206,17 +207,21 @@ fun ExpressiveTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val themeManager = ServiceRegistry.getOrNull<IThemeManagerService>()
+    val themeManager = remember { ServiceRegistry.getOrNull<IThemeManagerService>() }
     val useDark = resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
     val resolvedPreset = presetKey ?: themeManager?.getExpressiveColorScheme() ?: ExpressiveColorPreset.VIOLET.key
     val resolvedDynamic = dynamicColor ?: themeManager?.isExpressiveDynamicColor() ?: false
-    val colorScheme = expressiveColorSchemeFor(
-        context = context,
-        darkTheme = useDark,
-        presetKey = resolvedPreset,
-        dynamicColor = resolvedDynamic,
-    )
-    val mappedClassic = expressiveClassicColorsFor(colorScheme, useDark)
+    val colorScheme = remember(context, useDark, resolvedPreset, resolvedDynamic) {
+        expressiveColorSchemeFor(
+            context = context,
+            darkTheme = useDark,
+            presetKey = resolvedPreset,
+            dynamicColor = resolvedDynamic,
+        )
+    }
+    val mappedClassic = remember(colorScheme, useDark) {
+        expressiveClassicColorsFor(colorScheme, useDark)
+    }
 
     CompositionLocalProvider(
         LocalExpressiveMode provides true,

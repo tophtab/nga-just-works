@@ -21,20 +21,31 @@ abstract class AppDatabase : RoomDatabase() {
         private const val MAIN_DB_NAME = "app_database.db"
 
         @Volatile
+        private var sContext: Context? = null
+
+        @Volatile
         private var sInstance: AppDatabase? = null
 
         fun init(context: Context) {
-            sInstance = Room.databaseBuilder(context, AppDatabase::class.java, MAIN_DB_NAME)
-                .allowMainThreadQueries()
-                .addCallback(object : Callback() {
-                    override fun onOpen(db: SupportSQLiteDatabase) {
-                        AccountStartupObserver.firstDatabaseOpened()
-                    }
-                })
-                .build()
+            sContext = context.applicationContext
         }
 
-        fun getInstance(): AppDatabase =
-            sInstance ?: error("AppDatabase.init(context) must be called before getInstance()")
+        fun getInstance(): AppDatabase {
+            sInstance?.let { return it }
+            return synchronized(this) {
+                sInstance?.let { return it }
+                val context = sContext
+                    ?: error("AppDatabase.init(context) must be called before getInstance()")
+                Room.databaseBuilder(context, AppDatabase::class.java, MAIN_DB_NAME)
+                    .allowMainThreadQueries()
+                    .addCallback(object : Callback() {
+                        override fun onOpen(db: SupportSQLiteDatabase) {
+                            AccountStartupObserver.firstDatabaseOpened()
+                        }
+                    })
+                    .build()
+                    .also { sInstance = it }
+            }
+        }
     }
 }

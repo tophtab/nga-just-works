@@ -107,8 +107,9 @@ fun ForumBoardView(
     onFavoriteReorderActiveChanged: (Boolean) -> Unit = {},
 ) {
     val boards by forumBoardViewModel.boardLiveData.collectAsState()
-    val compact = rememberHomeLayoutCompact() && homeFillsScreen() &&
-        TabletSplit.isTabletSmallestWidth(LocalConfiguration.current.smallestScreenWidthDp)
+    val compact = rememberHomeLayoutCompact() &&
+        TabletSplit.isTabletSmallestWidth(LocalConfiguration.current.smallestScreenWidthDp) &&
+        homeFillsScreen()
     var favoriteReorderActive by remember { mutableStateOf(false) }
     var tabReorderActive by remember { mutableStateOf(false) }
     var homeOrderSnapshot by remember { mutableStateOf<List<String>?>(null) }
@@ -629,7 +630,7 @@ private fun moveBookmarkWithPersistence(forumBoardViewModel: ForumBoardViewModel
     return true
 }
 
-private fun boardGridColumns(): GridCells = object : GridCells {
+private val BoardGridColumns: GridCells = object : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
         val count = (availableSize / 160.dp.roundToPx()).coerceIn(3, 8)
         val base = availableSize / count
@@ -637,3 +638,5 @@ private fun boardGridColumns(): GridCells = object : GridCells {
         return List(count) { base + if (it < remainder) 1 else 0 }
     }
 }
+
+private fun boardGridColumns(): GridCells = BoardGridColumns

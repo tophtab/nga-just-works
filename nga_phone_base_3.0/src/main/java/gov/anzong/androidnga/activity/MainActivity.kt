@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.OneShotPreDrawListener
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -29,7 +30,15 @@ import sp.phone.util.ActivityUtils
 open class MainActivity : BaseActivity() {
 
     private var mMiuixRecommendationPending = false
+    private var mGithubUpdateAttached = false
     private val mShowMiuixRecommendation = Runnable { maybeShowMiuixRecommendation() }
+    private val mAttachGithubUpdate = Runnable {
+        if (mGithubUpdateAttached || isFinishing || isDestroyed || supportFragmentManager.isStateSaved) {
+            return@Runnable
+        }
+        mGithubUpdateAttached = true
+        GithubUpdateDialog.attach(this)
+    }
     private val mStartupDialogCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentDetached(manager: FragmentManager, fragment: Fragment) {
             if (mMiuixRecommendationPending) {
@@ -67,7 +76,14 @@ open class MainActivity : BaseActivity() {
         mExpressiveDynamicColor = tm.isExpressiveDynamicColor()
         setTitle(R.string.start_title)
         fixMultiMainActivityIssue()
-        GithubUpdateDialog.attach(this)
+        scheduleGithubUpdateAttach()
+    }
+
+    private fun scheduleGithubUpdateAttach() {
+        val decor = window?.decorView ?: return
+        OneShotPreDrawListener.add(decor) {
+            decor.post(mAttachGithubUpdate)
+        }
     }
 
     override fun onPostResume() {
@@ -115,6 +131,7 @@ open class MainActivity : BaseActivity() {
     override fun onDestroy() {
         mMiuixRecommendationPending = false
         window.decorView.removeCallbacks(mShowMiuixRecommendation)
+        window.decorView.removeCallbacks(mAttachGithubUpdate)
         supportFragmentManager.unregisterFragmentLifecycleCallbacks(mStartupDialogCallbacks)
         super.onDestroy()
     }

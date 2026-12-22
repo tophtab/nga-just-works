@@ -1,7 +1,7 @@
 package gov.anzong.androidnga.ui.post
 
 import android.content.Context
-import android.view.ViewTreeObserver
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.DrawableRes
 import androidx.core.view.ViewCompat
@@ -75,6 +75,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -265,30 +267,140 @@ private fun resolvePanelHeight(availableHeight: Dp, keyboardHeight: Dp): Dp {
     return keyboardHeight.coerceIn(180.dp, maxPanelHeight)
 }
 
-private fun showEditorIme(target: InlineMediaEditText?) {
-    target ?: return
-    val showNow = {
-        if (target.isAttachedToWindow) {
-            target.requestFocus()
-            ViewCompat.getWindowInsetsController(target)?.show(WindowInsetsCompat.Type.ime())
-            val imm = target.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
-        }
-    }
-    if (target.hasWindowFocus()) {
-        target.post(showNow)
+internal enum class InitialFocusTarget {
+    Title,
+    Body,
+}
+
+internal fun resolveInitialFocusTarget(
+    action: String,
+    showTitleField: Boolean,
+): InitialFocusTarget =
+    if (action == TopicPostViewModel.ACTION_NEW && showTitleField) {
+        InitialFocusTarget.Title
     } else {
-        target.viewTreeObserver.addOnWindowFocusChangeListener(
-            object : ViewTreeObserver.OnWindowFocusChangeListener {
-                override fun onWindowFocusChanged(hasFocus: Boolean) {
-                    if (hasFocus) {
-                        target.viewTreeObserver.removeOnWindowFocusChangeListener(this)
-                        target.post(showNow)
+        InitialFocusTarget.Body
+    }
+
+private const val IME_RETRY_MAX_ATTEMPTS = 6
+private const val IME_RETRY_INTERVAL_MS = 60L
+
+private fun isImeVisible(view: View): Boolean =
+    ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+@Suppress("DEPRECATION")
+private fun requestImeShow(view: View) {
+    val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+    ViewCompat.getWindowInsetsController(view)?.show(WindowInsetsCompat.Type.ime())
+}
+
+@Composable
+private fun PostEditorAutoFocusEffect(
+    action: String,
+    showTitleField: Boolean,
+    activePanel: PostEditorPanel,
+    titleFocusRequester: FocusRequester,
+    isTitleFocused: () -> Boolean,
+    editTextRef: InlineMediaEditText?,
+) {
+    val windowInfo = LocalWindowInfo.current
+    val hostView = LocalView.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val latestActivePanel by rememberUpdatedState(activePanel)
+    val latestIsTitleFocused by rememberUpdatedState(isTitleFocused)
+    val latestEditTextRef by rememberUpdatedState(editTextRef)
+    var hasAutoFocused by rememberSaveable { mutableStateOf(false) }
+
+    val focusTarget = resolveInitialFocusTarget(action, showTitleField)
+    val readyTarget: Any? = if (focusTarget == InitialFocusTarget.Body) editTextRef else Unit
+    val windowFocused = windowInfo.isWindowFocused
+
+    LaunchedEffect(focusTarget, readyTarget, windowFocused) {
+        if (hasAutoFocused || !windowFocused || latestActivePanel != PostEditorPanel.None) {
+            return@LaunchedEffect
+        }
+        val bodyTarget = if (focusTarget == InitialFocusTarget.Body) {
+            readyTarget as? InlineMediaEditText ?: return@LaunchedEffect
+        } else {
+            null
+        }
+        withFrameNanos { }
+        if (hasAutoFocused || !windowInfo.isWindowFocused || latestActivePanel != PostEditorPanel.None) {
+            return@LaunchedEffect
+        }
+        if (bodyTarget != null && !bodyTarget.isAttachedToWindow) {
+            withFrameNanos { }
+            if (!bodyTarget.isAttachedToWindow || !windowInfo.isWindowFocused || latestActivePanel != PostEditorPanel.None) {
+                return@LaunchedEffect
+            }
+        }
+        hasAutoFocused = true
+        when (focusTarget) {
+            InitialFocusTarget.Title -> {
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
+                withFrameNanos { }
+                repeat(IME_RETRY_MAX_ATTEMPTS) { attempt ->
+                    if (!windowInfo.isWindowFocused ||
+                        latestActivePanel != PostEditorPanel.None ||
+                        latestEditTextRef?.hasFocus() == true ||
+                        isImeVisible(hostView)
+                    ) {
+                        return@LaunchedEffect
+                    }
+                    if (!latestIsTitleFocused()) {
+                        titleFocusRequester.requestFocus()
+                    }
+                    keyboardController?.show()
+                    requestImeShow(hostView)
+                    if (attempt < IME_RETRY_MAX_ATTEMPTS - 1) {
+                        delay(IME_RETRY_INTERVAL_MS)
                     }
                 }
-            },
-        )
-        target.post(showNow)
+            }
+
+            InitialFocusTarget.Body -> {
+                val target = bodyTarget ?: return@LaunchedEffect
+                target.setSuppressImeOnFocus(false)
+                target.requestFocus()
+                withFrameNanos { }
+                repeat(IME_RETRY_MAX_ATTEMPTS) { attempt ->
+                    if (!target.isAttachedToWindow ||
+                        !windowInfo.isWindowFocused ||
+                        latestActivePanel != PostEditorPanel.None ||
+                        latestIsTitleFocused() ||
+                        isImeVisible(target)
+                    ) {
+                        return@LaunchedEffect
+                    }
+                    if (!target.hasFocus()) {
+                        target.requestFocus()
+                    }
+                    requestImeShow(target)
+                    if (attempt < IME_RETRY_MAX_ATTEMPTS - 1) {
+                        delay(IME_RETRY_INTERVAL_MS)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun showEditorIme(target: InlineMediaEditText?) {
+    target ?: return
+    target.setSuppressImeOnFocus(false)
+    target.post {
+        if (!target.isAttachedToWindow) return@post
+        target.setSuppressImeOnFocus(false)
+        target.requestFocus()
+        requestImeShow(target)
+        target.post {
+            if (target.isAttachedToWindow && target.hasWindowFocus() && !isImeVisible(target)) {
+                if (!target.hasFocus()) target.requestFocus()
+                requestImeShow(target)
+            }
+        }
     }
 }
 
@@ -327,26 +439,20 @@ private fun MiuixTopicPostScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val titleFocusRequester = remember { FocusRequester() }
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
-    var hasAutoFocused by remember { mutableStateOf(false) }
+    var titleFocused by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showAccountPicker by rememberSaveable { mutableStateOf(false) }
     val bodyHint = stringResource(R.string.miuix_post_editor_body_hint)
     val titleHint = stringResource(R.string.miuix_post_editor_title_hint)
 
-    LaunchedEffect(editTextRef, state.action, state.showTitleField) {
-        if (hasAutoFocused) return@LaunchedEffect
-        if (state.action == TopicPostViewModel.ACTION_NEW && state.showTitleField) {
-            hasAutoFocused = true
-            withFrameNanos { }
-            titleFocusRequester.requestFocus()
-            keyboardController?.show()
-        } else {
-            val target = editTextRef ?: return@LaunchedEffect
-            hasAutoFocused = true
-            withFrameNanos { }
-            showEditorIme(target)
-        }
-    }
+    PostEditorAutoFocusEffect(
+        action = state.action,
+        showTitleField = state.showTitleField,
+        activePanel = state.activePanel,
+        titleFocusRequester = titleFocusRequester,
+        isTitleFocused = { titleFocused },
+        editTextRef = editTextRef,
+    )
 
     LaunchedEffect(restoreImeTick) {
         if (restoreImeTick > 0) showEditorIme(editTextRef)
@@ -465,7 +571,10 @@ private fun MiuixTopicPostScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(titleFocusRequester)
-                                .onFocusChanged { if (it.isFocused) closePanelForIme() },
+                                .onFocusChanged {
+                                    titleFocused = it.isFocused
+                                    if (it.isFocused) closePanelForIme()
+                                },
                             decorationBox = { inner ->
                                 Box(Modifier.fillMaxWidth()) {
                                     if (state.title.isEmpty()) {
@@ -782,27 +891,21 @@ private fun ClassicTopicPostScreen(
     val titleFocusRequester = remember { FocusRequester() }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
-    var hasAutoFocused by remember { mutableStateOf(false) }
+    var titleFocused by remember { mutableStateOf(false) }
 
     val hideClassicKeyboard: () -> Unit = {
         keyboardController?.hide()
         hideEditorIme(editTextRef)
     }
 
-    LaunchedEffect(editTextRef, state.action) {
-        if (hasAutoFocused) return@LaunchedEffect
-        if (state.action == TopicPostViewModel.ACTION_NEW) {
-            hasAutoFocused = true
-            withFrameNanos { }
-            titleFocusRequester.requestFocus()
-            keyboardController?.show()
-        } else {
-            val target = editTextRef ?: return@LaunchedEffect
-            hasAutoFocused = true
-            withFrameNanos { }
-            showEditorIme(target)
-        }
-    }
+    PostEditorAutoFocusEffect(
+        action = state.action,
+        showTitleField = true,
+        activePanel = state.activePanel,
+        titleFocusRequester = titleFocusRequester,
+        isTitleFocused = { titleFocused },
+        editTextRef = editTextRef,
+    )
 
     LaunchedEffect(restoreImeTick) {
         if (restoreImeTick > 0) showEditorIme(editTextRef)
@@ -814,7 +917,6 @@ private fun ClassicTopicPostScreen(
         stringResource(R.string.titlecannull)
     }
     val bodyHint = stringResource(R.string.replycontent)
-    var titleFocused by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = colors.windowBackground,

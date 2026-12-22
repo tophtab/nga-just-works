@@ -243,8 +243,16 @@ fun ClassicTheme(
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumeTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
+        var paused = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> paused = true
+                Lifecycle.Event.ON_RESUME -> if (paused) {
+                    paused = false
+                    resumeTick++
+                }
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -257,10 +265,11 @@ fun ClassicTheme(
     }
     val useDark = resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
     val classic = classicColorsFor(useDark, themeManager?.getThemeIndex() ?: 2)
+    val colorScheme = remember(classic) { classic.toM3ColorScheme() }
 
     CompositionLocalProvider(LocalClassicColors provides classic) {
         MaterialTheme(
-            colorScheme = classic.toM3ColorScheme(),
+            colorScheme = colorScheme,
             typography = ClassicTypography,
             shapes = ClassicM3Shapes,
             content = content,

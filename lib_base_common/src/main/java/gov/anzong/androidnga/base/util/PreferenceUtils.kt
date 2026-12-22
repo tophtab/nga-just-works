@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.text.TextUtils
 import com.alibaba.fastjson2.JSON
+import java.io.File
 
 /**
  * @author Justwen
@@ -12,6 +13,7 @@ object PreferenceUtils {
 
     @Deprecated("")
     private const val PREFERENCE_DEPRECATED = "perference"
+    private const val KEY_DEPRECATED_PREF_TRANSFERRED = "pref_deprecated_transferred_v1"
 
     private val sPreferences: SharedPreferences = ContextUtils.getDefaultSharedPreferences()
 
@@ -21,13 +23,24 @@ object PreferenceUtils {
 
     @Suppress("UNCHECKED_CAST", "DEPRECATION")
     fun transfer(context: Context) {
+        val defaultPref = context.getSharedPreferences(
+            "${context.packageName}_preferences",
+            Context.MODE_PRIVATE,
+        )
+        if (defaultPref.getBoolean(KEY_DEPRECATED_PREF_TRANSFERRED, false)) {
+            return
+        }
+        val deprecatedFile = context.filesDir?.parentFile?.let {
+            File(it, "shared_prefs/$PREFERENCE_DEPRECATED.xml")
+        }
+        if (deprecatedFile != null && !deprecatedFile.exists()) {
+            defaultPref.edit().putBoolean(KEY_DEPRECATED_PREF_TRANSFERRED, true).apply()
+            return
+        }
         val oldPref = context.getSharedPreferences(PREFERENCE_DEPRECATED, Context.MODE_PRIVATE)
         val oldMap = oldPref.all
+        val editor = defaultPref.edit()
         if (oldMap.isNotEmpty()) {
-            val editor = context.getSharedPreferences(
-                "${context.packageName}_preferences",
-                Context.MODE_PRIVATE,
-            ).edit()
             for ((key, value) in oldMap) {
                 if (TextUtils.isEmpty(key)) {
                     continue
@@ -42,8 +55,8 @@ object PreferenceUtils {
                 }
             }
             oldPref.edit().clear().apply()
-            editor.apply()
         }
+        editor.putBoolean(KEY_DEPRECATED_PREF_TRANSFERRED, true).apply()
     }
 
     fun putData(key: String, value: String?) {
