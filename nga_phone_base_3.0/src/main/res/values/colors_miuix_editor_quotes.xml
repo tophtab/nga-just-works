@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Editor-only mirror of style_miuix_light.css; never alter reader assets. -->
+    <!-- Editor mirror of Miuix light quote palette (PostBodyTokens). -->
     <color name="miuix_quote">#FFF0F0F0</color>
     <color name="miuix_quote_nested">#FFE3E3E3</color>
     <color name="miuix_quote_meta">#FF616161</color>

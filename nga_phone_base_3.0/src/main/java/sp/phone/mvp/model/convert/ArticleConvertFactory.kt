@@ -159,7 +159,6 @@ object ArticleConvertFactory {
         htmlData.attachmentsPrefix = attachmentsPrefix
         htmlData.alertInfo = row.alterinfo
         htmlData.isDarkMode = ThemeManager.getInstance().isNightMode()
-        htmlData.isMiuixStyle = ThemeManager.getInstance().isMiuixStyle()
         htmlData.isInBackList = row.get_isInBlackList()
         htmlData.textSize = PhoneConfiguration.getInstance().topicContentSize
         htmlData.emotionSize = PhoneConfiguration.getInstance().emoticonSize

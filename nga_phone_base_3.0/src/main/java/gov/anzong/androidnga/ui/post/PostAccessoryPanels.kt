@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -118,18 +117,28 @@ fun PostCategoryPanel(
                     }
                 }
             }
-            else -> Column(
-                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f).background(colors.chipBg),
             ) {
-                Text("选择主题分类", color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categories.forEach { category ->
-                        PostActionChip(category, colors) { onSelectCategory(category) }
+                itemsIndexed(categories, key = { index, item -> "${index}_$item" }) { index, category ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { onSelectCategory(category) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiuixText(
+                            text = category,
+                            color = colors.onSurface,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (index < categories.lastIndex) {
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
                     }
                 }
             }

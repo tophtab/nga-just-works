@@ -1,9 +1,12 @@
 package gov.anzong.androidnga.ui.reader
 
+import android.view.animation.OvershootInterpolator
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,9 +19,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,10 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -309,6 +318,7 @@ fun ArticleFloorCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FloorHeaderRow(
     floor: ArticleFloorItem,
@@ -335,19 +345,16 @@ private fun FloorHeaderRow(
         }
     }
     val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
-    val metaSubtitle = remember(floor.postDate, row.postCount, floor.authorLocation, hasUser) {
-        val parts = mutableListOf<String>()
-        if (floor.postDate.isNotBlank()) parts += floor.postDate
-        if (hasUser) {
-            val count = row.postCount?.takeIf { it.isNotBlank() }
-            val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
-            when {
-                loc != null && count != null -> parts += context.getString(R.string.article_author_location_posts, loc, count)
-                loc != null -> parts += "IP 属地：$loc"
-                count != null -> parts += context.getString(R.string.article_author_posts, count)
-            }
+    val authorDetail = remember(row.postCount, floor.authorLocation, hasUser) {
+        if (!hasUser) return@remember ""
+        val count = row.postCount?.takeIf { it.isNotBlank() }
+        val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
+        when {
+            loc != null && count != null -> context.getString(R.string.article_author_location_posts, loc, count)
+            loc != null -> "IP 属地：$loc"
+            count != null -> context.getString(R.string.article_author_posts, count)
+            else -> ""
         }
-        parts.joinToString(" · ")
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -380,18 +387,19 @@ private fun FloorHeaderRow(
                 if (floor.isOp) FloorBadgeChip("楼主", tokens.accentColor.copy(alpha = 0.14f), tokens.accentColor)
                 if (floor.isPinned) FloorBadgeChip("置顶", tokens.chipBackground, tokens.chipTextColor)
             }
-            if (metaSubtitle.isNotBlank() || clientIconRes != null) {
+            if (floor.postDate.isNotBlank() || authorDetail.isNotBlank() || clientIconRes != null) {
                 Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (metaSubtitle.isNotBlank()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (floor.postDate.isNotBlank()) {
                         Text(
-                            text = metaSubtitle,
+                            text = floor.postDate,
                             color = tokens.secondaryTextColor,
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                     if (clientIconRes != null) {
@@ -404,6 +412,14 @@ private fun FloorHeaderRow(
                                 .clickable {
                                     ToastUtils.showToast(formatClientToast(row.fromClient, row.fromClientModel))
                                 },
+                        )
+                    }
+                    if (authorDetail.isNotBlank()) {
+                        Text(
+                            text = authorDetail,
+                            color = tokens.secondaryTextColor,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
                         )
                     }
                 }
@@ -494,8 +510,9 @@ private fun FloorActionRow(
         callbacks = callbacks,
     )
 
-    val upScale = rememberVotePulseScale(isUpvoted)
-    val downScale = rememberVotePulseScale(isDownvoted)
+    val upScale = if (tokens.isMiuix) 1f else rememberVotePulseScale(isUpvoted)
+    val downScale = if (tokens.isMiuix) 1f else rememberVotePulseScale(isDownvoted)
+    val rollMs = if (tokens.isMiuix) 260 else 180
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -503,36 +520,41 @@ private fun FloorActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!isCacheMode && post && addressable) {
-            FloorIconAction(
-                iconRes = when {
-                    !tokens.isMiuix -> R.drawable.ic_baseline_thumb_up_24
-                    isUpvoted -> R.drawable.ic_miuix_like_fill
-                    else -> R.drawable.ic_miuix_like
-                },
-                contentDescription = "赞同",
-                tint = if (isUpvoted) tokens.accentColor else tokens.secondaryTextColor,
-                iconScale = upScale,
-                onClick = { callbacks.onVoteFloor(floor.pid, true) },
-            )
+            if (tokens.isMiuix) {
+                MiuixVoteThumbAction(
+                    floorKey = floor.pid,
+                    active = isUpvoted,
+                    outlineIconRes = R.drawable.ic_miuix_like,
+                    filledIconRes = R.drawable.ic_miuix_like_fill,
+                    contentDescription = "赞同",
+                    activeTint = tokens.accentColor,
+                    inactiveTint = tokens.secondaryTextColor,
+                    onClick = { callbacks.onVoteFloor(floor.pid, true) },
+                )
+            } else {
+                FloorIconAction(
+                    iconRes = R.drawable.ic_baseline_thumb_up_24,
+                    contentDescription = "赞同",
+                    tint = if (isUpvoted) tokens.accentColor else tokens.secondaryTextColor,
+                    iconScale = upScale,
+                    onClick = { callbacks.onVoteFloor(floor.pid, true) },
+                )
+            }
         }
         if (scoreKnown) {
             AnimatedContent(
                 targetState = floor.score,
                 transitionSpec = {
                     val dir = if (targetState > initialState) 1 else -1
-                    (slideInVertically(tween(180)) { dir * it / 2 } + fadeIn(tween(150)))
-                        .togetherWith(slideOutVertically(tween(180)) { -dir * it / 2 } + fadeOut(tween(120)))
+                    (slideInVertically(tween(rollMs)) { dir * it / 2 } + fadeIn(tween(rollMs - 30)))
+                        .togetherWith(slideOutVertically(tween(rollMs)) { -dir * it / 2 } + fadeOut(tween(rollMs - 60)))
                         .using(SizeTransform(clip = false))
                 },
                 label = "floorScore",
             ) { scoreValue ->
                 Text(
                     text = scoreValue.toString(),
-                    color = when {
-                        isUpvoted -> tokens.accentColor
-                        isDownvoted -> tokens.accentColor
-                        else -> tokens.secondaryTextColor
-                    },
+                    color = if (isUpvoted || isDownvoted) tokens.accentColor else tokens.secondaryTextColor,
                     fontSize = 12.sp,
                     fontWeight = if (isUpvoted || isDownvoted) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -540,17 +562,26 @@ private fun FloorActionRow(
             }
         }
         if (!isCacheMode && post && addressable) {
-            FloorIconAction(
-                iconRes = when {
-                    !tokens.isMiuix -> R.drawable.ic_baseline_thumb_down_24
-                    isDownvoted -> R.drawable.ic_miuix_dislike_fill
-                    else -> R.drawable.ic_miuix_dislike
-                },
-                contentDescription = "反对",
-                tint = if (isDownvoted) tokens.accentColor else tokens.secondaryTextColor,
-                iconScale = downScale,
-                onClick = { callbacks.onVoteFloor(floor.pid, false) },
-            )
+            if (tokens.isMiuix) {
+                MiuixVoteThumbAction(
+                    floorKey = floor.pid,
+                    active = isDownvoted,
+                    outlineIconRes = R.drawable.ic_miuix_dislike,
+                    filledIconRes = R.drawable.ic_miuix_dislike_fill,
+                    contentDescription = "反对",
+                    activeTint = tokens.accentColor,
+                    inactiveTint = tokens.secondaryTextColor,
+                    onClick = { callbacks.onVoteFloor(floor.pid, false) },
+                )
+            } else {
+                FloorIconAction(
+                    iconRes = R.drawable.ic_baseline_thumb_down_24,
+                    contentDescription = "反对",
+                    tint = if (isDownvoted) tokens.accentColor else tokens.secondaryTextColor,
+                    iconScale = downScale,
+                    onClick = { callbacks.onVoteFloor(floor.pid, false) },
+                )
+            }
         }
         if (canReply) {
             FloorIconAction(
@@ -561,6 +592,115 @@ private fun FloorActionRow(
             )
         }
         FloorOverflowButton(tokens, overflowActions)
+    }
+}
+
+private val MiuixVoteOvershootEasing: Easing = run {
+    val interpolator = OvershootInterpolator(3.5f)
+    Easing { interpolator.getInterpolation(it) }
+}
+
+/**
+ * Miuix thumb action matching MiuixReaderStyle: no grey press ripple; vote-on dips with a small
+ * tilt while cross-fading outline -> filled, overshoots back to size, and expands a fading ring;
+ * vote-off dips gently while cross-fading back to outline.
+ */
+@Composable
+private fun MiuixVoteThumbAction(
+    floorKey: Int,
+    active: Boolean,
+    @DrawableRes outlineIconRes: Int,
+    @DrawableRes filledIconRes: Int,
+    contentDescription: String,
+    activeTint: Color,
+    inactiveTint: Color,
+    onClick: () -> Unit,
+) {
+    val scale = remember(floorKey) { Animatable(1f) }
+    val rotation = remember(floorKey) { Animatable(0f) }
+    val fillAlpha = remember(floorKey) { Animatable(if (active) 1f else 0f) }
+    val ringProgress = remember(floorKey) { Animatable(0f) }
+    var previousActive by remember(floorKey) { mutableStateOf(active) }
+
+    LaunchedEffect(floorKey, active) {
+        if (active == previousActive) return@LaunchedEffect
+        previousActive = active
+        if (active) {
+            launch { fillAlpha.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
+            launch {
+                ringProgress.snapTo(0f)
+                scale.snapTo(1f)
+                rotation.snapTo(0f)
+                val dipScale = launch { scale.animateTo(0.7f, tween(160, easing = LinearOutSlowInEasing)) }
+                val dipRot = launch { rotation.animateTo(-14f, tween(160, easing = LinearOutSlowInEasing)) }
+                dipScale.join()
+                dipRot.join()
+                launch { scale.animateTo(1f, tween(460, easing = MiuixVoteOvershootEasing)) }
+                launch { rotation.animateTo(0f, tween(460, easing = MiuixVoteOvershootEasing)) }
+                ringProgress.animateTo(1f, tween(480, easing = LinearOutSlowInEasing))
+                ringProgress.snapTo(0f)
+            }
+        } else {
+            launch { fillAlpha.animateTo(0f, tween(220, easing = LinearOutSlowInEasing)) }
+            launch {
+                ringProgress.snapTo(0f)
+                rotation.snapTo(0f)
+                scale.animateTo(0.8f, tween(160, easing = LinearOutSlowInEasing))
+                scale.animateTo(1f, tween(300, easing = LinearOutSlowInEasing))
+            }
+        }
+    }
+
+    val ringFraction = ringProgress.value
+    val filled = fillAlpha.value
+    Box(
+        modifier = Modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .drawBehind {
+                    if (ringFraction > 0f && ringFraction < 1f) {
+                        val radius = size.minDimension * 0.4f * (1f + 0.8f * ringFraction)
+                        drawCircle(
+                            color = activeTint.copy(alpha = (1f - ringFraction) * (220f / 255f)),
+                            radius = radius,
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                    }
+                }
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    rotationZ = rotation.value
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (filled < 1f) {
+                Icon(
+                    painter = painterResource(outlineIconRes),
+                    contentDescription = if (filled < 0.5f) contentDescription else null,
+                    tint = inactiveTint,
+                    modifier = Modifier.size(18.dp).graphicsLayer { alpha = 1f - filled },
+                )
+            }
+            if (filled > 0f) {
+                Icon(
+                    painter = painterResource(filledIconRes),
+                    contentDescription = if (filled >= 0.5f) contentDescription else null,
+                    tint = activeTint,
+                    modifier = Modifier.size(18.dp).graphicsLayer { alpha = filled },
+                )
+            }
+        }
     }
 }
 

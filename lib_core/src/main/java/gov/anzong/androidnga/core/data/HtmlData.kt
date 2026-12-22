@@ -14,9 +14,6 @@ open class HtmlData(var rawData: String?) : Cloneable {
 
     var isDarkMode: Boolean = false
 
-    /** Rendered for the Miuix appearance (Miuix quote style). */
-    var isMiuixStyle: Boolean = false
-
     var subject: String? = null
 
     var alertInfo: String? = null

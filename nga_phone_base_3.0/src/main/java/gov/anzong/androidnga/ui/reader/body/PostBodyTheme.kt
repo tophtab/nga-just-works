@@ -37,7 +37,43 @@ data class PostBodyTokens(
     val isMiuix: Boolean,
     val emoticonSizeDp: Int = 60,
     val avatarSizePx: Int = 100,
-)
+) {
+    /** Depth-stepped fill for Miuix quote/comment/collapse cards (depth 0 -> 1 -> 2+). */
+    fun miuixSurfaceAtDepth(depth: Int): Color = if (isDark) {
+        when (depth.coerceAtLeast(0)) {
+            0 -> Color(0xFF2D2D2D)
+            1 -> Color(0xFF383838)
+            else -> Color(0xFF444444)
+        }
+    } else {
+        when (depth.coerceAtLeast(0)) {
+            0 -> Color(0xFFF0F0F0)
+            1 -> Color(0xFFE3E3E3)
+            else -> Color(0xFFD7D7D7)
+        }
+    }
+
+    fun miuixMetaChipBackground(nested: Boolean): Color = if (nested) Color.White else Color(0xFFE3E3E3)
+
+    fun miuixMetaChipText(clickable: Boolean): Color = if (clickable) Color(0xFF0962D9) else Color.Black
+
+    fun miuixMetaAuthorColor(clickable: Boolean): Color = when {
+        isDark && clickable -> Color(0xFF86B8FF)
+        isDark -> Color(0xFFE6E6E6)
+        clickable -> Color(0xFF0962D9)
+        else -> Color.Black
+    }
+
+    val miuixMetaTimeColor: Color get() = if (isDark) Color(0xFFB6B6B6) else Color(0xFF616161)
+
+    fun miuixCollapseButtonBackground(nested: Boolean): Color = if (nested) Color.White else Color(0xFFF0F0F0)
+
+    val miuixCollapseButtonText: Color get() = Color(0xFF333333)
+
+    val miuixAttachButtonBackground: Color get() = if (isDark) Color(0xFF3A3A3A) else Color.White
+
+    val miuixAttachButtonTint: Color get() = if (isDark) Color(0xFF277AF7) else Color(0xFF3482FF)
+}
 
 @Immutable
 data class PostBodyCallbacks(
@@ -98,11 +134,7 @@ fun rememberMiuixPostBodyTokens(
     val scheme = MiuixTheme.colorScheme
     return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
         val subtleBorder = scheme.onSurfaceVariantSummary.copy(alpha = if (isDark) 0.24f else 0.18f)
-        val containerTint = if (isDark) {
-            scheme.surface.copy(alpha = 0.72f)
-        } else {
-            scheme.secondaryContainer.copy(alpha = 0.55f)
-        }
+        val containerTint = if (isDark) Color(0xFF2D2D2D) else Color(0xFFF0F0F0)
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
             textColor = scheme.onSurface,
@@ -121,7 +153,7 @@ fun rememberMiuixPostBodyTokens(
             chipTextColor = scheme.onSurface,
             accentColor = scheme.primary,
             errorColor = scheme.error,
-            cornerRadiusDp = 14f,
+            cornerRadiusDp = 16f,
             blockSpacingDp = 8f,
             isDark = isDark,
             isMiuix = true,

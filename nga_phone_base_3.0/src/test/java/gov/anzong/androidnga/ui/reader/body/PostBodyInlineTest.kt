@@ -11,6 +11,7 @@ import gov.anzong.androidnga.core.ast.InlineStyle
 import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.core.ast.PostInline
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -119,5 +120,25 @@ class PostBodyInlineTest {
             TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough)),
             span.textDecoration,
         )
+    }
+
+    @Test
+    fun miuixBodyTokens_stepSurfaceDepthAndFilterAnonymousUsers() {
+        val light = sampleTokens(isDark = false).copy(isMiuix = true)
+        assertEquals(listOf(Color(0xFFF0F0F0), Color(0xFFE3E3E3), Color(0xFFD7D7D7), Color(0xFFD7D7D7)), listOf(0, 1, 2, 5).map(light::miuixSurfaceAtDepth))
+        assertEquals(Color(0xFFE3E3E3), light.miuixMetaChipBackground(nested = false))
+        assertEquals(Color.White, light.miuixMetaChipBackground(nested = true))
+        assertEquals(Color(0xFFF0F0F0), light.miuixCollapseButtonBackground(nested = false))
+        assertEquals(Color.White, light.miuixCollapseButtonBackground(nested = true))
+
+        val dark = sampleTokens(isDark = true).copy(isMiuix = true)
+        assertEquals(listOf(Color(0xFF2D2D2D), Color(0xFF383838), Color(0xFF444444), Color(0xFF444444)), listOf(0, 1, 2, 4).map(dark::miuixSurfaceAtDepth))
+        assertEquals(Color(0xFF86B8FF), dark.miuixMetaAuthorColor(clickable = true))
+        assertEquals(Color(0xFFE6E6E6), dark.miuixMetaAuthorColor(clickable = false))
+
+        assertTrue(isClickableUser("42", "Alice"))
+        listOf(null to "Alice", "" to "Alice", "0" to "Guest", "-100" to "Anony", "42" to "#anony_abc").forEach { (uid, author) ->
+            assertFalse("Expected non-clickable for uid=$uid author=$author", isClickableUser(uid, author))
+        }
     }
 }

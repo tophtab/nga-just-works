@@ -6,10 +6,7 @@ import gov.anzong.androidnga.core.data.HtmlData
 import gov.anzong.androidnga.core.decode.ForumDecoder
 
 object HtmlStyleSheets {
-    fun select(darkMode: Boolean, miuixStyle: Boolean = false): String = when {
-        miuixStyle -> if (darkMode) "style_miuix_dark.css" else "style_miuix_light.css"
-        else -> if (darkMode) "style_dark.css" else "style_light.css"
-    }
+    fun select(darkMode: Boolean): String = if (darkMode) "style_dark.css" else "style_light.css"
 }
 
 object HtmlConvertFactory {
@@ -41,7 +38,7 @@ object HtmlConvertFactory {
                 HtmlBuilders.build(builder, htmlData, images)
             }
         }
-        val style = HtmlStyleSheets.select(htmlData.isDarkMode, htmlData.isMiuixStyle)
+        val style = HtmlStyleSheets.select(htmlData.isDarkMode)
         return String.format(htmlTemplate, style, builder.toString())
     }
 }
