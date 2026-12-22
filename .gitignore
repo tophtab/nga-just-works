@@ -18,6 +18,9 @@ __pycache__/
 *.pyc
 .DS_Store
 
+# ---- Local scratch / generated artifacts ----
+artifacts/
+
 # ---- Machine-local config ----
 local.properties
 *.properties.local
