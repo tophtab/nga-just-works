@@ -3,7 +3,6 @@ package gov.anzong.androidnga.ui.reader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import gov.anzong.androidnga.common.util.NgaImageHost
-import gov.anzong.androidnga.core.HtmlConvertFactory
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.HtmlData
 import kotlinx.coroutines.CoroutineDispatcher
@@ -410,7 +409,6 @@ class ArticleReaderViewModel(
         val before = _uiState.value
         val nextShowImages = showImages ?: before.showImages
         val nextShowSignatures = showSignatures ?: before.showSignatures
-        val darkChanged = isDark != null && isDark != isDarkMode
         if (isDark != null) {
             isDarkMode = isDark
         }
@@ -426,7 +424,9 @@ class ArticleReaderViewModel(
                 showSignatures = nextShowSignatures,
             )
         }
-        if (nextShowImages == before.showImages && nextShowSignatures == before.showSignatures && !darkChanged) return
+        // Dark mode and image visibility are applied reactively by PostDocumentRenderer;
+        // only toggling signatures changes whether signature blocks are parsed into the AST.
+        if (nextShowSignatures == before.showSignatures) return
         val expectedGeneration = generation
         val loadedContentPages = _uiState.value.pages.filterValues { it is ArticlePageState.Content }
         if (loadedContentPages.isEmpty()) return
@@ -483,14 +483,7 @@ class ArticleReaderViewModel(
             }
             val deviceSummary = formatDeviceSummary(row.fromClient, row.fromClientModel)
             val document = ForumAstParser.buildFromHtmlData(rawBody, htmlData, deviceSummary.ifBlank { null })
-            val htmlImages = mutableListOf<String>()
-            val classicHtml = if (!_uiState.value.isMiuixStyle) {
-                HtmlConvertFactory.convert(htmlData, htmlImages)
-            } else {
-                null
-            }
             val allImageUrls = buildList {
-                addAll(htmlImages)
                 addAll(document.imageUrls)
                 document.attachments.filter { it.isImage }.forEach { add(it.fullUrl) }
                 addAll(row.imageUrls)
@@ -520,7 +513,6 @@ class ArticleReaderViewModel(
                 isSignatureVisible = showSignatures && document.signature.isNotEmpty(),
                 isPinned = hasFloor && row.lou == 0 && effectivePage > 1,
                 hasAlterInfo = !row.alterinfo.isNullOrBlank(),
-                classicHtml = classicHtml,
             )
         }
     }
@@ -918,7 +910,6 @@ class ArticleReaderViewModel(
         val showImages = state.showImages
         val isDark = isDarkMode
         val ngaHost = repository.origin().trimEnd('/') + "/"
-        val isMiuix = state.isMiuixStyle
         val requestParamSnapshot = cloneParam(state.requestParam)
         val owner = environment.currentOwner()
         val activeSession = readerSession
@@ -965,7 +956,7 @@ class ArticleReaderViewModel(
                     )
                 }
                 if (resolved.isEmpty() || expectedGeneration != generation) return@launch
-                applyReplyContexts(page, resolved, isDark, showImages, ngaHost, isMiuix, expectedGeneration)
+                applyReplyContexts(page, resolved, isDark, showImages, ngaHost, expectedGeneration)
             } finally {
                 enrichmentJobs.remove(rcKey)
             }
@@ -1027,7 +1018,6 @@ class ArticleReaderViewModel(
         isDark: Boolean,
         showImages: Boolean,
         ngaHost: String,
-        isMiuix: Boolean,
         expectedGeneration: Long,
     ) {
         val currentContent = _uiState.value.pages[page] as? ArticlePageState.Content ?: return
@@ -1041,27 +1031,16 @@ class ArticleReaderViewModel(
                 ) ?: return@map floor
                 val parent = resolved[target] ?: return@map floor
                 val extraImages = mutableListOf<String>()
-                if (isMiuix) {
-                    val newBlocks = ReplyContextResolver.attachToAstBlocks(
-                        floor.document.blocks, parent, isDark, showImages, ngaHost, extraImages,
-                    )
-                    if (newBlocks === floor.document.blocks) return@map floor
-                    anyChanged = true
-                    val mergedImages = (floor.allImageUrls + extraImages).filter { it.isNotBlank() }.distinct()
-                    floor.copy(
-                        document = floor.document.copy(blocks = newBlocks, imageUrls = mergedImages),
-                        allImageUrls = mergedImages,
-                    )
-                } else {
-                    val existingHtml = floor.classicHtml ?: return@map floor
-                    val newHtml = ReplyContextResolver.attachToClassicHtml(
-                        existingHtml, parent, isDark, showImages, ngaHost, extraImages,
-                    )
-                    if (newHtml == existingHtml) return@map floor
-                    anyChanged = true
-                    val mergedImages = (floor.allImageUrls + extraImages).filter { it.isNotBlank() }.distinct()
-                    floor.copy(classicHtml = newHtml, allImageUrls = mergedImages)
-                }
+                val newBlocks = ReplyContextResolver.attachToAstBlocks(
+                    floor.document.blocks, parent, isDark, showImages, ngaHost, extraImages,
+                )
+                if (newBlocks === floor.document.blocks) return@map floor
+                anyChanged = true
+                val mergedImages = (floor.allImageUrls + extraImages).filter { it.isNotBlank() }.distinct()
+                floor.copy(
+                    document = floor.document.copy(blocks = newBlocks, imageUrls = mergedImages),
+                    allImageUrls = mergedImages,
+                )
             }
             if (anyChanged) next else null
         } ?: return

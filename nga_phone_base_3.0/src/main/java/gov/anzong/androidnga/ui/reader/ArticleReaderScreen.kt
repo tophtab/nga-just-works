@@ -4,17 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,13 +20,16 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -52,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -65,8 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -75,10 +71,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -88,6 +84,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
+import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBarState
 import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
@@ -120,10 +117,8 @@ import gov.anzong.androidnga.ui.miuix.ReaderPaginationSelection
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults as MiuixFabDefaults
@@ -178,13 +173,16 @@ fun ArticleReaderScreen(
     var scrollToTopTrigger by remember { mutableIntStateOf(0) }
     var fabVisible by remember { mutableStateOf(true) }
     var hideFabOnScroll by remember { mutableStateOf(PhoneConfiguration.getInstance().isHidePostReplyOnScroll()) }
+    var useSolidBg by remember { mutableStateOf(PhoneConfiguration.getInstance().useSolidColorBackground()) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val hide = PhoneConfiguration.getInstance().isHidePostReplyOnScroll()
+                val config = PhoneConfiguration.getInstance()
+                val hide = config.isHidePostReplyOnScroll()
                 hideFabOnScroll = hide
                 if (!hide) fabVisible = true
+                useSolidBg = config.useSolidColorBackground()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -214,7 +212,7 @@ fun ArticleReaderScreen(
                 title = uiState.title, modifier = modifier, largeTitle = false,
                 navIcon = MiuixNavIcon.Back, onNavigationClick = callbacks.onBack,
                 actions = { MiuixHostMenuActions(activity, menu) },
-                onTitleClick = callbacks.onTitleClick, captureContentForBlur = true,
+                onTitleClick = callbacks.onTitleClick, captureContentForBlur = false,
                 topBarExtra = {
                     if (!uiState.isSingleReplyMode && pageCount > 1) {
                         MiuixReaderPageTabs(
@@ -237,7 +235,18 @@ fun ArticleReaderScreen(
                     }
                 },
             ) { page ->
-                ArticleReaderPagerContent(uiState, isDark, tokens, currentUserId, scrollToTopTrigger, callbacks, page, Modifier.fillMaxSize().nestedScroll(fabScrollConnection))
+                ArticleReaderPagerContent(
+                    uiState = uiState,
+                    tokens = tokens,
+                    currentUserId = currentUserId,
+                    scrollToTopTrigger = scrollToTopTrigger,
+                    callbacks = callbacks,
+                    miuixPage = page,
+                    useSolidBg = useSolidBg,
+                    classicTopInset = 0.dp,
+                    pageListStates = null,
+                    modifier = Modifier.fillMaxSize().nestedScroll(fabScrollConnection),
+                )
             }
         }
     } else {
@@ -251,98 +260,32 @@ fun ArticleReaderScreen(
                 avatarSizePx = uiState.avatarSizePx,
             )
             val topBarHeightPx = with(LocalDensity.current) { ClassicDimens.toolbarHeight.toPx() }
-            val topBarOffset = remember { Animatable(0f) }
-            val coroutineScope = rememberCoroutineScope()
             val allowCollapse = !uiState.isSingleReplyMode
-            LaunchedEffect(uiState.currentPage, allowCollapse) { topBarOffset.snapTo(0f) }
-            val classicScrollConnection = remember(topBarHeightPx, hideFabOnScroll, allowCollapse) {
-                object : NestedScrollConnection {
-                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        if (!allowCollapse) return Offset.Zero
-                        val current = topBarOffset.value
-                        val next = (current + available.y).coerceIn(-topBarHeightPx, 0f)
-                        val consumedY = next - current
-                        if (consumedY != 0f) {
-                            coroutineScope.launch { topBarOffset.snapTo(next) }
-                        }
-                        return Offset(0f, consumedY)
+            val classicTopInset = ClassicDimens.toolbarHeight + if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
+            val pageListStates = remember { mutableMapOf<Int, LazyListState>() }
+            val currentPageState by rememberUpdatedState(uiState.currentPage)
+            val topBarState = rememberClassicCollapsibleTopBarState(
+                maxCollapsePx = topBarHeightPx,
+                enabled = allowCollapse,
+                canSnapCollapsed = {
+                    val activeList = pageListStates[currentPageState]
+                    activeList == null ||
+                        activeList.firstVisibleItemIndex > 0 ||
+                        activeList.firstVisibleItemScrollOffset >= topBarHeightPx
+                },
+                onScrollDelta = { consumedY, source ->
+                    if (hideFabOnScroll && source == NestedScrollSource.UserInput) {
+                        if (consumedY < -6f) fabVisible = false else if (consumedY > 6f) fabVisible = true
                     }
-
-                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                        if (hideFabOnScroll && source == NestedScrollSource.UserInput) {
-                            if (consumed.y < -6f) fabVisible = false else if (consumed.y > 6f) fabVisible = true
-                        }
-                        return Offset.Zero
-                    }
-
-                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                        if (allowCollapse) {
-                            val current = topBarOffset.value
-                            if (current < 0f && current > -topBarHeightPx) {
-                                val target = if (current > -topBarHeightPx * 0.5f) 0f else -topBarHeightPx
-                                topBarOffset.animateTo(target, animationSpec = tween(160))
-                            }
-                        }
-                        return Velocity.Zero
-                    }
-                }
-            }
+                },
+            )
+            LaunchedEffect(uiState.currentPage, allowCollapse) { topBarState.reset() }
             val pageTabTitles = remember(pageNumbers) { pageNumbers.map(Int::toString) }
 
             Scaffold(
                 modifier = modifier,
                 containerColor = colors.rowPrimary,
                 contentWindowInsets = WindowInsets(0),
-                topBar = {
-                    Surface(
-                        color = colors.primary,
-                        shadowElevation = ClassicDimens.toolbarElevation,
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Spacer(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.primaryDark)
-                                    .statusBarsPadding(),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clipToBounds()
-                                    .layout { measurable, constraints ->
-                                        val placeable = measurable.measure(constraints)
-                                        val offsetInt = if (allowCollapse) topBarOffset.value.roundToInt() else 0
-                                        val visibleHeight = (placeable.height + offsetInt).coerceIn(0, placeable.height)
-                                        layout(placeable.width, visibleHeight) {
-                                            placeable.placeRelative(0, offsetInt)
-                                        }
-                                    },
-                            ) {
-                                ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
-                            }
-                            if (!uiState.isSingleReplyMode) {
-                                ClassicTabBar(
-                                    tabs = pageTabTitles,
-                                    selectedIndex = selectedIndex,
-                                    onSelectTab = { index ->
-                                        val pageNum = pageNumbers.getOrElse(index) { index + 1 }
-                                        if (index == selectedIndex) {
-                                            coroutineScope.launch { topBarOffset.animateTo(0f, animationSpec = tween(160)) }
-                                            scrollToTopTrigger++
-                                        } else {
-                                            callbacks.onPageSelected(pageNum)
-                                        }
-                                    },
-                                    onSelectedTabLongPressRepeat = {
-                                        callbacks.onRefreshPage(uiState.currentPage)
-                                    },
-                                    height = ClassicDimens.tabBarHeight,
-                                    shadowElevation = 0.dp,
-                                )
-                            }
-                        }
-                    }
-                },
                 floatingActionButton = {
                     if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
                         AnimatedVisibility(
@@ -366,20 +309,71 @@ fun ArticleReaderScreen(
                     }
                 },
             ) { innerPadding ->
-                ArticleReaderPagerContent(
-                    uiState = uiState,
-                    isDark = isDark,
-                    tokens = tokens,
-                    currentUserId = currentUserId,
-                    scrollToTopTrigger = scrollToTopTrigger,
-                    callbacks = callbacks,
-                    miuixPage = null,
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .nestedScroll(classicScrollConnection),
-                )
+                        .windowInsetsPadding(WindowInsets.navigationBars),
+                ) {
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.primaryDark)
+                            .statusBarsPadding(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clipToBounds(),
+                    ) {
+                        ArticleReaderPagerContent(
+                            uiState = uiState,
+                            tokens = tokens,
+                            currentUserId = currentUserId,
+                            scrollToTopTrigger = scrollToTopTrigger,
+                            callbacks = callbacks,
+                            miuixPage = null,
+                            useSolidBg = useSolidBg,
+                            classicTopInset = classicTopInset,
+                            pageListStates = pageListStates,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(topBarState.nestedScrollConnection),
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset { IntOffset(0, topBarState.offsetPx.roundToInt()) },
+                            color = colors.primary,
+                            shadowElevation = ClassicDimens.toolbarElevation,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
+                                if (!uiState.isSingleReplyMode) {
+                                    ClassicTabBar(
+                                        tabs = pageTabTitles,
+                                        selectedIndex = selectedIndex,
+                                        onSelectTab = { index ->
+                                            val pageNum = pageNumbers.getOrElse(index) { index + 1 }
+                                            if (index == selectedIndex) {
+                                                topBarState.animateExpand()
+                                                scrollToTopTrigger++
+                                            } else {
+                                                callbacks.onPageSelected(pageNum)
+                                            }
+                                        },
+                                        onSelectedTabLongPressRepeat = {
+                                            callbacks.onRefreshPage(uiState.currentPage)
+                                        },
+                                        height = ClassicDimens.tabBarHeight,
+                                        shadowElevation = 0.dp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -388,12 +382,14 @@ fun ArticleReaderScreen(
 @Composable
 private fun ArticleReaderPagerContent(
     uiState: ArticleReaderUiState,
-    isDark: Boolean,
     tokens: PostBodyTokens,
     currentUserId: String?,
     scrollToTopTrigger: Int,
     callbacks: ArticleReaderCallbacks,
     miuixPage: MiuixPageContent?,
+    useSolidBg: Boolean,
+    classicTopInset: Dp,
+    pageListStates: MutableMap<Int, LazyListState>?,
     modifier: Modifier = Modifier,
 ) {
     val pageNumbers = uiState.resolvedPageNumbers
@@ -422,35 +418,67 @@ private fun ArticleReaderPagerContent(
         }
     }
 
+    val isSinglePidMode = uiState.requestParam.pid != 0
     HorizontalPager(pagerState, modifier = modifier, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
         val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
         ArticleReaderPageBody(
-            pageNum, pageNum == uiState.currentPage, uiState.pages[pageNum] ?: ArticlePageState.Idle,
-            uiState, isDark, tokens, currentUserId, scrollToTopTrigger, callbacks, miuixPage,
+            pageNumber = pageNum,
+            isActivePage = pageNum == uiState.currentPage,
+            pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
+            pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
+            showImages = uiState.showImages,
+            showAvatars = uiState.showAvatars,
+            showSignatures = uiState.showSignatures,
+            isCacheMode = uiState.isCacheMode,
+            isSingleReplyMode = uiState.isSingleReplyMode,
+            isSinglePidMode = isSinglePidMode,
+            highlightPid = uiState.highlightPid,
+            tokens = tokens,
+            currentUserId = currentUserId,
+            scrollToTopTrigger = scrollToTopTrigger,
+            callbacks = callbacks,
+            miuixPage = miuixPage,
+            useSolidBg = useSolidBg,
+            classicTopInset = classicTopInset,
+            pageListStates = pageListStates,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ArticleReaderPageBody(
     pageNumber: Int,
     isActivePage: Boolean,
     pageState: ArticlePageState,
-    uiState: ArticleReaderUiState,
-    isDark: Boolean,
+    pendingAnchor: ArticleScrollAnchor?,
+    showImages: Boolean,
+    showAvatars: Boolean,
+    showSignatures: Boolean,
+    isCacheMode: Boolean,
+    isSingleReplyMode: Boolean,
+    isSinglePidMode: Boolean,
+    highlightPid: Int,
     tokens: PostBodyTokens,
     currentUserId: String?,
     scrollToTopTrigger: Int,
     callbacks: ArticleReaderCallbacks,
     miuixPage: MiuixPageContent?,
+    useSolidBg: Boolean,
+    classicTopInset: Dp,
+    pageListStates: MutableMap<Int, LazyListState>?,
 ) {
-    val listState = rememberLazyListState()
+    val cacheWindow = remember { LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp) }
+    val listState = rememberLazyListState(cacheWindow = cacheWindow)
+    DisposableEffect(pageListStates, pageNumber, listState) {
+        pageListStates?.put(pageNumber, listState)
+        onDispose { pageListStates?.remove(pageNumber, listState) }
+    }
     val isActiveState by rememberUpdatedState(isActivePage)
     LaunchedEffect(scrollToTopTrigger) { if (scrollToTopTrigger > 0 && isActiveState) listState.animateScrollToItem(0) }
 
-    LaunchedEffect(uiState.pendingAnchor, pageState) {
-        val anchor = uiState.pendingAnchor ?: return@LaunchedEffect
+    LaunchedEffect(pendingAnchor, pageState) {
+        val anchor = pendingAnchor ?: return@LaunchedEffect
         if (anchor.page != pageNumber || pageState !is ArticlePageState.Content) return@LaunchedEffect
         val targetIndex = when {
             anchor.pid > 0 -> pageState.floors.indexOfFirst { it.pid == anchor.pid }
@@ -471,14 +499,14 @@ private fun ArticleReaderPageBody(
         ArticlePageState.Idle, ArticlePageState.Loading -> if (miuixPage != null) {
             MiuixLoading(Modifier.fillMaxSize().padding(top = miuixPage.padding.calculateTopPadding()))
         } else {
-            ClassicLoadingView()
+            ClassicLoadingView(Modifier.padding(top = classicTopInset))
         }
 
         is ArticlePageState.Error -> {
             val failedText = stringResource(R.string.error_load_failed)
             val errorList: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
                 LazyColumn(modifier = listModifier, contentPadding = padding) {
-                    item(key = "error_$pageNumber") {
+                    item(key = "error_$pageNumber", contentType = "error") {
                         if (miuixPage != null) {
                             MiuixMessage(text = failedText, modifier = Modifier.fillParentMaxSize())
                         } else {
@@ -502,7 +530,7 @@ private fun ArticleReaderPageBody(
             if (miuixPage != null) {
                 val listPadding = miuixListPadding(miuixPage.padding)
                 val listModifier = Modifier.fillMaxSize().then(miuixPage.scrollModifier)
-                if (uiState.isCacheMode) {
+                if (isCacheMode) {
                     errorList(listModifier, listPadding)
                 } else {
                     MiuixPullToRefresh(miuixPage, isRefreshing = false, { callbacks.onRefreshPage(pageNumber) }) {
@@ -510,56 +538,67 @@ private fun ArticleReaderPageBody(
                     }
                 }
             } else {
-                if (uiState.isCacheMode) {
-                    errorList(Modifier.fillMaxSize(), PaddingValues(0.dp))
+                val listPadding = PaddingValues(top = classicTopInset)
+                if (isCacheMode) {
+                    errorList(Modifier.fillMaxSize(), listPadding)
                 } else {
                     ClassicPullRefreshBox(
                         isRefreshing = false,
                         onRefresh = { callbacks.onRefreshPage(pageNumber) },
+                        indicatorTopPadding = classicTopInset,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        errorList(Modifier.fillMaxSize(), PaddingValues(0.dp))
+                        errorList(Modifier.fillMaxSize(), listPadding)
                     }
                 }
             }
         }
 
         is ArticlePageState.Content -> {
-            val bottomClearance = if (uiState.isCacheMode || uiState.isSingleReplyMode) 16.dp else 80.dp
+            val bottomClearance = if (isCacheMode || isSingleReplyMode) 16.dp else 80.dp
             val listContent: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
                 LazyColumn(state = listState, modifier = listModifier, contentPadding = padding) {
                     if (pageState.floors.isEmpty()) {
-                        item(key = "empty_$pageNumber") {
+                        item(key = "empty_$pageNumber", contentType = "empty") {
                             if (miuixPage != null) MiuixMessage(text = "暂无内容", modifier = Modifier.fillParentMaxSize())
                             else ClassicEmptyView(text = "暂无内容", modifier = Modifier.fillParentMaxSize())
                         }
                     } else if (miuixPage != null) {
-                        items(pageState.floors, key = { "${it.pid}_${it.lou}" }) { floor ->
+                        items(
+                            items = pageState.floors,
+                            key = { "${it.pid}_${it.lou}" },
+                            contentType = { "miuix_floor" },
+                        ) { floor ->
                             ArticleFloorCard(
-                                floor = floor, tokens = tokens, showImages = uiState.showImages,
-                                showAvatars = uiState.showAvatars, showSignature = uiState.showSignatures,
-                                isHighlighted = !uiState.isSingleReplyMode && uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
-                                isCacheMode = uiState.isCacheMode,
-                                isSingleReplyMode = uiState.requestParam.pid != 0,
+                                floor = floor,
+                                tokens = tokens,
+                                showImages = showImages,
+                                showAvatars = showAvatars,
+                                showSignature = showSignatures,
+                                isHighlighted = !isSingleReplyMode && highlightPid > 0 && floor.pid == highlightPid,
+                                isCacheMode = isCacheMode,
+                                isSingleReplyMode = isSinglePidMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
                             )
                         }
                     } else {
-                        itemsIndexed(pageState.floors, key = { _, floor -> "${floor.pid}_${floor.lou}" }) { index, floor ->
+                        itemsIndexed(
+                            items = pageState.floors,
+                            key = { _, floor -> "${floor.pid}_${floor.lou}" },
+                            contentType = { _, _ -> "classic_floor" },
+                        ) { index, floor ->
                             ClassicArticleFloorItem(
                                 index = index,
                                 floor = floor,
-                                isDark = isDark,
-                                showImages = uiState.showImages,
-                                showAvatars = uiState.showAvatars,
-                                showSignatures = uiState.showSignatures,
-                                webViewTextZoom = uiState.webViewTextZoom,
-                                avatarSizePx = uiState.avatarSizePx,
-                                emoticonSizePx = uiState.emoticonSizePx,
-                                isHighlighted = !uiState.isSingleReplyMode && uiState.highlightPid > 0 && floor.pid == uiState.highlightPid,
-                                isCacheMode = uiState.isCacheMode,
-                                isSingleReplyMode = uiState.requestParam.pid != 0,
+                                tokens = tokens,
+                                showImages = showImages,
+                                showAvatars = showAvatars,
+                                showSignatures = showSignatures,
+                                useSolidBackground = useSolidBg,
+                                isHighlighted = !isSingleReplyMode && highlightPid > 0 && floor.pid == highlightPid,
+                                isCacheMode = isCacheMode,
+                                isSingleReplyMode = isSinglePidMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
                             )
@@ -571,7 +610,7 @@ private fun ArticleReaderPageBody(
                 val basePadding = miuixListPadding(miuixPage.padding, extraBottom = bottomClearance)
                 val listPadding = PaddingValues(top = basePadding.calculateTopPadding() + 6.dp, bottom = basePadding.calculateBottomPadding())
                 val listModifier = Modifier.fillMaxSize().then(miuixPage.scrollModifier)
-                if (uiState.isCacheMode) {
+                if (isCacheMode) {
                     listContent(listModifier, listPadding)
                 } else {
                     MiuixPullToRefresh(miuixPage, pageState.isRefreshing, { callbacks.onRefreshPage(pageNumber) }) {
@@ -579,13 +618,14 @@ private fun ArticleReaderPageBody(
                     }
                 }
             } else {
-                val listPadding = PaddingValues(bottom = bottomClearance)
-                if (uiState.isCacheMode) {
+                val listPadding = PaddingValues(top = classicTopInset, bottom = bottomClearance)
+                if (isCacheMode) {
                     listContent(Modifier.fillMaxSize(), listPadding)
                 } else {
                     ClassicPullRefreshBox(
                         isRefreshing = pageState.isRefreshing,
                         onRefresh = { callbacks.onRefreshPage(pageNumber) },
+                        indicatorTopPadding = classicTopInset,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         listContent(Modifier.fillMaxSize(), listPadding)

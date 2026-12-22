@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,15 +50,12 @@ import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.core.HtmlConvertFactory
-import gov.anzong.androidnga.core.data.HtmlData
-import sp.phone.common.PhoneConfiguration
+import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
+import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
+import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
 import sp.phone.http.bean.ThreadRowInfo
-import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.thread.ArticleRowPresentation
-import sp.phone.mvp.model.thread.ArticleSourceText
 import sp.phone.util.FunctionUtils
 import com.justwen.androidnga.module.message.R as MessageR
 
@@ -66,13 +65,11 @@ private val ClassicOrangeWarning = Color(0xFFFFA500)
 fun ClassicArticleFloorItem(
     index: Int,
     floor: ArticleFloorItem,
-    isDark: Boolean,
+    tokens: PostBodyTokens,
     showImages: Boolean,
     showAvatars: Boolean,
     showSignatures: Boolean,
-    webViewTextZoom: Int,
-    avatarSizePx: Int,
-    emoticonSizePx: Int,
+    useSolidBackground: Boolean,
     isHighlighted: Boolean,
     isCacheMode: Boolean,
     isSingleReplyMode: Boolean,
@@ -81,16 +78,25 @@ fun ClassicArticleFloorItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
-    val useSolid = PhoneConfiguration.getInstance().useSolidColorBackground()
-    val baseBg = if (!useSolid && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
+    val baseBg = if (!useSolidBackground && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
     val rowBg = if (isHighlighted) {
         if (colors.isDark) colors.accent.copy(alpha = 0.14f).compositeOver(baseBg) else colors.rowAlternate
     } else {
         baseBg
     }
 
-    val html = remember(floor.classicHtml, floor.row, isDark, showImages, showSignatures) {
-        floor.classicHtml ?: buildFallbackClassicHtml(floor.row, isDark, showImages, showSignatures)
+    val currentFloor by rememberUpdatedState(floor)
+    val bodyCallbacks = remember(callbacks) {
+        PostBodyCallbacks(
+            onLinkClick = callbacks.onLinkClick,
+            onImageClick = callbacks.onImageClick,
+            onQuoteJump = callbacks.onQuoteJump,
+            onUserClick = callbacks.onAuthorClick,
+            onVoteSubmit = { _, _ -> callbacks.onOpenVoteDialog(currentFloor) },
+            onAttachmentClick = callbacks.onAttachmentClick,
+            onAudioClick = callbacks.onAudioClick,
+            onVideoClick = callbacks.onVideoClick,
+        )
     }
 
     Column(
@@ -101,7 +107,7 @@ fun ClassicArticleFloorItem(
         ClassicFloorHeader(
             floor = floor,
             showAvatars = showAvatars,
-            avatarSizePx = avatarSizePx,
+            avatarSizePx = tokens.avatarSizePx,
             onAuthorClick = {
                 if (floor.isAnonymous) {
                     ToastUtils.showToast("这白痴匿名了,神马都看不到")
@@ -112,13 +118,20 @@ fun ClassicArticleFloorItem(
             onAvatarClick = { callbacks.onAvatarClick(floor) },
         )
 
-        ClassicArticleWebView(
-            html = html,
-            imageUrls = floor.allImageUrls,
-            textZoom = webViewTextZoom,
-            emotionSizePx = emoticonSizePx,
-            callbacks = callbacks,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            PostDocumentRenderer(
+                document = floor.document,
+                tokens = tokens,
+                showImages = showImages,
+                showSignature = showSignatures && floor.isSignatureVisible,
+                callbacks = bodyCallbacks,
+            )
+        }
 
         ClassicFloorFooter(
             floor = floor,
@@ -128,7 +141,7 @@ fun ClassicArticleFloorItem(
             callbacks = callbacks,
         )
 
-        if (useSolid) {
+        if (useSolidBackground) {
             ClassicDivider()
         }
     }
@@ -178,11 +191,14 @@ private fun ClassicFloorHeader(
                 .clickable(enabled = userKnown, onClick = onAvatarClick),
         ) {
             if (showAvatars && !floor.avatarUrl.isNullOrBlank() && !floor.isAnonymous) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
+                val avatarRequest = remember(context, floor.avatarUrl) {
+                    ImageRequest.Builder(context)
                         .data(floor.avatarUrl)
                         .crossfade(false)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = avatarRequest,
                     contentDescription = stringResource(R.string.avatar),
                     placeholder = fallback,
                     error = fallback,
@@ -423,28 +439,4 @@ private fun resolveClassicNickname(
         name += "(楼主)"
     }
     return name to color
-}
-
-private fun buildFallbackClassicHtml(
-    row: ThreadRowInfo,
-    isDark: Boolean,
-    showImages: Boolean,
-    showSignatures: Boolean,
-): String {
-    val htmlData = HtmlData(ArticleSourceText.renderBody(row)).apply {
-        isDarkMode = isDark
-        isShowImage = showImages
-        isInBackList = row.isInBlackList
-        alertInfo = row.alterinfo
-        signature = if (showSignatures) row.signature else null
-        vote = row.vote
-        subject = row.subject
-        pid = row.pid.toString()
-        tid = row.tid.toString()
-        uid = row.authorid.toString()
-        setNGAHost(Utils.getNGAHost())
-        row.attachs?.let { attachmentList = ArticleConvertFactory.buildAttachmentData(it) }
-        row.comments?.let { commentList = ArticleConvertFactory.buildCommentData(it) }
-    }
-    return HtmlConvertFactory.convert(htmlData)
 }

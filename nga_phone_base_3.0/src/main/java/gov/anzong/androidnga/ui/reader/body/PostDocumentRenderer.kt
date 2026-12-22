@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,7 +33,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -226,12 +224,14 @@ private fun QuoteBlockView(block: PostBlock.Quote) {
         return
     }
     WithTokens(quoteTokens, surfaceDepthDelta = 1) {
-        Row(Modifier.postCard(tokens, background = tokens.quoteBackground, borderColor = null).height(IntrinsicSize.Min)) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(tokens.quoteBorderColor))
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                block.header?.let { QuoteHeaderRow(it) }
-                if (block.children.isNotEmpty()) PostBlockList(block.children)
-            }
+        Column(
+            modifier = Modifier
+                .postCard(tokens, background = tokens.quoteBackground, borderColor = tokens.quoteBorderColor)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            block.header?.let { QuoteHeaderRow(it) }
+            if (block.children.isNotEmpty()) PostBlockList(block.children)
         }
     }
 }
@@ -600,8 +600,12 @@ private fun ImageBlockView(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (revealed) {
+            val context = LocalContext.current
+            val imageRequest = remember(context, block.url) {
+                ImageRequest.Builder(context).data(block.url).crossfade(false).build()
+            }
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(block.url).crossfade(true).build(),
+                model = imageRequest,
                 contentDescription = block.caption ?: "帖子图片",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp, max = 560.dp)
@@ -648,8 +652,11 @@ private fun AlbumBlockView(block: PostBlock.Album) {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (env.showImages) {
+                            val imageRequest = remember(context, img.url) {
+                                ImageRequest.Builder(context).data(img.url).crossfade(false).build()
+                            }
                             AsyncImage(
-                                model = ImageRequest.Builder(context).data(img.url).crossfade(true).build(),
+                                model = imageRequest,
                                 contentDescription = img.caption ?: "相册图片",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxWidth(),
@@ -911,8 +918,11 @@ private fun CommentSection(comments: List<CommentItem>) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (!comment.avatarUrl.isNullOrBlank()) {
+                                val avatarRequest = remember(context, comment.avatarUrl) {
+                                    ImageRequest.Builder(context).data(comment.avatarUrl).crossfade(false).build()
+                                }
                                 AsyncImage(
-                                    model = ImageRequest.Builder(context).data(comment.avatarUrl).crossfade(true).build(),
+                                    model = avatarRequest,
                                     contentDescription = comment.author,
                                     placeholder = painterResource(R.drawable.ic_person),
                                     error = painterResource(R.drawable.ic_person),
@@ -1004,6 +1014,12 @@ private fun SignatureSection(blocks: List<PostBlock>) {
     val tokens = LocalPostBodyEnv.current.tokens
     val sigTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f), textColor = tokens.secondaryTextColor) }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!tokens.isMiuix) {
+            BasicText(
+                text = "签名",
+                style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.82f).coerceAtLeast(11f).sp),
+            )
+        }
         PostHairline(tokens.dividerColor)
         WithTokens(sigTokens) { PostBlockList(blocks) }
     }
