@@ -1,5 +1,8 @@
 package gov.anzong.androidnga.ui.reader.body
 
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -7,16 +10,73 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import gov.anzong.androidnga.core.ast.AttachmentItem
 import gov.anzong.androidnga.core.ast.LinkKind
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
+
+private const val HYPEROS_FONT_WEIGHT_SCALE_KEY = "key_miui_font_weight_scale"
+private const val HYPEROS_DEFAULT_WEIGHT_SCALE = 50
+private const val HYPEROS_MISANS_VF_PATH = "/system/fonts/MiSansVF.ttf"
+
+@Volatile
+private var cachedHyperOsWebViewFontFamily: FontFamily? = null
+
+/**
+ * On Xiaomi HyperOS, `key_miui_font_weight_scale` (> 50, e.g. 80) shifts native `Typeface.DEFAULT`
+ * upward toward SemiBold, whereas 6.5.1's WebView rendered `MiSansVF` using `/system/etc/fonts.xml`
+ * fixed `wght` axes (`330` normal / `380` medium / `450` semibold / `520` bold).
+ */
+internal fun shouldUseHyperOsWebViewBodyFont(
+    sdkInt: Int,
+    miuiWeightScale: Int,
+    miSansFileReadable: Boolean,
+): Boolean = sdkInt >= Build.VERSION_CODES.O &&
+    miuiWeightScale > HYPEROS_DEFAULT_WEIGHT_SCALE &&
+    miSansFileReadable
+
+private fun readHyperOsWeightScale(context: Context): Int = runCatching {
+    val cr = context.contentResolver
+    val sys = Settings.System.getInt(cr, HYPEROS_FONT_WEIGHT_SCALE_KEY, -1)
+    if (sys >= 0) sys else Settings.Global.getInt(cr, HYPEROS_FONT_WEIGHT_SCALE_KEY, -1)
+}.getOrDefault(-1)
+
+private fun resolvePostBodyFontFamily(context: Context): FontFamily? {
+    val scale = readHyperOsWeightScale(context)
+    val fontFile = File(HYPEROS_MISANS_VF_PATH)
+    if (!shouldUseHyperOsWebViewBodyFont(Build.VERSION.SDK_INT, scale, fontFile.isFile && fontFile.canRead())) {
+        return null
+    }
+    cachedHyperOsWebViewFontFamily?.let { return it }
+    return FontFamily(
+        Font(fontFile, FontWeight.Normal, FontStyle.Normal, FontVariation.Settings(FontVariation.weight(330))),
+        Font(fontFile, FontWeight.Medium, FontStyle.Normal, FontVariation.Settings(FontVariation.weight(380))),
+        Font(fontFile, FontWeight.SemiBold, FontStyle.Normal, FontVariation.Settings(FontVariation.weight(450))),
+        Font(fontFile, FontWeight.Bold, FontStyle.Normal, FontVariation.Settings(FontVariation.weight(520))),
+    ).also { cachedHyperOsWebViewFontFamily = it }
+}
+
+@Composable
+private fun rememberPostBodyFontFamily(): FontFamily? {
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    return remember(context, config) { resolvePostBodyFontFamily(context) }
+}
 
 @Immutable
 data class PostBodyTokens(
     val fontSizeSp: Float,
     val lineHeightMultiplier: Float = 1.45f,
+    val bodyFontFamily: FontFamily? = null,
     val textColor: Color,
     val secondaryTextColor: Color,
     val linkColor: Color,
@@ -118,12 +178,13 @@ fun rememberClassicPostBodyTokens(
         )
     }
     val colors = LocalClassicColors.current
-    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, colors) {
+    val bodyFontFamily = rememberPostBodyFontFamily()
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, colors, bodyFontFamily) {
         val bodyText = if (isDark) Color(0xFFCFCFCF) else Color(0xFF000000)
         val classicBorder = Color(0xFF888888)
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
-            lineHeightMultiplier = 1.22f,
+            bodyFontFamily = bodyFontFamily,
             textColor = bodyText,
             secondaryTextColor = colors.textSecondary,
             linkColor = Color(0xFF3181F4),
@@ -159,9 +220,11 @@ fun rememberExpressivePostBodyTokens(
     avatarSizePx: Int = 100,
 ): PostBodyTokens {
     val scheme = MaterialTheme.colorScheme
-    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
+    val bodyFontFamily = rememberPostBodyFontFamily()
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme, bodyFontFamily) {
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
+            bodyFontFamily = bodyFontFamily,
             textColor = scheme.onSurface,
             secondaryTextColor = scheme.onSurfaceVariant,
             linkColor = scheme.primary,
@@ -196,11 +259,13 @@ fun rememberMiuixPostBodyTokens(
     avatarSizePx: Int = 100,
 ): PostBodyTokens {
     val scheme = MiuixTheme.colorScheme
-    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme) {
+    val bodyFontFamily = rememberPostBodyFontFamily()
+    return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, scheme, bodyFontFamily) {
         val subtleBorder = scheme.onSurfaceVariantSummary.copy(alpha = if (isDark) 0.24f else 0.18f)
         val containerTint = if (isDark) Color(0xFF2D2D2D) else Color(0xFFF0F0F0)
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
+            bodyFontFamily = bodyFontFamily,
             textColor = if (isDark) Color(0xFFCFCFCF) else Color.Black,
             secondaryTextColor = scheme.onSurfaceVariantSummary,
             linkColor = scheme.primary,
@@ -266,12 +331,12 @@ object PostColorResolver {
         "brown" to 0xFFA52A2A,
     )
 
-    fun resolveNgaColor(raw: String?, isDark: Boolean): Color? {
+    fun resolveNgaColor(raw: String?, isDark: Boolean, adjustContrast: Boolean = true): Color? {
         val cleaned = raw?.trim()?.trim('"', '\'')?.lowercase() ?: return null
         if (cleaned.isEmpty()) return null
 
         val parsed = namedColors[cleaned]?.let { Color(it) } ?: parseHexColor(cleaned) ?: return null
-        return adjustForContrast(parsed, isDark)
+        return if (adjustContrast) adjustForContrast(parsed, isDark) else parsed
     }
 
     private fun parseHexColor(input: String): Color? {
