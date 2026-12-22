@@ -2,8 +2,6 @@ package gov.anzong.androidnga
 
 import android.os.DeadSystemException
 import android.os.Process
-import gov.anzong.androidnga.base.util.PreferenceUtils
-import gov.anzong.androidnga.common.PreferenceKey
 import java.lang.Thread.UncaughtExceptionHandler
 import java.util.concurrent.TimeoutException
 
@@ -23,16 +21,6 @@ class ExceptionHandlerProxy(
             (ex is IllegalStateException && thread.name == "GoogleApiHandler")
         ) {
             return
-        }
-
-        val message = ex.message
-        if (ex is RuntimeException &&
-            message != null &&
-            message.contains("Using WebView from more than one process at once with the same data directory is not supported")
-        ) {
-            var index = PreferenceUtils.getData(PreferenceKey.KEY_WEBVIEW_DATA_INDEX, 0)
-            index++
-            PreferenceUtils.edit().putInt(PreferenceKey.KEY_WEBVIEW_DATA_INDEX, index).commit()
         }
 
         if (origExceptionHandler == null || ex is DeadSystemException) {

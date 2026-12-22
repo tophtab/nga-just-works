@@ -3,8 +3,6 @@ package gov.anzong.androidnga
 import android.app.Application
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.os.Process
-import android.webkit.WebView
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.ImageDecoderDecoder
@@ -30,19 +28,16 @@ import gov.anzong.androidnga.base.util.ThreadUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.common.util.NLog
-import gov.anzong.androidnga.common.util.ReflectUtils
 import gov.anzong.androidnga.db.AppDatabase
 import gov.anzong.androidnga.launcher.LauncherIconManager
 import gov.anzong.androidnga.ui.TabletSplit
 import gov.anzong.androidnga.util.AutoClearCache
 import gov.anzong.androidnga.util.AutoClearCachePolicy
-import org.apache.commons.io.FileUtils
 import sp.phone.common.UserManagerImpl
 import sp.phone.common.VersionUpgradeHelper
 import sp.phone.task.CheckInTask
 import sp.phone.theme.ThemeManager
 import java.io.File
-import java.io.IOException
 
 open class NgaClientApp : Application(), ImageLoaderFactory {
 
@@ -86,7 +81,6 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         StartupTiming.stage("checkin") { checkIn() }
         super.onCreate()
 
-        // fixWebViewMultiProcessException()
         StartupTiming.stage("cloud") { CloudServerManager.init(this) }
         Thread.setDefaultUncaughtExceptionHandler(
             ExceptionHandlerProxy(Thread.getDefaultUncaughtExceptionHandler()),
@@ -129,35 +123,6 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         NLog.setDebug(BuildConfig.DEBUG)
     }
 
-    @Suppress("unused")
-    private fun fixWebViewMultiProcessException() {
-        try {
-            val dataDir = dataDir
-            val dirs = dataDir.listFiles()
-
-            val ppidObj = ReflectUtils.invokeMethod(Process::class.java, "myPpid")
-            val ppid = if (ppidObj != null) ppidObj as Int else Process.myPid()
-
-            if (dirs != null) {
-                for (dir in dirs) {
-                    if (dir.name.contains("webview") && !dir.name.contains("webview_$ppid")) {
-                        ThreadUtils.postOnSubThread {
-                            try {
-                                FileUtils.deleteDirectory(dir)
-                            } catch (e: IOException) {
-                                e.printStackTrace()
-                            }
-                        }
-                    }
-                }
-            }
-
-            WebView.setDataDirectorySuffix(ppid.toString())
-        } catch (throwable: Throwable) {
-            throwable.printStackTrace()
-        }
-    }
-
     private fun initRouter() {
         AppRouterRegistry.init(this)
     }
@@ -181,7 +146,6 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
             PreferenceUtils.putData(PreferenceKey.PREVIOUS_VERSION_CODE, versionCode)
             PreferenceUtils.putData(PreferenceKey.VERSION_CODE, BuildConfig.VERSION_CODE)
             sNewVersion = true
-            PreferenceUtils.putData(PreferenceKey.KEY_WEBVIEW_DATA_INDEX, 0)
         }
     }
 
@@ -201,9 +165,7 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
             MiuixMenuIcons.registerMenuItem(R.id.menu_search, R.drawable.ic_miuix_search)
             MiuixMenuIcons.registerMenuItem(R.id.menu_add_bookmark, R.drawable.ic_miuix_favorites)
             MiuixMenuIcons.registerMenuItem(R.id.menu_remove_bookmark, R.drawable.ic_miuix_favorites_fill)
-            MiuixMenuIcons.registerMenuItem(R.id.send, R.drawable.ic_miuix_send)
             MiuixMenuIcons.registerIcon(R.drawable.btn_ic_delete, R.drawable.ic_miuix_delete)
-            MiuixMenuIcons.registerMenuItem(R.id.menu_send_message, R.drawable.ic_miuix_email)
             MiuixMenuIcons.registerIcon(R.drawable.btn_ic_search, R.drawable.ic_miuix_search)
             MiuixMenuIcons.registerIcon(R.drawable.btn_ic_save, R.drawable.ic_miuix_download)
             MiuixMenuIcons.registerIcon(R.drawable.btn_ic_share, R.drawable.ic_miuix_share)

@@ -120,8 +120,6 @@ object PreferenceKey {
 
     const val PREVIOUS_VERSION_CODE = "previous_version_code"
 
-    const val KEY_WEBVIEW_DATA_INDEX = "webview_data_index"
-
     const val KEY_CLEAR_CACHE = "key_clear_cache"
 
     const val KEY_WEBVIEW_TEXT_ZOOM = "key_webview_zoom_size"

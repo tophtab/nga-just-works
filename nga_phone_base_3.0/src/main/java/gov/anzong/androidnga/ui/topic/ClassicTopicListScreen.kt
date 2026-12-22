@@ -353,7 +353,7 @@ fun ClassicTopicListScreen(
                                 } else {
                                     colors.rowAlternate
                                 }
-                                val onLongClick: (() -> Unit)? = if (config.swipeToDelete) {
+                                val onLongClick: (() -> Unit)? = if (config.swipeToDelete || config.removalActionText.isEmpty()) {
                                     null
                                 } else {
                                     { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
@@ -492,16 +492,30 @@ private fun rememberClassicBoardSwipeModifier(
     return Modifier.pointerInput(Unit) {
         val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
-            val pointerId = awaitFirstDown(requireUnconsumed = false).id
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val pointerId = down.id
+            val downOwnerToken = currentOwnerToken
+            val downSelectedKey = currentSelectedKey
+            val downRootKey = currentTabs.firstOrNull()?.key
             var locked: ClassicBoardSwipePolicy.Direction? = null
             var dx = 0f; var dy = 0f
             while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == pointerId } ?: break
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.count { it.pressed } > 1) break
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                 if (change.changedToUpIgnoreConsumed()) {
                     val dir = locked
-                    if (dir != null && ClassicBoardSwipePolicy.direction(dx, dy, touchSlop) == dir) {
-                        val idx = BoardSubTabs.selectedIndex(currentTabs, currentSelectedKey)
-                        ClassicBoardSwipePolicy.target(idx, currentTabs.size, dir)?.let { currentOnSelect(currentOwnerToken, currentTabs[it].key) }
+                    if (dir != null) {
+                        change.consume()
+                        val scopeIntact = currentOwnerToken == downOwnerToken &&
+                            currentSelectedKey == downSelectedKey &&
+                            currentTabs.firstOrNull()?.key == downRootKey
+                        if (scopeIntact && ClassicBoardSwipePolicy.direction(dx, dy, touchSlop) == dir) {
+                            val idx = BoardSubTabs.selectedIndex(currentTabs, currentSelectedKey)
+                            ClassicBoardSwipePolicy.target(idx, currentTabs.size, dir)?.let {
+                                currentOnSelect(currentOwnerToken, currentTabs[it].key)
+                            }
+                        }
                     }
                     break
                 }
@@ -512,8 +526,11 @@ private fun rememberClassicBoardSwipeModifier(
                     if (abs(dy) > touchSlop && abs(dy) >= abs(dx)) break
                     val candidate = ClassicBoardSwipePolicy.direction(dx, dy, touchSlop)
                     if (candidate != ClassicBoardSwipePolicy.Direction.NONE) {
-                        val idx = BoardSubTabs.selectedIndex(currentTabs, currentSelectedKey)
-                        if (ClassicBoardSwipePolicy.target(idx, currentTabs.size, candidate) != null) {
+                        val scopeIntact = currentOwnerToken == downOwnerToken &&
+                            currentSelectedKey == downSelectedKey &&
+                            currentTabs.firstOrNull()?.key == downRootKey
+                        val idx = if (scopeIntact) BoardSubTabs.selectedIndex(currentTabs, currentSelectedKey) else -1
+                        if (scopeIntact && ClassicBoardSwipePolicy.target(idx, currentTabs.size, candidate) != null) {
                             locked = candidate; change.consume()
                         } else break
                     }

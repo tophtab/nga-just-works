@@ -15,6 +15,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
@@ -285,9 +286,10 @@ fun TabLayoutWithPager(
                         text = {
                             Text(
                                 text = title,
-                                style = ClassicTextStyles.button.copy(letterSpacing = 1.0.sp),
-                                maxLines = 1,
+                                style = if (fixed) ClassicTextStyles.button else ClassicTextStyles.button.copy(letterSpacing = 1.0.sp),
+                                maxLines = if (fixed) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                             )
                         },
                     )

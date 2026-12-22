@@ -140,5 +140,15 @@ class PostBodyInlineTest {
         listOf(null to "Alice", "" to "Alice", "0" to "Guest", "-100" to "Anony", "42" to "#anony_abc").forEach { (uid, author) ->
             assertFalse("Expected non-clickable for uid=$uid author=$author", isClickableUser(uid, author))
         }
+
+        assertTrue(isClickableQuoteAuthor(null, "Alice"))
+        assertTrue(isClickableQuoteAuthor("42", "Alice"))
+        listOf("0" to "Guest", "-1" to "Anony", "42" to "#anony_abc", null to "[anon]").forEach { (uid, author) ->
+            assertFalse("Expected non-clickable quote author for uid=$uid author=$author", isClickableQuoteAuthor(uid, author))
+        }
+
+        // Emoticon sizing: ac/a2 scale by configuredWidthDp; other packs preserve intrinsic dimensions
+        assertEquals(60f to 52f, resolveEmoticonDisplayDp("ac/ac13.png", 60, 150 to 130))
+        assertEquals(65f to 60f, resolveEmoticonDisplayDp("ng/ng_6.png", 120, 65 to 60))
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -60,8 +61,10 @@ import coil.request.ImageRequest
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.core.ast.AttachmentItem
 import gov.anzong.androidnga.core.ast.CommentItem
+import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.core.ast.PostBlock
 import gov.anzong.androidnga.core.ast.PostDocument
+import gov.anzong.androidnga.core.ast.PostInline
 import gov.anzong.androidnga.core.ast.QuoteHeader
 import gov.anzong.androidnga.core.ast.TextAlignMode
 import kotlin.math.roundToInt
@@ -139,7 +142,7 @@ private fun PostBlockNode(block: PostBlock, textAlign: TextAlign) {
     val tokens = env.tokens
     when (block) {
         is PostBlock.Paragraph -> if (block.inlines.isNotEmpty()) {
-            PostInlineText(block.inlines, tokens, env.showImages, env.allImages, env.callbacks, textAlign, modifier = Modifier.fillMaxWidth())
+            ParagraphBlockView(block.inlines, textAlign)
         }
         is PostBlock.Heading -> Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PostInlineText(
@@ -203,6 +206,108 @@ internal fun isClickableUser(uid: String?, author: String?): Boolean {
     return author.orEmpty().let { !it.startsWith("#anony_") }
 }
 
+internal fun isClickableQuoteAuthor(uid: String?, author: String?): Boolean {
+    val cleanAuthor = author?.trim().orEmpty()
+    if (cleanAuthor.isEmpty() || cleanAuthor.startsWith("#anony_")) return false
+    val cleanUid = uid?.trim().orEmpty()
+    if (cleanUid.isNotEmpty()) return cleanUid != "0" && !cleanUid.startsWith("-")
+    return !(cleanAuthor.startsWith("[") && cleanAuthor.endsWith("]"))
+}
+
+private sealed interface ParagraphSegment {
+    data class TextRun(val inlines: List<PostInline>) : ParagraphSegment
+    data class ImageRun(val url: String, val fullUrl: String, val linkUrl: String? = null, val linkKind: LinkKind = LinkKind.Web) : ParagraphSegment
+}
+
+private fun List<PostInline>.containsInlineImage(): Boolean = any { node ->
+    when (node) {
+        is PostInline.InlineImage -> true
+        is PostInline.Styled -> node.children.containsInlineImage()
+        is PostInline.Link -> node.label.containsInlineImage()
+        else -> false
+    }
+}
+
+private fun splitParagraphSegments(inlines: List<PostInline>): List<ParagraphSegment> {
+    val segments = mutableListOf<ParagraphSegment>()
+    val textBuf = mutableListOf<PostInline>()
+
+    fun flushText() {
+        val trimmed = textBuf.dropWhile { it is PostInline.LineBreak }.dropLastWhile { it is PostInline.LineBreak }
+        val nonBlank = trimmed.any { (it !is PostInline.Text || it.text.isNotBlank()) && it !is PostInline.LineBreak }
+        if (nonBlank) segments += ParagraphSegment.TextRun(trimmed)
+        textBuf.clear()
+    }
+
+    fun emit(nodes: List<PostInline>, linkUrl: String?, linkKind: LinkKind) {
+        for (node in nodes) {
+            when (node) {
+                is PostInline.InlineImage -> {
+                    flushText()
+                    segments += ParagraphSegment.ImageRun(node.url, node.fullUrl, linkUrl, linkKind)
+                }
+                is PostInline.Styled -> if (node.children.containsInlineImage()) {
+                    val sub = mutableListOf<PostInline>()
+                    fun flushSub() {
+                        if (sub.isNotEmpty()) {
+                            textBuf += PostInline.Styled(node.style, sub.toList())
+                            sub.clear()
+                        }
+                    }
+                    for (child in node.children) {
+                        if (child is PostInline.InlineImage || (child is PostInline.Styled && child.children.containsInlineImage()) || (child is PostInline.Link && child.label.containsInlineImage())) {
+                            flushSub()
+                            emit(listOf(child), linkUrl, linkKind)
+                        } else {
+                            sub += child
+                        }
+                    }
+                    flushSub()
+                } else {
+                    textBuf += node
+                }
+                is PostInline.Link -> if (node.label.containsInlineImage()) {
+                    emit(node.label, node.url, node.kind)
+                } else {
+                    textBuf += node
+                }
+                else -> textBuf += node
+            }
+        }
+    }
+
+    emit(inlines, null, LinkKind.Web)
+    flushText()
+    return segments
+}
+
+@Composable
+private fun ParagraphBlockView(inlines: List<PostInline>, textAlign: TextAlign) {
+    val env = LocalPostBodyEnv.current
+    val tokens = env.tokens
+    val hasImage = remember(inlines) { inlines.containsInlineImage() }
+    if (!hasImage) {
+        PostInlineText(inlines, tokens, env.showImages, env.allImages, env.callbacks, textAlign, modifier = Modifier.fillMaxWidth())
+        return
+    }
+    val segments = remember(inlines) { splitParagraphSegments(inlines) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(tokens.blockSpacingDp.dp)) {
+        for (segment in segments) {
+            when (segment) {
+                is ParagraphSegment.TextRun -> PostInlineText(
+                    segment.inlines, tokens, env.showImages, env.allImages, env.callbacks, textAlign,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                is ParagraphSegment.ImageRun -> ImageBlockView(
+                    block = PostBlock.ImageBlock(segment.url, segment.fullUrl),
+                    linkUrl = segment.linkUrl,
+                    linkKind = segment.linkKind,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun QuoteBlockView(block: PostBlock.Quote) {
     val env = LocalPostBodyEnv.current
@@ -248,7 +353,7 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
         else -> "引用"
     }
     val author = header.author?.takeIf { it.isNotBlank() }
-    val canClickAuthor = author != null && isClickableUser(header.uid, author)
+    val canClickAuthor = author != null && isClickableQuoteAuthor(header.uid, author)
     val timestamp = header.timestamp?.takeIf { it.isNotBlank() }
     val metaSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp
 
@@ -310,31 +415,80 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuoteHeaderRow(header: QuoteHeader) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
-    val label = remember(header) {
-        val parts = listOfNotNull(header.author?.takeIf { it.isNotBlank() }, header.timestamp?.takeIf { it.isNotBlank() })
-        when {
-            parts.isNotEmpty() -> "回复 ${parts.joinToString(" · ")}"
-            !header.rawSummary.isNullOrBlank() -> header.rawSummary!!
-            else -> "引用内容"
-        }
-    }
     val canJump = !header.pid.isNullOrBlank() || !header.tid.isNullOrBlank()
+    val author = header.author?.takeIf { it.isNotBlank() }
+    val canClickAuthor = author != null && isClickableQuoteAuthor(header.uid, author)
+    val timestamp = header.timestamp?.takeIf { it.isNotBlank() }
+    val metaSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp
+
     Row(
-        modifier = Modifier.fillMaxWidth().let { if (canJump) it.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else it },
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        BasicText(
-            text = label,
-            style = TextStyle(color = if (canJump) tokens.linkColor else tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f).sp, fontWeight = FontWeight.Medium),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (author != null || timestamp != null) {
+                BasicText(
+                    text = "回复",
+                    style = TextStyle(
+                        color = if (canJump) tokens.linkColor else tokens.secondaryTextColor,
+                        fontSize = metaSize,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    modifier = if (canJump) Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else Modifier,
+                )
+                if (author != null) {
+                    BasicText(
+                        text = author,
+                        style = TextStyle(
+                            color = if (canClickAuthor) tokens.linkColor else tokens.secondaryTextColor,
+                            fontSize = metaSize,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        modifier = if (canClickAuthor) {
+                            Modifier.clickable { env.callbacks.onUserClick(header.uid, author) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
+                if (timestamp != null) {
+                    BasicText(
+                        text = if (author != null) "· $timestamp" else timestamp,
+                        style = TextStyle(color = tokens.secondaryTextColor, fontSize = metaSize),
+                    )
+                }
+            } else {
+                BasicText(
+                    text = header.rawSummary?.takeIf { it.isNotBlank() } ?: "引用内容",
+                    style = TextStyle(
+                        color = if (canJump) tokens.linkColor else tokens.secondaryTextColor,
+                        fontSize = metaSize,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (canJump) Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) } else Modifier,
+                )
+            }
+        }
         if (canJump) {
-            BasicText("跳转 ›", style = TextStyle(color = tokens.linkColor, fontSize = (tokens.fontSizeSp * 0.8f).coerceAtLeast(11f).sp, fontWeight = FontWeight.Medium))
+            Spacer(Modifier.width(6.dp))
+            BasicText(
+                "跳转 ›",
+                style = TextStyle(color = tokens.linkColor, fontSize = (tokens.fontSizeSp * 0.8f).coerceAtLeast(11f).sp, fontWeight = FontWeight.Medium),
+                modifier = Modifier.clickable { env.callbacks.onQuoteJump(header.pid, header.tid) },
+            )
         }
     }
 }
@@ -592,26 +746,53 @@ private fun ImageBlockView(
     block: PostBlock.ImageBlock,
     forceShow: Boolean = false,
     cornerRadiusDp: Float = LocalPostBodyEnv.current.tokens.cornerRadiusDp,
+    linkUrl: String? = null,
+    linkKind: LinkKind = LinkKind.Web,
 ) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
     var revealed by rememberSaveable(block.url, env.showImages, forceShow) { mutableStateOf(forceShow || env.showImages) }
     val targetList = remember(block.fullUrl, env.allImages) { if (env.allImages.contains(block.fullUrl)) env.allImages else listOf(block.fullUrl) }
+    val onOpen = {
+        if (!linkUrl.isNullOrBlank()) env.callbacks.onLinkClick(linkUrl, linkKind)
+        else env.callbacks.onImageClick(block.fullUrl, targetList)
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (revealed) {
             val context = LocalContext.current
+            val density = LocalDensity.current
+            var intrinsicSizePx by remember(block.url) { mutableStateOf<Pair<Int, Int>?>(null) }
             val imageRequest = remember(context, block.url) {
-                ImageRequest.Builder(context).data(block.url).crossfade(false).build()
+                ImageRequest.Builder(context).data(block.url).size(coil.size.Size.ORIGINAL).crossfade(false).build()
             }
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = block.caption ?: "帖子图片",
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp, max = 560.dp)
-                    .clip(RoundedCornerShape(cornerRadiusDp.dp)).background(tokens.collapseBackground)
-                    .clickable { env.callbacks.onImageClick(block.fullUrl, targetList) },
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                val sizeModifier = intrinsicSizePx?.let { (iw, ih) ->
+                    if (iw > 0 && ih > 0) {
+                        val targetW = iw.toFloat().coerceAtMost(maxWidthPx)
+                        val targetH = targetW * (ih.toFloat() / iw.toFloat())
+                        with(density) { Modifier.width(targetW.toDp()).height(targetH.toDp()) }
+                    } else {
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    }
+                } ?: Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = block.caption ?: "帖子图片",
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { state ->
+                        val d = state.result.drawable
+                        val w = d.intrinsicWidth
+                        val h = d.intrinsicHeight
+                        if (w > 0 && h > 0) intrinsicSizePx = w to h
+                    },
+                    modifier = sizeModifier
+                        .clip(RoundedCornerShape(cornerRadiusDp.dp))
+                        .background(tokens.collapseBackground)
+                        .clickable(onClick = onOpen),
+                )
+            }
         } else {
             Row(
                 modifier = Modifier.postCard(tokens).clickable { revealed = true }.padding(horizontal = 12.dp, vertical = 14.dp),
@@ -622,7 +803,7 @@ private fun ImageBlockView(
                 BasicText(
                     "查看大图",
                     style = TextStyle(color = tokens.secondaryTextColor, fontSize = (tokens.fontSizeSp * 0.8f).sp),
-                    modifier = Modifier.clickable { env.callbacks.onImageClick(block.fullUrl, targetList) },
+                    modifier = Modifier.clickable(onClick = onOpen),
                 )
             }
         }
@@ -981,6 +1162,7 @@ private fun CommentSection(comments: List<CommentItem>) {
         BasicText("贴条 (${comments.size})", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
         WithTokens(commentTokens, surfaceDepthDelta = 1) {
             comments.forEachIndexed { idx, comment ->
+                val canClickAuthor = isClickableUser(comment.authorId, comment.author)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!comment.avatarUrl.isNullOrBlank()) {
@@ -996,8 +1178,16 @@ private fun CommentSection(comments: List<CommentItem>) {
                         }
                         BasicText(
                             comment.author,
-                            style = TextStyle(color = tokens.linkColor, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                            modifier = Modifier.clickable { env.callbacks.onUserClick(comment.authorId.takeIf { it.isNotBlank() }, comment.author) },
+                            style = TextStyle(
+                                color = if (canClickAuthor) tokens.linkColor else tokens.textColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            modifier = if (canClickAuthor) {
+                                Modifier.clickable { env.callbacks.onUserClick(comment.authorId.takeIf { it.isNotBlank() }, comment.author) }
+                            } else {
+                                Modifier
+                            },
                         )
                         if (comment.postTime.isNotBlank()) BasicText(comment.postTime, style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp))
                     }

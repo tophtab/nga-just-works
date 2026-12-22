@@ -145,9 +145,6 @@ dependencies {
     debugImplementation "androidx.compose.ui:ui-tooling:$compose_ui_version"
     implementation libs.kotlinx.serialization.json
     implementation libs.androidx.navigation.compose
-    implementation libs.androidx.compose.adaptive
-    implementation libs.androidx.compose.adaptive.layout
-    implementation libs.androidx.compose.adaptive.navigation
 
     // retrofit
     // AI RequestBody.isOneShot() requires the version already resolved by the app runtime.

@@ -16,6 +16,7 @@ import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
+import sp.phone.task.SubBoardSubscriptionOperations
 import sp.phone.ui.fragment.TopicSearchFragment
 
 /**
@@ -31,7 +32,7 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
 
     protected val fabVisibleFlow = MutableStateFlow(true)
 
-    private var observedActiveUid: String? = null
+    private var observedAccountSession: SubBoardSubscriptionOperations.Session? = null
 
     /** Whether rows are reply search results (shown with the reply text). */
     protected open val isReplyList: Boolean
@@ -41,7 +42,7 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
-        observedActiveUid = UserManagerImpl.getInstance().userId
+        observedAccountSession = SubBoardSubscriptionOperations.session()
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]
         configFlow.update { it.copy(isReplyList = isReplyList, alwaysShowDivider = true) }
     }
@@ -75,10 +76,9 @@ open class TopicListBaseFragment : BaseFragment(), MiuixFragment {
 
     override fun onResume() {
         super.onResume()
-        val currentUid = UserManagerImpl.getInstance().userId
         val param = mRequestParam
-        if (observedActiveUid != currentUid) {
-            observedActiveUid = currentUid
+        if (!SubBoardSubscriptionOperations.isCurrent(observedAccountSession)) {
+            observedAccountSession = SubBoardSubscriptionOperations.session()
             if (param != null && !param.loadCache && viewModel.requestParam != null) {
                 viewModel.loadPage(1, param)
             }

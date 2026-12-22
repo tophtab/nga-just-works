@@ -34,8 +34,15 @@ object ForumAstParser {
         "(?i)\\[b](?:Reply\\s+to|回复|回应)\\s*(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])(?:\\s*(?:(?!\\[/?(?:b|quote)]).)*?)\\[/b]",
     )
     private val COMMENT_LEADING_REPLY_REGEX = Regex(
-        "(?is)^\\s*(?:\\[quote]\\s*)?\\[b]\\s*Reply\\s+to\\s+\\[pid=[^]]+]Reply\\[/pid][^\\[]*?(?:\\[uid=[^]]+][^\\[]*?\\[/uid])?[^\\[]*?\\[/b]\\s*(?:\\[/quote]\\s*)?(?:<br\\s*/?>|\\r?\\n)*",
+        "(?is)^\\s*(?:\\[quote]\\s*)?\\[b]\\s*(?:Reply\\s+to|回复|回应)\\s*\\[pid=[^]]+][^\\[]*\\[/pid](?:(?>\\[uid=-?\\d{1,50}][\\s\\S]*?\\[/uid])|[^\\[])*?\\[/b]\\s*(?:\\[/quote]\\s*)?(?:<br\\s*/?>|\\r?\\n)*",
     )
+    private val QUOTE_LEADING_TARGET_REGEX = Regex(
+        "(?i)^(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])\\s*",
+    )
+    private val GAME_STYLE_VOTEDATA_REGEX = Regex(
+        "(?i)\\[style[^]]*\\binnerHTML\\s+((?:&#36;|\\$)votedata_(?:voteavgvalue|usernum))[^]]*]",
+    )
+    private val BRACKET_ENTITY_REGEX = Regex("(?i)&(#[xX]5[bBdD]|#9[13]);")
     private val GAME_TITLE_IMAGE_REGEX = Regex(
         "(?is)\\[comment\\s+game_title_image]\\s*\\[style[^]]*\\bsrc\\s+([^\\s\\]]+)[^]]*]\\s*\\[/style]\\s*\\[/comment\\s+game_title_image]",
     )
@@ -65,6 +72,9 @@ object ForumAstParser {
     private val INLINE_TAGS = setOf(
         "b", "i", "u", "del", "s", "color", "size", "sup", "sub", "font",
         "url", "tid", "pid", "uid", "img", "item", "hip",
+    )
+    private val STYLE_WRAPPER_TAGS = setOf(
+        "b", "i", "u", "del", "s", "color", "size", "sup", "sub", "font", "item", "hip",
     )
     private val ALL_KNOWN_TAGS = BLOCK_TAGS + INLINE_TAGS + setOf("tr", "td")
     private val ATTR_SPACE_TAGS = setOf(
@@ -102,7 +112,10 @@ object ForumAstParser {
     ): List<PostBlock> {
         if (rawContent.isNullOrBlank()) return emptyList()
         val preprocessed = preprocessGameAndReply(rawContent, htmlData)
-        val normalized = decodeHtmlEntities(BR_REGEX.replace(preprocessed.replace("\r\n", "\n").replace("\r", "\n"), "\n"))
+        val normalized = decodeHtmlEntities(
+            BR_REGEX.replace(preprocessed.replace("\r\n", "\n").replace("\r", "\n"), "\n"),
+            preserveBrackets = true,
+        )
         val ctx = ParserContext(
             imageBaseUrl = imageBaseUrl.ifBlank { NgaImageHost.attachmentsPrefix() },
             ngaHost = resolveNgaHost(htmlData),
@@ -119,6 +132,7 @@ object ForumAstParser {
             content.contains("votedata_", ignoreCase = true)
         ) {
             content = GAME_TITLE_IMAGE_REGEX.replace(content) { m -> "[img]${m.groupValues[1]}[/img]" }
+            content = GAME_STYLE_VOTEDATA_REGEX.replace(content) { m -> m.groupValues[1] }
             content = GAME_WRAPPER_TAG_REGEX.replace(content, "")
             val vote = htmlData?.vote
             if (!vote.isNullOrBlank()) {
@@ -200,17 +214,33 @@ object ForumAstParser {
         )
     }
 
-    private fun decodeHtmlEntities(text: String): String {
+    private fun decodeHtmlEntities(text: String, preserveBrackets: Boolean = false): String {
         if ('&' !in text) return text
         return HTML_ENTITY_REGEX.replace(text) { match ->
             val entity = match.groupValues[1]
-            NAMED_ENTITIES[entity.lowercase()] ?: when {
+            val decoded = NAMED_ENTITIES[entity.lowercase()] ?: when {
                 entity.startsWith("#x", ignoreCase = true) ->
                     entity.substring(2).toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
                 entity.startsWith("#") ->
                     entity.substring(1).toIntOrNull(10)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
                 else -> null
-            } ?: match.value
+            }
+            when {
+                decoded == null -> match.value
+                preserveBrackets && (decoded == "[" || decoded == "]") -> match.value
+                else -> decoded
+            }
+        }
+    }
+
+    private fun decodeBracketEntities(text: String): String {
+        if ('&' !in text) return text
+        return BRACKET_ENTITY_REGEX.replace(text) { match ->
+            when (match.groupValues[1].lowercase()) {
+                "#91", "#x5b" -> "["
+                "#93", "#x5d" -> "]"
+                else -> match.value
+            }
         }
     }
 
@@ -418,6 +448,18 @@ object ForumAstParser {
                         if (pos < end && input[pos] == '\n') pos++
                         continue
                     }
+                    if (tag != null && !tag.isClosing && tag.nameLower in STYLE_WRAPPER_TAGS) {
+                        val (bodyEnd, afterClose) = findMatchingCloseTag(input, tag.endPos, end, tag.nameLower)
+                        if (containsBlockTag(input, tag.endPos, bodyEnd)) {
+                            flushInlineBuffer(inlineBuffer, blocks)
+                            val innerBlocks = parseBlocksRange(input, tag.endPos, bodyEnd, depth + 1)
+                            val style = styleForTag(tag)
+                            blocks.addAll(if (style != null) applyStyleToBlocks(innerBlocks, style) else innerBlocks)
+                            pos = afterClose
+                            if (pos < end && input[pos] == '\n') pos++
+                            continue
+                        }
+                    }
                 }
 
                 pos = stepInlineToken(input, pos, start, end, depth, emptySet(), inlineBuffer)
@@ -510,7 +552,7 @@ object ForumAstParser {
                 }
                 name == "code" -> {
                     val (bodyEnd, afterClose) = findLiteralCloseTag(input, bodyStart, end, "code")
-                    out.add(PostBlock.CodeBlock(attr, trimSingleEdgeNewlines(input.substring(bodyStart, bodyEnd))))
+                    out.add(PostBlock.CodeBlock(attr?.let(::decodeBracketEntities), decodeBracketEntities(trimSingleEdgeNewlines(input.substring(bodyStart, bodyEnd)))))
                     afterClose
                 }
                 name == "dice" -> {
@@ -520,19 +562,22 @@ object ForumAstParser {
                 }
                 name == "audio" || (name == "flash" && openTag.attr.equals("audio", ignoreCase = true)) -> {
                     val (bodyEnd, afterClose) = findLiteralCloseTag(input, bodyStart, end, name)
-                    val resolvedUrl = resolveMediaUrl(input.substring(bodyStart, bodyEnd).trim(), imageBaseUrl)
-                    out.add(PostBlock.Audio(resolvedUrl, if (name == "audio") attr else null))
+                    var resolvedUrl = resolveMediaUrl(input.substring(bodyStart, bodyEnd).trim(), imageBaseUrl)
+                    if (name == "flash" && '?' in resolvedUrl && !resolvedUrl.contains("filename=", ignoreCase = true)) {
+                        resolvedUrl = "$resolvedUrl&filename=nga_audio.mp3"
+                    }
+                    out.add(PostBlock.Audio(resolvedUrl, if (name == "audio") attr?.let(::decodeBracketEntities) else null))
                     afterClose
                 }
                 name == "video" || name == "flash" -> {
                     val (bodyEnd, afterClose) = findLiteralCloseTag(input, bodyStart, end, name)
                     val resolvedUrl = resolveMediaUrl(input.substring(bodyStart, bodyEnd).trim(), imageBaseUrl)
-                    out.add(PostBlock.VideoLink(resolvedUrl, if (name == "video") attr else null, detectVideoProvider(resolvedUrl)))
+                    out.add(PostBlock.VideoLink(resolvedUrl, if (name == "video") attr?.let(::decodeBracketEntities) else null, detectVideoProvider(resolvedUrl)))
                     afterClose
                 }
                 name == "album" -> {
                     val (bodyEnd, afterClose) = findMatchingCloseTag(input, bodyStart, end, "album")
-                    out.add(PostBlock.Album(attr, parseAlbumImages(input.substring(bodyStart, bodyEnd))))
+                    out.add(PostBlock.Album(attr?.let(::decodeBracketEntities), parseAlbumImages(input.substring(bodyStart, bodyEnd))))
                     afterClose
                 }
                 name == "h" -> {
@@ -557,7 +602,7 @@ object ForumAstParser {
                 }
                 name == "collapse" -> {
                     val (bodyEnd, afterClose) = findMatchingCloseTag(input, bodyStart, end, "collapse")
-                    out.add(PostBlock.Collapse(attr, parseBlocksRange(input, bodyStart, bodyEnd, depth + 1)))
+                    out.add(PostBlock.Collapse(attr?.let(::decodeBracketEntities), parseBlocksRange(input, bodyStart, bodyEnd, depth + 1)))
                     afterClose
                 }
                 name == "quote" -> {
@@ -658,7 +703,15 @@ object ForumAstParser {
                 }
                 "uid" -> {
                     val uid = attr.orEmpty()
-                    PostInline.Link("$ngaHost/nuke.php?func=ucp&uid=$uid", children.ifEmpty { listOf(PostInline.Text("uid:$uid")) }, LinkKind.User)
+                    if (uid.isEmpty() || uid == "0" || uid.startsWith("-")) {
+                        when (children.size) {
+                            0 -> null
+                            1 -> children[0]
+                            else -> PostInline.Styled(InlineStyle(), children)
+                        }
+                    } else {
+                        PostInline.Link("$ngaHost/nuke.php?func=ucp&uid=$uid", children.ifEmpty { listOf(PostInline.Text("uid:$uid")) }, LinkKind.User)
+                    }
                 }
                 else -> null
             }
@@ -669,10 +722,16 @@ object ForumAstParser {
             val trimmedStart = rawBody.trimStart('\n', ' ', '\t')
             if (trimmedStart.isEmpty()) return null to rawBody
 
-            if (trimmedStart.startsWith("[b]", ignoreCase = true)) {
-                val closeIdx = trimmedStart.indexOf("[/b]", startIndex = 3, ignoreCase = true)
-                if (closeIdx > 3) {
-                    parseQuoteHeaderCandidate(trimmedStart.substring(3, closeIdx))?.let { header ->
+            val leadingTarget = QUOTE_LEADING_TARGET_REGEX.matchAt(trimmedStart, 0)
+            val boldStart = leadingTarget?.range?.last?.plus(1) ?: 0
+            if (trimmedStart.regionMatches(boldStart, "[b]", 0, 3, ignoreCase = true)) {
+                val closeIdx = trimmedStart.indexOf("[/b]", startIndex = boldStart + 3, ignoreCase = true)
+                if (closeIdx > boldStart + 3) {
+                    val candidate = buildString {
+                        if (leadingTarget != null) append(leadingTarget.value)
+                        append(trimmedStart, boldStart + 3, closeIdx)
+                    }
+                    parseQuoteHeaderCandidate(candidate)?.let { header ->
                         return header to trimmedStart.substring(closeIdx + 4).trimStart('\n', '\r')
                     }
                 }
@@ -704,11 +763,11 @@ object ForumAstParser {
             val tid = pidMatch?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: tidMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
             val uid = uidMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            val author = uidMatch?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+            val author = uidMatch?.groupValues?.getOrNull(2)?.trim()?.let(::decodeBracketEntities)?.takeIf { it.isNotEmpty() }
                 ?: QUOTE_POST_BY_REGEX.find(candidate)?.groupValues?.getOrNull(1)
-                    ?.let { STRIP_BBCODE_REGEX.replace(it, "").trim() }?.takeIf { it.isNotEmpty() }
+                    ?.let { decodeBracketEntities(STRIP_BBCODE_REGEX.replace(it, "").trim()) }?.takeIf { it.isNotEmpty() }
             val timestamp = tsMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            val rawSummary = STRIP_BBCODE_REGEX.replace(candidate, "").replace(WHITESPACE_REGEX, " ").trim().takeIf { it.isNotEmpty() }
+            val rawSummary = decodeBracketEntities(STRIP_BBCODE_REGEX.replace(candidate, "").replace(WHITESPACE_REGEX, " ").trim()).takeIf { it.isNotEmpty() }
             return QuoteHeader(author, uid, pid, tid, timestamp, rawSummary)
         }
 
@@ -943,10 +1002,52 @@ object ForumAstParser {
 
         private fun appendText(buffer: MutableList<PostInline>, text: String) {
             if (text.isEmpty()) return
+            val decoded = decodeBracketEntities(text)
             val last = buffer.lastOrNull()
-            if (last is PostInline.Text) buffer[buffer.lastIndex] = PostInline.Text(last.text + text)
-            else buffer.add(PostInline.Text(text))
+            if (last is PostInline.Text) buffer[buffer.lastIndex] = PostInline.Text(last.text + decoded)
+            else buffer.add(PostInline.Text(decoded))
         }
+
+        private fun containsBlockTag(input: String, start: Int, end: Int): Boolean {
+            var pos = start
+            while (pos < end) {
+                val bracket = input.indexOf('[', pos)
+                if (bracket < 0 || bracket >= end) return false
+                val tag = parseTagAt(input, bracket, end)
+                if (tag != null && !tag.isClosing && tag.nameLower in BLOCK_TAGS) return true
+                pos = tag?.endPos ?: (bracket + 1)
+            }
+            return false
+        }
+
+        private fun styleForTag(openTag: TagToken): InlineStyle? {
+            val attr = openTag.attr?.trim()
+            return when (openTag.nameLower) {
+                "b", "item" -> InlineStyle(bold = true)
+                "i" -> InlineStyle(italic = true)
+                "u" -> InlineStyle(underline = true)
+                "del" -> InlineStyle(deleted = true)
+                "s" -> InlineStyle(strike = true)
+                "sup" -> InlineStyle(superscript = true)
+                "sub" -> InlineStyle(subscript = true)
+                "color" -> attr?.takeIf { it.isNotEmpty() }?.let { InlineStyle(color = it) }
+                "size" -> parseSizePercent(attr)?.let { InlineStyle(sizePercent = it) }
+                "font" -> attr?.takeIf { it.isNotEmpty() }?.let { InlineStyle(font = it) }
+                else -> null
+            }
+        }
+
+        private fun applyStyleToBlocks(blocks: List<PostBlock>, style: InlineStyle): List<PostBlock> =
+            blocks.map { block ->
+                when (block) {
+                    is PostBlock.Paragraph -> block.copy(inlines = listOf(PostInline.Styled(style, block.inlines)))
+                    is PostBlock.Heading -> block.copy(title = listOf(PostInline.Styled(style, block.title)))
+                    is PostBlock.Align -> block.copy(children = applyStyleToBlocks(block.children, style))
+                    is PostBlock.Collapse -> block.copy(children = applyStyleToBlocks(block.children, style))
+                    is PostBlock.ListBlock -> block.copy(items = block.items.map { applyStyleToBlocks(it, style) })
+                    else -> block
+                }
+            }
 
         private fun tryMatchEmoticon(input: String, pos: Int, end: Int): Pair<PostInline, Int>? {
             if (pos + 4 >= end || input[pos] != '[' || (input[pos + 1] != 's' && input[pos + 1] != 'S') || input[pos + 2] != ':') {
@@ -973,7 +1074,7 @@ object ForumAstParser {
             val match = AT_USER_AT_REGEX.matchAt(input, pos) ?: return null
             val matchEnd = match.range.last + 1
             if (matchEnd > end) return null
-            val username = match.groupValues[1].trim()
+            val username = decodeBracketEntities(match.groupValues[1].trim())
             return if (username.isEmpty()) null else PostInline.AtUser(username, null) to matchEnd
         }
 

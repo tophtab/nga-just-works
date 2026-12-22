@@ -42,6 +42,8 @@ class PostActivity : BaseActivity() {
     private var initialBody: String = ""
     private var showDiscardDialog by mutableStateOf(false)
     private var closePanelRestoreImeTick by mutableStateOf(0)
+    private var accountChoiceSession: PostAccountChoiceSession? = null
+    private var accountSnapshot: List<PostAccountItem> = emptyList()
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -75,6 +77,7 @@ class PostActivity : BaseActivity() {
         initialTitle = param.postSubject.orEmpty()
         initialBody = param.postContent.orEmpty()
         val (accounts, selectedAccountIndex) = loadAccounts()
+        accountSnapshot = accounts
         viewModel.initialize(
             param = param,
             initialTitle = initialTitle,
@@ -107,6 +110,7 @@ class PostActivity : BaseActivity() {
                 onToggleWysiwyg = viewModel::setWysiwyg,
                 onTogglePanel = viewModel::togglePanel,
                 onClosePanel = viewModel::closePanel,
+                onOpenAccountPicker = ::prepareAccountPicker,
                 onSelectAccount = ::selectAccount,
                 onPickImage = { pickImageLauncher.launch(IMAGE_MIME_TYPE) },
                 onInsertAttachment = { attachment ->
@@ -185,14 +189,23 @@ class PostActivity : BaseActivity() {
         onBackPressedDispatcher.onBackPressed()
     }
 
+    private fun prepareAccountPicker() {
+        val (accounts, selectedIndex) = loadAccounts()
+        accountSnapshot = accounts
+        accountChoiceSession = PostAccountChoiceSession(accounts.size)
+        viewModel.updateAccounts(accounts, selectedIndex)
+    }
+
     private fun selectAccount(index: Int) {
-        val manager = UserManagerImpl.getInstance()
-        val currentUsers = manager.userList
-        if (index !in currentUsers.indices) return
-        val session = PostAccountChoiceSession(currentUsers.size)
+        val snapshot = accountSnapshot
+        val session = accountChoiceSession ?: PostAccountChoiceSession(snapshot.size).also { accountChoiceSession = it }
         session.choose(
             index,
             IntConsumer { chosen ->
+                val expected = snapshot.getOrNull(chosen) ?: return@IntConsumer
+                val manager = UserManagerImpl.getInstance()
+                val currentUsers = manager.userList
+                if (chosen !in currentUsers.indices || currentUsers[chosen].userId != expected.userId) return@IntConsumer
                 val changed = chosen != manager.activeUserIndex
                 if (changed) manager.setActiveUser(chosen)
                 viewModel.selectAccount(chosen)

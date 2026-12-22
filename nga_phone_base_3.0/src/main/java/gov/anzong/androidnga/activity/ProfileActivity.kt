@@ -32,8 +32,10 @@ import com.justwent.androidnga.bu.UserManager as AccountUserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
+import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileCancel
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileScreen
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTarget
+import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTaskLoader
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.http.OnHttpCallBack
@@ -101,16 +103,23 @@ class ProfileActivity : BaseActivity() {
             val query = params
             val accounts = profileAccounts
             val activeUid = UserManagerImpl.getInstance().activeUser?.userId
-            val isSelf = query.isNullOrEmpty() ||
+            val ownedUid = if (!query.isNullOrEmpty()) accounts?.getOwnedUid(query) else null
+            val isActiveSelf = query.isNullOrEmpty() ||
                 accounts?.isSelfTarget(query) == true ||
-                (!activeUid.isNullOrBlank() && accounts?.getOwnedUid(query) == activeUid)
-            val isOther = !isSelf
+                (!activeUid.isNullOrBlank() && ownedUid == activeUid)
+            val isSecondaryOwned = !isActiveSelf && accounts?.isSelfTargetForRouting(query) == true && ownedUid != null
+            val secondaryLoader = if (isSecondaryOwned && ownedUid != null) {
+                createSecondaryOwnedMiuixLoader(ownedUid)
+            } else {
+                null
+            }
             setContent {
                 NgaMiuixTheme {
-                    if (isOther) {
+                    if (!isActiveSelf) {
                         MiuixMyProfileScreen(
                             onLogin = {},
                             profileTarget = MiuixMyProfileTarget(query, intent.getStringExtra("uid"), intent.getStringExtra("username")),
+                            customLoader = secondaryLoader,
                         )
                     } else {
                         MiuixSelfProfilePage(
@@ -516,6 +525,61 @@ class ProfileActivity : BaseActivity() {
         syncProfileMenuState()
     }
 
+    private fun createSecondaryOwnedMiuixLoader(ownedUid: String): MiuixMyProfileTaskLoader =
+        MiuixMyProfileTaskLoader { _, callback ->
+            val accounts = profileAccounts
+            val identity = accounts?.getOwnedIdentity(ownedUid)
+            val cached = if (identity != null) profileCache.getOwned(ownedUid, identity) else null
+            if (cached != null) {
+                callback.onSuccess(cached)
+                return@MiuixMyProfileTaskLoader MiuixMyProfileCancel {}
+            }
+            var cancelled = false
+            var task: ProfileOwnedTask? = null
+            var activeReq: ProfileDataCache.Request? = null
+            val startNetwork: () -> Unit = {
+                if (!cancelled) {
+                    val held = accounts?.getHeldUser(ownedUid)
+                    if (held == null) {
+                        callback.onError(getString(R.string.network_error))
+                    } else {
+                        val req = profileCache.beginOwnedRequest("uid=$ownedUid", ownedUid, accounts.getOwnedIdentity(ownedUid))
+                        activeReq = req
+                        task = ProfileOwnedTask(object : OnHttpCallBack<ProfileData> {
+                            override fun onSuccess(data: ProfileData) {
+                                if (cancelled) return
+                                profileCache.put(req, data)
+                                profileCache.retire(req)
+                                callback.onSuccess(data)
+                            }
+                            override fun onError(text: String?) {
+                                profileCache.retire(req)
+                                if (!cancelled) callback.onError(text)
+                            }
+                            override fun onError(msg: String?, t: Throwable?) {
+                                profileCache.retire(req)
+                                if (!cancelled) callback.onError(msg, t)
+                            }
+                        }).also { it.execute(Utils.getNGAHost(), held.userId, held.cid) }
+                    }
+                }
+            }
+            if (accounts != null && identity != null) {
+                accounts.restorePersistent(ownedUid, identity) { _ ->
+                    if (cancelled) return@restorePersistent
+                    val latest = profileCache.getOwned(ownedUid, identity)
+                    if (latest != null) callback.onSuccess(latest) else startNetwork()
+                }
+            } else {
+                startNetwork()
+            }
+            MiuixMyProfileCancel {
+                cancelled = true
+                task?.cancel()
+                profileCache.retire(activeReq)
+            }
+        }
+
     override fun isMiuixPage(): Boolean = isMiuixStyle
 
     companion object {
@@ -539,7 +603,14 @@ private fun MiuixSelfProfilePage(onBack: () -> Unit, onLogin: () -> Unit) {
     MiuixPage(title = pageTitle, navIcon = MiuixNavIcon.Back, onNavigationClick = onBack, captureContentForBlur = false) { page ->
         val bottomPadding = maxOf(page.padding.calculateBottomPadding(), WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
         CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides page.padding.calculateTopPadding()) {
-            MiuixMyProfileScreen(modifier = page.scrollModifier, onLogin = onLogin, active = true, contentBottomPadding = bottomPadding, profileTarget = null)
+            MiuixMyProfileScreen(
+                modifier = page.scrollModifier,
+                onLogin = onLogin,
+                active = true,
+                contentBottomPadding = bottomPadding,
+                profileTarget = null,
+                showAccountMenu = false,
+            )
         }
     }
 }

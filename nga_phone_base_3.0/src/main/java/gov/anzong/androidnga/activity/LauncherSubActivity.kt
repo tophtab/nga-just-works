@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.activity
 
-import android.app.Fragment
 import android.os.Bundle
 import android.view.MenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
@@ -76,11 +75,6 @@ open class LauncherSubActivity : BaseActivity() {
                 is androidx.fragment.app.Fragment -> {
                     fragment.arguments = intent.extras
                     supportFragmentManager.beginTransaction().replace(R.id.main_content, fragment).commit()
-                }
-                else -> {
-                    val legacyFragment = fragment as Fragment
-                    legacyFragment.arguments = intent.extras
-                    fragmentManager.beginTransaction().replace(R.id.main_content, legacyFragment).commit()
                 }
             }
         } catch (e: InstantiationException) {

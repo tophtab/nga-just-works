@@ -144,5 +144,20 @@ class NgaRouteDispatcherTest {
         val web = NgaRouteDispatcher.resolve(NgaRoute.WebBrowser("https://bbs.nga.cn", "NGA")) as ResolvedRouteTarget.RouterTarget
         assertEquals(BaseRouterConstants.ACTIVITY_FRAGMENT_TEMPLATE, web.path)
         assertTrue(web.stringExtras["fragment"]?.endsWith("ForumWebFragment") == true)
+
+        val post = NgaRouteDispatcher.resolve(
+            NgaRoute.PostEditor(action = "modify", fid = 7, tid = "100", title = "编辑标题"),
+        ) as ResolvedRouteTarget.RouterTarget
+        assertEquals("编辑标题", post.stringExtras["title"])
+
+        val msgPost = NgaRouteDispatcher.resolve(
+            NgaRoute.MessagePost(action = "reply", mid = 5, to = "alice", title = "Re: hi"),
+        ) as ResolvedRouteTarget.RouterTarget
+        assertEquals("Re: hi", msgPost.stringExtras["title"])
+
+        val parsed = sp.phone.param.ArticleLinkParser.parse("https://nga.donews.com/read.php?tid=12345#pid67890")
+        assertNotNull(parsed)
+        assertEquals(12345, parsed?.tid)
+        assertEquals(67890, parsed?.pid)
     }
 }

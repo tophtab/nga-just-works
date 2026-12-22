@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.navigation
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import com.justwen.androidnga.base.activity.ARouterConstants as BaseRouterConstants
@@ -101,7 +102,7 @@ object NgaRouteDispatcher {
                 if (route.tid.isNotEmpty()) put(ParamKey.KEY_TID, route.tid)
                 if (route.pid.isNotEmpty()) put(ParamKey.KEY_PID, route.pid)
                 if (route.stid.isNotEmpty()) put(ParamKey.KEY_STID, route.stid)
-                if (route.title.isNotEmpty()) put(ParamKey.KEY_TITLE, route.title)
+                if (route.title.isNotEmpty()) put("title", route.title)
                 if (route.prefix.isNotEmpty()) put("prefix", route.prefix)
             },
         )
@@ -213,6 +214,7 @@ object NgaRouteDispatcher {
             stringExtras = buildMap {
                 put("action", route.action)
                 if (route.to.isNotEmpty()) put("to", route.to)
+                if (route.title.isNotEmpty()) put("title", route.title)
             },
         )
 
@@ -256,6 +258,7 @@ object NgaRouteDispatcher {
 
             is ResolvedRouteTarget.ActivityTarget -> {
                 val intent = Intent().setClassName(context, target.activityClassName)
+                if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 target.fragmentClassName?.let { intent.putExtra("fragment", it) }
                 target.intExtras.forEach { (k, v) -> intent.putExtra(k, v) }
                 target.stringExtras.forEach { (k, v) -> intent.putExtra(k, v) }
@@ -263,12 +266,16 @@ object NgaRouteDispatcher {
                 if (route is NgaRoute.ArticleCache || (route is NgaRoute.ArticleReader && route.fromCache)) {
                     val cacheTid = if (route is NgaRoute.ArticleCache) route.tid else (route as NgaRoute.ArticleReader).tid
                     val cacheTitle = if (route is NgaRoute.ArticleCache) route.title else (route as NgaRoute.ArticleReader).title
+                    val cacheOwner = if (route is NgaRoute.ArticleCache) route.cacheOwner else (route as NgaRoute.ArticleReader).cacheOwner
+                    val cacheLayoutId = if (route is NgaRoute.ArticleCache) route.cacheLayoutId else (route as NgaRoute.ArticleReader).cacheLayoutId
                     intent.putExtra(
                         ParamKey.KEY_PARAM,
                         ArticleListParam().apply {
                             tid = cacheTid
                             title = cacheTitle
                             loadCache = true
+                            this.cacheOwner = cacheOwner
+                            this.cacheLayoutId = cacheLayoutId
                         },
                     )
                 }

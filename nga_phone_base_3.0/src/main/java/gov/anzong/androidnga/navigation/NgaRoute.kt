@@ -36,6 +36,8 @@ sealed interface NgaRoute {
         val authorId: Int = 0,
         val fromCache: Boolean = false,
         val title: String = "",
+        val cacheOwner: String? = null,
+        val cacheLayoutId: String? = null,
     ) : NgaRoute
 
     @Serializable
@@ -102,6 +104,8 @@ sealed interface NgaRoute {
     data class ArticleCache(
         val tid: Int = 0,
         val title: String = "",
+        val cacheOwner: String? = null,
+        val cacheLayoutId: String? = null,
     ) : NgaRoute
 
     @Serializable
@@ -117,6 +121,7 @@ sealed interface NgaRoute {
         val action: String = "new",
         val mid: Int = 0,
         val to: String = "",
+        val title: String = "",
     ) : NgaRoute
 
     @Serializable

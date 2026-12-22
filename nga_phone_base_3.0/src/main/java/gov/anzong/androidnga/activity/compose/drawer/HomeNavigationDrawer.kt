@@ -350,8 +350,6 @@ private fun HomeNavigationDrawerContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
                     .background(scrimColor.copy(alpha = scrimColor.alpha * drawerState.progress))
                     .semantics { contentDescription = "关闭侧边栏" }
                     .clickable(

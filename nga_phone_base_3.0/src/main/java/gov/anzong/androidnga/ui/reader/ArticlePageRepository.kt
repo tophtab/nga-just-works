@@ -98,6 +98,8 @@ interface ArticlePageRepository {
 
     suspend fun addBookmark(tid: Int, pid: Int): Result<String>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
+    suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean, cookie: String?): Result<VoteOutcome> =
+        vote(tid, pid, isUpvote)
     suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData? = null): Result<Unit>
 }
 
@@ -208,6 +210,9 @@ class DefaultArticlePageRepository(
         }
 
     override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome> =
+        vote(tid, pid, isUpvote, null)
+
+    override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean, cookie: String?): Result<VoteOutcome> =
         withContext(ioDispatcher) {
             suspendRunCatching {
                 val fields = mapOf(
@@ -215,8 +220,8 @@ class DefaultArticlePageRepository(
                     "value" to (if (isUpvote) LikeTask.SUPPORT else LikeTask.OPPOSE).toString(),
                     "tid" to tid.toString(), "pid" to pid.toString(),
                 )
-                val cookie = UserManagerImpl.getInstance().cookie
-                val headers = if (cookie.isNotBlank()) mapOf("Cookie" to cookie) else emptyMap()
+                val effectiveCookie = cookie?.takeIf { it.isNotBlank() } ?: UserManagerImpl.getInstance().cookie
+                val headers = if (effectiveCookie.isNotBlank()) mapOf("Cookie" to effectiveCookie) else emptyMap()
                 val payload = RetrofitHelper.getInstance().serviceKt.postString(headerMap = headers, fieldMap = fields)
                 val delta = LikeTask.decodeDelta(payload)
                 val message = runCatching { LikeTask.decodeResult(payload) }.getOrNull()?.trim()

@@ -69,6 +69,8 @@ internal fun MiuixMyProfileScreen(
     active: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
     profileTarget: MiuixMyProfileTarget? = null,
+    showAccountMenu: Boolean = true,
+    customLoader: MiuixMyProfileLoader? = null,
 ) {
     val isOther = profileTarget != null
     val effectiveActive = if (isOther) true else active
@@ -92,9 +94,9 @@ internal fun MiuixMyProfileScreen(
     val fence = remember(lifecycleOwner, profileTarget?.query) {
         MiuixMyProfileActionFence({ stateHolder.value }, readOwner)
     }
-    val session = remember(lifecycleOwner, profileTarget?.query) {
+    val session = remember(lifecycleOwner, profileTarget?.query, customLoader) {
         val handler = Handler(Looper.getMainLooper())
-        val controller = MiuixMyProfileController(MiuixMyProfileTaskLoader(), target = profileTarget) {
+        val controller = MiuixMyProfileController(customLoader ?: MiuixMyProfileTaskLoader(), target = profileTarget) {
             stateHolder.value = it
         }
         MiuixMyProfileSession(controller, readOwner) { work ->
@@ -196,6 +198,7 @@ internal fun MiuixMyProfileScreen(
             state = state,
             target = profileTarget,
             visible = effectiveActive && started.value,
+            showAccountMenu = showAccountMenu,
             inlineEntries = inlineEntries,
             actions = actions,
             fence = fence,
@@ -241,6 +244,7 @@ private fun MiuixProfileContentList(
     state: MiuixMyProfileState,
     target: MiuixMyProfileTarget?,
     visible: Boolean,
+    showAccountMenu: Boolean,
     inlineEntries: List<MiuixDrawerEntry>,
     actions: MiuixMyProfileActions,
     fence: MiuixMyProfileActionFence,
@@ -293,7 +297,7 @@ private fun MiuixProfileContentList(
                             )
                         },
                         endActions = {
-                            if (!isOther) MiuixProfileAccountMenu(onLogin = onLogin, enabled = visible)
+                            if (!isOther && showAccountMenu) MiuixProfileAccountMenu(onLogin = onLogin, enabled = visible)
                         },
                     )
                 }

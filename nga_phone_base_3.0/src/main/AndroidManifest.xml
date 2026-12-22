@@ -153,10 +153,20 @@
                 <data
                     android:host="ngabbs.com"
                     android:path="/thread.php"
-                    android:scheme="https" />
+                    android:scheme="http" />
 
                 <data
                     android:host="ngabbs.com"
+                    android:path="/thread.php"
+                    android:scheme="https" />
+
+                <data
+                    android:host="nga.donews.com"
+                    android:path="/thread.php"
+                    android:scheme="http" />
+
+                <data
+                    android:host="nga.donews.com"
                     android:path="/thread.php"
                     android:scheme="https" />
 
@@ -203,10 +213,20 @@
                 <data
                     android:host="ngabbs.com"
                     android:path="/read.php"
-                    android:scheme="https" />
+                    android:scheme="http" />
 
                 <data
                     android:host="ngabbs.com"
+                    android:path="/read.php"
+                    android:scheme="https" />
+
+                <data
+                    android:host="nga.donews.com"
+                    android:path="/read.php"
+                    android:scheme="http" />
+
+                <data
+                    android:host="nga.donews.com"
                     android:path="/read.php"
                     android:scheme="https" />
 
@@ -219,6 +239,9 @@
             </intent-filter>
         </activity>
         <activity android:name=".gallery.ImageZoomActivity" />
+        <activity
+            android:name=".activity.AvatarPostActivity"
+            android:exported="false" />
         <activity android:name=".activity.RecentNotificationActivity" />
         <activity android:name=".activity.LauncherSubActivity" />
 

@@ -255,6 +255,8 @@ class ActivityUtils private constructor() {
         fun startLoginActivity(context: Context?) {
             if (context is Activity) {
                 AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context, 1)
+            } else if (context != null) {
+                AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context)
             }
         }
 

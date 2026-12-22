@@ -108,6 +108,9 @@ class InlineMediaEditText(
     private var syncingFromCompose = false
     private var changingText = false
     private var suppressFocusClose = false
+    private var hasSyncedOnce = false
+    private var capturedSelStart = 0
+    private var capturedSelEnd = 0
     private var visualMode = true
     private var isDark = false
     private var accentColor = Color.parseColor("#128F80")
@@ -170,8 +173,8 @@ class InlineMediaEditText(
                 lastSyncedSource = source
                 if (visualMode) {
                     formatSpans.apply(this@InlineMediaEditText, bodyModel, accentColor)
-                    decorateInlineMedia()
                 }
+                decorateInlineMedia()
                 emitState(source)
             }
         })
@@ -212,27 +215,60 @@ class InlineMediaEditText(
         if (localPreviews == previews) return
         localPreviews = previews
         failedResources.clear()
-        if (visualMode) decorateInlineMedia()
+        decorateInlineMedia()
+    }
+
+    fun captureSelection() {
+        val len = text?.length ?: 0
+        if (selectionStart >= 0 && selectionEnd >= 0) {
+            capturedSelStart = selectionStart.coerceIn(0, len)
+            capturedSelEnd = selectionEnd.coerceIn(0, len)
+        }
+    }
+
+    private fun ensureFocusedAndResolveSelection(editable: Editable): Pair<Int, Int> {
+        val len = editable.length
+        val hasValidSel = selectionStart >= 0 && selectionEnd >= 0
+        val rawStart = if (hasFocus() && hasValidSel) selectionStart else if (capturedSelStart in 0..len) capturedSelStart else selectionStart
+        val rawEnd = if (hasFocus() && hasValidSel) selectionEnd else if (capturedSelEnd in 0..len) capturedSelEnd else selectionEnd
+        val start = rawStart.coerceIn(0, len)
+        val end = rawEnd.coerceIn(0, len)
+        if (!hasFocus()) {
+            suppressFocusClose = true
+            try {
+                requestFocus()
+            } finally {
+                suppressFocusClose = false
+            }
+        }
+        val from = minOf(start, end)
+        val to = maxOf(start, end)
+        if (selectionStart != from || selectionEnd != to) {
+            setSelection(from, to)
+        }
+        return from to to
     }
 
     fun insertTextAtSelection(snippet: String) {
         if (snippet.isEmpty()) return
         val editable = text ?: return
-        val start = selectionStart.coerceIn(0, editable.length)
-        val end = selectionEnd.coerceIn(0, editable.length)
-        val from = minOf(start, end)
-        val to = maxOf(start, end)
+        val (from, to) = ensureFocusedAndResolveSelection(editable)
         editable.replace(from, to, snippet)
+        val newCursor = (from + snippet.length).coerceIn(0, editable.length)
+        setSelection(newCursor, newCursor)
+        capturedSelStart = newCursor
+        capturedSelEnd = newCursor
     }
 
     fun syncState(value: TextFieldValue, isVisual: Boolean, hintText: String) {
         if (hint?.toString() != hintText) hint = hintText
         val modeChanged = visualMode != isVisual
         val sourceChanged = value.text != lastSyncedSource
-        if (!modeChanged && !sourceChanged) return
+        if (hasSyncedOnce && !modeChanged && !sourceChanged) return
 
         syncingFromCompose = true
         try {
+            hasSyncedOnce = true
             visualMode = isVisual
             lastSyncedSource = value.text
             if (modeChanged) clearMediaSpans()
@@ -246,13 +282,17 @@ class InlineMediaEditText(
                 val selStart = bodyModel.toDisplay(value.selection.start).coerceIn(0, displayText.length)
                 val selEnd = bodyModel.toDisplay(value.selection.end).coerceIn(0, displayText.length)
                 setSelection(selStart, selEnd)
+                capturedSelStart = selStart
+                capturedSelEnd = selEnd
                 decorateInlineMedia()
             } else {
-                clearMediaSpans()
-                setText(value.text)
+                replaceEditableMinimally(value.text)
                 val selStart = value.selection.start.coerceIn(0, value.text.length)
                 val selEnd = value.selection.end.coerceIn(0, value.text.length)
                 setSelection(selStart, selEnd)
+                capturedSelStart = selStart
+                capturedSelEnd = selEnd
+                decorateInlineMedia()
             }
         } finally {
             syncingFromCompose = false
@@ -280,31 +320,34 @@ class InlineMediaEditText(
         editable.replace(prefix, curEnd, target, prefix, tgtEnd)
     }
 
-    fun applyVisualFormat(open: String, close: String): Boolean {
-        if (!visualMode) return false
+    fun applyFormatInPlace(open: String, close: String): Boolean {
+        val editable = text ?: return false
+        val (from, to) = ensureFocusedAndResolveSelection(editable)
         val kind = close.removePrefix("[/").removeSuffix("]").lowercase()
-        if (kind !in VISUAL_MARK_KINDS) return false
-        if (!hasFocus()) {
-            suppressFocusClose = true
-            try {
-                requestFocus()
-            } finally {
-                suppressFocusClose = false
-            }
+        if (visualMode && kind in VISUAL_MARK_KINDS) {
+            bodyModel.format(from, to, open, close)
+            formatSpans.apply(this, bodyModel, accentColor)
+            val source = bodyModel.source()
+            lastSyncedSource = source
+            capturedSelStart = from
+            capturedSelEnd = to
+            emitState(source)
+            return true
         }
-        val anchor = selectionStart.coerceAtLeast(0)
-        val focus = selectionEnd.coerceAtLeast(0)
-        bodyModel.format(anchor, focus, open, close)
-        formatSpans.apply(this, bodyModel, accentColor)
-        val source = bodyModel.source()
-        lastSyncedSource = source
-        emitState(source)
+        val selected = editable.subSequence(from, to).toString()
+        val replacement = "$open$selected$close"
+        editable.replace(from, to, replacement)
+        val cursor = if (selected.isEmpty()) from + open.length else from + replacement.length
+        val clamped = cursor.coerceIn(0, editable.length)
+        setSelection(clamped, clamped)
+        capturedSelStart = clamped
+        capturedSelEnd = clamped
         return true
     }
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         val currentText = text
-        if (!adjustingSelection && selStart >= 0 && selEnd >= 0 && currentText != null && visualMode) {
+        if (!adjustingSelection && selStart >= 0 && selEnd >= 0 && currentText != null) {
             val expanded = InlineMediaSource.expandSelection(selStart, selEnd, displayedRanges(currentText))
             if (expanded[0] != selStart || expanded[1] != selEnd) {
                 adjustingSelection = true
@@ -315,6 +358,8 @@ class InlineMediaEditText(
         }
         super.onSelectionChanged(selStart, selEnd)
         if (!syncingFromCompose && !changingText && selStart >= 0 && selEnd >= 0) {
+            capturedSelStart = selStart
+            capturedSelEnd = selEnd
             if (visualMode) bodyModel.moveCursor(selStart, selEnd)
             emitState(if (visualMode) bodyModel.source() else currentText?.toString().orEmpty())
         }
@@ -362,6 +407,20 @@ class InlineMediaEditText(
             } else {
                 editable.removeSpan(bound.span)
                 it.remove()
+            }
+        }
+
+        // Prune queued loads whose ranges no longer match the current text.
+        if (loadQueue.isNotEmpty()) {
+            val queueIt = loadQueue.iterator()
+            while (queueIt.hasNext()) {
+                val queued = queueIt.next()
+                val t = queued.token
+                val matched = tokenByRange[packRange(t.start, t.end)]
+                if (matched == null || matched.source != t.source || matched.resource != t.resource) {
+                    queueIt.remove()
+                    pendingTokens.remove("${t.start}:${t.end}:${t.resource}")
+                }
             }
         }
 

@@ -11,7 +11,7 @@ import sp.phone.param.ArticleListParam
  * scaled by WebView `textZoom` (`24 * textZoom / 100`), which equals 19.2dp/sp at default 80.
  */
 fun bodyFontSizeFromZoom(webViewTextZoom: Int): Float =
-    (24f * (webViewTextZoom.coerceAtLeast(1) / 100f)).coerceIn(12f, 32f)
+    (24f * (webViewTextZoom.coerceAtLeast(1) / 100f)).coerceAtMost(32f)
 
 data class ArticleScrollAnchor(
     val page: Int,

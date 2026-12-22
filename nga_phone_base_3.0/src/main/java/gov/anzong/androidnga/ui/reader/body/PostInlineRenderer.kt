@@ -1,6 +1,9 @@
 package gov.anzong.androidnga.ui.reader.body
 
+import android.content.Context
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +57,39 @@ private val DARK_EMOTICON_INVERT_FILTER = ColorFilter.colorMatrix(
         ),
     ),
 )
+
+private val emoticonAssetBoundsCache = ConcurrentHashMap<String, Pair<Int, Int>>()
+
+private fun readEmoticonAssetBounds(context: Context, assetPath: String): Pair<Int, Int>? {
+    if (assetPath.isBlank()) return null
+    emoticonAssetBoundsCache[assetPath]?.let { return it }
+    val bounds = runCatching {
+        context.assets.open(assetPath).use { stream ->
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeStream(stream, null, opts)
+            if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth to opts.outHeight else null
+        }
+    }.getOrNull() ?: return null
+    emoticonAssetBoundsCache[assetPath] = bounds
+    return bounds
+}
+
+internal fun resolveEmoticonDisplayDp(
+    assetPath: String,
+    configuredWidthDp: Int,
+    intrinsicBounds: Pair<Int, Int>?,
+): Pair<Float, Float> {
+    val configured = configuredWidthDp.coerceAtLeast(1).toFloat()
+    val usesConfigured = EmoticonUtils.usesConfiguredWidth(assetPath)
+    if (intrinsicBounds == null || intrinsicBounds.first <= 0 || intrinsicBounds.second <= 0) {
+        val fallback = if (usesConfigured) configured else 48f
+        return fallback to fallback
+    }
+    val (iw, ih) = intrinsicBounds
+    val widthDp = if (usesConfigured) configured else iw.toFloat()
+    val heightDp = (ih.toFloat() * widthDp / iw.toFloat()).coerceAtLeast(1f)
+    return widthDp to heightDp
+}
 
 @Immutable
 data class InlineMediaSlot(
@@ -219,11 +255,8 @@ fun PostInlineText(
     val context = LocalContext.current
     val density = LocalDensity.current
     val effectiveSize = fontSizeOverrideSp ?: tokens.fontSizeSp
-    val emoticonSizeSp = remember(density, tokens.emoticonSizeDp) {
-        with(density) { tokens.emoticonSizeDp.coerceAtLeast(1).dp.toSp() }
-    }
 
-    val inlineContent = remember(built.slots, effectiveSize, emoticonSizeSp, showImages, allImages, tokens, callbacks, context) {
+    val inlineContent = remember(built.slots, effectiveSize, tokens.emoticonSizeDp, showImages, allImages, tokens, callbacks, context, density) {
         if (built.slots.isEmpty()) {
             emptyMap()
         } else {
@@ -234,6 +267,13 @@ fun PostInlineText(
                     when {
                         emo != null -> {
                             val invert = tokens.isDark && EmoticonUtils.usesConfiguredWidth(emo.assetPath)
+                            val (emoWidthDp, emoHeightDp) = resolveEmoticonDisplayDp(
+                                assetPath = emo.assetPath,
+                                configuredWidthDp = tokens.emoticonSizeDp,
+                                intrinsicBounds = readEmoticonAssetBounds(context, emo.assetPath),
+                            )
+                            val emoWidthSp = with(density) { emoWidthDp.dp.toSp() }
+                            val emoHeightSp = with(density) { emoHeightDp.dp.toSp() }
                             val emoRequest = if (emo.assetPath.isNotBlank()) {
                                 ImageRequest.Builder(context)
                                     .data("file:///android_asset/${emo.assetPath}")
@@ -246,8 +286,8 @@ fun PostInlineText(
                                 slot.id,
                                 InlineTextContent(
                                     placeholder = Placeholder(
-                                        width = emoticonSizeSp,
-                                        height = emoticonSizeSp,
+                                        width = emoWidthSp,
+                                        height = emoHeightSp,
                                         placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
                                     ),
                                 ) {

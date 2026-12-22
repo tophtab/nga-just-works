@@ -42,8 +42,7 @@ open class TopicListFragment :
     private var boardTabs: List<BoardSubTabs.Tab> = emptyList()
     private var optionMenu: Menu? = null
 
-    private var wasPage1InFlight = false
-    private var hasSyncedCurrentSourcePage1 = false
+    private var lastSyncedPage1Version = 0L
 
     private fun aliveActivity(): Activity? =
         activity?.takeUnless { it.isFinishing || it.isDestroyed }
@@ -90,21 +89,13 @@ open class TopicListFragment :
     }
 
     override fun onUiStateUpdated(state: TopicListUiState) {
-        if (state.isInitialLoading || state.isRefreshing) {
-            wasPage1InFlight = true
-            return
-        }
-        if (state.failedPage != 0) {
-            wasPage1InFlight = false
-            return
-        }
-        if (state.nextPage < 2 || (!wasPage1InFlight && hasSyncedCurrentSourcePage1)) return
+        if (state.isInitialLoading || state.isRefreshing || state.failedPage != 0) return
+        if (state.page1SyncVersion <= 0L || state.page1SyncVersion == lastSyncedPage1Version) return
         val param = mRequestParam ?: return
         val vmParam = viewModel.requestParam
         if (vmParam != null && BoardSubTabs.routeKey(vmParam) != BoardSubTabs.routeKey(param)) return
 
-        wasPage1InFlight = false
-        hasSyncedCurrentSourcePage1 = true
+        lastSyncedPage1Version = state.page1SyncVersion
 
         currentSubBoards = ArrayList(state.subBoards)
         if (param.title == null && !state.boardName.isNullOrEmpty()) {
@@ -205,8 +196,6 @@ open class TopicListFragment :
         (host as? TopicListActivity)?.setBoardRequest(nextParam)
         updateChromeTitle(nextParam.title.orEmpty())
         currentSubBoards = ArrayList()
-        hasSyncedCurrentSourcePage1 = false
-        wasPage1InFlight = false
         resetFabScroll()
         viewModel.requestScrollToTop()
         rebuildBoardTabs()
@@ -243,6 +232,8 @@ open class TopicListFragment :
         return true
     }
 
+    override fun reloadOnAccountSessionChanged(param: TopicListParam) = Unit
+
     override fun onResume() {
         super.onResume()
         resetFabScroll()
@@ -252,8 +243,6 @@ open class TopicListFragment :
         val routeAfter = mRequestParam?.let(BoardSubTabs::routeKey)
         if (sessionChanged && routeBefore == routeAfter) {
             mRequestParam?.let { param ->
-                hasSyncedCurrentSourcePage1 = false
-                wasPage1InFlight = false
                 viewModel.switchBoard(param)
             }
         }
