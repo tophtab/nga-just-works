@@ -6,9 +6,13 @@ import android.view.inputmethod.InputMethodManager
 import androidx.annotation.DrawableRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +50,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +100,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.classicCheckboxColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
@@ -770,6 +776,7 @@ private fun ClassicTopicPostScreen(
     onInsertAttachment: (PostAttachmentItem) -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     ClassicSystemBarsEffect(navigationBarColor = colors.windowBackground)
     val keyboardController = LocalSoftwareKeyboardController.current
     val titleFocusRequester = remember { FocusRequester() }
@@ -850,7 +857,7 @@ private fun ClassicTopicPostScreen(
                                     expanded = accountMenuExpanded,
                                     onDismissRequest = { accountMenuExpanded = false },
                                     containerColor = colors.dialogSurface,
-                                    shape = if (isExpressiveComposition) ExpressiveShapes.menu else ClassicShapes.small,
+                                    shape = if (expressive) ExpressiveShapes.menu else ClassicShapes.small,
                                 ) {
                                     state.accounts.forEach { account ->
                                         DropdownMenuItem(
@@ -930,14 +937,60 @@ private fun ClassicTopicPostScreen(
                     }
                 }
 
-                // Classic always shows title row (hint: titlecannull in reply/quote) + 匿名 checkbox.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(ClassicDimens.spaceSM),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = ClassicDimens.spaceSM)) {
+                // Full-width title row (匿名 moved to the bottom option row alongside 可视化, matching Miuix).
+                if (expressive) {
+                    val scheme = MaterialTheme.colorScheme
+                    val titleBorderColor by animateColorAsState(
+                        targetValue = if (titleFocused) scheme.primary else scheme.outlineVariant.copy(alpha = 0.55f),
+                        animationSpec = ExpressiveMotion.effectsSpring(),
+                        label = "expressiveTitleBorder",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                            .heightIn(min = 52.dp)
+                            .clip(ExpressiveShapes.field)
+                            .background(colors.editorBackground)
+                            .border(if (titleFocused) 1.5.dp else 1.dp, titleBorderColor, ExpressiveShapes.field)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicTextField(
+                            value = state.title,
+                            onValueChange = onTitleChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.editorText),
+                            cursorBrush = SolidColor(scheme.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(titleFocusRequester)
+                                .onFocusChanged {
+                                    titleFocused = it.isFocused
+                                    if (it.isFocused) closePanelForIme()
+                                },
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth()) {
+                                    if (state.title.isEmpty()) {
+                                        Text(
+                                            text = titleHint,
+                                            color = colors.editorHint,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ClassicDimens.spaceSM, vertical = ClassicDimens.spaceXS),
+                    ) {
                         BasicTextField(
                             value = state.title,
                             onValueChange = onTitleChange,
@@ -946,7 +999,12 @@ private fun ClassicTopicPostScreen(
                             cursorBrush = SolidColor(colors.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = ClassicDimens.spaceXS, end = ClassicDimens.spaceXS, top = 10.dp, bottom = ClassicDimens.spaceXS)
+                                .padding(
+                                    start = ClassicDimens.spaceXS,
+                                    end = ClassicDimens.spaceXS,
+                                    top = 10.dp,
+                                    bottom = ClassicDimens.spaceXS,
+                                )
                                 .focusRequester(titleFocusRequester)
                                 .onFocusChanged {
                                     titleFocused = it.isFocused
@@ -973,23 +1031,6 @@ private fun ClassicTopicPostScreen(
                             color = if (titleFocused) colors.accent else colors.textSecondary,
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .clickable { onToggleAnonymous(!state.isAnonymous) }
-                            .padding(horizontal = ClassicDimens.spaceXXS),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            Checkbox(
-                                checked = state.isAnonymous,
-                                onCheckedChange = onToggleAnonymous,
-                                modifier = Modifier.size(ClassicDimens.spaceXXL),
-                                colors = classicCheckboxColors(),
-                            )
-                        }
-                        Text("匿名", color = colors.editorText, style = ClassicTextStyles.subtitle)
-                    }
                 }
 
                 val latestOnBodyChange by rememberUpdatedState(onBodyChange)
@@ -998,35 +1039,94 @@ private fun ClassicTopicPostScreen(
                 val editorHintArgb = colors.editorHint.toArgb()
                 val accentArgb = colors.accent.toArgb()
 
-                AndroidView(
-                    factory = { ctx ->
-                        InlineMediaEditText(ctx, miuixQuoteCards = false).apply {
-                            setCallbacks(
+                val bodyContainerModifier = if (expressive) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                        .clip(ExpressiveShapes.itemCard)
+                        .background(colors.editorBackground)
+                        .padding(14.dp)
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(8.dp)
+                }
+                Box(modifier = bodyContainerModifier) {
+                    AndroidView(
+                        factory = { ctx ->
+                            InlineMediaEditText(ctx, miuixQuoteCards = false).apply {
+                                setCallbacks(
+                                    onStateChange = { latestOnBodyChange(it) },
+                                    onFocused = { latestOnClosePanel() },
+                                )
+                                editTextRef = this
+                            }
+                        },
+                        update = { editText ->
+                            editTextRef = editText
+                            editText.setCallbacks(
                                 onStateChange = { latestOnBodyChange(it) },
                                 onFocused = { latestOnClosePanel() },
                             )
-                            editTextRef = this
-                        }
-                    },
-                    update = { editText ->
-                        editTextRef = editText
-                        editText.setCallbacks(
-                            onStateChange = { latestOnBodyChange(it) },
-                            onFocused = { latestOnClosePanel() },
+                            editText.applyColors(editorTextArgb, editorHintArgb, accentArgb, isDark = colors.isDark)
+                            editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
+                            editText.updateLocalPreviews(localPreviews)
+                            editText.syncState(state.body, state.isWysiwyg, bodyHint)
+                        },
+                        onRelease = { editText ->
+                            if (editTextRef === editText) editTextRef = null
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // Bottom second-to-last row: equal-width editor options (可视化 + 匿名), mirroring Miuix.
+                if (expressive) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExpressiveEditorOptionToggle(
+                            label = stringResource(R.string.miuix_post_editor_visual),
+                            checked = state.isWysiwyg,
+                            onCheckedChange = onToggleWysiwyg,
+                            modifier = Modifier.weight(1f),
                         )
-                        editText.applyColors(editorTextArgb, editorHintArgb, accentArgb, isDark = colors.isDark)
-                        editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
-                        editText.updateLocalPreviews(localPreviews)
-                        editText.syncState(state.body, state.isWysiwyg, bodyHint)
-                    },
-                    onRelease = { editText ->
-                        if (editTextRef === editText) editTextRef = null
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                )
+                        ExpressiveEditorOptionToggle(
+                            label = stringResource(R.string.anony),
+                            checked = state.isAnonymous,
+                            onCheckedChange = onToggleAnonymous,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    ClassicDivider(color = colors.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ClassicDimens.spaceSM),
+                        horizontalArrangement = Arrangement.spacedBy(ClassicDimens.spaceSM),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicEditorOptionCheckbox(
+                            label = stringResource(R.string.miuix_post_editor_visual),
+                            checked = state.isWysiwyg,
+                            onCheckedChange = onToggleWysiwyg,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ClassicEditorOptionCheckbox(
+                            label = stringResource(R.string.anony),
+                            checked = state.isAnonymous,
+                            onCheckedChange = onToggleAnonymous,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
 
                 val toggleOrRestoreIme: (PostEditorPanel) -> Unit = { panel ->
                     if (state.activePanel == panel) {
@@ -1039,12 +1139,8 @@ private fun ClassicTopicPostScreen(
                     }
                 }
 
-                // Classic 5-equal-column bottom toolbar (?colorPrimary in Classic, tonal surfaceContainerHigh in Expressive)
-                val expressive = isExpressiveComposition
+                // 4-equal-column icon-only bottom toolbar: 分类, 格式, 附件, 表情
                 val bottomBarBg = if (expressive) MaterialTheme.colorScheme.surfaceContainerHigh else colors.primary
-                val bottomBarContent = if (expressive) MaterialTheme.colorScheme.onSurface else Color.White
-                val badgeBg = if (expressive) MaterialTheme.colorScheme.primary else colors.accent
-                val badgeContent = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1055,60 +1151,37 @@ private fun ClassicTopicPostScreen(
                     ClassicBottomBarIconButton(
                         iconRes = R.drawable.ic_subtitles_24dp,
                         contentDescription = "主题分类",
-                        tint = bottomBarContent,
+                        selected = state.activePanel == PostEditorPanel.Category,
+                        expressive = expressive,
                         modifier = Modifier.weight(1f),
-                    ) { toggleOrRestoreIme(PostEditorPanel.Category) }
+                        onClick = { toggleOrRestoreIme(PostEditorPanel.Category) },
+                    )
                     ClassicBottomBarIconButton(
                         iconRes = R.drawable.btn_ic_text_fields,
                         contentDescription = "文字格式",
-                        tint = bottomBarContent,
+                        selected = state.activePanel == PostEditorPanel.Format,
+                        expressive = expressive,
                         modifier = Modifier.weight(1f),
-                    ) { toggleOrRestoreIme(PostEditorPanel.Format) }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(ClassicDimens.touchTargetSize)
-                            .clickable { onToggleWysiwyg(!state.isWysiwyg) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (state.isWysiwyg) "源码" else "可视",
-                            color = bottomBarContent,
-                            style = ClassicTextStyles.subtitle,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(ClassicDimens.touchTargetSize)
-                            .clickable(enabled = !state.isUploading, onClick = onPickImage),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_image_24dp),
-                            contentDescription = "附件",
-                            tint = bottomBarContent,
-                            modifier = Modifier.size(ClassicDimens.spaceXXL),
-                        )
-                        if (state.attachments.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 6.dp, end = 14.dp)
-                                    .clip(ClassicShapes.pill)
-                                    .background(badgeBg)
-                                    .padding(horizontal = ClassicDimens.spaceXS, vertical = 1.dp),
-                            ) {
-                                Text(state.attachments.size.toString(), color = badgeContent, fontSize = 10.sp)
-                            }
-                        }
-                    }
+                        onClick = { toggleOrRestoreIme(PostEditorPanel.Format) },
+                    )
+                    ClassicBottomBarIconButton(
+                        iconRes = R.drawable.ic_image_24dp,
+                        contentDescription = "附件",
+                        selected = false,
+                        expressive = expressive,
+                        enabled = !state.isUploading,
+                        badgeCount = state.attachments.size,
+                        modifier = Modifier.weight(1f),
+                        onClick = onPickImage,
+                    )
                     ClassicBottomBarIconButton(
                         iconRes = R.drawable.btn_ic_insert_emoticon,
                         contentDescription = "表情",
-                        tint = bottomBarContent,
+                        selected = state.activePanel == PostEditorPanel.Emoticon,
+                        expressive = expressive,
                         modifier = Modifier.weight(1f),
-                    ) { toggleOrRestoreIme(PostEditorPanel.Emoticon) }
+                        onClick = { toggleOrRestoreIme(PostEditorPanel.Emoticon) },
+                    )
                 }
 
                 if (state.activePanel != PostEditorPanel.None) {
@@ -1146,25 +1219,176 @@ private fun ClassicTopicPostScreen(
 }
 
 @Composable
+private fun ClassicEditorOptionCheckbox(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicColors.current
+    Row(
+        modifier = modifier
+            .clip(ClassicShapes.chip)
+            .heightIn(min = 44.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(horizontal = ClassicDimens.spaceSM, vertical = ClassicDimens.spaceXS),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                modifier = Modifier
+                    .size(ClassicDimens.spaceXXL)
+                    .clearAndSetSemantics { },
+                colors = classicCheckboxColors(),
+            )
+        }
+        Spacer(Modifier.width(ClassicDimens.spaceSM))
+        Text(
+            text = label,
+            color = colors.editorText,
+            style = ClassicTextStyles.subtitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ExpressiveEditorOptionToggle(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // Material 3 Expressive Filled Toggle Button (Small, 40dp):
+    // Unselected = full pill (20dp) + surfaceContainerHigh / onSurfaceVariant;
+    // Selected = rounded square (12dp) + primary / onPrimary; Pressed = 8dp.
+    val cornerRadius by animateDpAsState(
+        targetValue = when {
+            pressed -> 8.dp
+            checked -> 12.dp
+            else -> 20.dp
+        },
+        animationSpec = ExpressiveMotion.spatialSpring(),
+        label = "expressiveOptionCorner",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (checked) scheme.primary else scheme.surfaceContainerHigh,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "expressiveOptionContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (checked) scheme.onPrimary else scheme.onSurfaceVariant,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "expressiveOptionContent",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(containerColor)
+            .toggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = contentColor,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun ClassicBottomBarIconButton(
     @DrawableRes iconRes: Int,
     contentDescription: String,
+    selected: Boolean,
+    expressive: Boolean,
     modifier: Modifier = Modifier,
-    tint: Color = Color.White,
+    enabled: Boolean = true,
+    badgeCount: Int = 0,
     onClick: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
+    val scheme = MaterialTheme.colorScheme
+    val indicatorColor by animateColorAsState(
+        targetValue = when {
+            !selected -> Color.Transparent
+            expressive -> scheme.secondaryContainer
+            else -> Color.White.copy(alpha = 0.18f)
+        },
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "editorBarIndicator",
+    )
+    val iconTint = when {
+        expressive && selected -> scheme.onSecondaryContainer
+        expressive -> scheme.onSurfaceVariant
+        else -> Color.White
+    }
+    val badgeBg = when {
+        expressive -> scheme.primary
+        colors.isDark -> colors.accent
+        else -> Color.White
+    }
+    val badgeContent = when {
+        expressive -> scheme.onPrimary
+        colors.isDark -> Color.White
+        else -> colors.primary
+    }
+    val indicatorShape = if (expressive) ExpressiveShapes.pill else ClassicShapes.chip
+    val indicatorWidth = if (expressive) 56.dp else 48.dp
     Box(
         modifier = modifier
-            .height(48.dp)
-            .clickable(onClick = onClick),
+            .height(if (expressive) 52.dp else ClassicDimens.touchTargetSize)
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(24.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(width = indicatorWidth, height = 34.dp)
+                .clip(indicatorShape)
+                .background(indicatorColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(ClassicDimens.spaceXXL),
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 1.dp, end = 4.dp)
+                        .clip(ClassicShapes.pill)
+                        .background(badgeBg)
+                        .padding(horizontal = ClassicDimens.spaceXS, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = badgeCount.toString(),
+                        color = badgeContent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
     }
 }
 

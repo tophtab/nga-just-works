@@ -143,6 +143,9 @@ data class PostBodyTokens(
 
     val classicCommentBorderColor: Color get() = Color(0xFFA1A1A1)
 
+    /** Equivalent of 6.5.1 WebView `textZoom / 100f` derived from `body { font-size: 24px }`. */
+    val webViewZoomScale: Float get() = fontSizeSp / 24f
+
     val classicButtonBackground: Color get() = if (isDark) Color(0xFF2B2E33) else Color(0xFFEFEFEF)
 
     val classicButtonBorderColor: Color get() = if (isDark) Color(0xFF555555) else Color(0xFF767676)
