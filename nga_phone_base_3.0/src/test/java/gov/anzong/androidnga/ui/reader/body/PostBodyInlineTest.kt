@@ -273,6 +273,12 @@ class PostBodyInlineTest {
             mention.annotatedString.getLinkAnnotations(0, mention.annotatedString.length).single().item.styles?.style?.fontWeight,
         )
 
+        // WebView textZoom scaling matches 6.5.1 Classic UA <button> (13.33px * zoom) and Miuix attach button (15px * zoom)
+        listOf(14.4f to 8f, 19.2f to 10.6667f, 24f to 13.3333f).forEach { (bodyPx, expectedClassicBtnPx) ->
+            val scaled = sampleTokens().copy(fontSizeSp = bodyPx)
+            assertEquals(expectedClassicBtnPx, CLASSIC_HTML_BUTTON_BASE_PX * scaled.webViewZoomScale, 0.01f)
+        }
+
         // HyperOS variable-font WebView weight matching activates only when key_miui_font_weight_scale > 50 on API 26+
         listOf(
             Triple(35, 80, true) to true,

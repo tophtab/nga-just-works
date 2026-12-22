@@ -133,6 +133,8 @@ private fun PostHairline(color: Color, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(color))
 }
 
+internal const val CLASSIC_HTML_BUTTON_BASE_PX = 40f / 3f
+
 @Composable
 private fun ClassicActionButton(
     text: String,
@@ -147,13 +149,13 @@ private fun ClassicActionButton(
             .background(tokens.classicButtonBackground)
             .border(BorderStroke(1.dp, tokens.classicButtonBorderColor), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
         BasicText(
             text = text,
             style = tokens.bodyTextStyle(
                 color = tokens.classicButtonTextColor,
-                fontSize = cssSp(14f),
+                fontSize = cssSp(CLASSIC_HTML_BUTTON_BASE_PX * tokens.webViewZoomScale),
                 fontWeight = FontWeight.Normal,
             ),
         )
@@ -771,8 +773,8 @@ private fun CollapseBlockView(block: PostBlock.Collapse) {
                     text = buttonLabel,
                     style = tokens.bodyTextStyle(
                         color = tokens.miuixCollapseButtonText,
-                        fontSize = cssSp(15f),
-                        lineHeight = cssSp(20f),
+                        fontSize = cssSp(15f * tokens.webViewZoomScale),
+                        lineHeight = cssSp(20f * tokens.webViewZoomScale),
                         fontWeight = FontWeight.Normal,
                     ),
                 )
@@ -1599,7 +1601,11 @@ private fun AttachmentSection(attachments: List<AttachmentItem>) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BasicText(
                 text = "附件",
-                style = tokens.bodyTextStyle(color = tokens.miuixAttachTitleColor, fontSize = cssSp(14f), fontWeight = FontWeight.Normal),
+                style = tokens.bodyTextStyle(
+                    color = tokens.miuixAttachTitleColor,
+                    fontSize = cssSp(14f * tokens.webViewZoomScale),
+                    fontWeight = FontWeight.Normal,
+                ),
             )
             Column(
                 modifier = Modifier
@@ -1669,12 +1675,12 @@ private fun AttachmentItemsList(attachments: List<AttachmentItem>) {
                 ) {
                     BasicText(
                         item.name.ifBlank { item.url },
-                        style = tokens.bodyTextStyle(color = tokens.miuixAttachButtonTint, fontSize = cssSp(15f)),
+                        style = tokens.bodyTextStyle(color = tokens.miuixAttachButtonTint, fontSize = cssSp(15f * tokens.webViewZoomScale)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    item.sizeBytes?.let { BasicText(formatFileSize(it), style = tokens.bodyTextStyle(color = tokens.secondaryTextColor, fontSize = cssSp(11f))) }
+                    item.sizeBytes?.let { BasicText(formatFileSize(it), style = tokens.bodyTextStyle(color = tokens.secondaryTextColor, fontSize = cssSp(11f * tokens.webViewZoomScale))) }
                 }
             } else {
                 ClassicAttachmentLink(item.name.ifBlank { item.url }, tokens) {
@@ -1713,12 +1719,13 @@ private fun CollapsibleImageAttachment(item: AttachmentItem) {
         return
     }
     if (tokens.isMiuix) {
+        val zoom = tokens.webViewZoomScale
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(tokens.miuixAttachButtonBackground)
                 .clickable { expanded = true }
-                .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1730,10 +1737,11 @@ private fun CollapsibleImageAttachment(item: AttachmentItem) {
             )
             BasicText(
                 text = "点击显示附件",
+                modifier = Modifier.padding(vertical = 8.dp),
                 style = tokens.bodyTextStyle(
                     color = tokens.miuixAttachButtonTint,
-                    fontSize = cssSp(15f),
-                    lineHeight = cssSp(20f),
+                    fontSize = cssSp(15f * zoom),
+                    lineHeight = cssSp(20f * zoom),
                     fontWeight = FontWeight.Normal,
                 ),
             )
