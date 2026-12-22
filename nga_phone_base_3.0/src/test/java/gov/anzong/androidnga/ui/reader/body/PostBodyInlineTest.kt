@@ -9,7 +9,9 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import gov.anzong.androidnga.core.ast.InlineStyle
 import gov.anzong.androidnga.core.ast.LinkKind
+import gov.anzong.androidnga.core.ast.PostBlock
 import gov.anzong.androidnga.core.ast.PostInline
+import gov.anzong.androidnga.core.ast.QuoteHeader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -156,5 +158,42 @@ class PostBodyInlineTest {
         assertEquals(16f, InlineStyle(sizePercent = 120).toSpanStyle(sampleTokens(), fontScale = 1.2f).fontSize.value, 0.01f)
         assertEquals(Color(0xFFB9986E), light.classicAttachBorderColor)
         assertEquals(Color(0xFFA1A1A1), light.classicCommentBorderColor)
+    }
+
+    @Test
+    fun classicHelpersMatch651ImageQuoteDiceMentionAndColorSemantics() {
+        // Image sizing uses CSS px = 1 dp clamped to container width
+        assertEquals(300f to 200f, resolveImageDisplayDp(300, 200, 360f))
+        assertEquals(360f to 240f, resolveImageDisplayDp(1200, 800, 360f))
+        assertNull(resolveImageDisplayDp(0, 200, 360f))
+        assertNull(resolveImageDisplayDp(200, 100, 0f))
+
+        val classic = sampleTokens().copy(isClassic = true, linkColor = Color(0xFF3181F4))
+        // Classic @mention uses [@username]
+        val mention = buildPostInlineContent(listOf(PostInline.AtUser("tester", "42")), classic, PostBodyCallbacks())
+        assertEquals("[@tester]", mention.annotatedString.text)
+
+        // Classic quote header formats match 6.5.1
+        listOf(
+            QuoteHeader(author = "Alice", uid = "42", pid = "10", tid = "20", timestamp = "2026-01-01 12:00") to
+                "[Reply] Post by [Alice] (2026-01-01 12:00)",
+            QuoteHeader(author = "Alice", uid = "42", pid = null, tid = "20", timestamp = "2026-01-01 12:00") to
+                "Reply to [Topic] Post by [Alice] (2026-01-01 12:00)",
+            QuoteHeader(author = "#anony_abc", uid = null, pid = null, tid = null, timestamp = "2026-01-01") to
+                "Post by #anony_abc (2026-01-01)",
+            QuoteHeader(author = null, uid = null, pid = null, tid = null, timestamp = null, rawSummary = "自定义引用") to "自定义引用",
+        ).forEach { (header, expected) ->
+            assertEquals(expected, buildClassicQuoteHeaderText(header, classic, PostBodyCallbacks()).text)
+        }
+
+        // Classic dice keeps ROLL:expr=...=total with bold ends
+        val dice = buildClassicDiceText(PostBlock.Dice("2d6", listOf(3, 5), 8, "ROLL:2d6=d6(3)+d6(5)=8"))
+        assertEquals("ROLL:2d6=d6(3)+d6(5)=8", dice.text)
+        assertTrue(dice.spanStyles.any { it.start == 0 && it.end == "ROLL:2d6".length && it.item.fontWeight == FontWeight.Bold })
+        assertTrue(dice.spanStyles.any { it.start == dice.text.length - 1 && it.end == dice.text.length && it.item.fontWeight == FontWeight.Bold })
+
+        // W3C standard CSS named colors
+        assertEquals(Color(0xFFFF0000), PostColorResolver.resolveNgaColor("red", isDark = false))
+        assertEquals(Color(0xFF008000), PostColorResolver.resolveNgaColor("green", isDark = false))
     }
 }

@@ -176,7 +176,7 @@ object ForumAstParser {
     ): PostDocument {
         if (htmlData?.isInBackList == true) {
             return PostDocument(
-                blocks = listOf(PostBlock.Paragraph(listOf(PostInline.Styled(InlineStyle(color = "red"), listOf(PostInline.Text("[屏蔽]")))))),
+                blocks = listOf(PostBlock.Paragraph(listOf(PostInline.Styled(InlineStyle(bold = true, color = "#D00000"), listOf(PostInline.Text("[屏蔽]")))))),
             )
         }
         val content = rawContent ?: htmlData?.rawData
@@ -193,7 +193,7 @@ object ForumAstParser {
             if (alertText != null) {
                 blocks.addAll(parseBlocks(alertText, imageBaseUrl, htmlData, imageUrls))
             } else if (htmlData?.vote.isNullOrBlank() && htmlData?.attachmentList.isNullOrEmpty()) {
-                blocks.add(PostBlock.Paragraph(listOf(PostInline.Styled(InlineStyle(color = "red"), listOf(PostInline.Text("[隐藏]"))))))
+                blocks.add(PostBlock.Paragraph(listOf(PostInline.Styled(InlineStyle(bold = true, color = "#D00000"), listOf(PostInline.Text("[隐藏]"))))))
             }
         }
         if (htmlData != null && !htmlData.vote.isNullOrBlank()) {

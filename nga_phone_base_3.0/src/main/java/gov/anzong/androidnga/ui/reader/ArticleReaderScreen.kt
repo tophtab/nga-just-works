@@ -282,6 +282,7 @@ fun ArticleReaderScreen(
                         activeList.firstVisibleItemIndex > 0 ||
                         activeList.firstVisibleItemScrollOffset >= topBarHeightPx
                 },
+                enterAlways = expressive,
                 onScrollDelta = { consumedY, source ->
                     if (hideFabOnScroll && source == NestedScrollSource.UserInput) {
                         if (consumedY < -6f) fabVisible = false else if (consumedY > 6f) fabVisible = true

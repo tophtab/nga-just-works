@@ -109,6 +109,7 @@ class ClassicCollapsibleTopBarState(
     private val scope: CoroutineScope,
     private val enabledProvider: () -> Boolean,
     private val canSnapCollapsed: () -> Boolean,
+    private val enterAlways: Boolean = true,
     private val onScrollDelta: ((consumedY: Float, source: NestedScrollSource) -> Unit)? = null,
 ) {
     var offsetPx by mutableFloatStateOf(0f)
@@ -141,7 +142,9 @@ class ClassicCollapsibleTopBarState(
         ): Offset {
             onScrollDelta?.invoke(consumed.y, source)
             if (!enabledProvider() || maxCollapsePx <= 0f) return Offset.Zero
-            val deltaY = consumed.y + if (available.y > 0f && offsetPx < 0f) available.y else 0f
+            val expandFromConsumed = consumed.y > 0f && (enterAlways || !canSnapCollapsed())
+            val effectiveConsumedY = if (consumed.y < 0f || expandFromConsumed) consumed.y else 0f
+            val deltaY = effectiveConsumedY + if (available.y > 0f && offsetPx < 0f) available.y else 0f
             if (deltaY != 0f) {
                 snapJob?.cancel()
                 offsetPx = (offsetPx + deltaY).coerceIn(-maxCollapsePx, 0f)
@@ -176,18 +179,20 @@ fun rememberClassicCollapsibleTopBarState(
     maxCollapsePx: Float,
     enabled: Boolean,
     canSnapCollapsed: () -> Boolean = { true },
+    enterAlways: Boolean = true,
     onScrollDelta: ((consumedY: Float, source: NestedScrollSource) -> Unit)? = null,
 ): ClassicCollapsibleTopBarState {
     val scope = rememberCoroutineScope()
     val currentEnabled by rememberUpdatedState(enabled)
     val currentCanSnap by rememberUpdatedState(canSnapCollapsed)
     val currentOnScrollDelta by rememberUpdatedState(onScrollDelta)
-    return remember(maxCollapsePx, scope) {
+    return remember(maxCollapsePx, scope, enterAlways) {
         ClassicCollapsibleTopBarState(
             maxCollapsePx = maxCollapsePx,
             scope = scope,
             enabledProvider = { currentEnabled },
             canSnapCollapsed = { currentCanSnap() },
+            enterAlways = enterAlways,
             onScrollDelta = { consumedY, source -> currentOnScrollDelta?.invoke(consumedY, source) },
         )
     }

@@ -175,4 +175,28 @@ class ClassicFoundationTest {
         state.reset()
         assertEquals(0f, state.offsetPx, 0.001f)
     }
+
+    @Test
+    fun classicCollapsibleTopBarStateScrollSnapModeDoesNotExpandMidList() {
+        var atTop = false
+        val state = ClassicCollapsibleTopBarState(
+            maxCollapsePx = 100f,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            enabledProvider = { true },
+            canSnapCollapsed = { !atTop },
+            enterAlways = false,
+        )
+
+        state.nestedScrollConnection.onPostScroll(Offset(0f, -100f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(-100f, state.offsetPx, 0.001f)
+        // Scrolling up while mid-list does not expand when enterAlways = false
+        state.nestedScrollConnection.onPostScroll(Offset(0f, 60f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(-100f, state.offsetPx, 0.001f)
+        // Returning to top expands the bar
+        atTop = true
+        state.nestedScrollConnection.onPostScroll(Offset(0f, 60f), Offset.Zero, NestedScrollSource.UserInput)
+        assertEquals(-40f, state.offsetPx, 0.001f)
+        state.nestedScrollConnection.onPostScroll(Offset.Zero, Offset(0f, 50f), NestedScrollSource.UserInput)
+        assertEquals(0f, state.offsetPx, 0.001f)
+    }
 }

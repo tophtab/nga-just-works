@@ -64,6 +64,9 @@ import sp.phone.util.FunctionUtils
 import com.justwen.androidnga.module.message.R as MessageR
 
 private val ClassicOrangeWarning = Color(0xFFFFA500)
+private val ClassicActionIconColor = Color(0xFF858585)
+private val ClassicThumbIconLight = Color(0x8A000000)
+private val ClassicThumbIconDark = Color(0xB3FFFFFF)
 
 @Composable
 fun ClassicArticleFloorItem(
@@ -124,7 +127,10 @@ fun ClassicArticleFloorItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = if (expressive) 14.dp else 10.dp, vertical = 4.dp),
+                .padding(
+                    horizontal = if (expressive) 14.dp else 12.dp,
+                    vertical = if (expressive) 4.dp else 8.dp,
+                ),
         ) {
             PostDocumentRenderer(
                 document = floor.document,
@@ -293,7 +299,7 @@ private fun ClassicFloorHeader(
                     Image(
                         painter = painterResource(clientIconRes),
                         contentDescription = floor.deviceSummary,
-                        colorFilter = ColorFilter.tint(colors.textDisabled),
+                        colorFilter = ColorFilter.tint(if (expressive) colors.textDisabled else ClassicActionIconColor),
                         modifier = Modifier
                             .padding(end = 2.dp)
                             .size(12.dp)
@@ -363,6 +369,12 @@ private fun ClassicFloorFooter(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val expressive = isExpressiveComposition
+    val defaultThumbTint = when {
+        expressive -> colors.textSecondary
+        colors.isDark -> ClassicThumbIconDark
+        else -> ClassicThumbIconLight
+    }
+    val actionTint = if (expressive) colors.textSecondary else ClassicActionIconColor
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -377,7 +389,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_baseline_thumb_up_24,
                 contentDescription = "赞",
-                tint = if (floor.voteState > 0) colors.accent else colors.textSecondary,
+                tint = if (floor.voteState > 0) colors.accent else defaultThumbTint,
                 iconPadding = 3.dp,
                 modifier = Modifier.padding(end = 4.dp),
                 onClick = { callbacks.onVoteFloor(floor.pid, true) },
@@ -395,7 +407,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_baseline_thumb_down_24,
                 contentDescription = "踩",
-                tint = if (floor.voteState < 0) colors.accent else colors.textSecondary,
+                tint = if (floor.voteState < 0) colors.accent else defaultThumbTint,
                 iconPadding = 3.dp,
                 modifier = Modifier.padding(start = 4.dp),
                 onClick = { callbacks.onVoteFloor(floor.pid, false) },
@@ -405,7 +417,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_reply_24dp,
                 contentDescription = stringResource(R.string.quote_subject),
-                tint = colors.textSecondary,
+                tint = actionTint,
                 modifier = Modifier.padding(start = 4.dp),
                 onClick = { callbacks.onReplyFloor(floor) },
             )
@@ -414,7 +426,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_more_ver_24dp,
                 contentDescription = "更多",
-                tint = colors.textSecondary,
+                tint = actionTint,
                 onClick = { menuExpanded = true },
             )
             ClassicOverflowDropdownMenu(

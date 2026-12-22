@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,13 +51,22 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +81,7 @@ import gov.anzong.androidnga.core.ast.PostDocument
 import gov.anzong.androidnga.core.ast.PostInline
 import gov.anzong.androidnga.core.ast.QuoteHeader
 import gov.anzong.androidnga.core.ast.TextAlignMode
+import com.justwen.androidnga.module.message.R as MessageR
 import kotlin.math.roundToInt
 
 @Immutable
@@ -151,10 +164,21 @@ fun PostDocumentRenderer(
     CompositionLocalProvider(LocalPostBodyEnv provides env) {
         SelectionContainer(modifier = modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(tokens.blockSpacingDp.dp)) {
-                PostBlockList(document.blocks)
-                if (document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
-                if (document.comments.isNotEmpty()) CommentSection(document.comments)
-                if (showSignature && document.signature.isNotEmpty()) SignatureSection(document.signature)
+                if (tokens.isClassic) {
+                    val (voteBlocks, bodyBlocks) = remember(document.blocks) {
+                        document.blocks.partition { it is PostBlock.Vote }
+                    }
+                    PostBlockList(bodyBlocks)
+                    if (document.comments.isNotEmpty()) CommentSection(document.comments)
+                    if (document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
+                    if (showSignature && document.signature.isNotEmpty()) SignatureSection(document.signature)
+                    if (voteBlocks.isNotEmpty()) PostBlockList(voteBlocks)
+                } else {
+                    PostBlockList(document.blocks)
+                    if (document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
+                    if (document.comments.isNotEmpty()) CommentSection(document.comments)
+                    if (showSignature && document.signature.isNotEmpty()) SignatureSection(document.signature)
+                }
             }
         }
     }
@@ -213,6 +237,28 @@ private fun PostBlockNode(block: PostBlock, textAlign: TextAlign) {
 private fun NoticeBlockView(block: PostBlock.Notice) {
     val tokens = LocalPostBodyEnv.current.tokens
     val warningBorder = Color(0xFFB63F32)
+    if (tokens.isClassic) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp)
+                .border(BorderStroke(1.dp, warningBorder))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(
+                text = block.title,
+                style = TextStyle(
+                    color = Color(0xFFEE8A9E),
+                    fontSize = cssSp(tokens.fontSizeSp),
+                    lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+                    fontWeight = FontWeight.Normal,
+                ),
+            )
+            if (block.children.isNotEmpty()) PostBlockList(block.children)
+        }
+        return
+    }
     val warningTitle = if (tokens.isDark) Color(0xFFEE8A9E) else Color(0xFFB63F32)
     Column(
         modifier = Modifier
@@ -360,12 +406,110 @@ private fun QuoteBlockView(block: PostBlock.Quote) {
             modifier = Modifier
                 .postCard(tokens, background = tokens.quoteBackground, borderColor = tokens.quoteBorderColor)
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tokens.isClassic) 4.dp else 6.dp),
         ) {
-            block.header?.let { QuoteHeaderRow(it) }
+            block.header?.let {
+                if (tokens.isClassic) ClassicQuoteHeaderRow(it) else QuoteHeaderRow(it)
+            }
             if (block.children.isNotEmpty()) PostBlockList(block.children)
         }
     }
+}
+
+internal fun buildClassicQuoteHeaderText(
+    header: QuoteHeader,
+    tokens: PostBodyTokens,
+    callbacks: PostBodyCallbacks,
+): AnnotatedString = buildAnnotatedString {
+    val hasPid = !header.pid.isNullOrBlank()
+    val hasTid = !header.tid.isNullOrBlank()
+    val author = header.author?.takeIf { it.isNotBlank() }
+    val canClickAuthor = author != null && isClickableQuoteAuthor(header.uid, author)
+    val timestamp = header.timestamp?.takeIf { it.isNotBlank() }
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = tokens.linkColor,
+            fontWeight = FontWeight.Bold,
+            textDecoration = TextDecoration.Underline,
+        ),
+    )
+
+    fun appendAuthor() {
+        if (author == null) return
+        if (canClickAuthor) {
+            withLink(
+                LinkAnnotation.Clickable("quote_author", linkStyles) {
+                    callbacks.onUserClick(header.uid, author)
+                },
+            ) {
+                append("[$author]")
+            }
+        } else {
+            append(author)
+        }
+    }
+
+    when {
+        hasPid -> {
+            withLink(
+                LinkAnnotation.Clickable("quote_reply", linkStyles) {
+                    callbacks.onQuoteJump(header.pid, header.tid)
+                },
+            ) {
+                append("[Reply]")
+            }
+            if (author != null) {
+                append(" Post by ")
+                appendAuthor()
+            }
+            if (timestamp != null) append(" ($timestamp)")
+        }
+        hasTid -> {
+            append("Reply to ")
+            withLink(
+                LinkAnnotation.Clickable("quote_topic", linkStyles) {
+                    callbacks.onQuoteJump(header.pid, header.tid)
+                },
+            ) {
+                append("[Topic]")
+            }
+            if (author != null) {
+                append(" Post by ")
+                appendAuthor()
+            }
+            if (timestamp != null) append(" ($timestamp)")
+        }
+        author != null || timestamp != null -> {
+            if (author != null) {
+                append("Post by ")
+                appendAuthor()
+            }
+            if (timestamp != null) {
+                if (author != null) append(" ")
+                append("($timestamp)")
+            }
+        }
+        else -> append(header.rawSummary?.takeIf { it.isNotBlank() } ?: "引用内容")
+    }
+}
+
+@Composable
+private fun ClassicQuoteHeaderRow(header: QuoteHeader) {
+    val env = LocalPostBodyEnv.current
+    val tokens = env.tokens
+    val text = remember(header, tokens, env.callbacks) {
+        buildClassicQuoteHeaderText(header, tokens, env.callbacks)
+    }
+    BasicText(
+        text = text,
+        style = TextStyle(
+            color = tokens.textColor,
+            fontSize = cssSp(tokens.fontSizeSp),
+            lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+            fontWeight = FontWeight.Bold,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -656,13 +800,49 @@ private fun TableBlockView(block: PostBlock.Table) {
     if (grid.placedCells.isEmpty() || grid.colCount == 0) return
     val tokens = LocalPostBodyEnv.current.tokens
     val density = LocalDensity.current
+    if (tokens.isClassic) {
+        val cellTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.875f).coerceAtLeast(11f)) }
+        val minColWidthPx = with(density) { 48.dp.roundToPx() }
+        val minRowHeightPx = with(density) { 24.dp.roundToPx() }
+        WithTokens(cellTokens) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val availableWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+                val colWidthsPx = remember(grid, availableWidthPx, minColWidthPx) {
+                    computeClassicTableColWidths(grid, availableWidthPx, minColWidthPx)
+                }
+                val containerMod = if (colWidthsPx.sum() > availableWidthPx) {
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                Box(containerMod) {
+                    TableGridLayoutView(
+                        grid = grid,
+                        colWidthsPx = colWidthsPx,
+                        borderPx = 0,
+                        minRowHeightPx = minRowHeightPx,
+                        modifier = Modifier.border(BorderStroke(0.5.dp, tokens.tableBorderColor)),
+                    ) { item ->
+                        Box(
+                            modifier = Modifier
+                                .border(BorderStroke(0.5.dp, tokens.tableBorderColor))
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        ) {
+                            PostBlockList(item.cell.children)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape((tokens.cornerRadiusDp - 2f).coerceAtLeast(6f).dp)
     val cellTokens = remember(tokens) { tokens.copy(fontSizeSp = (tokens.fontSizeSp * 0.9f).coerceAtLeast(12f)) }
     val defaultColWidthPx = with(density) { 96.dp.roundToPx() }
     val minColWidthPx = with(density) { 72.dp.roundToPx() }
     val maxColWidthPx = with(density) { 260.dp.roundToPx() }
     val borderPx = with(density) { 1.dp.roundToPx().coerceAtLeast(1) }
-
+    val minRowHeightPx = with(density) { 32.dp.roundToPx() }
     val colWidthsPx = remember(grid, defaultColWidthPx, minColWidthPx, maxColWidthPx) {
         IntArray(grid.colCount) { defaultColWidthPx }.also { widths ->
             for (item in grid.placedCells) {
@@ -676,68 +856,114 @@ private fun TableBlockView(block: PostBlock.Table) {
 
     WithTokens(cellTokens) {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Layout(
+            TableGridLayoutView(
+                grid = grid,
+                colWidthsPx = colWidthsPx,
+                borderPx = borderPx,
+                minRowHeightPx = minRowHeightPx,
                 modifier = Modifier
                     .clip(shape)
                     .background(tokens.tableBorderColor)
                     .border(BorderStroke(1.dp, tokens.tableBorderColor), shape),
-                content = {
-                    for (item in grid.placedCells) {
-                        Box(
-                            modifier = Modifier
-                                .background(if (item.isHeader) tokens.tableHeaderBackground else tokens.collapseBackground)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        ) {
-                            PostBlockList(item.cell.children)
-                        }
-                    }
-                },
-            ) { measurables, _ ->
-                val colOffsets = IntArray(grid.colCount + 1)
-                for (c in 0 until grid.colCount) {
-                    colOffsets[c + 1] = colOffsets[c] + colWidthsPx[c] + borderPx
+            ) { item ->
+                Box(
+                    modifier = Modifier
+                        .background(if (item.isHeader) tokens.tableHeaderBackground else tokens.collapseBackground)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    PostBlockList(item.cell.children)
                 }
-                val totalWidth = (colOffsets[grid.colCount] - borderPx).coerceAtLeast(0)
+            }
+        }
+    }
+}
 
-                val rowHeights = IntArray(grid.rowCount) { with(density) { 32.dp.roundToPx() } }
-                val firstPass = measurables.mapIndexed { idx, measurable ->
-                    val item = grid.placedCells[idx]
-                    val spanW = (colOffsets[item.col + item.colSpan] - colOffsets[item.col] - borderPx).coerceAtLeast(1)
-                    val placeable = measurable.measure(Constraints(minWidth = spanW, maxWidth = spanW))
-                    if (item.rowSpan == 1) {
-                        rowHeights[item.row] = maxOf(rowHeights[item.row], placeable.height)
-                    }
-                    placeable
-                }
-                for (idx in grid.placedCells.indices) {
-                    val item = grid.placedCells[idx]
-                    if (item.rowSpan > 1) {
-                        var existing = (item.rowSpan - 1) * borderPx
-                        for (r in item.row until item.row + item.rowSpan) existing += rowHeights[r]
-                        val needed = firstPass[idx].height - existing
-                        if (needed > 0) rowHeights[item.row + item.rowSpan - 1] += needed
-                    }
-                }
-                val rowOffsets = IntArray(grid.rowCount + 1)
-                for (r in 0 until grid.rowCount) {
-                    rowOffsets[r + 1] = rowOffsets[r] + rowHeights[r] + borderPx
-                }
-                val totalHeight = (rowOffsets[grid.rowCount] - borderPx).coerceAtLeast(0)
+private fun computeClassicTableColWidths(grid: TableGridLayout, availableWidthPx: Int, minColWidthPx: Int): IntArray {
+    val pctByCol = IntArray(grid.colCount) { -1 }
+    for (item in grid.placedCells) {
+        val pct = item.cell.widthPercent ?: continue
+        if (item.colSpan == 1 && pct > 0) pctByCol[item.col] = pct
+    }
+    val widths = IntArray(grid.colCount)
+    var specifiedSum = 0
+    var unspecifiedCount = 0
+    for (c in 0 until grid.colCount) {
+        val pct = pctByCol[c]
+        if (pct > 0) {
+            widths[c] = (availableWidthPx * pct / 100f).roundToInt().coerceAtLeast(minColWidthPx)
+            specifiedSum += widths[c]
+        } else {
+            unspecifiedCount++
+        }
+    }
+    if (unspecifiedCount > 0) {
+        val remaining = (availableWidthPx - specifiedSum).coerceAtLeast(unspecifiedCount * minColWidthPx)
+        val each = (remaining / unspecifiedCount).coerceAtLeast(minColWidthPx)
+        var lastUnspec = -1
+        var used = specifiedSum
+        for (c in 0 until grid.colCount) {
+            if (pctByCol[c] <= 0) {
+                widths[c] = each
+                used += each
+                lastUnspec = c
+            }
+        }
+        if (lastUnspec >= 0 && used < availableWidthPx) {
+            widths[lastUnspec] += availableWidthPx - used
+        }
+    }
+    return widths
+}
 
-                val finalPlaceables = measurables.mapIndexed { idx, measurable ->
-                    val item = grid.placedCells[idx]
-                    val spanW = (colOffsets[item.col + item.colSpan] - colOffsets[item.col] - borderPx).coerceAtLeast(1)
-                    val spanH = (rowOffsets[item.row + item.rowSpan] - rowOffsets[item.row] - borderPx).coerceAtLeast(1)
-                    val p = firstPass[idx]
-                    if (p.height == spanH && p.width == spanW) p
-                    else measurable.measure(Constraints.fixed(spanW, spanH))
-                }
-                layout(totalWidth, totalHeight) {
-                    finalPlaceables.forEachIndexed { idx, placeable ->
-                        val item = grid.placedCells[idx]
-                        placeable.placeRelative(colOffsets[item.col], rowOffsets[item.row])
-                    }
-                }
+@Composable
+private fun TableGridLayoutView(
+    grid: TableGridLayout,
+    colWidthsPx: IntArray,
+    borderPx: Int,
+    minRowHeightPx: Int,
+    modifier: Modifier,
+    cellContent: @Composable (PlacedTableCell) -> Unit,
+) {
+    Layout(
+        modifier = modifier,
+        content = { for (item in grid.placedCells) cellContent(item) },
+    ) { measurables, _ ->
+        val colOffsets = IntArray(grid.colCount + 1)
+        for (c in 0 until grid.colCount) colOffsets[c + 1] = colOffsets[c] + colWidthsPx[c] + borderPx
+        val totalWidth = (colOffsets[grid.colCount] - borderPx).coerceAtLeast(0)
+
+        val rowHeights = IntArray(grid.rowCount) { minRowHeightPx }
+        val firstPass = measurables.mapIndexed { idx, measurable ->
+            val item = grid.placedCells[idx]
+            val spanW = (colOffsets[item.col + item.colSpan] - colOffsets[item.col] - borderPx).coerceAtLeast(1)
+            val placeable = measurable.measure(Constraints(minWidth = spanW, maxWidth = spanW))
+            if (item.rowSpan == 1) rowHeights[item.row] = maxOf(rowHeights[item.row], placeable.height)
+            placeable
+        }
+        for (idx in grid.placedCells.indices) {
+            val item = grid.placedCells[idx]
+            if (item.rowSpan > 1) {
+                var existing = (item.rowSpan - 1) * borderPx
+                for (r in item.row until item.row + item.rowSpan) existing += rowHeights[r]
+                val needed = firstPass[idx].height - existing
+                if (needed > 0) rowHeights[item.row + item.rowSpan - 1] += needed
+            }
+        }
+        val rowOffsets = IntArray(grid.rowCount + 1)
+        for (r in 0 until grid.rowCount) rowOffsets[r + 1] = rowOffsets[r] + rowHeights[r] + borderPx
+        val totalHeight = (rowOffsets[grid.rowCount] - borderPx).coerceAtLeast(0)
+
+        val finalPlaceables = measurables.mapIndexed { idx, measurable ->
+            val item = grid.placedCells[idx]
+            val spanW = (colOffsets[item.col + item.colSpan] - colOffsets[item.col] - borderPx).coerceAtLeast(1)
+            val spanH = (rowOffsets[item.row + item.rowSpan] - rowOffsets[item.row] - borderPx).coerceAtLeast(1)
+            val p = firstPass[idx]
+            if (p.height == spanH && p.width == spanW) p else measurable.measure(Constraints.fixed(spanW, spanH))
+        }
+        layout(totalWidth, totalHeight) {
+            finalPlaceables.forEachIndexed { idx, placeable ->
+                val item = grid.placedCells[idx]
+                placeable.placeRelative(colOffsets[item.col], rowOffsets[item.row])
             }
         }
     }
@@ -746,6 +972,27 @@ private fun TableBlockView(block: PostBlock.Table) {
 @Composable
 private fun CodeBlockView(block: PostBlock.CodeBlock) {
     val tokens = LocalPostBodyEnv.current.tokens
+    if (tokens.isClassic) {
+        val text = if (block.language.isNullOrBlank()) "Code:\n${block.code}" else block.code
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(tokens.codeBackground)
+                .border(BorderStroke(1.dp, tokens.quoteBorderColor))
+                .padding(10.dp),
+        ) {
+            BasicText(
+                text = text,
+                style = TextStyle(
+                    color = tokens.codeTextColor,
+                    fontSize = cssSp(tokens.fontSizeSp),
+                    lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+                    fontFamily = FontFamily.Monospace,
+                ),
+            )
+        }
+        return
+    }
     Column(Modifier.postCard(tokens, background = tokens.codeBackground).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         block.language?.takeIf { it.isNotBlank() }?.let { lang ->
             BasicText(lang.uppercase(), style = TextStyle(color = tokens.secondaryTextColor, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold))
@@ -760,6 +1007,18 @@ private fun CodeBlockView(block: PostBlock.CodeBlock) {
             )
         }
     }
+}
+
+/** Matches WebView CSS px = 1 dp image sizing: small images keep their CSS px size, large ones fit maxWidthDp. */
+internal fun resolveImageDisplayDp(
+    intrinsicWidthPx: Int,
+    intrinsicHeightPx: Int,
+    maxWidthDp: Float,
+): Pair<Float, Float>? {
+    if (intrinsicWidthPx <= 0 || intrinsicHeightPx <= 0 || maxWidthDp <= 0f) return null
+    val targetW = intrinsicWidthPx.toFloat().coerceAtMost(maxWidthDp)
+    val targetH = (targetW * (intrinsicHeightPx.toFloat() / intrinsicWidthPx.toFloat())).coerceAtLeast(1f)
+    return targetW to targetH
 }
 
 @Composable
@@ -782,20 +1041,15 @@ private fun ImageBlockView(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (revealed) {
             val context = LocalContext.current
-            val density = LocalDensity.current
             var intrinsicSizePx by remember(block.url) { mutableStateOf<Pair<Int, Int>?>(null) }
             val imageRequest = remember(context, block.url) {
                 ImageRequest.Builder(context).data(block.url).size(coil.size.Size.ORIGINAL).crossfade(false).build()
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                val maxWidthDp = maxWidth.value.coerceAtLeast(1f)
                 val sizeModifier = intrinsicSizePx?.let { (iw, ih) ->
-                    if (iw > 0 && ih > 0) {
-                        val targetW = iw.toFloat().coerceAtMost(maxWidthPx)
-                        val targetH = targetW * (ih.toFloat() / iw.toFloat())
-                        with(density) { Modifier.width(targetW.toDp()).height(targetH.toDp()) }
-                    } else {
-                        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    resolveImageDisplayDp(iw, ih, maxWidthDp)?.let { (wDp, hDp) ->
+                        Modifier.width(wDp.dp).height(hDp.dp)
                     }
                 } ?: Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 AsyncImage(
@@ -810,10 +1064,26 @@ private fun ImageBlockView(
                     },
                     modifier = sizeModifier
                         .clip(RoundedCornerShape(cornerRadiusDp.dp))
-                        .background(tokens.collapseBackground)
+                        .let { if (tokens.isClassic) it else it.background(tokens.collapseBackground) }
                         .clickable(onClick = onOpen),
                 )
             }
+        } else if (tokens.isClassic) {
+            val context = LocalContext.current
+            val offlineRequest = remember(context) {
+                ImageRequest.Builder(context)
+                    .data("file:///android_asset/ic_offline_image.png")
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = offlineRequest,
+                contentDescription = "点击加载图片",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .heightIn(min = 48.dp, max = 96.dp)
+                    .clickable { revealed = true },
+            )
         } else {
             Row(
                 modifier = Modifier.postCard(tokens).clickable { revealed = true }.padding(horizontal = 12.dp, vertical = 14.dp),
@@ -838,6 +1108,34 @@ private fun ImageBlockView(
 private fun AlbumBlockView(block: PostBlock.Album) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
+    if (tokens.isClassic) {
+        val bg = if (tokens.isDark) Color(0xFF000000) else Color(0xFFE8E8E8)
+        val title = block.title?.takeIf { it.isNotBlank() }?.let { "相册列表:$it" } ?: "相册列表"
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bg)
+                .border(BorderStroke(1.dp, Color(0xFF888888)))
+                .padding(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(
+                text = title,
+                style = TextStyle(
+                    color = tokens.textColor,
+                    fontSize = cssSp(tokens.fontSizeSp),
+                    lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+                ),
+            )
+            for (img in block.images) {
+                ImageBlockView(
+                    block = PostBlock.ImageBlock(img.url, img.fullUrl, img.caption),
+                    cornerRadiusDp = 0f,
+                )
+            }
+        }
+        return
+    }
     val albumUrls = remember(block.images, env.allImages) { env.allImages.ifEmpty { block.images.map { it.fullUrl } } }
     Column(Modifier.postCard(tokens).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicText(
@@ -874,9 +1172,41 @@ private fun AlbumBlockView(block: PostBlock.Album) {
     }
 }
 
+internal fun buildClassicDiceText(block: PostBlock.Dice): AnnotatedString = buildAnnotatedString {
+    val raw = block.rawText.ifBlank { "ROLL:${block.expression}=${block.total}" }
+    val firstEq = raw.indexOf('=')
+    val lastEq = raw.lastIndexOf('=')
+    when {
+        firstEq > 0 && lastEq > firstEq -> {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(raw.substring(0, firstEq)) }
+            append(raw.substring(firstEq, lastEq + 1))
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(raw.substring(lastEq + 1)) }
+        }
+        firstEq > 0 -> {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(raw.substring(0, firstEq)) }
+            append("=")
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(raw.substring(firstEq + 1)) }
+        }
+        else -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(raw) }
+    }
+}
+
 @Composable
 private fun DiceBlockView(block: PostBlock.Dice) {
     val tokens = LocalPostBodyEnv.current.tokens
+    if (tokens.isClassic) {
+        val text = remember(block) { buildClassicDiceText(block) }
+        BasicText(
+            text = text,
+            style = TextStyle(
+                color = tokens.textColor,
+                fontSize = cssSp(tokens.fontSizeSp),
+                lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
     Row(
         modifier = Modifier.postCard(tokens, background = tokens.chipBackground.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -897,6 +1227,35 @@ private fun DiceBlockView(block: PostBlock.Dice) {
 private fun VoteBlockView(block: PostBlock.Vote) {
     val env = LocalPostBodyEnv.current
     val tokens = env.tokens
+    if (tokens.isClassic) {
+        val noticeColor = if (tokens.isDark) Color(0xFFFF6666) else Color(0xFFFF0000)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PostHairline(tokens.dividerColor)
+            BasicText(
+                text = "本楼有投票/投注内容，在菜单中点击投票/投注按钮",
+                style = TextStyle(
+                    color = noticeColor,
+                    fontSize = cssSp(tokens.fontSizeSp),
+                    lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+                ),
+                modifier = Modifier.clickable { env.callbacks.onVoteSubmit(block.voteId, emptyList()) },
+            )
+            for (option in block.options) {
+                BasicText(
+                    text = "${option.label}\u2003${option.count}人",
+                    style = TextStyle(
+                        color = tokens.textColor,
+                        fontSize = cssSp(tokens.fontSizeSp),
+                        lineHeight = cssSp(tokens.fontSizeSp * tokens.lineHeightMultiplier),
+                    ),
+                )
+            }
+        }
+        return
+    }
     val computedTotal = remember(block.options, block.totalVotes) { maxOf(block.totalVotes, block.options.sumOf { it.count }, 1) }
 
     Column(Modifier.postCard(tokens).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -944,6 +1303,10 @@ private fun VoteBlockView(block: PostBlock.Vote) {
 @Composable
 private fun MediaCardView(badge: String, title: String, subtitle: String, onClick: () -> Unit) {
     val tokens = LocalPostBodyEnv.current.tokens
+    if (tokens.isClassic) {
+        ClassicActionButton(text = "[$badge] $title", tokens = tokens, onClick = onClick)
+        return
+    }
     Row(
         modifier = Modifier.postCard(tokens).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -983,7 +1346,7 @@ private fun AttachmentSection(attachments: List<AttachmentItem>) {
         }
         return
     }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (tokens.isClassic) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicText(
             text = "附件",
             style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
@@ -991,7 +1354,7 @@ private fun AttachmentSection(attachments: List<AttachmentItem>) {
         PostHairline(tokens.dividerColor)
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .let { if (tokens.isClassic) it else it.fillMaxWidth() }
                 .border(BorderStroke(1.dp, tokens.classicAttachBorderColor))
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1201,6 +1564,10 @@ private fun CommentSection(comments: List<CommentItem>) {
         }
         return
     }
+    if (tokens.isClassic) {
+        ClassicCommentSection(comments)
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicText(
             text = "评论",
@@ -1270,9 +1637,154 @@ private fun CommentSection(comments: List<CommentItem>) {
 }
 
 @Composable
+private fun ClassicCommentSection(comments: List<CommentItem>) {
+    val env = LocalPostBodyEnv.current
+    val tokens = env.tokens
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val avatarSizeSp = with(density) { 32.dp.toSp() }
+    val defaultAvatar = painterResource(MessageR.drawable.default_avatar)
+
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            text = "评论",
+            style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
+        )
+        PostHairline(tokens.dividerColor)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(BorderStroke(1.dp, tokens.classicCommentBorderColor)),
+        ) {
+            WithTokens(tokens, surfaceDepthDelta = 1) {
+                comments.forEachIndexed { idx, comment ->
+                    val canClickAuthor = isClickableUser(comment.authorId, comment.author)
+                    val avatarSlotId = "classic_comment_avatar"
+                    val avatarInline = remember(comment.avatarUrl, avatarSizeSp, context) {
+                        mapOf(
+                            avatarSlotId to InlineTextContent(
+                                placeholder = Placeholder(
+                                    width = avatarSizeSp,
+                                    height = avatarSizeSp,
+                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                ),
+                            ) {
+                                val avatarUrl = comment.avatarUrl?.takeIf { it.isNotBlank() }
+                                if (avatarUrl != null) {
+                                    val avatarRequest = remember(context, avatarUrl) {
+                                        ImageRequest.Builder(context).data(avatarUrl).crossfade(false).build()
+                                    }
+                                    AsyncImage(
+                                        model = avatarRequest,
+                                        contentDescription = comment.author,
+                                        placeholder = defaultAvatar,
+                                        error = defaultAvatar,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    )
+                                } else {
+                                    Image(
+                                        painter = defaultAvatar,
+                                        contentDescription = comment.author,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    val authorPrefix: AnnotatedString.Builder.() -> Unit = remember(comment, canClickAuthor, tokens, env.callbacks) {
+                        {
+                            appendInlineContent(avatarSlotId, "[头像]")
+                            append(" ")
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = tokens.textColor)) {
+                                if (canClickAuthor) {
+                                    withLink(
+                                        LinkAnnotation.Clickable(
+                                            tag = "comment_author",
+                                            styles = TextLinkStyles(SpanStyle(color = tokens.textColor, fontWeight = FontWeight.Bold)),
+                                        ) {
+                                            env.callbacks.onUserClick(comment.authorId.takeIf { it.isNotBlank() }, comment.author)
+                                        },
+                                    ) {
+                                        append(comment.author)
+                                    }
+                                } else {
+                                    append(comment.author)
+                                }
+                                if (comment.postTime.isNotBlank()) {
+                                    append(" (${comment.postTime})")
+                                }
+                            }
+                            if (comment.blocks.isNotEmpty()) append(" ")
+                        }
+                    }
+
+                    val firstBlock = comment.blocks.firstOrNull()
+                    val firstParagraphSegments = remember(firstBlock) {
+                        if (firstBlock is PostBlock.Paragraph && firstBlock.inlines.isNotEmpty()) {
+                            splitParagraphSegments(firstBlock.inlines)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    val firstTextRun = firstParagraphSegments.firstOrNull() as? ParagraphSegment.TextRun
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(tokens.blockSpacingDp.dp),
+                    ) {
+                        if (firstTextRun != null) {
+                            PostInlineText(
+                                inlines = firstTextRun.inlines,
+                                tokens = tokens,
+                                showImages = env.showImages,
+                                allImages = env.allImages,
+                                callbacks = env.callbacks,
+                                prefix = authorPrefix,
+                                extraInlineContent = avatarInline,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            for (segment in firstParagraphSegments.drop(1)) {
+                                when (segment) {
+                                    is ParagraphSegment.TextRun -> PostInlineText(
+                                        segment.inlines, tokens, env.showImages, env.allImages, env.callbacks,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    is ParagraphSegment.ImageRun -> ImageBlockView(
+                                        block = PostBlock.ImageBlock(segment.url, segment.fullUrl),
+                                        linkUrl = segment.linkUrl,
+                                        linkKind = segment.linkKind,
+                                    )
+                                }
+                            }
+                            val tailBlocks = comment.blocks.drop(1)
+                            if (tailBlocks.isNotEmpty()) PostBlockList(tailBlocks)
+                        } else {
+                            PostInlineText(
+                                inlines = emptyList(),
+                                tokens = tokens,
+                                showImages = env.showImages,
+                                allImages = env.allImages,
+                                callbacks = env.callbacks,
+                                prefix = authorPrefix,
+                                extraInlineContent = avatarInline,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (comment.blocks.isNotEmpty()) PostBlockList(comment.blocks)
+                        }
+                    }
+                    if (idx < comments.lastIndex) PostHairline(tokens.classicCommentBorderColor)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SignatureSection(blocks: List<PostBlock>) {
     val tokens = LocalPostBodyEnv.current.tokens
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (tokens.isClassic) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicText(
             text = "签名",
             style = TextStyle(color = tokens.textColor, fontSize = cssSp(tokens.fontSizeSp), fontWeight = FontWeight.Normal),
