@@ -130,8 +130,8 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
             expressiveColorsFor(
                 context = this,
                 darkTheme = isDark,
-                themeIndex = tm?.getThemeIndex() ?: 2,
-                dynamicColor = tm?.isExpressiveDynamicColor() != false,
+                presetKey = tm?.getExpressiveColorScheme(),
+                dynamicColor = tm?.isExpressiveDynamicColor() == true,
             )
         } else {
             classicColorsFor(

@@ -70,7 +70,7 @@ class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
         val isDark = tm.isNightMode()
         if (isMiuixStyle) return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
         if (isExpressiveStyle) {
-            return expressiveColorsFor(this, isDark, tm.getThemeIndex(), tm.isExpressiveDynamicColor()).windowBackground.toArgb()
+            return expressiveColorsFor(this, isDark, tm.getExpressiveColorScheme(), tm.isExpressiveDynamicColor()).windowBackground.toArgb()
         }
         return classicColorsFor(isDark, tm.getThemeIndex()).rowPrimary.toArgb()
     }

@@ -87,4 +87,22 @@
         <item>2</item>
     </string-array>
 
+    <string-array name="expressive_color_scheme">
+        <item>丁香紫</item>
+        <item>暖陶棕</item>
+        <item>翡翠青</item>
+        <item>绯樱粉</item>
+        <item>蔚海蓝</item>
+        <item>琥珀柑</item>
+    </string-array>
+
+    <string-array name="expressive_color_scheme_value" translatable="false">
+        <item>violet</item>
+        <item>terracotta</item>
+        <item>emerald</item>
+        <item>rose</item>
+        <item>ocean</item>
+        <item>citrus</item>
+    </string-array>
+
 </resources>

@@ -1,7 +1,7 @@
 package com.justwen.androidnga.ui.compose.classic
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
@@ -54,6 +54,7 @@ import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,15 +64,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -88,16 +92,67 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
+internal data class PillTrackRange(val left: Float, val width: Float)
+
+internal fun expressiveTabFocus(position: Float, index: Int): Float =
+    (1f - abs(position - index)).coerceIn(0f, 1f)
+
+internal fun expressiveFixedPillRange(
+    position: Float,
+    count: Int,
+    innerWidth: Float,
+    inset: Float,
+    stretchFactor: Float = 0.14f,
+): PillTrackRange {
+    if (count <= 0 || innerWidth <= 0f) return PillTrackRange(inset, 0f)
+    val clampedPos = position.coerceIn(0f, (count - 1).toFloat())
+    val slotWidth = innerWidth / count
+    val fraction = clampedPos - floor(clampedPos)
+    val midSwipe = (1f - abs(fraction * 2f - 1f)).coerceIn(0f, 1f)
+    val stretch = slotWidth * stretchFactor * midSwipe
+    val pillWidth = (slotWidth + stretch).coerceAtMost(innerWidth)
+    val rawLeft = inset + clampedPos * slotWidth - stretch * 0.5f
+    val maxLeft = (inset + innerWidth - pillWidth).coerceAtLeast(inset)
+    return PillTrackRange(rawLeft.coerceIn(inset, maxLeft), pillWidth)
+}
+
+internal fun expressiveInterpolatedPillRange(
+    position: Float,
+    bounds: Map<Int, Pair<Float, Float>>,
+    count: Int,
+    stretchFactor: Float = 0.14f,
+): PillTrackRange? {
+    if (count <= 0) return null
+    val last = count - 1
+    val clampedPos = position.coerceIn(0f, last.toFloat())
+    val low = floor(clampedPos).toInt().coerceIn(0, last)
+    val high = ceil(clampedPos).toInt().coerceIn(0, last)
+    val (leftA, widthA) = bounds[low] ?: return null
+    val (leftB, widthB) = bounds[high] ?: (leftA to widthA)
+    val fraction = (clampedPos - low).coerceIn(0f, 1f)
+    val midSwipe = (1f - abs(fraction * 2f - 1f)).coerceIn(0f, 1f)
+    val baseLeft = leftA + (leftB - leftA) * fraction
+    val baseWidth = widthA + (widthB - widthA) * fraction
+    val stretch = baseWidth * stretchFactor * midSwipe
+    val minLeft = bounds[0]?.first ?: leftA
+    val lastBound = bounds[last]
+    val maxRight = lastBound?.let { it.first + it.second } ?: (baseLeft + baseWidth)
+    val pillWidth = (baseWidth + stretch).coerceAtMost((maxRight - minLeft).coerceAtLeast(0f))
+    val maxLeft = (maxRight - pillWidth).coerceAtLeast(minLeft)
+    return PillTrackRange((baseLeft - stretch * 0.5f).coerceIn(minLeft, maxLeft), pillWidth)
+}
+
 /**
- * Classic Material 2 TabLayout bar matching 6.5.1 TabLayoutEx:
- * - Equal-width when [tabs].size <= [fixedMaxCount] (default 5), scrollable otherwise
- * - 40dp height for article/sub-board bars, 48dp for primary bars
- * - 2dp bottom indicator defaulting to `?attr/colorAccent` (`colors.accent`), which blends
- *   into `colors.primary` on light themes and highlights in teal on night mode
- * - Optional 5-second hold-to-refresh on the currently selected tab
+ * Classic Material 2 TabLayout bar matching 6.5.1 TabLayoutEx, and in Expressive mode
+ * an unbroken segmented pill track (`surfaceContainerHigh` capsule + solid `primary` sliding pill)
+ * that tracks [pagerPositionProvider] 1:1 during horizontal swipes.
  */
 @Composable
 fun ClassicTabBar(
@@ -117,14 +172,36 @@ fun ClassicTabBar(
     shadowElevation: Dp = ClassicDimens.toolbarElevation,
     onSelectedTabLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
+    pagerPositionProvider: (() -> Float)? = null,
 ) {
     if (tabs.isEmpty()) return
     val expressive = isExpressiveComposition
     val useFixed = tabs.size <= fixedMaxCount
     val safeSelected = selectedIndex.coerceIn(0, tabs.lastIndex)
     val currentLongPress by rememberUpdatedState(onSelectedTabLongPressRepeat)
-    val effectiveHeight = if (expressive) maxOf(height, 44.dp) else height
-    val effectiveElevation = if (expressive) 0.dp else shadowElevation
+
+    if (expressive) {
+        ExpressivePillTrackTabBar(
+            tabs = tabs,
+            safeSelected = safeSelected,
+            useFixed = useFixed,
+            height = maxOf(height, 48.dp),
+            containerColor = containerColor,
+            contentColor = contentColor,
+            fontSize = fontSize,
+            onSelectTab = onSelectTab,
+            onSelectedTabLongPressRepeat = if (onSelectedTabLongPressRepeat != null) {
+                { currentLongPress?.invoke() }
+            } else {
+                null
+            },
+            repeatIntervalMs = repeatIntervalMs,
+            pagerPositionProvider = pagerPositionProvider,
+            modifier = modifier,
+        )
+        return
+    }
+
     val dividerModifier = if (bottomDividerColor.alpha > 0f) {
         Modifier.drawBehind {
             val h = 1.dp.toPx()
@@ -137,21 +214,45 @@ fun ClassicTabBar(
     } else {
         Modifier
     }
+    val currentPositionProvider by rememberUpdatedState(pagerPositionProvider)
+    val currentSelected by rememberUpdatedState(safeSelected)
+    val currentTabCount by rememberUpdatedState(tabs.size)
+    val indicatorPositionProvider: () -> Float = remember {
+        {
+            val maxIndex = (currentTabCount - 1).coerceAtLeast(0).toFloat()
+            (currentPositionProvider?.invoke() ?: currentSelected.toFloat()).coerceIn(0f, maxIndex)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
         contentColor = contentColor,
-        shadowElevation = effectiveElevation,
+        shadowElevation = shadowElevation,
     ) {
         if (useFixed) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(effectiveHeight)
+                    .height(height)
                     .then(dividerModifier)
-                    .padding(horizontal = if (expressive) 12.dp else 0.dp),
-                horizontalArrangement = if (expressive) Arrangement.spacedBy(6.dp) else Arrangement.Start,
+                    .drawBehind {
+                        if (indicatorColor.alpha > 0f) {
+                            val range = expressiveFixedPillRange(
+                                position = indicatorPositionProvider(),
+                                count = tabs.size,
+                                innerWidth = size.width,
+                                inset = 0f,
+                                stretchFactor = 0f,
+                            )
+                            val indicatorHeight = ClassicDimens.tabIndicatorHeight.toPx()
+                            drawRect(
+                                color = indicatorColor,
+                                topLeft = Offset(range.left, size.height - indicatorHeight),
+                                size = Size(range.width, indicatorHeight),
+                            )
+                        }
+                    },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, label ->
@@ -159,11 +260,9 @@ fun ClassicTabBar(
                     ClassicTabItem(
                         label = label,
                         selected = selected,
-                        expressive = expressive,
                         contentColor = contentColor,
-                        indicatorColor = indicatorColor,
                         fontSize = fontSize,
-                        selectedFontWeight = if (expressive) FontWeight.SemiBold else selectedFontWeight,
+                        selectedFontWeight = selectedFontWeight,
                         onClick = { onSelectTab(index) },
                         onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
                             { currentLongPress?.invoke() }
@@ -179,26 +278,62 @@ fun ClassicTabBar(
             }
         } else {
             val scrollState = rememberScrollState()
-            val tabOffsets = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
+            val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
             var viewportWidth by remember { mutableIntStateOf(0) }
-            val selectedTabBounds = tabOffsets[safeSelected]
+            LaunchedEffect(tabs.size) { tabBounds.keys.retainAll(tabs.indices.toSet()) }
 
-            LaunchedEffect(safeSelected, selectedTabBounds, viewportWidth, tabs.size) {
-                val (left, width) = selectedTabBounds ?: return@LaunchedEffect
+            if (pagerPositionProvider != null) {
+                LaunchedEffect(scrollState, tabs.size) {
+                    snapshotFlow { indicatorPositionProvider() }
+                        .distinctUntilChanged()
+                        .collect { pos ->
+                            if (viewportWidth <= 0) return@collect
+                            val range = expressiveInterpolatedPillRange(
+                                position = pos,
+                                bounds = tabBounds,
+                                count = tabs.size,
+                                stretchFactor = 0f,
+                            ) ?: return@collect
+                            val target = (range.left + range.width / 2f - viewportWidth / 2f)
+                                .roundToInt()
+                                .coerceIn(0, scrollState.maxValue)
+                            scrollState.scrollTo(target)
+                        }
+                }
+            }
+            val selectedBounds = tabBounds[safeSelected]
+            LaunchedEffect(safeSelected, selectedBounds, viewportWidth, tabs.size) {
+                val (left, width) = selectedBounds ?: return@LaunchedEffect
                 if (viewportWidth <= 0) return@LaunchedEffect
-                val target = (left - (viewportWidth - width) / 2).coerceIn(0, scrollState.maxValue)
+                val target = (left + width / 2f - viewportWidth / 2f)
+                    .roundToInt()
+                    .coerceIn(0, scrollState.maxValue)
                 scrollState.animateScrollTo(target)
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(effectiveHeight)
+                    .height(height)
                     .then(dividerModifier)
                     .onSizeChanged { viewportWidth = it.width }
                     .horizontalScroll(scrollState)
-                    .padding(horizontal = if (expressive) 12.dp else 0.dp),
-                horizontalArrangement = if (expressive) Arrangement.spacedBy(6.dp) else Arrangement.Start,
+                    .drawBehind {
+                        if (indicatorColor.alpha > 0f) {
+                            val range = expressiveInterpolatedPillRange(
+                                position = indicatorPositionProvider(),
+                                bounds = tabBounds,
+                                count = tabs.size,
+                                stretchFactor = 0f,
+                            ) ?: return@drawBehind
+                            val indicatorHeight = ClassicDimens.tabIndicatorHeight.toPx()
+                            drawRect(
+                                color = indicatorColor,
+                                topLeft = Offset(range.left, size.height - indicatorHeight),
+                                size = Size(range.width, indicatorHeight),
+                            )
+                        }
+                    },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, label ->
@@ -206,11 +341,9 @@ fun ClassicTabBar(
                     ClassicTabItem(
                         label = label,
                         selected = selected,
-                        expressive = expressive,
                         contentColor = contentColor,
-                        indicatorColor = indicatorColor,
                         fontSize = fontSize,
-                        selectedFontWeight = if (expressive) FontWeight.SemiBold else selectedFontWeight,
+                        selectedFontWeight = selectedFontWeight,
                         onClick = { onSelectTab(index) },
                         onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
                             { currentLongPress?.invoke() }
@@ -220,14 +353,222 @@ fun ClassicTabBar(
                         repeatIntervalMs = repeatIntervalMs,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .widthIn(min = if (expressive) 56.dp else minTabWidth)
+                            .widthIn(min = minTabWidth)
                             .onGloballyPositioned { coords ->
-                                tabOffsets[index] = coords.positionInParent().x.roundToInt() to coords.size.width
+                                tabBounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
                             },
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExpressivePillTrackTabBar(
+    tabs: List<String>,
+    safeSelected: Int,
+    useFixed: Boolean,
+    height: Dp,
+    containerColor: Color,
+    contentColor: Color,
+    fontSize: TextUnit,
+    onSelectTab: (Int) -> Unit,
+    onSelectedTabLongPressRepeat: (() -> Unit)?,
+    repeatIntervalMs: Long,
+    pagerPositionProvider: (() -> Float)?,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val pillColor = scheme.primary
+    val animatedPositionState = animateFloatAsState(
+        targetValue = if (pagerPositionProvider == null) safeSelected.toFloat() else 0f,
+        animationSpec = ExpressiveMotion.spatialSpring(),
+        label = "expressivePillTrackPos",
+    )
+    val currentProvider by rememberUpdatedState(pagerPositionProvider)
+    val currentCount by rememberUpdatedState(tabs.size)
+    val positionProvider: () -> Float = remember(animatedPositionState) {
+        {
+            val maxIndex = (currentCount - 1).coerceAtLeast(0).toFloat()
+            (currentProvider?.invoke() ?: animatedPositionState.value).coerceIn(0f, maxIndex)
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .padding(horizontal = 12.dp, vertical = 5.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh),
+        ) {
+            if (useFixed) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp)
+                        .drawBehind {
+                            val range = expressiveFixedPillRange(
+                                position = positionProvider(),
+                                count = tabs.size,
+                                innerWidth = size.width,
+                                inset = 0f,
+                            )
+                            val radius = size.height / 2f
+                            drawRoundRect(
+                                color = pillColor,
+                                topLeft = Offset(range.left, 0f),
+                                size = Size(range.width, size.height),
+                                cornerRadius = CornerRadius(radius, radius),
+                            )
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, label ->
+                        ExpressivePillTrackItem(
+                            label = label,
+                            index = index,
+                            selected = index == safeSelected,
+                            positionProvider = positionProvider,
+                            fontSize = fontSize,
+                            onClick = { onSelectTab(index) },
+                            onLongPressRepeat = if (index == safeSelected) onSelectedTabLongPressRepeat else null,
+                            repeatIntervalMs = repeatIntervalMs,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                }
+            } else {
+                val scrollState = rememberScrollState()
+                val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+                var viewportWidth by remember { mutableIntStateOf(0) }
+                val insetPx = with(LocalDensity.current) { 3.dp.toPx() }
+                LaunchedEffect(tabs.size) { tabBounds.keys.retainAll(tabs.indices.toSet()) }
+
+                if (pagerPositionProvider != null) {
+                    LaunchedEffect(scrollState, tabs.size) {
+                        snapshotFlow { positionProvider() }
+                            .distinctUntilChanged()
+                            .collect { pos ->
+                                if (viewportWidth <= 0) return@collect
+                                val range = expressiveInterpolatedPillRange(
+                                    position = pos,
+                                    bounds = tabBounds,
+                                    count = tabs.size,
+                                    stretchFactor = 0f,
+                                ) ?: return@collect
+                                val target = (insetPx + range.left + range.width / 2f - viewportWidth / 2f)
+                                    .roundToInt()
+                                    .coerceIn(0, scrollState.maxValue)
+                                scrollState.scrollTo(target)
+                            }
+                    }
+                }
+                val selectedBounds = tabBounds[safeSelected]
+                LaunchedEffect(safeSelected, selectedBounds, viewportWidth, tabs.size) {
+                    val (left, width) = selectedBounds ?: return@LaunchedEffect
+                    if (viewportWidth <= 0) return@LaunchedEffect
+                    val target = (insetPx + left + width / 2f - viewportWidth / 2f)
+                        .roundToInt()
+                        .coerceIn(0, scrollState.maxValue)
+                    scrollState.animateScrollTo(target)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { viewportWidth = it.width }
+                        .horizontalScroll(scrollState)
+                        .padding(3.dp)
+                        .drawBehind {
+                            val range = expressiveInterpolatedPillRange(
+                                position = positionProvider(),
+                                bounds = tabBounds,
+                                count = tabs.size,
+                            ) ?: return@drawBehind
+                            val radius = size.height / 2f
+                            drawRoundRect(
+                                color = pillColor,
+                                topLeft = Offset(range.left, 0f),
+                                size = Size(range.width, size.height),
+                                cornerRadius = CornerRadius(radius, radius),
+                            )
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, label ->
+                        ExpressivePillTrackItem(
+                            label = label,
+                            index = index,
+                            selected = index == safeSelected,
+                            positionProvider = positionProvider,
+                            fontSize = fontSize,
+                            onClick = { onSelectTab(index) },
+                            onLongPressRepeat = if (index == safeSelected) onSelectedTabLongPressRepeat else null,
+                            repeatIntervalMs = repeatIntervalMs,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(min = 52.dp)
+                                .onGloballyPositioned { coords ->
+                                    tabBounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
+                                },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressivePillTrackItem(
+    label: String,
+    index: Int,
+    selected: Boolean,
+    positionProvider: () -> Float,
+    fontSize: TextUnit,
+    onClick: () -> Unit,
+    onLongPressRepeat: (() -> Unit)?,
+    repeatIntervalMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val focus by remember(index, positionProvider) {
+        derivedStateOf { expressiveTabFocus(positionProvider(), index) }
+    }
+    val labelColor = lerp(scheme.onSurfaceVariant, scheme.onPrimary, focus)
+    val clickModifier = Modifier.longPressRepeatable(
+        onClick = onClick,
+        onLongPressRepeat = onLongPressRepeat,
+        role = Role.Tab,
+        repeatIntervalMs = repeatIntervalMs,
+        indication = ripple(bounded = true, color = if (selected) scheme.onPrimary else scheme.primary),
+    )
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .then(clickModifier)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = fontSize,
+            fontWeight = if (focus > 0.45f) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -292,9 +633,7 @@ fun Modifier.longPressRepeatable(
 private fun ClassicTabItem(
     label: String,
     selected: Boolean,
-    expressive: Boolean,
     contentColor: Color,
-    indicatorColor: Color,
     fontSize: TextUnit,
     selectedFontWeight: FontWeight,
     onClick: () -> Unit,
@@ -302,51 +641,6 @@ private fun ClassicTabItem(
     repeatIntervalMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    if (expressive) {
-        val scheme = MaterialTheme.colorScheme
-        val pillBg by animateColorAsState(
-            targetValue = if (selected) scheme.secondaryContainer else Color.Transparent,
-            animationSpec = ExpressiveMotion.effectsSpring(),
-            label = "expressiveTabBg",
-        )
-        val labelColor by animateColorAsState(
-            targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            animationSpec = ExpressiveMotion.effectsSpring(),
-            label = "expressiveTabText",
-        )
-        val clickModifier = Modifier.longPressRepeatable(
-            onClick = onClick,
-            onLongPressRepeat = onLongPressRepeat,
-            role = Role.Tab,
-            repeatIntervalMs = repeatIntervalMs,
-            indication = ripple(bounded = true, color = scheme.primary),
-        )
-        Box(
-            modifier = modifier.padding(vertical = 5.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .then(clickModifier)
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = labelColor,
-                    fontSize = fontSize,
-                    fontWeight = if (selected) selectedFontWeight else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        return
-    }
-
     val clickModifier = Modifier.longPressRepeatable(
         onClick = onClick,
         onLongPressRepeat = onLongPressRepeat,
@@ -357,16 +651,6 @@ private fun ClassicTabItem(
     Box(
         modifier = modifier
             .then(clickModifier)
-            .drawBehind {
-                if (selected && indicatorColor.alpha > 0f) {
-                    val indicatorHeight = ClassicDimens.tabIndicatorHeight.toPx()
-                    drawRect(
-                        color = indicatorColor,
-                        topLeft = Offset(0f, size.height - indicatorHeight),
-                        size = Size(size.width, indicatorHeight),
-                    )
-                }
-            }
             .padding(horizontal = ClassicDimens.spaceMD),
         contentAlignment = Alignment.Center,
     ) {

@@ -1,8 +1,10 @@
 package gov.anzong.androidnga.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -45,7 +50,9 @@ import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.expressivePresetColorScheme
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
+import gov.anzong.androidnga.common.PreferenceKey
 
 private sealed interface ClassicPreferenceDialog {
     data class ListChoice(val item: SettingsItem.Choice) : ClassicPreferenceDialog
@@ -233,10 +240,16 @@ private fun ClassicPreferenceRow(
         is SettingsItem.Choice -> {
             val summary = item.summary?.takeIf(String::isNotEmpty)
                 ?: item.selectedEntry?.takeIf(String::isNotEmpty)
+            val isColorScheme = isExpressiveComposition && item.key == PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME
             ClassicClickableRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
+                trailing = if (isColorScheme) {
+                    { ExpressivePaletteSwatch(presetKey = item.selectedValue) }
+                } else {
+                    null
+                },
                 onClick = {
                     if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
                         item.onClick?.invoke()
@@ -304,6 +317,7 @@ private fun ClassicClickableRow(
     title: String,
     summary: String?,
     enabled: Boolean,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -315,6 +329,30 @@ private fun ClassicClickableRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ClassicRowText(title = title, summary = summary, modifier = Modifier.weight(1f))
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun ExpressivePaletteSwatch(presetKey: String?) {
+    val isDark = LocalClassicColors.current.isDark
+    val preview = remember(presetKey, isDark) { expressivePresetColorScheme(presetKey, isDark) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(preview.primary, preview.primaryContainer, preview.tertiaryContainer).forEach { color ->
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(0.75.dp, preview.outlineVariant, CircleShape),
+            )
+        }
     }
 }
 
@@ -324,6 +362,7 @@ private fun ClassicListChoiceDialog(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
+    val isColorScheme = isExpressiveComposition && item.key == PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME
     ClassicAlertDialog(
         onDismissRequest = onDismiss,
         title = item.dialogTitle.ifEmpty { item.title },
@@ -331,13 +370,36 @@ private fun ClassicListChoiceDialog(
         onDismiss = onDismiss,
     ) {
         item.entries.forEachIndexed { index, entry ->
-            ClassicRadioOptionRow(
-                text = entry,
-                selected = index == item.selectedIndex,
-                onClick = { onSelect(index) },
-                labelSpacing = ClassicDimens.spaceMD,
-                modifier = Modifier.padding(vertical = ClassicDimens.spaceSM),
-            )
+            if (isColorScheme) {
+                val selected = index == item.selectedIndex
+                val scheme = MaterialTheme.colorScheme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .clip(ExpressiveShapes.itemCard)
+                        .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = entry,
+                        color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExpressivePaletteSwatch(presetKey = item.values.getOrNull(index))
+                }
+            } else {
+                ClassicRadioOptionRow(
+                    text = entry,
+                    selected = index == item.selectedIndex,
+                    onClick = { onSelect(index) },
+                    labelSpacing = ClassicDimens.spaceMD,
+                    modifier = Modifier.padding(vertical = ClassicDimens.spaceSM),
+                )
+            }
         }
     }
 }

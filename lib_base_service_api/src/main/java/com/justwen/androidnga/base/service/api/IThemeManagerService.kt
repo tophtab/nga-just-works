@@ -19,6 +19,9 @@ interface IThemeManagerService {
     fun isExpressiveStyle(): Boolean = false
 
     /** Material 3 Expressive 下是否启用系统动态取色（Material You）。 */
-    fun isExpressiveDynamicColor(): Boolean = true
+    fun isExpressiveDynamicColor(): Boolean = false
+
+    /** Material 3 Expressive 专属配色方案标识。 */
+    fun getExpressiveColorScheme(): String = "violet"
 
 }

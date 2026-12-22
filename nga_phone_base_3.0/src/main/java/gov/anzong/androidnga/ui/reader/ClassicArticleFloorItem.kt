@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -86,9 +85,14 @@ fun ClassicArticleFloorItem(
 ) {
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
-    val baseBg = if (!expressive && !useSolidBackground && index % 2 == 1) colors.rowAlternate else colors.rowPrimary
+    val baseBg = when {
+        expressive && !useSolidBackground && index % 2 == 1 -> MaterialTheme.colorScheme.surfaceContainerLow
+        expressive -> MaterialTheme.colorScheme.surface
+        !useSolidBackground && index % 2 == 1 -> colors.rowAlternate
+        else -> colors.rowPrimary
+    }
     val rowBg = when {
-        isHighlighted && expressive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f).compositeOver(baseBg)
+        isHighlighted && expressive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f).compositeOver(baseBg)
         isHighlighted && colors.isDark -> colors.accent.copy(alpha = 0.14f).compositeOver(baseBg)
         isHighlighted -> colors.rowAlternate
         else -> baseBg
@@ -128,8 +132,8 @@ fun ClassicArticleFloorItem(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .padding(
-                    horizontal = if (expressive) 14.dp else 12.dp,
-                    vertical = if (expressive) 4.dp else 8.dp,
+                    horizontal = if (expressive) 16.dp else 12.dp,
+                    vertical = if (expressive) 6.dp else 8.dp,
                 ),
         ) {
             PostDocumentRenderer(
@@ -150,28 +154,20 @@ fun ClassicArticleFloorItem(
         )
     }
 
-    if (expressive) {
-        Surface(
-            shape = ExpressiveShapes.card,
-            color = rowBg,
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                floorContent()
-            }
-        }
-        return
-    }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(rowBg),
     ) {
         floorContent()
-        if (useSolidBackground) {
+        if (expressive) {
+            if (useSolidBackground) {
+                ClassicDivider(
+                    horizontalInset = 16.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                )
+            }
+        } else if (useSolidBackground) {
             ClassicDivider()
         }
     }
@@ -207,10 +203,18 @@ private fun ClassicFloorHeader(
     val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
 
     val expressive = isExpressiveComposition
+    val isOpHeroHeader = expressive && floor.lou == 0
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = if (expressive) 14.dp else 10.dp, vertical = if (expressive) 12.dp else 10.dp),
+            .then(
+                if (isOpHeroHeader) {
+                    Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f))
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = if (expressive) 16.dp else 10.dp, vertical = if (expressive) 13.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fallback = painterResource(MessageR.drawable.default_avatar)
@@ -317,14 +321,14 @@ private fun ClassicFloorHeader(
                                 .padding(start = 6.dp)
                                 .clip(ExpressiveShapes.pill)
                                 .background(
-                                    if (isOpFloor) MaterialTheme.colorScheme.primaryContainer
+                                    if (isOpFloor) MaterialTheme.colorScheme.tertiaryContainer
                                     else MaterialTheme.colorScheme.secondaryContainer,
                                 )
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
                         ) {
                             Text(
-                                text = "#${floor.lou}",
-                                color = if (isOpFloor) MaterialTheme.colorScheme.onPrimaryContainer
+                                text = if (isOpFloor) "#0 楼主" else "#${floor.lou}",
+                                color = if (isOpFloor) MaterialTheme.colorScheme.onTertiaryContainer
                                 else MaterialTheme.colorScheme.onSecondaryContainer,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
@@ -369,19 +373,120 @@ private fun ClassicFloorFooter(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val expressive = isExpressiveComposition
-    val defaultThumbTint = when {
-        expressive -> colors.textSecondary
-        colors.isDark -> ClassicThumbIconDark
-        else -> ClassicThumbIconLight
+    if (expressive) {
+        val scheme = MaterialTheme.colorScheme
+        val showVoteActions = !isCacheMode && post && addressable
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showVoteActions || scoreKnown) {
+                val voteCapsuleBg = when {
+                    floor.voteState > 0 -> scheme.primaryContainer
+                    floor.voteState < 0 -> scheme.errorContainer
+                    else -> scheme.surfaceContainerHigh
+                }
+                val voteCapsuleFg = when {
+                    floor.voteState > 0 -> scheme.onPrimaryContainer
+                    floor.voteState < 0 -> scheme.onErrorContainer
+                    else -> scheme.onSurfaceVariant
+                }
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(ExpressiveShapes.pill)
+                        .background(voteCapsuleBg)
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showVoteActions) {
+                        ClassicFloorActionIcon(
+                            iconRes = R.drawable.ic_baseline_thumb_up_24,
+                            contentDescription = "赞",
+                            tint = if (floor.voteState > 0) scheme.primary else voteCapsuleFg,
+                            iconPadding = 3.dp,
+                            onClick = { callbacks.onVoteFloor(floor.pid, true) },
+                        )
+                    }
+                    if (scoreKnown) {
+                        Text(
+                            text = floor.score.toString(),
+                            color = voteCapsuleFg,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                    if (showVoteActions) {
+                        ClassicFloorActionIcon(
+                            iconRes = R.drawable.ic_baseline_thumb_down_24,
+                            contentDescription = "踩",
+                            tint = if (floor.voteState < 0) scheme.error else voteCapsuleFg,
+                            iconPadding = 3.dp,
+                            onClick = { callbacks.onVoteFloor(floor.pid, false) },
+                        )
+                    }
+                }
+            }
+            if (canReply) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(ExpressiveShapes.pill)
+                        .background(scheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ClassicFloorActionIcon(
+                        iconRes = R.drawable.ic_reply_24dp,
+                        contentDescription = stringResource(R.string.quote_subject),
+                        tint = scheme.onSurfaceVariant,
+                        iconPadding = 2.dp,
+                        onClick = { callbacks.onReplyFloor(floor) },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .background(scheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                ClassicFloorActionIcon(
+                    iconRes = R.drawable.ic_more_ver_24dp,
+                    contentDescription = "更多",
+                    tint = scheme.onSurfaceVariant,
+                    iconPadding = 2.dp,
+                    onClick = { menuExpanded = true },
+                )
+                ClassicOverflowDropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    overlapAnchor = false,
+                ) {
+                    overflowActions.forEach { action ->
+                        ClassicOverflowMenuItem(
+                            text = action.label,
+                            enabled = action.enabled,
+                            onClick = {
+                                menuExpanded = false
+                                action.onClick()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
-    val actionTint = if (expressive) colors.textSecondary else ClassicActionIconColor
+    val classicThumbTint = if (colors.isDark) ClassicThumbIconDark else ClassicThumbIconLight
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = if (expressive) 14.dp else 10.dp,
-                vertical = if (expressive) 10.dp else 10.dp,
-            ),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -389,7 +494,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_baseline_thumb_up_24,
                 contentDescription = "赞",
-                tint = if (floor.voteState > 0) colors.accent else defaultThumbTint,
+                tint = if (floor.voteState > 0) colors.accent else classicThumbTint,
                 iconPadding = 3.dp,
                 modifier = Modifier.padding(end = 4.dp),
                 onClick = { callbacks.onVoteFloor(floor.pid, true) },
@@ -407,7 +512,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_baseline_thumb_down_24,
                 contentDescription = "踩",
-                tint = if (floor.voteState < 0) colors.accent else defaultThumbTint,
+                tint = if (floor.voteState < 0) colors.accent else classicThumbTint,
                 iconPadding = 3.dp,
                 modifier = Modifier.padding(start = 4.dp),
                 onClick = { callbacks.onVoteFloor(floor.pid, false) },
@@ -417,7 +522,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_reply_24dp,
                 contentDescription = stringResource(R.string.quote_subject),
-                tint = actionTint,
+                tint = ClassicActionIconColor,
                 modifier = Modifier.padding(start = 4.dp),
                 onClick = { callbacks.onReplyFloor(floor) },
             )
@@ -426,7 +531,7 @@ private fun ClassicFloorFooter(
             ClassicFloorActionIcon(
                 iconRes = R.drawable.ic_more_ver_24dp,
                 contentDescription = "更多",
-                tint = actionTint,
+                tint = ClassicActionIconColor,
                 onClick = { menuExpanded = true },
             )
             ClassicOverflowDropdownMenu(

@@ -274,14 +274,27 @@ fun ClassicTopAppBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(effectiveHeight)
-                    .padding(start = 4.dp, end = effectiveEndPadding),
+                    .padding(start = if (expressive) 12.dp else 4.dp, end = if (expressive) 12.dp else effectiveEndPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (navigationIcon != null) {
-                    navigationIcon()
-                    Spacer(modifier = Modifier.width(if (expressive) 8.dp else 20.dp))
+                    if (expressive) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(ClassicShapes.pill)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            navigationIcon()
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                    } else {
+                        navigationIcon()
+                        Spacer(modifier = Modifier.width(20.dp))
+                    }
                 } else {
-                    Spacer(modifier = Modifier.width(if (expressive) 16.dp else 12.dp))
+                    Spacer(modifier = Modifier.width(if (expressive) 4.dp else 12.dp))
                 }
                 Box(
                     modifier = Modifier.weight(1f),
@@ -309,7 +322,32 @@ fun ClassicOverflowIconButton(
     contentDescription: String = "更多选项",
     tint: Color = LocalClassicColors.current.toolbarText,
 ) {
+    val expressive = isExpressiveComposition
     val interactionSource = remember { MutableInteractionSource() }
+    if (expressive) {
+        Box(
+            modifier = modifier
+                .padding(start = 4.dp)
+                .size(40.dp)
+                .clip(ClassicShapes.pill)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true, color = tint),
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        return
+    }
     Box(
         modifier = modifier
             .width(40.dp)
@@ -584,12 +622,12 @@ fun ClassicFab(
     onLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
     containerColor: Color = if (isExpressiveComposition) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.primary
     } else {
         LocalClassicColors.current.accent
     },
     contentColor: Color = if (isExpressiveComposition) {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        MaterialTheme.colorScheme.onPrimary
     } else {
         Color.White
     },
@@ -599,7 +637,8 @@ fun ClassicFab(
 ) {
     val expressive = isExpressiveComposition
     val fabShape = if (expressive) ExpressiveShapes.fab else ClassicShapes.pill
-    val fabElevation = if (expressive) 3.dp else ClassicDimens.fabElevation
+    val fabSize = if (expressive) 62.dp else ClassicDimens.fabSize
+    val fabElevation = if (expressive) 4.dp else ClassicDimens.fabElevation
     val gestureModifier = Modifier.longPressRepeatable(
         onClick = onClick,
         onLongPressRepeat = onLongPressRepeat,
@@ -610,7 +649,7 @@ fun ClassicFab(
 
     Box(
         modifier = modifier
-            .size(ClassicDimens.fabSize)
+            .size(fabSize)
             .shadow(elevation = fabElevation, shape = fabShape)
             .clip(fabShape)
             .background(containerColor)

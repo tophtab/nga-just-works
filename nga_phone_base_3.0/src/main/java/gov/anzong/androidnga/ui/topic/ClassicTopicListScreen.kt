@@ -257,12 +257,13 @@ fun ClassicTopicListScreen(
                         onClick = onFabClick,
                         onLongPressRepeat = if (config.refreshEnabled) scrollToTopAndRefresh else null,
                         modifier = if (config.showTopBar) Modifier.navigationBarsPadding() else Modifier,
-                        containerColor = if (expressive) MaterialTheme.colorScheme.primaryContainer else colors.accent,
+                        containerColor = if (expressive) MaterialTheme.colorScheme.primary else colors.accent,
+                        contentColor = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.btn_ic_create),
                                 contentDescription = null,
-                                tint = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                                tint = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
                             )
                         },
                     )
@@ -338,7 +339,7 @@ fun ClassicTopicListScreen(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                top = topInset + if (expressive) 6.dp else 0.dp,
+                                top = topInset,
                                 bottom = if (callbacks.onFabClick != null) 80.dp else 12.dp,
                             ),
                         ) {
@@ -357,10 +358,11 @@ fun ClassicTopicListScreen(
                                 contentType = { _, _ -> if (config.isReplyList) "reply_row" else "topic_row" },
                             ) { index, row ->
                                 val info = MiuixTopicRows.info(row)
-                                val rowBg = if (expressive || config.isReplyList || useSolidBg || index % 2 == 0) {
-                                    colors.rowPrimary
-                                } else {
-                                    colors.rowAlternate
+                                val rowBg = when {
+                                    expressive && (config.isReplyList || useSolidBg || index % 2 == 0) -> MaterialTheme.colorScheme.surface
+                                    expressive -> MaterialTheme.colorScheme.surfaceContainerLow
+                                    config.isReplyList || useSolidBg || index % 2 == 0 -> colors.rowPrimary
+                                    else -> colors.rowAlternate
                                 }
                                 val onLongClick: (() -> Unit)? = if (config.swipeToDelete || config.removalActionText.isEmpty()) {
                                     null
@@ -368,48 +370,37 @@ fun ClassicTopicListScreen(
                                     { callbacks.deleteConfirmText(info)?.let { pendingDelete = info to it }; Unit }
                                 }
                                 val rowBody: @Composable () -> Unit = {
-                                    if (expressive) {
-                                        Surface(
-                                            shape = ExpressiveShapes.itemCard,
-                                            color = rowBg,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                                        ) {
-                                            if (config.isReplyList) {
-                                                ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                            } else {
-                                                ClassicTopicRow(
-                                                    row = row,
-                                                    info = info,
-                                                    titleFontSize = titleFontSize,
-                                                    metaFontSize = metaFontSize,
-                                                    titleOrange = titleOrange,
-                                                    rowBackground = rowBg,
-                                                    onClick = { callbacks.onItemClick(info) },
-                                                    onLongClick = onLongClick,
+                                    Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
+                                        if (config.isReplyList) {
+                                            ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
+                                            ClassicDivider(
+                                                horizontalInset = if (expressive) 16.dp else 0.dp,
+                                                color = if (expressive) {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                } else {
+                                                    colors.divider
+                                                },
+                                            )
+                                        } else {
+                                            ClassicTopicRow(
+                                                row = row,
+                                                info = info,
+                                                titleFontSize = titleFontSize,
+                                                metaFontSize = metaFontSize,
+                                                titleOrange = titleOrange,
+                                                rowBackground = rowBg,
+                                                onClick = { callbacks.onItemClick(info) },
+                                                onLongClick = onLongClick,
+                                            )
+                                            if (useSolidBg || config.alwaysShowDivider) {
+                                                ClassicDivider(
+                                                    horizontalInset = if (expressive) 16.dp else 12.dp,
+                                                    color = if (expressive) {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                    } else {
+                                                        colors.divider
+                                                    },
                                                 )
-                                            }
-                                        }
-                                    } else {
-                                        Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
-                                            if (config.isReplyList) {
-                                                ClassicReplyRow(row, info, rowBg, { callbacks.onItemClick(info) }, onLongClick)
-                                                ClassicDivider(horizontalInset = 0.dp)
-                                            } else {
-                                                ClassicTopicRow(
-                                                    row = row,
-                                                    info = info,
-                                                    titleFontSize = titleFontSize,
-                                                    metaFontSize = metaFontSize,
-                                                    titleOrange = titleOrange,
-                                                    rowBackground = rowBg,
-                                                    onClick = { callbacks.onItemClick(info) },
-                                                    onLongClick = onLongClick,
-                                                )
-                                                if (useSolidBg || config.alwaysShowDivider) {
-                                                    ClassicDivider(horizontalInset = 12.dp)
-                                                }
                                             }
                                         }
                                     }
@@ -764,20 +755,20 @@ private fun ClassicTopicRow(
                 Row(
                     modifier = Modifier
                         .clip(ExpressiveShapes.pill)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Image(
                         painter = painterResource(R.drawable.replies_icon),
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSecondaryContainer),
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onTertiaryContainer),
                         modifier = Modifier.size(13.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = info.replies.toString(),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )
