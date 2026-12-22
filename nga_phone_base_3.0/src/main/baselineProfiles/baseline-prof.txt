@@ -1,0 +1,92 @@
+# App cold-start & first-frame Baseline Profile (Classic / Expressive / Miuix)
+# Compiled into assets/dexopt/baseline.prof for install-time ART AOT compilation.
+
+# Application & startup infrastructure
+HSPLgov/anzong/androidnga/NgaClientApp**;->**(**)**
+Lgov/anzong/androidnga/NgaClientApp**;
+HSPLgov/anzong/androidnga/StartupTiming**;->**(**)**
+Lgov/anzong/androidnga/StartupTiming**;
+HSPLgov/anzong/androidnga/arouter/AppRouterRegistry**;->**(**)**
+Lgov/anzong/androidnga/arouter/AppRouterRegistry**;
+HSPLcom/justwen/androidnga/base/router/**;->**(**)**
+Lcom/justwen/androidnga/base/router/**;
+HSPLgov/anzong/androidnga/base/util/ContextUtils**;->**(**)**
+Lgov/anzong/androidnga/base/util/ContextUtils**;
+HSPLgov/anzong/androidnga/base/util/PreferenceUtils**;->**(**)**
+Lgov/anzong/androidnga/base/util/PreferenceUtils**;
+HSPLgov/anzong/androidnga/base/util/ThreadUtils**;->**(**)**
+Lgov/anzong/androidnga/base/util/ThreadUtils**;
+HSPLgov/anzong/androidnga/base/util/ThemeUtils**;->**(**)**
+Lgov/anzong/androidnga/base/util/ThemeUtils**;
+HSPLsp/phone/theme/ThemeManager**;->**(**)**
+Lsp/phone/theme/ThemeManager**;
+HSPLsp/phone/common/VersionUpgradeHelper**;->**(**)**
+Lsp/phone/common/VersionUpgradeHelper**;
+HSPLcom/justwent/androidnga/bu/UserManager**;->**(**)**
+Lcom/justwent/androidnga/bu/UserManager**;
+HSPLcom/justwent/androidnga/bu/UserSnapshotCodec**;->**(**)**
+Lcom/justwent/androidnga/bu/UserSnapshotCodec**;
+HSPLsp/phone/common/User**;->**(**)**
+Lsp/phone/common/User**;
+HSPLsp/phone/common/UserManagerImpl**;->**(**)**
+Lsp/phone/common/UserManagerImpl**;
+HSPLsp/phone/common/NotificationController**;->**(**)**
+Lsp/phone/common/NotificationController**;
+HSPLgov/anzong/androidnga/ui/TabletSplit**;->**(**)**
+Lgov/anzong/androidnga/ui/TabletSplit**;
+HSPLgov/anzong/androidnga/appearance/**;->**(**)**
+Lgov/anzong/androidnga/appearance/**;
+
+# Home Activity, Fragment, Drawer & Miuix Home Shell
+HSPLgov/anzong/androidnga/activity/BaseActivity**;->**(**)**
+Lgov/anzong/androidnga/activity/BaseActivity**;
+HSPLgov/anzong/androidnga/activity/MainActivity**;->**(**)**
+Lgov/anzong/androidnga/activity/MainActivity**;
+HSPLgov/anzong/androidnga/activity/MiuixMainActivity**;->**(**)**
+Lgov/anzong/androidnga/activity/MiuixMainActivity**;
+HSPLgov/anzong/androidnga/activity/compose/drawer/**;->**(**)**
+Lgov/anzong/androidnga/activity/compose/drawer/**;
+
+# Board data loading & home board grid
+HSPLgov/anzong/androidnga/activity/compose/board/**;->**(**)**
+Lgov/anzong/androidnga/activity/compose/board/**;
+HSPLgov/anzong/androidnga/core/board/data/**;->**(**)**
+Lgov/anzong/androidnga/core/board/data/**;
+
+# Compose UI themes, scaffolds & pager widgets (Classic / Expressive / Miuix)
+HSPLcom/justwen/androidnga/ui/compose/BaseComposeFragment**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/BaseComposeFragment**;
+HSPLcom/justwen/androidnga/ui/compose/theme/**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/theme/**;
+HSPLcom/justwen/androidnga/ui/compose/classic/**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/classic/**;
+HSPLcom/justwen/androidnga/ui/compose/expressive/**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/expressive/**;
+HSPLcom/justwen/androidnga/ui/compose/miuix/**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/miuix/**;
+HSPLcom/justwen/androidnga/ui/compose/widget/M3ScaffoldApp**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/widget/M3ScaffoldApp**;
+HSPLcom/justwen/androidnga/ui/compose/widget/TabLayoutWithPager**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/widget/TabLayoutWithPager**;
+HSPLcom/justwen/androidnga/ui/compose/widget/TopAppBar**;->**(**)**
+Lcom/justwen/androidnga/ui/compose/widget/TopAppBar**;
+
+# Miuix KMP core rendering & theme classes used on home screen
+HSPLtop/yukonga/miuix/kmp/basic/**;->**(**)**
+Ltop/yukonga/miuix/kmp/basic/**;
+HSPLtop/yukonga/miuix/kmp/theme/**;->**(**)**
+Ltop/yukonga/miuix/kmp/theme/**;
+HSPLtop/yukonga/miuix/kmp/color/**;->**(**)**
+Ltop/yukonga/miuix/kmp/color/**;
+HSPLtop/yukonga/miuix/kmp/utils/**;->**(**)**
+Ltop/yukonga/miuix/kmp/utils/**;
+HSPLtop/yukonga/miuix/kmp/icon/**;->**(**)**
+Ltop/yukonga/miuix/kmp/icon/**;
+
+# Coil image loader used for board icons
+HSPLcoil/ImageLoader**;->**(**)**
+Lcoil/ImageLoader**;
+HSPLcoil/RealImageLoader**;->**(**)**
+Lcoil/RealImageLoader**;
+HSPLcoil/compose/**;->**(**)**
+Lcoil/compose/**;

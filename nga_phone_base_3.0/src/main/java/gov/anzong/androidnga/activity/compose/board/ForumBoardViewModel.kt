@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.base.util.ThreadUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.core.board.data.BoardEntity
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.param.ParamKey
 import sp.phone.util.ARouterUtils
+import java.util.concurrent.atomic.AtomicBoolean
 
 object ForumBoardViewModel : ViewModel() {
 
@@ -26,7 +28,15 @@ object ForumBoardViewModel : ViewModel() {
 
     val bookmarkBoardsLiveData: MutableStateFlow<List<BoardEntity>> = MutableStateFlow(emptyList())
 
-    private val forumBoardModel = ForumBoardModel()
+    private val modelLock = Any()
+
+    @Volatile
+    private var loadedModel: ForumBoardModel? = null
+
+    private val preloadStarted = AtomicBoolean(false)
+
+    private val forumBoardModel: ForumBoardModel
+        get() = ensureModelLoaded()
 
     const val BOARD_REMOTE_REQUEST_TIME_KEY = "board_remote_request_time"
 
@@ -39,17 +49,36 @@ object ForumBoardViewModel : ViewModel() {
     )
 
     init {
-        boardLiveData.value = forumBoardModel.loadBoardData()
-        bookmarkSizeLiveData.value = forumBoardModel.bookmarkBoard.children?.size ?: 0
-        bookmarkBoardsLiveData.value = forumBoardModel.bookmarkSnapshot()
-        if (forumBoardModel.needsCachedIconPrefix()) {
+        preloadAsync()
+    }
+
+    fun preloadAsync() {
+        if (!preloadStarted.compareAndSet(false, true)) return
+        ThreadUtils.postOnSubThread {
+            ensureModelLoaded()
+        }
+    }
+
+    private fun ensureModelLoaded(): ForumBoardModel {
+        loadedModel?.let { return it }
+        val (model, created) = synchronized(modelLock) {
+            loadedModel?.let { return it }
+            val createdModel = ForumBoardModel()
+            loadedModel = createdModel
+            boardLiveData.value = createdModel.loadBoardData()
+            bookmarkSizeLiveData.value = createdModel.bookmarkBoard.children?.size ?: 0
+            bookmarkBoardsLiveData.value = createdModel.bookmarkSnapshot()
+            createdModel to true
+        }
+        if (created && model.needsCachedIconPrefix()) {
             viewModelScope.launch {
                 val prefix = withContext(Dispatchers.IO) {
                     ForumBoardRepository.loadRemoteBoardList(ContextUtils.getContext())?.forum_icon_pre
                 }
-                forumBoardModel.applyCachedIconPrefix(prefix)
+                model.applyCachedIconPrefix(prefix)
             }
         }
+        return model
     }
 
     fun getBoardData(index: Int = 0): BoardEntity {

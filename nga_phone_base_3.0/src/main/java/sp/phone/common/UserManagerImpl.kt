@@ -8,11 +8,25 @@ import gov.anzong.androidnga.common.PreferenceKey
 
 class UserManagerImpl private constructor() : UserManager {
 
+    @Volatile
+    private var mAppContext: Context? = null
+
+    @Volatile
     private var mAvatarPreferences: SharedPreferences? = null
 
     override fun initialize(context: Context) {
-        mAvatarPreferences =
-            context.getSharedPreferences(PreferenceKey.PREFERENCE_AVATAR, Context.MODE_PRIVATE)
+        mAppContext = context.applicationContext
+    }
+
+    private fun avatarPreferences(): SharedPreferences? {
+        mAvatarPreferences?.let { return it }
+        val context = mAppContext ?: return null
+        return synchronized(this) {
+            mAvatarPreferences ?: context.getSharedPreferences(
+                PreferenceKey.PREFERENCE_AVATAR,
+                Context.MODE_PRIVATE,
+            ).also { mAvatarPreferences = it }
+        }
     }
 
     override val activeUserIndex: Int
@@ -36,7 +50,7 @@ class UserManagerImpl private constructor() : UserManager {
         val cleanUrl = url.orEmpty()
         val uid = userId.toString()
         if (userId > 0 && cleanUrl.isNotBlank()) {
-            mAvatarPreferences?.edit()?.putString(uid, cleanUrl)?.apply()
+            avatarPreferences()?.edit()?.putString(uid, cleanUrl)?.apply()
         }
         AccountUserManager.setAvatarUrl(uid, cleanUrl)
     }
@@ -93,13 +107,13 @@ class UserManagerImpl private constructor() : UserManager {
 
     override fun getAvatarUrl(uid: String?): String {
         if (uid.isNullOrBlank() || uid == "0") return ""
-        val cached = mAvatarPreferences?.getString(uid, "").orEmpty()
+        val cached = avatarPreferences()?.getString(uid, "").orEmpty()
         if (cached.isNotBlank()) return cached
         return AccountUserManager.getUserList().firstOrNull { it.userId == uid }?.avatarUrl.orEmpty()
     }
 
     override fun clearAvatarUrl(): Boolean {
-        val preferences = mAvatarPreferences ?: return false
+        val preferences = avatarPreferences() ?: return false
         return try {
             preferences.edit().clear().commit() && preferences.all.isEmpty()
         } catch (_: RuntimeException) {

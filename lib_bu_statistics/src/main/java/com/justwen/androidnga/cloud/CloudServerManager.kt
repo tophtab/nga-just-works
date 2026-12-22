@@ -10,6 +10,7 @@ import com.tencent.bugly.crashreport.CrashReport
  */
 object CloudServerManager {
 
+    @Volatile
     private var sCloudServer: ICloudSever? = null
 
     fun init(context: Context) {

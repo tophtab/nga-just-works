@@ -117,12 +117,16 @@ object TabletSplit {
      * hold the old configuration at that point.
      */
     fun apply(context: Context, configuration: Configuration) {
+        val active = isEnabled() &&
+            canSplit(configuration.screenWidthDp, configuration.screenHeightDp)
+        if (!active && (lastAppliedSignature == null || lastAppliedSignature == "off")) {
+            lastAppliedSignature = "off"
+            return
+        }
         val app = context.applicationContext
         if (SplitController.getInstance(app).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) {
             return
         }
-        val active = isEnabled() &&
-            canSplit(configuration.screenWidthDp, configuration.screenHeightDp)
         val color = if (active) pageBackground(app, configuration) else 0
         val signature = if (active) "on:$color" else "off"
         if (signature == lastAppliedSignature) {

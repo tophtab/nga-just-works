@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 
 
 import androidx.compose.ui.Modifier
@@ -141,7 +143,15 @@ internal fun MiuixHomeScreen(
         }
 
         val context = LocalContext.current
-        val tablet = LocalConfiguration.current.let { TabletSplit.isTabletDevice(context) }
+        val configuration = LocalConfiguration.current
+        val tablet = remember(context, configuration) { TabletSplit.isTabletDevice(context) }
+        // Defer offscreen tab pre-composition until after the first frame draws so cold start
+        // only composes/measures the visible destination.
+        var beyondViewportPageCount by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            beyondViewportPageCount = ids.lastIndex
+        }
         val navigationSurface = miuixHomeNavigationSurface(config.style)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val persistentRail = MiuixHomeNavigationPolicy.rail(tablet, maxWidth.value, MIUIX_HOME_RAIL_WIDTH_DP)
@@ -218,9 +228,9 @@ internal fun MiuixHomeScreen(
                         // Only the outer pager owns horizontal swipes. Long-press grid reorder
                         // temporarily locks navigation; category labels remain click-selectable.
                         userScrollEnabled = !favoriteReordering,
-                        // Three lightweight fixed hosts stay mounted. Profile network work
-                        // remains gated by settled visibility, not composition/preloading.
-                        beyondViewportPageCount = ids.lastIndex,
+                        // Three lightweight fixed hosts stay mounted after the first frame. Profile
+                        // network work remains gated by settled visibility, not composition/preloading.
+                        beyondViewportPageCount = beyondViewportPageCount,
                     ) { page ->
                         when (ids[page]) {
                             "bookmark" -> MiuixAdaptiveHomePage {

@@ -48,10 +48,12 @@ class NotificationController private constructor() {
         syncAccount(UserManagerImpl.getInstance().activeUser)
     }
 
+    @Volatile
+    private var mChannelCreated = false
+
     init {
-        // Observing a badge during the first composition must not initialize Retrofit
-        // or a WebView User-Agent. Create the transport only for an eligible query.
-        createNotificationChannel(ContextUtils.getContext())
+        // Observing a badge during the first composition must not initialize Retrofit,
+        // a WebView User-Agent, or NotificationManager Binder IPC.
         syncAccount(UserManagerImpl.getInstance().activeUser)
         // This singleton intentionally observes for the application lifetime. Snapshot the selected
         // row immediately so even A -> B -> A in the same main-loop batch revokes both old request generations.
@@ -217,6 +219,7 @@ class NotificationController private constructor() {
     }
 
     private fun buildNotification(context: Context): NotificationCompat.Builder {
+        ensureNotificationChannel(context)
         val builder = NotificationCompat.Builder(context, NOTIFICATION_ID)
         builder.setLights(Color.parseColor("#fff0cd"), 2333, 0)
             .setSmallIcon(R.drawable.nga_bg) // 设置图标
@@ -232,6 +235,15 @@ class NotificationController private constructor() {
             .setAutoCancel(true)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
         return builder
+    }
+
+    private fun ensureNotificationChannel(context: Context) {
+        if (mChannelCreated) return
+        synchronized(this) {
+            if (mChannelCreated) return
+            createNotificationChannel(context)
+            mChannelCreated = true
+        }
     }
 
     private fun createNotificationChannel(context: Context) {

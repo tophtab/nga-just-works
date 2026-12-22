@@ -34,11 +34,15 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -76,8 +80,6 @@ import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardView
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
-import gov.anzong.androidnga.navigation.NgaAppNavHost
-import gov.anzong.androidnga.navigation.NgaRouteDispatcher
 import kotlinx.coroutines.launch
 import sp.phone.common.User
 
@@ -98,20 +100,13 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         return ComposeView(inflater.context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                NgaAppNavHost(
-                    onOpenExternalRoute = { route ->
-                        NgaRouteDispatcher.open(inflater.context, route)
-                    },
-                    homeContent = {
-                        if (isMiuixHost(activity)) {
-                            MiuixHome()
-                        } else {
-                            ClassicTheme {
-                                NavigationDrawerView()
-                            }
-                        }
-                    },
-                )
+                if (isMiuixHost(activity)) {
+                    MiuixHome()
+                } else {
+                    ClassicTheme {
+                        NavigationDrawerView()
+                    }
+                }
             }
         }
     }
@@ -124,7 +119,11 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         val notificationCount by sp.phone.common.NotificationController.getInstance()
             .unreadReplyCount.collectAsState()
         // Accounts logged in on this device have no avatar until their profile is fetched.
-        LaunchedEffect(users.map { it.userId to it.avatarUrl }) { DrawerAvatarLoader.loadMissing() }
+        // Wait until after the first frame draws so cold start does not initialize Retrofit/OkHttp.
+        LaunchedEffect(users.map { it.userId to it.avatarUrl }) {
+            withFrameNanos { }
+            DrawerAvatarLoader.loadMissing()
+        }
         MiuixHomeScreen(
             title = activity.title.toString(),
             menu = getOptionMenuData(includeSettings = false),
@@ -253,7 +252,10 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         val activeIndex = accountState.activeIndex
         val userList = accountState.users
         val userCount = userList.size
-        LaunchedEffect(userList.map { it.userId to it.avatarUrl }) { DrawerAvatarLoader.loadMissing() }
+        LaunchedEffect(userList.map { it.userId to it.avatarUrl }) {
+            withFrameNanos { }
+            DrawerAvatarLoader.loadMissing()
+        }
 
         ClassicUserHeaderFrame(isPersistent = isPersistent) {
             AnimatedContent(
@@ -385,7 +387,16 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         HomeNavigationDrawer(
             drawerWidth = if (expressive) 300.dp else 280.dp,
             gestureState = drawerGestureState,
-            drawerContent = { _, isPersistent ->
+            drawerContent = { drawerState, isPersistent ->
+                val drawerVisible by remember(drawerState, isPersistent) {
+                    derivedStateOf { isPersistent || drawerState.isVisible }
+                }
+                var drawerActivated by remember { mutableStateOf(false) }
+                if (drawerVisible) drawerActivated = true
+                if (!drawerActivated) {
+                    Box(Modifier.fillMaxSize())
+                    return@HomeNavigationDrawer
+                }
                 val baseInsets = DrawerDefaults.windowInsets.exclude(WindowInsets.navigationBars)
                 val drawerSurfaceColor = if (expressive) MaterialTheme.colorScheme.surfaceContainerLow else colors.rowPrimary
                 ModalDrawerSheet(

@@ -48,4 +48,6 @@ dependencies {
     // database
     api "androidx.room:room-runtime:$room_version"
     ksp "androidx.room:room-compiler:$room_version"
+
+    testImplementation 'junit:junit:4.13.2'
 }
