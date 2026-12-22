@@ -37,6 +37,7 @@ data class PostBodyTokens(
     val blockSpacingDp: Float,
     val isDark: Boolean,
     val isMiuix: Boolean,
+    val isClassic: Boolean = false,
     val emoticonSizeDp: Int = 60,
     val avatarSizePx: Int = 100,
 ) {
@@ -118,13 +119,14 @@ fun rememberClassicPostBodyTokens(
     }
     val colors = LocalClassicColors.current
     return remember(fontSizeSp, isDark, emoticonSizeDp, avatarSizePx, colors) {
-        val bodyText = if (isDark) colors.textPrimary else colors.webText
+        val bodyText = if (isDark) Color(0xFFCFCFCF) else Color(0xFF000000)
         val classicBorder = Color(0xFF888888)
         PostBodyTokens(
             fontSizeSp = fontSizeSp.coerceIn(11f, 32f),
+            lineHeightMultiplier = 1.22f,
             textColor = bodyText,
             secondaryTextColor = colors.textSecondary,
-            linkColor = if (isDark) colors.titleBlue else colors.link,
+            linkColor = Color(0xFF3181F4),
             quoteBackground = if (isDark) Color(0xFF1F2021) else colors.quoteBackground,
             quoteBorderColor = classicBorder,
             collapseBackground = if (isDark) Color(0xFF181B1E) else colors.rowPrimary,
@@ -132,16 +134,17 @@ fun rememberClassicPostBodyTokens(
             codeBackground = if (isDark) Color(0xFF1F2021) else colors.quoteBackground,
             codeTextColor = bodyText,
             tableHeaderBackground = if (isDark) Color(0xFF1F2021) else colors.rowAlternate,
-            tableBorderColor = if (isDark) Color(0xFF666666) else Color(0xFFAAAAAA),
+            tableBorderColor = Color(0xFFAAAAAA),
             dividerColor = colors.divider,
             chipBackground = if (isDark) Color(0xFF2B3035) else colors.rowAlternate,
             chipTextColor = colors.textPrimary,
             accentColor = colors.accent,
             errorColor = colors.error,
             cornerRadiusDp = 0f,
-            blockSpacingDp = 8f,
+            blockSpacingDp = 4f,
             isDark = isDark,
             isMiuix = false,
+            isClassic = true,
             emoticonSizeDp = emoticonSizeDp.coerceAtLeast(1),
             avatarSizePx = avatarSizePx.coerceAtLeast(1),
         )
@@ -229,15 +232,15 @@ object PostColorResolver {
     private val namedColors: Map<String, Long> = mapOf(
         "skyblue" to 0xFF87CEEB,
         "royalblue" to 0xFF4169E1,
-        "blue" to 0xFF1565C0,
+        "blue" to 0xFF0000FF,
         "darkblue" to 0xFF00008B,
-        "orange" to 0xFFFF8C00,
+        "orange" to 0xFFFFA500,
         "orangered" to 0xFFFF4500,
         "crimson" to 0xFFDC143C,
-        "red" to 0xFFD32F2F,
+        "red" to 0xFFFF0000,
         "firebrick" to 0xFFB22222,
         "darkred" to 0xFF8B0000,
-        "green" to 0xFF2E7D32,
+        "green" to 0xFF008000,
         "limegreen" to 0xFF32CD32,
         "seagreen" to 0xFF2E8B57,
         "teal" to 0xFF008080,
@@ -255,12 +258,12 @@ object PostColorResolver {
         "grey" to 0xFF808080,
         "black" to 0xFF000000,
         "white" to 0xFFFFFFFF,
-        "yellow" to 0xFFFFD600,
-        "gold" to 0xFFFFB300,
-        "cyan" to 0xFF00ACC1,
-        "magenta" to 0xFFD81B60,
-        "pink" to 0xFFEC407A,
-        "brown" to 0xFF795548,
+        "yellow" to 0xFFFFFF00,
+        "gold" to 0xFFFFD700,
+        "cyan" to 0xFF00FFFF,
+        "magenta" to 0xFFFF00FF,
+        "pink" to 0xFFFFC0CB,
+        "brown" to 0xFFA52A2A,
     )
 
     fun resolveNgaColor(raw: String?, isDark: Boolean): Color? {

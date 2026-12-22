@@ -114,9 +114,11 @@ fun buildPostInlineContent(
     tokens: PostBodyTokens,
     callbacks: PostBodyCallbacks,
     fontScale: Float = 1f,
+    prefix: (AnnotatedString.Builder.() -> Unit)? = null,
 ): BuiltInlineContent {
     val slots = mutableListOf<InlineMediaSlot>()
     val annotated = buildAnnotatedString {
+        prefix?.invoke(this)
         appendInlines(
             inlines = inlines,
             tokens = tokens,
@@ -149,6 +151,7 @@ private fun AnnotatedString.Builder.appendInlines(
                 val linkStyle = TextLinkStyles(
                     style = SpanStyle(
                         color = tokens.linkColor,
+                        fontWeight = if (tokens.isClassic) FontWeight.Bold else null,
                         textDecoration = TextDecoration.Underline,
                     ),
                 )
@@ -172,7 +175,8 @@ private fun AnnotatedString.Builder.appendInlines(
                 val userStyle = TextLinkStyles(
                     style = SpanStyle(
                         color = tokens.linkColor,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (tokens.isClassic) FontWeight.Bold else FontWeight.Medium,
+                        textDecoration = if (tokens.isClassic) TextDecoration.Underline else null,
                     ),
                 )
                 withLink(
@@ -184,8 +188,14 @@ private fun AnnotatedString.Builder.appendInlines(
                         },
                     ),
                 ) {
-                    append("@")
-                    append(node.username)
+                    if (tokens.isClassic) {
+                        append("[@")
+                        append(node.username)
+                        append("]")
+                    } else {
+                        append("@")
+                        append(node.username)
+                    }
                 }
             }
             is PostInline.Emoticon -> {
@@ -255,21 +265,24 @@ fun PostInlineText(
     colorOverride: Color? = null,
     fontSizeOverrideSp: Float? = null,
     fontWeightOverride: FontWeight? = null,
+    prefix: (AnnotatedString.Builder.() -> Unit)? = null,
+    extraInlineContent: Map<String, InlineTextContent> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val fontScale = density.fontScale
-    val built = remember(inlines, tokens, callbacks, fontScale) {
-        buildPostInlineContent(inlines, tokens, callbacks, fontScale)
+    val built = remember(inlines, tokens, callbacks, fontScale, prefix) {
+        buildPostInlineContent(inlines, tokens, callbacks, fontScale, prefix)
     }
     val effectiveSize = fontSizeOverrideSp ?: tokens.fontSizeSp
 
-    val inlineContent = remember(built.slots, effectiveSize, tokens.emoticonSizeDp, showImages, allImages, tokens, callbacks, context, density) {
-        if (built.slots.isEmpty()) {
+    val inlineContent = remember(built.slots, extraInlineContent, effectiveSize, tokens.emoticonSizeDp, showImages, allImages, tokens, callbacks, context, density) {
+        if (built.slots.isEmpty() && extraInlineContent.isEmpty()) {
             emptyMap()
         } else {
-            buildMap<String, InlineTextContent>(built.slots.size) {
+            buildMap<String, InlineTextContent>(built.slots.size + extraInlineContent.size) {
+                putAll(extraInlineContent)
                 for (slot in built.slots) {
                     val emo = slot.emoticon
                     val img = slot.inlineImage
