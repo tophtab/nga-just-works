@@ -347,8 +347,9 @@
     <string name="setting_ui_style_classic">经典</string>
     <string name="setting_ui_style_miuix">Miuix</string>
     <string name="setting_ui_style_expressive">Material 3 Expressive</string>
+    <string name="setting_title_expressive_color_scheme">配色方案</string>
     <string name="setting_title_expressive_dynamic_color">动态取色</string>
-    <string name="setting_summary_expressive_dynamic_color">跟随系统壁纸配色（Material You）</string>
+    <string name="setting_summary_expressive_dynamic_color">开启后改为跟随系统壁纸配色（Material You）</string>
     <string name="miuix_switch_account">切换账号</string>
     <string name="summary_show_with_webview">加载出错时默认使用内置浏览器打开</string>
     <string name="title_show_with_webview">使用内置浏览器打开</string>

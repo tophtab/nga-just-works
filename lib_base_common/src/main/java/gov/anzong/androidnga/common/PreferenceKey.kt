@@ -103,8 +103,11 @@ object PreferenceKey {
     /** 外观："classic" 为原有界面，"miuix" 为 HyperOS 风格界面，"expressive" 为 Material 3 Expressive 风格界面。 */
     const val KEY_UI_STYLE = "key_ui_style"
 
-    /** Material 3 Expressive 动态取色（Android 12+ 跟随壁纸 Material You），默认开启。 */
+    /** Material 3 Expressive 动态取色（Android 12+ 跟随壁纸 Material You），默认关闭以突出专属色板。 */
     const val KEY_EXPRESSIVE_DYNAMIC_COLOR = "key_expressive_dynamic_color"
+
+    /** Material 3 Expressive 配色方案标识（violet / terracotta / emerald / rose / ocean / citrus）。 */
+    const val KEY_EXPRESSIVE_COLOR_SCHEME = "key_expressive_color_scheme"
 
     /** Predictive back gesture; off by default (see PredictiveBack in lib_base_ui_compose). */
     const val KEY_PREDICTIVE_BACK = "key_predictive_back"

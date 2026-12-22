@@ -32,7 +32,8 @@ object Constants {
     const val UI_STYLE_MIUIX: String = "miuix"
     const val UI_STYLE_EXPRESSIVE: String = "expressive"
     const val UI_STYLE_DEFAULT: String = UI_STYLE_CLASSIC
-    const val EXPRESSIVE_DYNAMIC_COLOR_DEFAULT: Boolean = true
+    const val EXPRESSIVE_DYNAMIC_COLOR_DEFAULT: Boolean = false
+    const val EXPRESSIVE_COLOR_SCHEME_DEFAULT: String = "violet"
 
     fun normalizeUiStyle(raw: String?): String = when (raw) {
         UI_STYLE_MIUIX -> UI_STYLE_MIUIX

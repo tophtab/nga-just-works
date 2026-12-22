@@ -27,4 +27,8 @@ class ThemeManagerService : IThemeManagerService {
     override fun isExpressiveDynamicColor(): Boolean {
         return ThemeManager.getInstance().isExpressiveDynamicColor()
     }
+
+    override fun getExpressiveColorScheme(): String {
+        return ThemeManager.getInstance().getExpressiveColorScheme()
+    }
 }

@@ -151,19 +151,38 @@ class SettingsFragment : BasePreferenceFragment(),
                                 MiuixHomeNavigationRepository.initialStyle(),
                             ),
                         )
-                    } else {
-                        val expressiveStyle = themeManager.isExpressiveStyle()
-                        val supportsDynamicColor = expressiveStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    } else if (themeManager.isExpressiveStyle()) {
+                        val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                         val dynamicColorEnabled = PreferenceUtils.getData(
                             PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR,
-                            true,
+                            false,
+                        )
+                        add(
+                            prefChoiceRes(
+                                PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME,
+                                R.string.setting_title_expressive_color_scheme,
+                                R.array.expressive_color_scheme,
+                                R.array.expressive_color_scheme_value,
+                                "violet",
+                                enabled = !(supportsDynamicColor && dynamicColorEnabled),
+                            ) { value ->
+                                if (value == PreferenceUtils.getData(PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME, "violet")) return@prefChoiceRes
+                                PreferenceUtils.putData(PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME, value)
+                                SettingsActivity.sRecreated = true
+                                scheduleTabletSplitApply()
+                                ThreadUtils.postOnMainThreadDelay(
+                                    { activity?.takeIf { !NgaUiStyle.appearanceExitInProgress }?.recreate() },
+                                    200,
+                                )
+                                refreshRows()
+                            },
                         )
                         if (supportsDynamicColor) {
                             add(
                                 prefSwitch(
                                     key = PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR,
                                     title = getString(R.string.setting_title_expressive_dynamic_color),
-                                    default = true,
+                                    default = false,
                                     summary = getString(R.string.setting_summary_expressive_dynamic_color),
                                 ) {
                                     SettingsActivity.sRecreated = true
@@ -175,6 +194,7 @@ class SettingsFragment : BasePreferenceFragment(),
                                 },
                             )
                         }
+                    } else {
                         add(
                             prefChoiceRes(
                                 PreferenceKey.MATERIAL_THEME,
@@ -182,11 +202,7 @@ class SettingsFragment : BasePreferenceFragment(),
                                 R.array.material_theme,
                                 R.array.material_theme_value,
                                 "2",
-                                enabled = if (expressiveStyle) {
-                                    !(supportsDynamicColor && dynamicColorEnabled)
-                                } else {
-                                    !themeManager.isNightMode()
-                                },
+                                enabled = !themeManager.isNightMode(),
                             ) { value ->
                                 if (value == PreferenceUtils.getData(PreferenceKey.MATERIAL_THEME, "2")) return@prefChoiceRes
                                 PreferenceUtils.putData(PreferenceKey.MATERIAL_THEME, value)

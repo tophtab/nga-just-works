@@ -262,29 +262,26 @@ fun ForumBoardGroupView(board: BoardEntity) {
         return
     }
     if (isExpressiveComposition) {
+        val scheme = MaterialTheme.colorScheme
         Row(
-            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            modifier = Modifier
+                .padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 8.dp)
+                .clip(ExpressiveShapes.pill)
+                .background(scheme.tertiaryContainer)
+                .padding(start = 8.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(ExpressiveShapes.pill)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.default_board_icon),
-                    contentDescription = "",
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Image(
+                painter = painterResource(R.drawable.default_board_icon),
+                contentDescription = "",
+                modifier = Modifier.size(18.dp),
+            )
             Text(
                 text = board.name,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 10.dp),
+                color = scheme.onTertiaryContainer,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
         return
@@ -320,8 +317,8 @@ private fun ForumBoardGridItemView(
                 when {
                     miuix -> Modifier.miuixBoardTile()
                     expressive -> Modifier
-                        .clip(ExpressiveShapes.itemCard)
-                        .background(LocalClassicColors.current.rowPrimary)
+                        .clip(ExpressiveShapes.card)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     else -> Modifier
                 },
             )
@@ -334,7 +331,19 @@ private fun ForumBoardGridItemView(
             placeholder = painterResource(R.drawable.default_board_icon),
             error = painterResource(R.drawable.default_board_icon),
         )
-        Image(painter = painter, contentDescription = "", modifier = Modifier.size(48.dp))
+        if (expressive) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(painter = painter, contentDescription = "", modifier = Modifier.size(40.dp))
+            }
+        } else {
+            Image(painter = painter, contentDescription = "", modifier = Modifier.size(48.dp))
+        }
         Text(
             text = child.name,
             color = if (miuix) miuixBoardTextColor() else LocalClassicColors.current.textPrimary,

@@ -63,7 +63,7 @@ class SettingsActivity : BaseActivity() {
     private fun createClassicContentView(): View {
         val tm = ThemeManager.getInstance()
         val palette = if (isExpressiveStyle) {
-            expressiveColorsFor(this, tm.isNightMode(), tm.getThemeIndex(), tm.isExpressiveDynamicColor())
+            expressiveColorsFor(this, tm.isNightMode(), tm.getExpressiveColorScheme(), tm.isExpressiveDynamicColor())
         } else {
             classicColorsFor(tm.isNightMode(), tm.getThemeIndex())
         }

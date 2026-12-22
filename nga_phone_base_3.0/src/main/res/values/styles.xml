@@ -72,9 +72,9 @@
 
     <style name="AppThemeDayNightExpressive" parent="@style/AppThemeDayNight">
         <item name="android:windowBackground">@color/expressive_surface</item>
-        <item name="colorPrimary">@color/expressive_surface</item>
+        <item name="colorPrimary">@color/expressive_accent</item>
         <item name="colorPrimaryDark">@color/expressive_surface</item>
-        <item name="colorAccent">#FF4A55A2</item>
+        <item name="colorAccent">@color/expressive_accent</item>
     </style>
 
     <style name="AppThemeDayNightExpressive.NoActionBar" parent="@style/AppThemeDayNightExpressive">

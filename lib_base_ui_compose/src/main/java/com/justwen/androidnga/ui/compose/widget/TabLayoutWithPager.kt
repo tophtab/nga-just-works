@@ -1,13 +1,19 @@
 package com.justwen.androidnga.ui.compose.widget
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +22,9 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -282,24 +293,60 @@ fun TabLayoutWithPager(
                 } else if (isExpressiveComposition) {
                     val selected = logicalSelectedIndex == index
                     val scheme = MaterialTheme.colorScheme
-                    Tab(
+                    val (targetStart, targetEnd) = ExpressiveShapes.connectedHorizontalRadii(
+                        index = index,
+                        count = tabs.size,
                         selected = selected,
-                        selectedContentColor = scheme.primary,
-                        unselectedContentColor = scheme.onSurfaceVariant,
-                        onClick = onTabClick,
-                        modifier = if (fixed) tabModifier else tabModifier.widthIn(min = 84.dp),
-                        text = {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                maxLines = if (fixed) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                        },
+                        outer = 20.dp,
+                        inner = 8.dp,
                     )
+                    val startRadius by animateDpAsState(
+                        targetValue = targetStart,
+                        animationSpec = ExpressiveMotion.spatialSpring(),
+                        label = "expressiveHomeTabStart",
+                    )
+                    val endRadius by animateDpAsState(
+                        targetValue = targetEnd,
+                        animationSpec = ExpressiveMotion.spatialSpring(),
+                        label = "expressiveHomeTabEnd",
+                    )
+                    val chipBg by animateColorAsState(
+                        targetValue = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+                        animationSpec = ExpressiveMotion.effectsSpring(),
+                        label = "expressiveHomeTabBg",
+                    )
+                    val chipText by animateColorAsState(
+                        targetValue = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                        animationSpec = ExpressiveMotion.effectsSpring(),
+                        label = "expressiveHomeTabText",
+                    )
+                    val chipShape = RoundedCornerShape(
+                        topStart = startRadius,
+                        bottomStart = startRadius,
+                        topEnd = endRadius,
+                        bottomEnd = endRadius,
+                    )
+                    Box(
+                        modifier = tabModifier
+                            .height(48.dp)
+                            .padding(horizontal = 2.dp, vertical = 5.dp)
+                            .clip(chipShape)
+                            .background(chipBg)
+                            .clickable(role = Role.Tab, onClick = onTabClick)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            color = chipText,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 } else {
                     Tab(
                         selected = logicalSelectedIndex == index,
@@ -329,14 +376,12 @@ fun TabLayoutWithPager(
         val containerColor = classicColors.toolbarBackground
         val tabContentColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
         val classicTabDivider: @Composable () -> Unit = {
-            HorizontalDivider(
-                thickness = ClassicDimens.dividerThickness,
-                color = if (expressive) {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                } else {
-                    Color.White.copy(alpha = 0.12f)
-                },
-            )
+            if (!expressive) {
+                HorizontalDivider(
+                    thickness = ClassicDimens.dividerThickness,
+                    color = Color.White.copy(alpha = 0.12f),
+                )
+            }
         }
         when {
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
@@ -344,21 +389,12 @@ fun TabLayoutWithPager(
                 selectedTabIndex = logicalSelectedIndex, modifier = rowModifier,
                 containerColor = containerColor, contentColor = tabContentColor,
                 indicator = {
-                    if (logicalSelectedIndex in tabs.indices) {
-                        if (expressive) {
-                            TabRowDefaults.PrimaryIndicator(
-                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = true),
-                                width = Dp.Unspecified,
-                                height = 3.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            TabRowDefaults.SecondaryIndicator(
-                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
-                                height = ClassicDimens.tabIndicatorHeight,
-                                color = Color.White,
-                            )
-                        }
+                    if (!expressive && logicalSelectedIndex in tabs.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                            height = ClassicDimens.tabIndicatorHeight,
+                            color = Color.White,
+                        )
                     }
                 },
                 divider = classicTabDivider,
@@ -369,21 +405,12 @@ fun TabLayoutWithPager(
                 containerColor = containerColor, contentColor = tabContentColor,
                 edgePadding = if (expressive) 12.dp else 0.dp,
                 indicator = {
-                    if (logicalSelectedIndex in tabs.indices) {
-                        if (expressive) {
-                            TabRowDefaults.PrimaryIndicator(
-                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = true),
-                                width = Dp.Unspecified,
-                                height = 3.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            TabRowDefaults.SecondaryIndicator(
-                                Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
-                                height = ClassicDimens.tabIndicatorHeight,
-                                color = Color.White,
-                            )
-                        }
+                    if (!expressive && logicalSelectedIndex in tabs.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                            height = ClassicDimens.tabIndicatorHeight,
+                            color = Color.White,
+                        )
                     }
                 },
                 divider = classicTabDivider,

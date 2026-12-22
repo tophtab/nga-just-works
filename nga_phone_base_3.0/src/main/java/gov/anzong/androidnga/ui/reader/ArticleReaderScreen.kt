@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -268,9 +269,10 @@ fun ArticleReaderScreen(
                 avatarSizePx = uiState.avatarSizePx,
             )
             val effectiveToolbarHeight = if (expressive) 64.dp else ClassicDimens.toolbarHeight
+            val effectiveTabHeight = if (expressive) 48.dp else ClassicDimens.tabBarHeight
             val topBarHeightPx = with(LocalDensity.current) { effectiveToolbarHeight.toPx() }
             val allowCollapse = !uiState.isSingleReplyMode
-            val classicTopInset = effectiveToolbarHeight + if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
+            val classicTopInset = effectiveToolbarHeight + if (!uiState.isSingleReplyMode) effectiveTabHeight else 0.dp
             val pageListStates = remember { mutableMapOf<Int, LazyListState>() }
             val currentPageState by rememberUpdatedState(uiState.currentPage)
             val topBarState = rememberClassicCollapsibleTopBarState(
@@ -291,6 +293,8 @@ fun ArticleReaderScreen(
             )
             LaunchedEffect(uiState.currentPage, allowCollapse) { topBarState.reset() }
             val pageTabTitles = remember(pageNumbers) { pageNumbers.map(Int::toString) }
+            val pageCount = pageNumbers.size.coerceAtLeast(1)
+            val pagerState = rememberPagerState(selectedIndex.coerceIn(0, pageCount - 1)) { pageCount }
 
             Scaffold(
                 modifier = modifier,
@@ -311,7 +315,7 @@ fun ArticleReaderScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.btn_ic_create),
                                     contentDescription = "回复",
-                                    tint = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                                    tint = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
@@ -347,6 +351,7 @@ fun ArticleReaderScreen(
                             useSolidBg = useSolidBg,
                             classicTopInset = classicTopInset,
                             pageListStates = pageListStates,
+                            externalPagerState = pagerState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .nestedScroll(topBarState.nestedScrollConnection),
@@ -378,6 +383,9 @@ fun ArticleReaderScreen(
                                         },
                                         height = ClassicDimens.tabBarHeight,
                                         shadowElevation = 0.dp,
+                                        pagerPositionProvider = {
+                                            pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                        },
                                     )
                                 }
                             }
@@ -400,11 +408,13 @@ private fun ArticleReaderPagerContent(
     useSolidBg: Boolean,
     classicTopInset: Dp,
     pageListStates: MutableMap<Int, LazyListState>?,
+    externalPagerState: PagerState? = null,
     modifier: Modifier = Modifier,
 ) {
     val pageNumbers = uiState.resolvedPageNumbers
     val pageCount = pageNumbers.size.coerceAtLeast(1)
-    val pagerState = rememberPagerState(pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)) { pageCount }
+    val pagerState = externalPagerState
+        ?: rememberPagerState(pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)) { pageCount }
 
     LaunchedEffect(uiState.currentPage, pageNumbers) {
         val targetIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
@@ -628,10 +638,7 @@ private fun ArticleReaderPageBody(
                     }
                 }
             } else {
-                val listPadding = PaddingValues(
-                    top = classicTopInset + if (isExpressiveComposition) 6.dp else 0.dp,
-                    bottom = bottomClearance,
-                )
+                val listPadding = PaddingValues(top = classicTopInset, bottom = bottomClearance)
                 if (isCacheMode) {
                     listContent(Modifier.fillMaxSize(), listPadding)
                 } else {

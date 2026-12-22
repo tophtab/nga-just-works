@@ -38,6 +38,8 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
 
     private var mExpressiveDynamicColor: Boolean = Constants.EXPRESSIVE_DYNAMIC_COLOR_DEFAULT
 
+    private var expressiveColorScheme: String = Constants.EXPRESSIVE_COLOR_SCHEME_DEFAULT
+
     private var mThemeIndex: Int = 0
 
     private var mNightMode: Boolean = false
@@ -62,6 +64,10 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
             PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR,
             Constants.EXPRESSIVE_DYNAMIC_COLOR_DEFAULT,
         )
+        expressiveColorScheme = sp.getString(
+            PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME,
+            Constants.EXPRESSIVE_COLOR_SCHEME_DEFAULT,
+        ) ?: Constants.EXPRESSIVE_COLOR_SCHEME_DEFAULT
         mUiStyle = readUiStyle(sp)
         mMiuixStyle = mUiStyle == Constants.UI_STYLE_MIUIX
         applyDayNightDelay(0)
@@ -83,6 +89,10 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
             }
             PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR -> {
                 mExpressiveDynamicColor = sp.getBoolean(key, Constants.EXPRESSIVE_DYNAMIC_COLOR_DEFAULT)
+            }
+            PreferenceKey.KEY_EXPRESSIVE_COLOR_SCHEME -> {
+                expressiveColorScheme = sp.getString(key, Constants.EXPRESSIVE_COLOR_SCHEME_DEFAULT)
+                    ?: Constants.EXPRESSIVE_COLOR_SCHEME_DEFAULT
             }
             PreferenceKey.KEY_UI_STYLE -> {
                 val desired = readUiStyle(sp)
@@ -147,15 +157,21 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     }
 
     @ColorInt
-    fun getPrimaryColor(context: Context): Int {
-        context.theme.resolveAttribute(android.R.attr.colorPrimary, mTypedValue, true)
-        return ContextCompat.getColor(context, mTypedValue.resourceId)
-    }
+    fun getPrimaryColor(context: Context): Int =
+        resolveThemeColor(context, android.R.attr.colorPrimary)
 
     @ColorInt
-    fun getAccentColor(context: Context): Int {
-        context.theme.resolveAttribute(android.R.attr.colorAccent, mTypedValue, true)
-        return ContextCompat.getColor(context, mTypedValue.resourceId)
+    fun getAccentColor(context: Context): Int =
+        resolveThemeColor(context, android.R.attr.colorAccent)
+
+    @ColorInt
+    private fun resolveThemeColor(context: Context, attr: Int): Int {
+        if (!context.theme.resolveAttribute(attr, mTypedValue, true)) return 0
+        return if (mTypedValue.resourceId != 0) {
+            ContextCompat.getColor(context, mTypedValue.resourceId)
+        } else {
+            mTypedValue.data
+        }
     }
 
     /**
@@ -176,6 +192,8 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     fun getUiStyle(): String = mUiStyle
 
     fun isExpressiveDynamicColor(): Boolean = mExpressiveDynamicColor
+
+    fun getExpressiveColorScheme(): String = expressiveColorScheme
 
     @StyleRes
     fun getTheme(toolbarEnabled: Boolean): Int {

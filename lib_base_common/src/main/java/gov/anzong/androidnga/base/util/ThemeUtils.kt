@@ -11,12 +11,18 @@ object ThemeUtils {
     private var sPrimaryColor: Int = 0
 
     fun init(activity: Activity) {
-        val typedValue = TypedValue()
-        activity.theme.resolveAttribute(android.R.attr.colorPrimary, typedValue, true)
-        sPrimaryColor = ContextCompat.getColor(activity, typedValue.resourceId)
+        sPrimaryColor = resolveColorAttr(activity, android.R.attr.colorPrimary)
+        sAccentColor = resolveColorAttr(activity, android.R.attr.colorAccent)
+    }
 
-        activity.theme.resolveAttribute(android.R.attr.colorAccent, typedValue, true)
-        sAccentColor = ContextCompat.getColor(activity, typedValue.resourceId)
+    private fun resolveColorAttr(activity: Activity, attr: Int): Int {
+        val typedValue = TypedValue()
+        if (!activity.theme.resolveAttribute(attr, typedValue, true)) return 0
+        return if (typedValue.resourceId != 0) {
+            ContextCompat.getColor(activity, typedValue.resourceId)
+        } else {
+            typedValue.data
+        }
     }
 
     fun getAccentColor(): Int {
