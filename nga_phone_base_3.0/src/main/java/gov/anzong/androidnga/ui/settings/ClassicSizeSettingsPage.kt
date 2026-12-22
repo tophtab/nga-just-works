@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -52,6 +55,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.miuix.MiuixSizeDraft
 import gov.anzong.androidnga.ui.miuix.MiuixSizeItem
@@ -80,6 +85,7 @@ fun classicSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): Vie
 @Composable
 private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val draft = remember(items) { MiuixSizeDraft(items) }
 
     SizeSettingsSplitLayout(
@@ -87,7 +93,7 @@ private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
         modifier = Modifier
             .fillMaxSize()
             .background(colors.windowBackground),
-        between = { ClassicDivider(thickness = 1.dp, horizontalInset = 0.dp) },
+        between = { if (!expressive) ClassicDivider(thickness = 1.dp, horizontalInset = 0.dp) },
         preview = { sample, anchors ->
             ClassicSizePreview(sample = sample, anchors = anchors)
         },
@@ -95,42 +101,64 @@ private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ClassicDimens.screenPaddingH),
+                    .padding(horizontal = if (expressive) 12.dp else ClassicDimens.screenPaddingH),
             ) {
                 ClassicSectionHeader(
                     text = stringResource(R.string.miuix_size_controls),
-                    modifier = Modifier.padding(top = ClassicDimens.spaceMD, bottom = ClassicDimens.spaceXS),
+                    modifier = Modifier.padding(
+                        start = if (expressive) 12.dp else 0.dp,
+                        top = ClassicDimens.spaceMD,
+                        bottom = if (expressive) ClassicDimens.spaceSM else ClassicDimens.spaceXS,
+                    ),
                 )
-                items.forEachIndexed { index, item ->
-                    if (index > 0) {
-                        ClassicDivider(
-                            thickness = 1.dp,
-                            horizontalInset = 0.dp,
-                        )
-                    }
-                    val currentVal = draft.value(item.option)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = ClassicTextStyles.itemTitle,
-                            color = colors.textPrimary,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        ClassicIndicatorSeekBar(
-                            value = currentVal,
-                            valueText = formatSizeValue(item.option, currentVal),
-                            onValueChange = { draft.change(item.option, it) },
-                            valueRange = item.min.toFloat()..item.max.toFloat(),
-                            onValueChangeFinished = { draft.finish(item.option) },
-                            modifier = Modifier.fillMaxWidth(),
-                            sliderModifier = Modifier
-                                .testTag("size_control_${item.option.name}")
-                                .semantics { contentDescription = item.title },
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(if (expressive) 2.dp else 0.dp)) {
+                    items.forEachIndexed { index, item ->
+                        if (!expressive && index > 0) {
+                            ClassicDivider(
+                                thickness = 1.dp,
+                                horizontalInset = 0.dp,
+                            )
+                        }
+                        val currentVal = draft.value(item.option)
+                        val rowContent: @Composable () -> Unit = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = if (expressive) 16.dp else 0.dp,
+                                        vertical = 12.dp,
+                                    ),
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = ClassicTextStyles.itemTitle,
+                                    color = colors.textPrimary,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                ClassicIndicatorSeekBar(
+                                    value = currentVal,
+                                    valueText = formatSizeValue(item.option, currentVal),
+                                    onValueChange = { draft.change(item.option, it) },
+                                    valueRange = item.min.toFloat()..item.max.toFloat(),
+                                    onValueChangeFinished = { draft.finish(item.option) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    sliderModifier = Modifier
+                                        .testTag("size_control_${item.option.name}")
+                                        .semantics { contentDescription = item.title },
+                                )
+                            }
+                        }
+                        if (expressive) {
+                            Surface(
+                                shape = ExpressiveShapes.segmentedItem(index, items.size),
+                                color = colors.rowPrimary,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                rowContent()
+                            }
+                        } else {
+                            rowContent()
+                        }
                     }
                 }
                 Spacer(Modifier.height(ClassicDimens.spaceLG))
@@ -328,6 +356,16 @@ private fun ClassicPreviewContainer(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    if (isExpressiveComposition) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = ExpressiveShapes.card,
+            color = colors.rowPrimary,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -349,11 +387,13 @@ private fun ClassicIndicatorSeekBar(
     sliderModifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-4f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
     val minBubbleWidth = 34.dp
     val thumbRadius = 8.dp
-    val bubbleBg = colors.accent
+    val bubbleBg = if (expressive) MaterialTheme.colorScheme.primary else colors.accent
+    val bubbleTextColor = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White
 
     Column(modifier = modifier) {
         Box(
@@ -379,13 +419,13 @@ private fun ClassicIndicatorSeekBar(
                 Box(
                     modifier = Modifier
                         .widthIn(min = minBubbleWidth)
-                        .background(bubbleBg, ClassicShapes.small)
-                        .padding(horizontal = 6.dp, vertical = ClassicDimens.spaceXXS),
+                        .background(bubbleBg, if (expressive) ExpressiveShapes.pill else ClassicShapes.small)
+                        .padding(horizontal = if (expressive) 8.dp else 6.dp, vertical = ClassicDimens.spaceXXS),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = valueText,
-                        color = Color.White,
+                        color = bubbleTextColor,
                         style = ClassicTextStyles.caption,
                         lineHeight = 14.sp,
                         maxLines = 1,

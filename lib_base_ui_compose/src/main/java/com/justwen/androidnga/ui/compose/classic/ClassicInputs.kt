@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -21,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,7 +79,7 @@ fun ClassicOutlinedTextField(
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
-    shape: Shape = ClassicShapes.outlinedField,
+    shape: Shape = if (isExpressiveComposition) ExpressiveShapes.field else ClassicShapes.outlinedField,
 ) {
     OutlinedTextField(
         value = value,
@@ -120,7 +123,7 @@ fun ClassicOutlinedTextField(
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
-    shape: Shape = ClassicShapes.outlinedField,
+    shape: Shape = if (isExpressiveComposition) ExpressiveShapes.field else ClassicShapes.outlinedField,
 ) {
     OutlinedTextField(
         value = value,
@@ -176,7 +179,7 @@ fun ClassicFilledTextField(
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
-    shape: Shape = ClassicShapes.surface,
+    shape: Shape = if (isExpressiveComposition) ExpressiveShapes.field else ClassicShapes.surface,
     containerColor: Color = LocalClassicColors.current.editorBackground,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -268,10 +271,14 @@ fun ClassicUnderlineTextField(
 @Composable
 fun ClassicCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = LocalClassicColors.current.dialogSurface,
+    containerColor: Color = if (isExpressiveComposition) {
+        LocalClassicColors.current.rowPrimary
+    } else {
+        LocalClassicColors.current.dialogSurface
+    },
     contentColor: Color = LocalClassicColors.current.textPrimary,
-    elevation: Dp = ClassicDimens.cardElevation,
-    shape: Shape = ClassicShapes.card,
+    elevation: Dp = if (isExpressiveComposition) 0.dp else ClassicDimens.cardElevation,
+    shape: Shape = if (isExpressiveComposition) ExpressiveShapes.card else ClassicShapes.card,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -297,7 +304,7 @@ fun ClassicSectionHeader(
     Text(
         text = text,
         color = color,
-        style = ClassicTextStyles.sectionHeader,
+        style = if (isExpressiveComposition) MaterialTheme.typography.labelLarge else ClassicTextStyles.sectionHeader,
         modifier = modifier,
     )
 }
@@ -314,9 +321,17 @@ fun ClassicPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ClassicShapes.chip,
-    containerColor: Color = LocalClassicColors.current.accent,
-    contentColor: Color = classicContrastingContentColor(containerColor),
+    shape: Shape = if (isExpressiveComposition) ExpressiveShapes.pill else ClassicShapes.chip,
+    containerColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        LocalClassicColors.current.accent
+    },
+    contentColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        classicContrastingContentColor(containerColor)
+    },
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -339,9 +354,17 @@ fun ClassicSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ClassicShapes.chip,
-    containerColor: Color = LocalClassicColors.current.rowAlternate,
-    contentColor: Color = LocalClassicColors.current.textPrimary,
+    shape: Shape = if (isExpressiveComposition) ExpressiveShapes.pill else ClassicShapes.chip,
+    containerColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        LocalClassicColors.current.rowAlternate
+    },
+    contentColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        LocalClassicColors.current.textPrimary
+    },
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {

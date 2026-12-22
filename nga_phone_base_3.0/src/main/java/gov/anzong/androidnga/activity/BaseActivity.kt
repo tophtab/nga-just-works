@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.cloud.CloudServerManager
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
+import com.justwen.androidnga.ui.compose.expressive.expressiveViewShell
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
@@ -60,6 +61,10 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     final override var isMiuixStyle: Boolean = false
         private set
 
+    /** Whether this Activity was created with the Material 3 Expressive appearance. */
+    final override var isExpressiveStyle: Boolean = false
+        private set
+
     private var mNativeSplitTransition: Boolean = false
     private var mNotificationResumeGeneration: Int = 0
     private var mSwipeBackEnabled: Boolean = true
@@ -75,6 +80,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     override fun onCreate(savedInstanceState: Bundle?) {
         mConfig = PhoneConfiguration.getInstance()
         isMiuixStyle = ThemeManager.getInstance().isMiuixStyle()
+        isExpressiveStyle = ThemeManager.getInstance().isExpressiveStyle()
         updateThemeUi()
         if (this is MainActivity) {
             theme.applyStyle(R.style.NgaOpaqueRootWindow, true)
@@ -230,22 +236,23 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
      */
     protected open fun setClassicOrMiuixContentView(contentId: Int) {
         val classic = createToolbarTemplateView(contentId)
-        if (!isMiuixPage()) {
-            setContentView(classic)
-            return
+        val content = classic.findViewById<View>(contentId) ?: classic
+        when {
+            isMiuixPage() -> setContentView(miuixViewShell(this, classic, content))
+            isExpressiveStyle -> setContentView(expressiveViewShell(this, classic, content))
+            else -> setContentView(classic)
         }
-        val content = classic.findViewById<View>(contentId)
-        setContentView(miuixViewShell(this, classic, content ?: classic))
     }
 
     /**
-     * The window background. In the Miuix appearance every page, including those whose content
-     * is not a Miuix page (the Compose home screen), takes the Miuix surface: the system paints
-     * the tablet split's drag veils and transitions with each pane's window background, which
-     * was the classic beige on the home pane.
+     * The window background. In the Miuix / Expressive appearances every page takes the active
+     * appearance surface so tablet split transitions and drag veils stay seamless.
      */
-    private fun pageBackgroundColor(): Int =
-        if (isMiuixPage() || isMiuixStyle) R.color.miuix_surface else R.color.background_color
+    private fun pageBackgroundColor(): Int = when {
+        isMiuixPage() || isMiuixStyle -> R.color.miuix_surface
+        isExpressiveStyle -> R.color.expressive_surface
+        else -> R.color.background_color
+    }
 
     fun setComposeEnabled(composeEnabled: Boolean) {
         mComposeEnabled = composeEnabled
@@ -253,7 +260,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     private fun enableEdge2Edge() {
         val contentView = findViewById<View>(android.R.id.content)
-        if (mToolbarEnabled && !mComposeEnabled && !isMiuixPage() && contentView != null) {
+        if (mToolbarEnabled && !mComposeEnabled && !isMiuixPage() && !isExpressiveStyle && contentView != null) {
             val initialPaddingLeft = contentView.paddingLeft
             val initialPaddingTop = contentView.paddingTop
             val initialPaddingRight = contentView.paddingRight
@@ -296,9 +303,9 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     open fun setupToolbar(toolbar: Toolbar?) {
-        // Miuix pages draw their own top app bar from MiuixChromeState; the classic toolbar is
-        // only kept (hidden) for view bindings and must not become the ActionBar.
-        if (isMiuixPage()) {
+        // Miuix / Expressive pages draw their own Compose top app bar from MiuixChromeState;
+        // the classic toolbar is only kept (hidden) for view bindings.
+        if (isMiuixPage() || isExpressiveStyle) {
             return
         }
         if (toolbar != null && supportActionBar == null) {
@@ -349,7 +356,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     override fun setContentView(view: View?) {
         super.setContentView(view)
-        view?.fitsSystemWindows = !mToolbarEnabled && !isMiuixPage()
+        view?.fitsSystemWindows = !mToolbarEnabled && !isMiuixPage() && !isExpressiveStyle
     }
 
     /**
@@ -391,9 +398,10 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             }
         }
         // 外观在别的页面被切换时，返回栈里的页面回到前台再按新外观重建。
+        val tm = ThemeManager.getInstance()
         if (!isFinishing &&
             !NgaUiStyle.appearanceExitInProgress &&
-            isMiuixStyle != ThemeManager.getInstance().isMiuixStyle()
+            (isMiuixStyle != tm.isMiuixStyle() || isExpressiveStyle != tm.isExpressiveStyle())
         ) {
             recreate()
         } else if (!isFinishing &&

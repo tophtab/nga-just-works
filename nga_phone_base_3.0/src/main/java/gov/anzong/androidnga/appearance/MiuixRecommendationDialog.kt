@@ -112,8 +112,9 @@ class MiuixRecommendationDialog : DialogFragment() {
         const val TAG = "miuix_recommendation"
 
         private fun isEligible(): Boolean {
+            val tm = ThemeManager.getInstance()
             return MiuixRecommendationPolicy.isEligible(
-                ThemeManager.getInstance().isMiuixStyle(),
+                tm.isMiuixStyle() || tm.isExpressiveStyle(),
                 PreferenceUtils.getData(MiuixRecommendationPolicy.KEY_DONT_REMIND, false),
                 NgaUiStyle.appearanceExitInProgress,
             )

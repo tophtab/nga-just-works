@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -98,6 +99,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
@@ -252,16 +254,23 @@ fun ArticleReaderScreen(
     } else {
         ClassicTheme(darkTheme = isDark) {
             val colors = LocalClassicColors.current
-            ClassicSystemBarsEffect()
+            val expressive = isExpressiveComposition
+            val canvasColor = if (expressive) colors.windowBackground else colors.rowPrimary
+            ClassicSystemBarsEffect(
+                statusBarColor = colors.primaryDark,
+                navigationBarColor = canvasColor,
+                darkTheme = isDark,
+            )
             val tokens = rememberClassicPostBodyTokens(
                 fontSizeSp = uiState.fontSizeSp,
                 isDark = isDark,
                 emoticonSizeDp = uiState.emoticonSizePx,
                 avatarSizePx = uiState.avatarSizePx,
             )
-            val topBarHeightPx = with(LocalDensity.current) { ClassicDimens.toolbarHeight.toPx() }
+            val effectiveToolbarHeight = if (expressive) 64.dp else ClassicDimens.toolbarHeight
+            val topBarHeightPx = with(LocalDensity.current) { effectiveToolbarHeight.toPx() }
             val allowCollapse = !uiState.isSingleReplyMode
-            val classicTopInset = ClassicDimens.toolbarHeight + if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
+            val classicTopInset = effectiveToolbarHeight + if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
             val pageListStates = remember { mutableMapOf<Int, LazyListState>() }
             val currentPageState by rememberUpdatedState(uiState.currentPage)
             val topBarState = rememberClassicCollapsibleTopBarState(
@@ -284,7 +293,7 @@ fun ArticleReaderScreen(
 
             Scaffold(
                 modifier = modifier,
-                containerColor = colors.rowPrimary,
+                containerColor = canvasColor,
                 contentWindowInsets = WindowInsets(0),
                 floatingActionButton = {
                     if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
@@ -301,7 +310,7 @@ fun ArticleReaderScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.btn_ic_create),
                                     contentDescription = "回复",
-                                    tint = Color.White,
+                                    tint = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
@@ -345,8 +354,8 @@ fun ArticleReaderScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .offset { IntOffset(0, topBarState.offsetPx.roundToInt()) },
-                            color = colors.primary,
-                            shadowElevation = ClassicDimens.toolbarElevation,
+                            color = colors.toolbarBackground,
+                            shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
@@ -618,7 +627,10 @@ private fun ArticleReaderPageBody(
                     }
                 }
             } else {
-                val listPadding = PaddingValues(top = classicTopInset, bottom = bottomClearance)
+                val listPadding = PaddingValues(
+                    top = classicTopInset + if (isExpressiveComposition) 6.dp else 0.dp,
+                    bottom = bottomClearance,
+                )
                 if (isCacheMode) {
                     listContent(Modifier.fillMaxSize(), listPadding)
                 } else {
@@ -655,7 +667,7 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
         applyStatusBarsPadding = false,
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = Color.White)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.toolbarText)
             }
         },
         actions = {
@@ -683,12 +695,13 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
 
 @Composable
 private fun ClassicReaderHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Unit) {
+    val colors = LocalClassicColors.current
     val iconSizePx = with(LocalDensity.current) { 24.dp.toPx().roundToInt().coerceAtLeast(1) }
     val bitmap = remember(entry.icon, iconSizePx) {
         entry.icon?.toOpaqueIconBitmap(iconSizePx)
     }
     IconButton(onClick = onClick, enabled = entry.enabled) {
-        if (bitmap != null) Icon(bitmap, entry.title, Modifier.size(24.dp), tint = Color.White)
+        if (bitmap != null) Icon(bitmap, entry.title, Modifier.size(24.dp), tint = colors.toolbarText)
     }
 }
 

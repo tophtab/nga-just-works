@@ -15,4 +15,10 @@ interface IThemeManagerService {
     /** 当前外观是否为 Miuix（HyperOS）风格。 */
     fun isMiuixStyle(): Boolean
 
+    /** 当前外观是否为 Material 3 Expressive 风格。 */
+    fun isExpressiveStyle(): Boolean = false
+
+    /** Material 3 Expressive 下是否启用系统动态取色（Material You）。 */
+    fun isExpressiveDynamicColor(): Boolean = true
+
 }

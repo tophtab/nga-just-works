@@ -70,4 +70,16 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+    <style name="AppThemeDayNightExpressive" parent="@style/AppThemeDayNight">
+        <item name="android:windowBackground">@color/expressive_surface</item>
+        <item name="colorPrimary">@color/expressive_surface</item>
+        <item name="colorPrimaryDark">@color/expressive_surface</item>
+        <item name="colorAccent">#FF4A55A2</item>
+    </style>
+
+    <style name="AppThemeDayNightExpressive.NoActionBar" parent="@style/AppThemeDayNightExpressive">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+
 </resources>

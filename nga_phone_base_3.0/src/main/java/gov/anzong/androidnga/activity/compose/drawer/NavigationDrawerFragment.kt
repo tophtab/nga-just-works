@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
@@ -61,6 +63,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Info
@@ -172,6 +176,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
     @Composable
     fun UserAvatarView(user: User? = null, userCount: Int = 0) {
+        val expressive = isExpressiveComposition
+        val headerContentColor = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.clickable() {
@@ -193,12 +199,12 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 avatarColorFilter = null
             } else {
                 avatarPainter = painterResource(id = R.drawable.drawerdefaulticon)
-                avatarColorFilter = ColorFilter.tint(Color.White)
+                avatarColorFilter = ColorFilter.tint(headerContentColor)
             }
             Image(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(width = 55.dp, height = 55.dp)
+                    .size(width = if (expressive) 60.dp else 55.dp, height = if (expressive) 60.dp else 55.dp)
                     .clip(shape = ClassicShapes.pill),
                 painter = avatarPainter,
                 colorFilter = avatarColorFilter,
@@ -225,15 +231,15 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         if (userCount > 1) Modifier.clickable { UserManager.toggleUser(true) }
                         else Modifier
                     ),
-                color = Color.White,
-                style = ClassicTextStyles.subtitle,
+                color = headerContentColor,
+                style = if (expressive) MaterialTheme.typography.titleSmall else ClassicTextStyles.subtitle,
             )
             Text(
                 text = subMsg,
                 maxLines = 2,
                 modifier = Modifier.padding(top = 6.dp),
-                color = Color.White,
-                style = ClassicTextStyles.subtitle,
+                color = headerContentColor.copy(alpha = if (expressive) 0.85f else 1f),
+                style = if (expressive) MaterialTheme.typography.bodySmall else ClassicTextStyles.subtitle,
             )
         }
     }
@@ -241,6 +247,8 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
     @Composable
     fun UserHeaderView(isPersistent: Boolean = false) {
+        val expressive = isExpressiveComposition
+        val headerContentColor = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
         val accountState by UserManager.accountState.collectAsState()
         val activeIndex = accountState.activeIndex
         val userList = accountState.users
@@ -276,7 +284,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_action_next_item),
-                            tint = Color.White,
+                            tint = headerContentColor,
                             contentDescription = ""
                         )
                     }
@@ -294,40 +302,73 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         extra: String? = null
     ) {
         val colors = LocalClassicColors.current
+        val expressive = isExpressiveComposition
+        if (expressive && iconId == null && onClick == null) {
+            Text(
+                text = label,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp),
+            )
+            return
+        }
         NavigationDrawerItem(
             label = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = label,
                         color = colors.textPrimary,
-                        style = ClassicTextStyles.itemTitleMedium,
+                        style = if (expressive) MaterialTheme.typography.titleSmall else ClassicTextStyles.itemTitleMedium,
                         modifier = Modifier.alignByBaseline(),
                     )
                     if (extra != null) {
-                        Text(
-                            text = extra,
-                            color = Color.Red,
-                            style = ClassicTextStyles.sectionHeader,
-                            modifier = Modifier
-                                .alignByBaseline()
-                                .padding(start = ClassicDimens.spaceSM),
-                        )
+                        if (expressive) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = ClassicDimens.spaceSM)
+                                    .clip(ExpressiveShapes.pill)
+                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = extra,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = extra,
+                                color = Color.Red,
+                                style = ClassicTextStyles.sectionHeader,
+                                modifier = Modifier
+                                    .alignByBaseline()
+                                    .padding(start = ClassicDimens.spaceSM),
+                            )
+                        }
                     }
                 }
             },
             icon = {
                 if (iconId != null) {
-                    Box(modifier = Modifier.padding(start = ClassicDimens.spaceSM, end = ClassicDimens.spaceLG)) {
+                    Box(
+                        modifier = Modifier.padding(
+                            start = if (expressive) 4.dp else ClassicDimens.spaceSM,
+                            end = if (expressive) 8.dp else ClassicDimens.spaceLG,
+                        ),
+                    ) {
                         Icon(
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(if (expressive) 22.dp else 26.dp),
                             painter = painterResource(iconId),
-                            tint = colors.textPrimary,
+                            tint = if (expressive) MaterialTheme.colorScheme.onSurfaceVariant else colors.textPrimary,
                             contentDescription = "",
                         )
                     }
                 }
             },
             selected = false,
+            shape = if (expressive) ExpressiveShapes.pill else ClassicShapes.pill,
+            modifier = if (expressive) Modifier.padding(horizontal = 12.dp, vertical = 2.dp) else Modifier,
             colors = NavigationDrawerItemDefaults.colors(
                 unselectedContainerColor = Color.Transparent,
             ),
@@ -340,14 +381,16 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         val scope = rememberCoroutineScope()
         val drawerGestureState = remember { HomeDrawerGestureState() }
         val colors = LocalClassicColors.current
+        val expressive = isExpressiveComposition
         HomeNavigationDrawer(
-            drawerWidth = 280.dp,
+            drawerWidth = if (expressive) 300.dp else 280.dp,
             gestureState = drawerGestureState,
             drawerContent = { _, isPersistent ->
                 val baseInsets = DrawerDefaults.windowInsets.exclude(WindowInsets.navigationBars)
+                val drawerSurfaceColor = if (expressive) MaterialTheme.colorScheme.surfaceContainerLow else colors.rowPrimary
                 ModalDrawerSheet(
-                    drawerShape = if (isPersistent) RectangleShape else DrawerDefaults.shape,
-                    drawerContainerColor = Color.Transparent,
+                    drawerShape = if (isPersistent) RectangleShape else if (expressive) ExpressiveShapes.drawer else DrawerDefaults.shape,
+                    drawerContainerColor = if (expressive) drawerSurfaceColor else Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
                     windowInsets = if (isPersistent) {
                         baseInsets.exclude(WindowInsets.statusBars)
@@ -357,12 +400,12 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 ) {
                     Column(
                         modifier = Modifier
-                            .background(colors.rowPrimary)
+                            .background(drawerSurfaceColor)
                             .fillMaxHeight()
                             .navigationBarsPadding()
                     ) {
                         UserHeaderView(isPersistent = isPersistent)
-                        ClassicDivider()
+                        if (!expressive) ClassicDivider()
                         NavigationItem(label = "论坛功能")
                         NavigationItem(
                             label = "登录账号",
@@ -404,7 +447,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         drawerState.open()
                     }
                 }).apply { showNavigationIcon = !isPersistent },
-                statusBarColor = colors.primary,
+                statusBarColor = if (expressive) colors.primaryDark else colors.primary,
                 consumeNavigationBarPadding = true,
             ) {
                 ForumBoardView(
@@ -440,6 +483,20 @@ internal fun ClassicUserHeaderFrame(
     isPersistent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    if (isExpressiveComposition) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isPersistent) Modifier.statusBarsPadding() else Modifier)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .height(160.dp),
+        ) {
+            content()
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()

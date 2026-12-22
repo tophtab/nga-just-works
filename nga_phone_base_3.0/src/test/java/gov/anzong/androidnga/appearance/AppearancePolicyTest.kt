@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sp.phone.common.Constants
 
 class AppearancePolicyTest {
 
@@ -85,6 +86,20 @@ class AppearancePolicyTest {
         }
         for (miuix in listOf(false, true)) for (dismissed in listOf(false, true)) for (exiting in listOf(false, true)) {
             assertEquals(!miuix && !dismissed && !exiting, MiuixRecommendationPolicy.isEligible(miuix, dismissed, exiting))
+        }
+    }
+
+    @Test
+    fun normalizeUiStyleSupportsClassicMiuixAndExpressive() {
+        listOf(
+            "classic" to Constants.UI_STYLE_CLASSIC,
+            "miuix" to Constants.UI_STYLE_MIUIX,
+            "expressive" to Constants.UI_STYLE_EXPRESSIVE,
+            null to Constants.UI_STYLE_DEFAULT,
+            "" to Constants.UI_STYLE_DEFAULT,
+            "unknown" to Constants.UI_STYLE_DEFAULT,
+        ).forEach { (raw, expected) ->
+            assertEquals(expected, Constants.normalizeUiStyle(raw))
         }
     }
 }

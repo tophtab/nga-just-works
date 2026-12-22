@@ -56,11 +56,13 @@
     <string-array name="ui_style">
         <item>@string/setting_ui_style_classic</item>
         <item>@string/setting_ui_style_miuix</item>
+        <item>@string/setting_ui_style_expressive</item>
     </string-array>
 
     <string-array name="ui_style_value" translatable="false">
         <item>classic</item>
         <item>miuix</item>
+        <item>expressive</item>
     </string-array>
 
     <string-array name="home_layout">

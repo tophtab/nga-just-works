@@ -100,8 +100,11 @@ object PreferenceKey {
 
     const val KEY_NIGHT_MODE_FOLLOW_SYSTEM = "key_night_mode_follow_system"
 
-    /** 外观："classic" 为原有界面，"miuix" 为 HyperOS 风格界面。 */
+    /** 外观："classic" 为原有界面，"miuix" 为 HyperOS 风格界面，"expressive" 为 Material 3 Expressive 风格界面。 */
     const val KEY_UI_STYLE = "key_ui_style"
+
+    /** Material 3 Expressive 动态取色（Android 12+ 跟随壁纸 Material You），默认开启。 */
+    const val KEY_EXPRESSIVE_DYNAMIC_COLOR = "key_expressive_dynamic_color"
 
     /** Predictive back gesture; off by default (see PredictiveBack in lib_base_ui_compose). */
     const val KEY_PREDICTIVE_BACK = "key_predictive_back"

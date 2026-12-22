@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,6 +82,8 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.WindowCompat
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.findActivity
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -203,7 +207,11 @@ fun Drawable.toOpaqueIconBitmap(sizePx: Int): ImageBitmap {
 @Composable
 fun ClassicSystemBarsEffect(
     statusBarColor: Color = LocalClassicColors.current.primaryDark,
-    navigationBarColor: Color = LocalClassicColors.current.rowPrimary,
+    navigationBarColor: Color = if (isExpressiveComposition) {
+        LocalClassicColors.current.windowBackground
+    } else {
+        LocalClassicColors.current.rowPrimary
+    },
     darkTheme: Boolean = LocalClassicColors.current.isDark,
 ) {
     val view = LocalView.current
@@ -218,7 +226,7 @@ fun ClassicSystemBarsEffect(
             window.isNavigationBarContrastEnforced = false
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
+            isAppearanceLightStatusBars = !darkTheme && statusBarColor.luminance() > 0.5f
             isAppearanceLightNavigationBars = !darkTheme && navigationBarColor.luminance() > 0.5f
         }
     }
@@ -230,17 +238,23 @@ fun ClassicTopAppBar(
     modifier: Modifier = Modifier,
     navigationIcon: @Composable (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    containerColor: Color = LocalClassicColors.current.primary,
+    containerColor: Color = LocalClassicColors.current.toolbarBackground,
     statusBarColor: Color = LocalClassicColors.current.primaryDark,
     elevation: Dp = ClassicDimens.toolbarElevation,
     applyStatusBarsPadding: Boolean = true,
     endPadding: Dp = 0.dp,
 ) {
+    val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
+    val effectiveElevation = if (expressive) 0.dp else elevation
+    val effectiveHeight = if (expressive) 64.dp else ClassicToolbarHeight
+    val effectiveEndPadding = if (expressive && endPadding == 0.dp) 4.dp else endPadding
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
-        contentColor = Color.White,
-        shadowElevation = elevation,
+        contentColor = colors.toolbarText,
+        shadowElevation = effectiveElevation,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (applyStatusBarsPadding) {
@@ -254,15 +268,15 @@ fun ClassicTopAppBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ClassicToolbarHeight)
-                    .padding(start = 4.dp, end = endPadding),
+                    .height(effectiveHeight)
+                    .padding(start = 4.dp, end = effectiveEndPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (navigationIcon != null) {
                     navigationIcon()
-                    Spacer(modifier = Modifier.width(20.dp))
+                    Spacer(modifier = Modifier.width(if (expressive) 8.dp else 20.dp))
                 } else {
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(if (expressive) 16.dp else 12.dp))
                 }
                 Box(
                     modifier = Modifier.weight(1f),
@@ -288,6 +302,7 @@ fun ClassicOverflowIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String = "更多选项",
+    tint: Color = LocalClassicColors.current.toolbarText,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Box(
@@ -296,7 +311,7 @@ fun ClassicOverflowIconButton(
             .height(48.dp)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = false, radius = 20.dp, color = Color.White),
+                indication = ripple(bounded = false, radius = 20.dp, color = tint),
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -306,7 +321,7 @@ fun ClassicOverflowIconButton(
         Icon(
             imageVector = Icons.Default.MoreVert,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = tint,
         )
     }
 }
@@ -358,21 +373,23 @@ fun ClassicOverflowDropdownMenu(
             }
         }
     }
+    val expressive = isExpressiveComposition
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
         Surface(
-            shape = ClassicShapes.menu,
+            shape = if (expressive) ExpressiveShapes.menu else ClassicShapes.menu,
             color = colors.popupSurface,
-            shadowElevation = ClassicDimens.menuElevation,
+            shadowElevation = if (expressive) 4.dp else ClassicDimens.menuElevation,
         ) {
             Column(
                 modifier = Modifier
                     .width(IntrinsicSize.Max)
                     .widthIn(min = minWidth, max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = if (expressive) 6.dp else 0.dp),
                 content = content,
             )
         }
@@ -386,18 +403,28 @@ fun ClassicOverflowMenuItem(
     enabled: Boolean = true,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (expressive) {
+                    Modifier
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
             .heightIn(min = ClassicDimens.listRowMinHeight)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = ClassicDimens.spaceLG),
+            .padding(horizontal = if (expressive) 12.dp else ClassicDimens.spaceLG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
             color = if (enabled) colors.textPrimary else colors.textDisabled,
-            style = ClassicTextStyles.itemTitle,
+            style = if (expressive) MaterialTheme.typography.bodyLarge else ClassicTextStyles.itemTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -409,10 +436,12 @@ fun ClassicTopAppBarTitle(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     Text(
         text = text,
-        color = Color.White,
-        style = ClassicTextStyles.toolbarTitle,
+        color = colors.toolbarText,
+        style = if (expressive) MaterialTheme.typography.titleLarge else ClassicTextStyles.toolbarTitle,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
@@ -426,6 +455,7 @@ fun ClassicOptionActionMenu(
 ) {
     if (optionActions.isNullOrEmpty()) return
     val colors = LocalClassicColors.current
+    val tint = colors.toolbarText
     val showItems = optionActions.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }
     val hideItems = optionActions.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_HIDDEN }
 
@@ -437,7 +467,7 @@ fun ClassicOptionActionMenu(
                     Icon(
                         painter = painterResource(iconRes),
                         contentDescription = item.title,
-                        tint = Color.White,
+                        tint = tint,
                     )
                 }
             } else if (!item.title.isNullOrBlank()) {
@@ -450,7 +480,7 @@ fun ClassicOptionActionMenu(
                 ) {
                     Text(
                         text = item.title.orEmpty(),
-                        color = Color.White,
+                        color = tint,
                         style = ClassicTextStyles.button,
                     )
                 }
@@ -466,7 +496,7 @@ fun ClassicOptionActionMenu(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "更多选项",
-                            tint = Color.White,
+                            tint = tint,
                         )
                     }
                 }
@@ -499,10 +529,11 @@ fun ClassicOptionActionMenu(
 @Composable
 fun ClassicTopAppBarEx(
     topAppBarData: TopAppBarData,
-    containerColor: Color = LocalClassicColors.current.primary,
+    containerColor: Color = LocalClassicColors.current.toolbarBackground,
     statusBarColor: Color = LocalClassicColors.current.primaryDark,
     elevation: Dp = topAppBarData.elevation,
 ) {
+    val toolbarText = LocalClassicColors.current.toolbarText
     ClassicTopAppBar(
         containerColor = containerColor,
         statusBarColor = statusBarColor,
@@ -520,7 +551,7 @@ fun ClassicTopAppBarEx(
                             TopAppBarNavigationIcon.Back -> Icons.AutoMirrored.Filled.ArrowBack
                             TopAppBarNavigationIcon.Menu -> Icons.Default.Menu
                         },
-                        tint = Color.White,
+                        tint = toolbarText,
                         contentDescription = topAppBarData.navigationIcon.contentDescription,
                     )
                 }
@@ -538,8 +569,8 @@ fun ClassicTopAppBarEx(
 }
 
 /**
- * Material 2 circular 56dp FAB with optional 5-second hold-to-refresh matching legacy
- * LongPressRepeater behavior on topic/article screens.
+ * Material 2 circular 56dp FAB (or Material 3 Expressive 18dp tonal squircle FAB when expressive)
+ * with optional 5-second hold-to-refresh matching legacy LongPressRepeater behavior.
  */
 @Composable
 fun ClassicFab(
@@ -547,24 +578,36 @@ fun ClassicFab(
     modifier: Modifier = Modifier,
     onLongPressRepeat: (() -> Unit)? = null,
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
-    containerColor: Color = LocalClassicColors.current.accent,
-    contentColor: Color = Color.White,
+    containerColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        LocalClassicColors.current.accent
+    },
+    contentColor: Color = if (isExpressiveComposition) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        Color.White
+    },
     icon: @Composable () -> Unit = {
         Icon(Icons.Default.Add, contentDescription = "Add", tint = contentColor)
     },
 ) {
+    val expressive = isExpressiveComposition
+    val fabShape = if (expressive) ExpressiveShapes.fab else ClassicShapes.pill
+    val fabElevation = if (expressive) 3.dp else ClassicDimens.fabElevation
     val gestureModifier = Modifier.longPressRepeatable(
         onClick = onClick,
         onLongPressRepeat = onLongPressRepeat,
         role = Role.Button,
         repeatIntervalMs = repeatIntervalMs,
+        indication = ripple(bounded = true, color = contentColor),
     )
 
     Box(
         modifier = modifier
             .size(ClassicDimens.fabSize)
-            .shadow(elevation = ClassicDimens.fabElevation, shape = ClassicShapes.pill)
-            .clip(ClassicShapes.pill)
+            .shadow(elevation = fabElevation, shape = fabShape)
+            .clip(fabShape)
             .background(containerColor)
             .then(gestureModifier),
         contentAlignment = Alignment.Center,
@@ -577,7 +620,11 @@ fun ClassicFab(
 fun ClassicScaffold(
     topAppBarData: TopAppBarData = TopAppBarData("App"),
     fabClick: (() -> Unit)? = null,
-    containerColor: Color = LocalClassicColors.current.rowPrimary,
+    containerColor: Color = if (isExpressiveComposition) {
+        LocalClassicColors.current.windowBackground
+    } else {
+        LocalClassicColors.current.rowPrimary
+    },
     statusBarColor: Color = LocalClassicColors.current.primaryDark,
     consumeNavigationBarPadding: Boolean = true,
     appContent: @Composable (() -> Unit)? = null,

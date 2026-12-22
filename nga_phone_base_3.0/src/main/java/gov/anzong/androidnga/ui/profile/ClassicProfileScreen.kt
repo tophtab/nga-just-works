@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -77,6 +79,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
@@ -130,10 +134,15 @@ fun ClassicProfileScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
-    ClassicSystemBarsEffect(statusBarColor = colors.primary)
+    val expressive = isExpressiveComposition
+    val collapsedHeight = if (expressive) 64.dp else COLLAPSED_HEADER_HEIGHT
+    ClassicSystemBarsEffect(
+        statusBarColor = if (expressive) colors.primaryDark else colors.primary,
+        navigationBarColor = colors.windowBackground,
+    )
 
     val density = LocalDensity.current
-    val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - COLLAPSED_HEADER_HEIGHT).toPx() }
+    val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - collapsedHeight).toPx() }
     var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
 
     val nestedScrollConnection = remember(maxCollapsePx) {
@@ -249,6 +258,18 @@ private fun ClassicProfileCollapsingHeader(
     onAvatarClick: () -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
+    val collapsedHeight = if (expressive) 64.dp else COLLAPSED_HEADER_HEIGHT
+    val headerBg = if (expressive) {
+        lerp(MaterialTheme.colorScheme.primaryContainer, colors.toolbarBackground, collapseFraction)
+    } else {
+        colors.primary
+    }
+    val headerContent = if (expressive) {
+        lerp(MaterialTheme.colorScheme.onPrimaryContainer, colors.toolbarText, collapseFraction)
+    } else {
+        colors.toolbarText
+    }
     val context = LocalContext.current
     val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
     val displayTitle = profile?.userName?.takeIf(String::isNotBlank) ?: topAppBarData.title
@@ -256,8 +277,8 @@ private fun ClassicProfileCollapsingHeader(
     val collapsedTitleAlpha = ((collapseFraction - 0.5f) * 2f).coerceIn(0f, 1f)
 
     Surface(
-        color = colors.primary,
-        shadowElevation = ClassicDimens.toolbarElevation,
+        color = headerBg,
+        shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
@@ -273,20 +294,20 @@ private fun ClassicProfileCollapsingHeader(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(0.30f * (1f - collapseFraction)),
+                        .alpha((if (expressive) 0.16f else 0.30f) * (1f - collapseFraction)),
                 )
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colors.primary.copy(alpha = 0.55f + 0.45f * collapseFraction)),
+                    .background(headerBg.copy(alpha = (if (expressive) 0.72f else 0.55f) + (if (expressive) 0.28f else 0.45f) * collapseFraction)),
             )
 
             if (expandedAlpha > 0.01f) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = COLLAPSED_HEADER_HEIGHT, start = 16.dp, end = 16.dp)
+                        .padding(top = collapsedHeight, start = 16.dp, end = 16.dp)
                         .alpha(expandedAlpha),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -309,15 +330,15 @@ private fun ClassicProfileCollapsingHeader(
                     ) {
                         Text(
                             text = displayTitle,
-                            color = colors.toolbarText,
-                            style = ClassicTextStyles.toolbarTitle,
+                            color = headerContent,
+                            style = if (expressive) MaterialTheme.typography.titleLarge else ClassicTextStyles.toolbarTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (profile != null && !profile.uid.isNullOrBlank()) {
                             Text(
                                 text = "用户ID : ${profile.uid}",
-                                color = colors.toolbarText.copy(alpha = 0.9f),
+                                color = headerContent.copy(alpha = 0.85f),
                                 style = ClassicTextStyles.subtitle,
                                 maxLines = 1,
                             )
@@ -329,7 +350,7 @@ private fun ClassicProfileCollapsingHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(COLLAPSED_HEADER_HEIGHT)
+                    .height(collapsedHeight)
                     .padding(horizontal = ClassicDimens.spaceXS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -337,28 +358,27 @@ private fun ClassicProfileCollapsingHeader(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = null,
-                        tint = colors.toolbarText,
+                        tint = headerContent,
                     )
                 }
                 Text(
                     text = displayTitle,
-                    color = colors.toolbarText.copy(alpha = collapsedTitleAlpha),
-                    style = ClassicTextStyles.toolbarTitle,
+                    color = headerContent.copy(alpha = collapsedTitleAlpha),
+                    style = if (expressive) MaterialTheme.typography.titleLarge else ClassicTextStyles.toolbarTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = ClassicDimens.spaceSM),
                 )
-                ProfileToolbarActions(topAppBarData.optionMenuData.orEmpty())
+                ProfileToolbarActions(topAppBarData.optionMenuData.orEmpty(), iconTint = headerContent)
             }
         }
     }
 }
 
 @Composable
-private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
-    val colors = LocalClassicColors.current
+private fun ProfileToolbarActions(menus: List<OptionMenuData>, iconTint: Color = LocalClassicColors.current.toolbarText) {
     val alwaysShow = menus.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW && (it.icon ?: 0) != 0 }
     val overflow = menus.filterNot { it in alwaysShow }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -369,13 +389,13 @@ private fun ProfileToolbarActions(menus: List<OptionMenuData>) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = item.title,
-                tint = colors.toolbarText,
+                tint = iconTint,
             )
         }
     }
     if (overflow.isNotEmpty()) {
         Box {
-            ClassicOverflowIconButton(onClick = { menuExpanded = true })
+            ClassicOverflowIconButton(onClick = { menuExpanded = true }, tint = iconTint)
             ClassicOverflowDropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
@@ -576,6 +596,7 @@ private fun ProfileSignatureCard(
 @Composable
 private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdminForum: (String) -> Unit) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     ProfileCard {
         ProfileCardTitle(":: 管理权限 ::")
         Text(
@@ -591,17 +612,21 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
         ) {
             adminForums.forEach { forum ->
                 val fid = forum.fid.orEmpty()
+                val chipShape = if (expressive) ExpressiveShapes.pill else ClassicShapes.chip
                 Box(
                     modifier = Modifier
-                        .clip(ClassicShapes.chip)
-                        .background(colors.rowAlternate)
-                        .border(ClassicDimens.dividerThickness, colors.divider, ClassicShapes.chip)
+                        .clip(chipShape)
+                        .background(if (expressive) MaterialTheme.colorScheme.secondaryContainer else colors.rowAlternate)
+                        .then(
+                            if (expressive) Modifier
+                            else Modifier.border(ClassicDimens.dividerThickness, colors.divider, chipShape),
+                        )
                         .clickable(enabled = fid.isNotBlank()) { onOpenAdminForum(fid) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = if (expressive) 12.dp else 10.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = forum.forumName.readable("未命名板块"),
-                        color = colors.profileAction,
+                        color = if (expressive) MaterialTheme.colorScheme.onSecondaryContainer else colors.profileAction,
                         style = ClassicTextStyles.meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

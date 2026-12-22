@@ -167,7 +167,12 @@ class AppearanceStatisticsTest {
         val classicPhone = AppearanceStatisticsProfile.fromConfiguration("3.0.0", "classic", "os4", false, true, "compact")
         assertEquals(AppearanceStatisticsProfile("3.0.0", NA, "phone", NA, NA), classicPhone)
         assertTrue(classicPhone.isValidFor("classic"))
+        assertTrue(classicPhone.isValidFor("expressive"))
         assertFalse(classicPhone.isValidFor("miuix"))
+
+        val expressivePhone = AppearanceStatisticsProfile.fromConfiguration("3.0.0", "expressive", "floating", false, true, "compact")
+        assertEquals(AppearanceStatisticsProfile("3.0.0", NA, "phone", NA, NA), expressivePhone)
+        assertTrue(expressivePhone.isValidFor("expressive"))
 
         val tablet = AppearanceStatisticsProfile.fromConfiguration("3.0.0", "miuix", "floating", true, true, "fill")
         assertEquals(TABLET, tablet)

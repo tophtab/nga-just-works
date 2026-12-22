@@ -1,5 +1,6 @@
 package com.justwen.androidnga.ui.compose.classic
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Indication
@@ -33,15 +34,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.ripple
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,8 +107,8 @@ fun ClassicTabBar(
     modifier: Modifier = Modifier,
     height: Dp = ClassicDimens.tabBarHeight,
     fixedMaxCount: Int = 5,
-    containerColor: Color = LocalClassicColors.current.primary,
-    contentColor: Color = Color.White,
+    containerColor: Color = LocalClassicColors.current.toolbarBackground,
+    contentColor: Color = LocalClassicColors.current.toolbarText,
     indicatorColor: Color = LocalClassicColors.current.accent,
     fontSize: TextUnit = ClassicTextStyles.subtitle.fontSize,
     selectedFontWeight: FontWeight = FontWeight.Medium,
@@ -109,9 +119,12 @@ fun ClassicTabBar(
     repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
     if (tabs.isEmpty()) return
+    val expressive = isExpressiveComposition
     val useFixed = tabs.size <= fixedMaxCount
     val safeSelected = selectedIndex.coerceIn(0, tabs.lastIndex)
     val currentLongPress by rememberUpdatedState(onSelectedTabLongPressRepeat)
+    val effectiveHeight = if (expressive) maxOf(height, 44.dp) else height
+    val effectiveElevation = if (expressive) 0.dp else shadowElevation
     val dividerModifier = if (bottomDividerColor.alpha > 0f) {
         Modifier.drawBehind {
             val h = 1.dp.toPx()
@@ -129,24 +142,28 @@ fun ClassicTabBar(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
         contentColor = contentColor,
-        shadowElevation = shadowElevation,
+        shadowElevation = effectiveElevation,
     ) {
         if (useFixed) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(height)
-                    .then(dividerModifier),
+                    .height(effectiveHeight)
+                    .then(dividerModifier)
+                    .padding(horizontal = if (expressive) 12.dp else 0.dp),
+                horizontalArrangement = if (expressive) Arrangement.spacedBy(6.dp) else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, label ->
                     val selected = index == safeSelected
                     ClassicTabItem(
                         label = label,
                         selected = selected,
+                        expressive = expressive,
                         contentColor = contentColor,
                         indicatorColor = indicatorColor,
                         fontSize = fontSize,
-                        selectedFontWeight = selectedFontWeight,
+                        selectedFontWeight = if (expressive) FontWeight.SemiBold else selectedFontWeight,
                         onClick = { onSelectTab(index) },
                         onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
                             { currentLongPress?.invoke() }
@@ -176,20 +193,24 @@ fun ClassicTabBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(height)
+                    .height(effectiveHeight)
                     .then(dividerModifier)
                     .onSizeChanged { viewportWidth = it.width }
-                    .horizontalScroll(scrollState),
+                    .horizontalScroll(scrollState)
+                    .padding(horizontal = if (expressive) 12.dp else 0.dp),
+                horizontalArrangement = if (expressive) Arrangement.spacedBy(6.dp) else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, label ->
                     val selected = index == safeSelected
                     ClassicTabItem(
                         label = label,
                         selected = selected,
+                        expressive = expressive,
                         contentColor = contentColor,
                         indicatorColor = indicatorColor,
                         fontSize = fontSize,
-                        selectedFontWeight = selectedFontWeight,
+                        selectedFontWeight = if (expressive) FontWeight.SemiBold else selectedFontWeight,
                         onClick = { onSelectTab(index) },
                         onLongPressRepeat = if (selected && onSelectedTabLongPressRepeat != null) {
                             { currentLongPress?.invoke() }
@@ -199,7 +220,7 @@ fun ClassicTabBar(
                         repeatIntervalMs = repeatIntervalMs,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .widthIn(min = minTabWidth)
+                            .widthIn(min = if (expressive) 56.dp else minTabWidth)
                             .onGloballyPositioned { coords ->
                                 tabOffsets[index] = coords.positionInParent().x.roundToInt() to coords.size.width
                             },
@@ -271,6 +292,7 @@ fun Modifier.longPressRepeatable(
 private fun ClassicTabItem(
     label: String,
     selected: Boolean,
+    expressive: Boolean,
     contentColor: Color,
     indicatorColor: Color,
     fontSize: TextUnit,
@@ -280,6 +302,51 @@ private fun ClassicTabItem(
     repeatIntervalMs: Long,
     modifier: Modifier = Modifier,
 ) {
+    if (expressive) {
+        val scheme = MaterialTheme.colorScheme
+        val pillBg by animateColorAsState(
+            targetValue = if (selected) scheme.secondaryContainer else Color.Transparent,
+            animationSpec = ExpressiveMotion.effectsSpring(),
+            label = "expressiveTabBg",
+        )
+        val labelColor by animateColorAsState(
+            targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            animationSpec = ExpressiveMotion.effectsSpring(),
+            label = "expressiveTabText",
+        )
+        val clickModifier = Modifier.longPressRepeatable(
+            onClick = onClick,
+            onLongPressRepeat = onLongPressRepeat,
+            role = Role.Tab,
+            repeatIntervalMs = repeatIntervalMs,
+            indication = ripple(bounded = true, color = scheme.primary),
+        )
+        Box(
+            modifier = modifier.padding(vertical = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .then(clickModifier)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = labelColor,
+                    fontSize = fontSize,
+                    fontWeight = if (selected) selectedFontWeight else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        return
+    }
+
     val clickModifier = Modifier.longPressRepeatable(
         onClick = onClick,
         onLongPressRepeat = onLongPressRepeat,
@@ -338,6 +405,27 @@ fun ClassicSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    if (isExpressiveComposition) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+            thumbContent = if (checked) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                    )
+                }
+            } else {
+                null
+            },
+        )
+        return
+    }
+
     val colors = LocalClassicColors.current
     val thumbColor = when {
         !enabled -> colors.textDisabled
@@ -406,6 +494,17 @@ fun ClassicSeekBar(
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
+    if (isExpressiveComposition) {
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = modifier.fillMaxWidth(),
+        )
+        return
+    }
+
     val colors = LocalClassicColors.current
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-4f)
     val clampedFraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
@@ -493,6 +592,7 @@ fun ClassicPullRefreshBox(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     val state = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -506,8 +606,12 @@ fun ClassicPullRefreshBox(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = indicatorTopPadding),
-                containerColor = if (colors.isDark) Color(0xFF424242) else Color.White,
-                color = colors.accent,
+                containerColor = when {
+                    expressive -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    colors.isDark -> Color(0xFF424242)
+                    else -> Color.White
+                },
+                color = if (expressive) MaterialTheme.colorScheme.primary else colors.accent,
             )
         },
         content = content,
@@ -520,6 +624,7 @@ fun ClassicLoadingView(
     tipText: String? = null,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -527,16 +632,26 @@ fun ClassicLoadingView(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(ClassicDimens.touchTargetSize),
-            color = colors.accent,
-            strokeWidth = ClassicDimens.spaceXS,
-        )
+        if (expressive) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(ClassicDimens.touchTargetSize),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                strokeWidth = 4.dp,
+                strokeCap = StrokeCap.Round,
+            )
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(ClassicDimens.touchTargetSize),
+                color = colors.accent,
+                strokeWidth = ClassicDimens.spaceXS,
+            )
+        }
         if (!tipText.isNullOrBlank()) {
             Text(
                 text = tipText,
                 color = colors.textPrimary,
-                style = ClassicTextStyles.itemTitle,
+                style = if (expressive) MaterialTheme.typography.bodyLarge else ClassicTextStyles.itemTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = ClassicDimens.spaceLG),
             )
@@ -550,6 +665,7 @@ fun ClassicEmptyView(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -559,7 +675,7 @@ fun ClassicEmptyView(
         Text(
             text = text,
             color = colors.textSecondary,
-            style = ClassicTextStyles.body,
+            style = if (expressive) MaterialTheme.typography.bodyLarge else ClassicTextStyles.body,
         )
     }
 }
@@ -572,6 +688,7 @@ fun ClassicErrorView(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -579,17 +696,34 @@ fun ClassicErrorView(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = text, color = colors.textPrimary, style = ClassicTextStyles.body)
+        Text(
+            text = text,
+            color = colors.textPrimary,
+            style = if (expressive) MaterialTheme.typography.bodyLarge else ClassicTextStyles.body,
+            textAlign = TextAlign.Center,
+        )
         Box(
             modifier = Modifier
-                .padding(top = ClassicDimens.spaceSM)
+                .padding(top = if (expressive) 16.dp else ClassicDimens.spaceSM)
+                .then(
+                    if (expressive) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    } else {
+                        Modifier
+                    },
+                )
                 .clickable(role = Role.Button, onClick = onRetry)
-                .padding(horizontal = ClassicDimens.spaceLG, vertical = 10.dp),
+                .padding(
+                    horizontal = if (expressive) 24.dp else ClassicDimens.spaceLG,
+                    vertical = if (expressive) 12.dp else 10.dp,
+                ),
         ) {
             Text(
                 text = retryText,
-                color = colors.accent,
-                style = ClassicTextStyles.button,
+                color = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else colors.accent,
+                style = if (expressive) MaterialTheme.typography.labelLarge else ClassicTextStyles.button,
             )
         }
     }

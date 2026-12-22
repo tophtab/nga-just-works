@@ -2,6 +2,7 @@ package sp.phone.ui.fragment
 
 import android.content.DialogInterface
 import android.content.Intent
+import android.os.Build
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
@@ -151,6 +152,29 @@ class SettingsFragment : BasePreferenceFragment(),
                             ),
                         )
                     } else {
+                        val expressiveStyle = themeManager.isExpressiveStyle()
+                        val supportsDynamicColor = expressiveStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        val dynamicColorEnabled = PreferenceUtils.getData(
+                            PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR,
+                            true,
+                        )
+                        if (supportsDynamicColor) {
+                            add(
+                                prefSwitch(
+                                    key = PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR,
+                                    title = getString(R.string.setting_title_expressive_dynamic_color),
+                                    default = true,
+                                    summary = getString(R.string.setting_summary_expressive_dynamic_color),
+                                ) {
+                                    SettingsActivity.sRecreated = true
+                                    scheduleTabletSplitApply()
+                                    ThreadUtils.postOnMainThreadDelay(
+                                        { activity?.takeIf { !NgaUiStyle.appearanceExitInProgress }?.recreate() },
+                                        200,
+                                    )
+                                },
+                            )
+                        }
                         add(
                             prefChoiceRes(
                                 PreferenceKey.MATERIAL_THEME,
@@ -158,7 +182,11 @@ class SettingsFragment : BasePreferenceFragment(),
                                 R.array.material_theme,
                                 R.array.material_theme_value,
                                 "2",
-                                enabled = !themeManager.isNightMode(),
+                                enabled = if (expressiveStyle) {
+                                    !(supportsDynamicColor && dynamicColorEnabled)
+                                } else {
+                                    !themeManager.isNightMode()
+                                },
                             ) { value ->
                                 if (value == PreferenceUtils.getData(PreferenceKey.MATERIAL_THEME, "2")) return@prefChoiceRes
                                 PreferenceUtils.putData(PreferenceKey.MATERIAL_THEME, value)
