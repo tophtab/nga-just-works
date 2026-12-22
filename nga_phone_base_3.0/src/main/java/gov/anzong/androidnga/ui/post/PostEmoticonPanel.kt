@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -56,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -291,8 +291,8 @@ private fun ReorderableEmoticonGrid(
             }
         }
 
-        val cellHeight = if (isMiuix) 64.dp else (maxHeight / 3f).coerceAtLeast(64.dp)
-        val cellPadding = if (isMiuix) 6.dp else with(density) { 32.toDp() }
+        val cellHeight = resolveEmoticonCellHeight(maxHeight)
+        val cellPadding = with(density) { 32.toDp() }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
@@ -361,7 +361,7 @@ private fun ReorderableEmoticonGrid(
                         },
                     )
                 },
-            contentPadding = PaddingValues(if (isMiuix) 8.dp else 0.dp),
+            contentPadding = PaddingValues(0.dp),
         ) {
             itemsIndexed(
                 items = entries,
@@ -393,7 +393,8 @@ private fun ReorderableEmoticonGrid(
                 Box(modifier = cellModifier, contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
-                            .then(if (isMiuix) Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)) else Modifier.fillMaxSize())
+                            .fillMaxSize()
+                            .then(if (isMiuix) Modifier.clip(RoundedCornerShape(8.dp)) else Modifier)
                             .background(cellBg)
                             .padding(if (cellBg != Color.Transparent) 2.dp else 0.dp),
                         contentAlignment = Alignment.Center,
@@ -415,6 +416,9 @@ private fun ReorderableEmoticonGrid(
         }
     }
 }
+
+internal fun resolveEmoticonCellHeight(viewportHeight: Dp): Dp =
+    (viewportHeight / 3f).coerceAtLeast(64.dp)
 
 private fun persistEmoticonOrder(groupIndex: Int, entries: List<EmoticonEntry>) {
     runCatching {

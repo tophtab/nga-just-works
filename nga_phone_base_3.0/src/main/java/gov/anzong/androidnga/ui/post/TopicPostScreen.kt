@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -212,6 +214,7 @@ fun TopicPostScreen(
     }
 }
 
+private val MIN_MEASURED_KEYBOARD_HEIGHT = 150.dp
 private var cachedKeyboardHeightDp: Dp = 260.dp
 
 private class EditorBottomMetrics(
@@ -220,23 +223,30 @@ private class EditorBottomMetrics(
     val holdForIme: () -> Unit,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun rememberEditorBottomMetrics(
     activePanel: PostEditorPanel,
     availableHeight: Dp,
-    capFormatAt320: Boolean,
 ): EditorBottomMetrics {
     val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val liveImeExtraDp = with(density) { (imeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
+    val liveImeBottomPx = WindowInsets.ime.getBottom(density)
+    val targetImeBottomPx = WindowInsets.imeAnimationTarget.getBottom(density)
+    val liveImeExtraDp = with(density) { (liveImeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
+    val targetImeExtraDp = with(density) { (targetImeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
     var lastKeyboardHeight by remember { mutableStateOf(cachedKeyboardHeightDp) }
-    if (liveImeExtraDp >= 180.dp) {
-        lastKeyboardHeight = liveImeExtraDp
-        cachedKeyboardHeightDp = liveImeExtraDp
+    val recordedKeyboardHeight = resolveRecordedKeyboardHeight(
+        currentKeyboardHeight = lastKeyboardHeight,
+        targetImeExtra = targetImeExtraDp,
+        activePanel = activePanel,
+    )
+    if (recordedKeyboardHeight != lastKeyboardHeight) {
+        lastKeyboardHeight = recordedKeyboardHeight
+        cachedKeyboardHeightDp = recordedKeyboardHeight
     }
     var holdingHeight by remember { mutableStateOf(0.dp) }
-    if (liveImeExtraDp > 0.dp && holdingHeight > 0.dp) {
+    if (shouldReleaseImeHold(holdingHeight, liveImeExtraDp, targetImeExtraDp)) {
         holdingHeight = 0.dp
     }
     LaunchedEffect(holdingHeight) {
@@ -245,12 +255,7 @@ private fun rememberEditorBottomMetrics(
             holdingHeight = 0.dp
         }
     }
-    val rawPanelHeight = resolvePanelHeight(availableHeight, lastKeyboardHeight)
-    val targetPanelHeight = if (capFormatAt320 && activePanel == PostEditorPanel.Format) {
-        rawPanelHeight.coerceAtMost(320.dp)
-    } else {
-        rawPanelHeight
-    }
+    val targetPanelHeight = resolvePanelHeight(availableHeight, lastKeyboardHeight)
     return EditorBottomMetrics(
         panelHeight = maxOf(targetPanelHeight, liveImeExtraDp),
         spacerHeight = maxOf(liveImeExtraDp, holdingHeight),
@@ -262,7 +267,26 @@ private fun rememberEditorBottomMetrics(
     )
 }
 
-private fun resolvePanelHeight(availableHeight: Dp, keyboardHeight: Dp): Dp {
+internal fun resolveRecordedKeyboardHeight(
+    currentKeyboardHeight: Dp,
+    targetImeExtra: Dp,
+    activePanel: PostEditorPanel,
+): Dp = if (activePanel == PostEditorPanel.None && targetImeExtra >= MIN_MEASURED_KEYBOARD_HEIGHT) {
+    targetImeExtra
+} else {
+    currentKeyboardHeight
+}
+
+internal fun shouldReleaseImeHold(
+    holdingHeight: Dp,
+    liveImeExtra: Dp,
+    targetImeExtra: Dp,
+): Boolean = holdingHeight > 0.dp && (
+    liveImeExtra >= holdingHeight ||
+        (targetImeExtra > 0.dp && liveImeExtra >= targetImeExtra)
+    )
+
+internal fun resolvePanelHeight(availableHeight: Dp, keyboardHeight: Dp): Dp {
     val maxPanelHeight = (availableHeight - 160.dp).coerceAtLeast(180.dp)
     return keyboardHeight.coerceIn(180.dp, maxPanelHeight)
 }
@@ -520,7 +544,6 @@ private fun MiuixTopicPostScreen(
             val bottomMetrics = rememberEditorBottomMetrics(
                 activePanel = state.activePanel,
                 availableHeight = maxHeight,
-                capFormatAt320 = true,
             )
             val closePanelForIme: () -> Unit = {
                 bottomMetrics.holdForIme()
@@ -1010,7 +1033,6 @@ private fun ClassicTopicPostScreen(
             val bottomMetrics = rememberEditorBottomMetrics(
                 activePanel = state.activePanel,
                 availableHeight = maxHeight,
-                capFormatAt320 = false,
             )
             val closePanelForIme: () -> Unit = {
                 bottomMetrics.holdForIme()

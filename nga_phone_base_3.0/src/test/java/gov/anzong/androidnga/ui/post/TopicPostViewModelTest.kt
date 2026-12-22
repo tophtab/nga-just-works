@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -469,6 +470,31 @@ class TopicPostViewModelTest {
                 resolveInitialFocusTarget(action, showTitle),
             )
         }
+    }
+
+    @Test
+    fun bottomPanelHeightTracksKeyboardAndIgnoresClosingOrPanelFrames() {
+        assertEquals(336.dp, resolveRecordedKeyboardHeight(260.dp, 336.dp, PostEditorPanel.None))
+        assertEquals(336.dp, resolveRecordedKeyboardHeight(336.dp, 0.dp, PostEditorPanel.None))
+        assertEquals(336.dp, resolveRecordedKeyboardHeight(336.dp, 120.dp, PostEditorPanel.None))
+        assertEquals(336.dp, resolveRecordedKeyboardHeight(336.dp, 280.dp, PostEditorPanel.Emoticon))
+
+        listOf(
+            Triple(800.dp, 336.dp, 336.dp),
+            Triple(800.dp, 360.dp, 360.dp),
+            Triple(360.dp, 336.dp, 200.dp),
+            Triple(300.dp, 336.dp, 180.dp),
+        ).forEach { (available, keyboard, expected) ->
+            assertEquals(expected, resolvePanelHeight(available, keyboard))
+        }
+
+        assertFalse(shouldReleaseImeHold(336.dp, liveImeExtra = 40.dp, targetImeExtra = 336.dp))
+        assertTrue(shouldReleaseImeHold(336.dp, liveImeExtra = 336.dp, targetImeExtra = 336.dp))
+        assertTrue(shouldReleaseImeHold(336.dp, liveImeExtra = 290.dp, targetImeExtra = 290.dp))
+        assertFalse(shouldReleaseImeHold(0.dp, liveImeExtra = 336.dp, targetImeExtra = 336.dp))
+
+        assertEquals(100.dp, resolveEmoticonCellHeight(300.dp))
+        assertEquals(64.dp, resolveEmoticonCellHeight(150.dp))
     }
 
     private class FakeTopicPostRepository(
