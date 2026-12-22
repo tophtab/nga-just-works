@@ -171,9 +171,11 @@ internal fun rememberTopicFabScrollConnection(
     return remember(listState) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (consumed.y != 0f) {
-                    currentOnScroll?.invoke(-consumed.y, source == NestedScrollSource.UserInput, !listState.canScrollBackward)
-                }
+                currentOnScroll?.invoke(
+                    -consumed.y,
+                    source == NestedScrollSource.UserInput && consumed.y != 0f,
+                    !listState.canScrollBackward,
+                )
                 return Offset.Zero
             }
         }
