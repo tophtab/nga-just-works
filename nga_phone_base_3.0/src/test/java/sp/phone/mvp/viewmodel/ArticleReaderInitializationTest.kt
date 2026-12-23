@@ -1,10 +1,6 @@
 package sp.phone.mvp.viewmodel
 
-import androidx.arch.core.executor.ArchTaskExecutor
-import androidx.arch.core.executor.TaskExecutor
-import org.junit.After
 import org.junit.Assert.*
-import org.junit.Before
 import org.junit.Test
 import sp.phone.mvp.model.thread.ArticleAnchor
 import sp.phone.mvp.model.thread.ArticleNavigation
@@ -12,15 +8,6 @@ import sp.phone.mvp.model.thread.ArticleQuery
 import sp.phone.param.ArticleListParam
 
 class ArticleReaderInitializationTest {
-    @Before fun mainThread() {
-        ArchTaskExecutor.getInstance().setDelegate(object : TaskExecutor() {
-            override fun executeOnDiskIO(runnable: Runnable) = runnable.run()
-            override fun postToMainThread(runnable: Runnable) = runnable.run()
-            override fun isMainThread() = true
-        })
-    }
-    @After fun resetExecutor() { ArchTaskExecutor.getInstance().setDelegate(null) }
-
     private fun launch() = ArticleListParam().apply {
         tid = 100001; page = 9
     }
@@ -75,7 +62,7 @@ class ArticleReaderInitializationTest {
         assertEquals(param.page, reader.state().currentPage)
         assertNull(reader.state().paging)
         assertFalse(reader.accepts(stalePage))
-        assertTrue(vm.prefetchPages.value!!.isEmpty())
+        assertTrue(vm.prefetchPages.value.isEmpty())
         assertNull(vm.refreshPage.value)
         assertNull(vm.cachePage.value)
         assertFalse(vm.refreshAfterReply(param.tid + 1))

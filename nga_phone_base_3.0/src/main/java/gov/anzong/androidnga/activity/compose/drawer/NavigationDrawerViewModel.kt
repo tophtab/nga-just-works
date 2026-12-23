@@ -7,9 +7,8 @@ import androidx.core.app.ActivityCompat.startActivityForResult
 import androidx.core.content.ContextCompat.startActivity
 import androidx.fragment.app.Fragment
 
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.AppRouter
 import com.justwent.androidnga.bu.UserManager
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 
@@ -17,8 +16,6 @@ import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.TopicCacheActivity
 
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.PreferenceUtils
-import gov.anzong.androidnga.common.PreferenceKey
 import sp.phone.common.User
 import sp.phone.param.ParamKey
 
@@ -44,18 +41,6 @@ class NavigationDrawerViewModel : ViewModel() {
         }
     }
 
-    val replyCount: MutableLiveData<Int> = MutableLiveData()
-
-    init {
-        replyCount.value = PreferenceUtils.getData(PreferenceKey.KEY_REPLY_COUNT, 0)
-        PreferenceUtils.getDefaultPreferences()
-            .registerOnSharedPreferenceChangeListener { sharedPreferences, key ->
-                if (key == PreferenceKey.KEY_REPLY_COUNT) {
-                    replyCount.postValue(sharedPreferences.getInt(key, 0))
-                }
-            }
-    }
-
     fun startLoginPage(activity: Activity) {
         ARouterUtils.build(ARouterConstants.ACTIVITY_LOGIN)
             .navigation(
@@ -79,7 +64,7 @@ class NavigationDrawerViewModel : ViewModel() {
     }
 
     fun startSearchActivity(activity: Activity) {
-        ARouter.getInstance()
+        AppRouter
             .build(ARouterConstants.ACTIVITY_SEARCH)
             .navigation(activity)
     }

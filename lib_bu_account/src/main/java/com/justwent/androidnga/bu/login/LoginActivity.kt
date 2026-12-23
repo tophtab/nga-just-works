@@ -41,8 +41,6 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.alibaba.android.arouter.facade.annotation.Route
-import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
@@ -58,7 +56,6 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.window.WindowDialog
 import gov.anzong.androidnga.base.util.ToastUtils
 
-@Route(path = ARouterConstants.ACTIVITY_LOGIN)
 class LoginActivity : BaseComposeActivity() {
 
     private val viewModel: LoginViewModel by lazy {

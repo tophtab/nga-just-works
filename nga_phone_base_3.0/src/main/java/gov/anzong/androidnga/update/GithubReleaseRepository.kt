@@ -9,7 +9,13 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Anonymous, pinned latest-release request with bounded resources and no redirects/retries. */
-class GithubReleaseRepository internal constructor(private val calls: Call.Factory = newClient()) : GithubReleaseLoader {
+class GithubReleaseRepository private constructor(
+    private val callsProvider: () -> Call.Factory,
+) : GithubReleaseLoader {
+    internal constructor() : this({ defaultClient })
+    internal constructor(calls: Call.Factory) : this({ calls })
+
+    private val calls: Call.Factory by lazy(LazyThreadSafetyMode.NONE) { callsProvider() }
     override fun load(callback: (GithubRelease?) -> Unit): GithubUpdateRequest {
         val delivered = AtomicBoolean(false)
         fun deliver(release: GithubRelease?) {
@@ -53,6 +59,8 @@ class GithubReleaseRepository internal constructor(private val calls: Call.Facto
     }
 
     companion object {
+        private val defaultClient: OkHttpClient by lazy { newClient() }
+
         internal fun newClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)

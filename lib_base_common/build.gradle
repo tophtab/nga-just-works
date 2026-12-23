@@ -43,20 +43,9 @@ dependencies {
     implementation "com.google.android.material:material:$androidx_material_version"
     implementation "androidx.appcompat:appcompat:$appcompat_version"
 
-    api 'com.github.tbruyelle:rxpermissions:0.10.2'
-    api "io.reactivex.rxjava2:rxjava:$rxjava_version"
-    implementation 'me.imid.swipebacklayout.lib:library:1.1.0'
-    implementation 'net.steamcrafted:load-toast:1.0.12'
     implementation 'com.github.GrenderG:Toasty:1.4.1'
-    api('com.zhouyou:signseekbar:1.0.6') {
-        exclude group: 'com.android.support'
-    }
-    api('com.nshmura:recyclertablayout:1.5.0') {
-        exclude group: 'com.android.support'
-    }
 
     api(libs.fastjson2)
-    api "io.reactivex.rxjava2:rxandroid:$project.rxAndroid"
 
     implementation 'commons-io:commons-io:2.11.0'
 
@@ -64,10 +53,9 @@ dependencies {
 
     // kotlin
     implementation "androidx.core:core-ktx:$core_ktx_version"
+    api libs.kotlinx.coroutines.core
+    api libs.kotlinx.coroutines.android
 
     //retrofit
     implementation 'com.squareup.retrofit2:retrofit:2.3.0'
-
-    //noinspection KtxExtensionAvailable
-    implementation "androidx.preference:preference:$preference_version"
 }

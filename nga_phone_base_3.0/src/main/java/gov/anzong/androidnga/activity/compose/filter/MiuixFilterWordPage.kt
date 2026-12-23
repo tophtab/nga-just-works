@@ -26,8 +26,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +48,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 import kotlinx.coroutines.launch
 import sp.phone.common.User
 import gov.anzong.androidnga.R
@@ -90,7 +92,8 @@ internal fun MiuixFilterWordPage(page: MiuixPageContent, viewModel: FilterWordVi
             tabs = states.map { it.title.removeSuffix("屏蔽") },
             selectedTabIndex = pagerState.currentPage,
             onTabSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            height = MiuixTabTrackHeight,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
         )
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { index ->
             FilterTab(
@@ -123,8 +126,8 @@ private fun FilterTab(
     state: FilterState<*>,
     onDelete: (String, () -> Unit) -> Unit,
 ) {
-    val data by state.filterData.observeAsState()
-    val items = data.orEmpty().filterNotNull()
+    val data by state.filterData.collectAsState()
+    val items = data.filterNotNull()
     if (items.isEmpty()) {
         MiuixMessage(text = state.tips ?: "暂无内容")
         return
@@ -171,7 +174,7 @@ private fun FilterTab(
 
 private fun filterLabel(item: Any): String = when (item) {
     is User -> item.userId + "/" + item.nickName
-    is FilterKeyword -> item.keyword
+    is FilterKeyword -> item.keyword.orEmpty()
     else -> item.toString()
 }
 

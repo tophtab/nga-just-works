@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.library'
-    alias(libs.plugins.android.legacy.kapt)
 }
 
 android {
@@ -13,12 +12,6 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"
-
-        kapt {
-            arguments {
-                arg("AROUTER_MODULE_NAME", project.getName())
-            }
-        }
     }
 
     buildTypes {
@@ -39,13 +32,10 @@ kotlin {
 }
 
 dependencies {
-    implementation "androidx.appcompat:appcompat:$appcompat_version"
+    api "androidx.appcompat:appcompat:$appcompat_version"
     implementation "com.google.android.material:material:$androidx_material_version"
-    implementation 'androidx.preference:preference-ktx:1.2.1'
     implementation project(':lib_base_service_api')
     // Miuix chrome for template-hosted pages in the Miuix appearance.
     implementation project(':lib_base_ui_compose')
-    implementation "com.alibaba:arouter-api:$arouter_version"
-    kapt "com.alibaba:arouter-compiler:$arouter_version"
 
 }

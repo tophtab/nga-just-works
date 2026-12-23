@@ -1,0 +1,758 @@
+package gov.anzong.androidnga.ui.reader
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicEmptyView
+import com.justwen.androidnga.ui.compose.classic.ClassicFab
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
+import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
+import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBarState
+import gov.anzong.androidnga.base.util.ToastUtils
+import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
+import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
+import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
+import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
+import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
+import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
+import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
+import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
+import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
+import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.MiuixPullToRefresh
+import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
+import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
+import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
+import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
+import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.miuix.MiuixReaderPageTabs
+import gov.anzong.androidnga.ui.miuix.ReaderPaginationSelection
+import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
+import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
+import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import sp.phone.common.PhoneConfiguration
+import sp.phone.mvp.model.thread.ArticleRowPresentation
+import sp.phone.view.rememberLoadingTip
+import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults as MiuixFabDefaults
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Edit
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val FAB_LONG_PRESS_REPEAT_MS = 5_000L
+
+private val LocalArticleHostActivity = staticCompositionLocalOf<Activity?> { null }
+
+private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivityOrNull()
+    else -> null
+}
+
+fun articleReaderComposeView(
+    context: Context,
+    activity: Activity,
+    stateFlow: StateFlow<ArticleReaderUiState>,
+    currentUserIdProvider: () -> String?,
+    callbacks: ArticleReaderCallbacks,
+): ComposeView = ComposeView(context).apply {
+    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+    setContent {
+        val uiState by stateFlow.collectAsState()
+        CompositionLocalProvider(LocalArticleHostActivity provides activity) {
+            ArticleReaderScreen(uiState, uiState.isDark, currentUserIdProvider(), callbacks)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArticleReaderScreen(
+    uiState: ArticleReaderUiState,
+    isDark: Boolean,
+    currentUserId: String?,
+    callbacks: ArticleReaderCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val activity = LocalArticleHostActivity.current ?: LocalContext.current.findActivityOrNull()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val pageNumbers = uiState.resolvedPageNumbers
+    val pageCount = pageNumbers.size.coerceAtLeast(1)
+    val selectedIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
+    var scrollToTopTrigger by remember { mutableIntStateOf(0) }
+    var fabVisible by remember { mutableStateOf(true) }
+    var hideFabOnScroll by remember { mutableStateOf(PhoneConfiguration.getInstance().isHidePostReplyOnScroll()) }
+    var useSolidBg by remember { mutableStateOf(PhoneConfiguration.getInstance().useSolidColorBackground()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val config = PhoneConfiguration.getInstance()
+                val hide = config.isHidePostReplyOnScroll()
+                hideFabOnScroll = hide
+                if (!hide) fabVisible = true
+                useSolidBg = config.useSolidColorBackground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val fabScrollConnection = remember(hideFabOnScroll) {
+        createFabVisibilityScrollConnection(hideFabOnScroll) { fabVisible = it }
+    }
+    LaunchedEffect(uiState.currentPage) { fabVisible = true }
+
+    if (uiState.isMiuixStyle) {
+        NgaMiuixTheme {
+            val menu = rememberHostOptionsMenu(activity)
+            val tokens = rememberMiuixPostBodyTokens(
+                fontSizeSp = uiState.fontSizeSp,
+                isDark = isDark,
+                emoticonSizeDp = uiState.emoticonSizePx,
+                avatarSizePx = uiState.avatarSizePx,
+            )
+            val pageLabels = remember(pageNumbers) { pageNumbers.map(Int::toString) }
+            var pagination by remember { mutableStateOf(ReaderPaginationSelection()) }
+            LaunchedEffect(pageLabels) { pagination = pagination.withPages(pageLabels) }
+            LaunchedEffect(selectedIndex) { pagination = pagination.syncSelected(selectedIndex) }
+
+            MiuixPage(
+                title = uiState.title, modifier = modifier, largeTitle = false,
+                navIcon = MiuixNavIcon.Back, onNavigationClick = callbacks.onBack,
+                actions = { MiuixHostMenuActions(activity, menu) },
+                onTitleClick = callbacks.onTitleClick, captureContentForBlur = false,
+                topBarExtra = {
+                    if (!uiState.isSingleReplyMode && pageCount > 1) {
+                        MiuixReaderPageTabs(
+                            selection = pagination,
+                            onTabSelected = { index ->
+                                if (index in 0 until pageCount) {
+                                    if (index == selectedIndex) scrollToTopTrigger++
+                                    else { pagination = pagination.selectFromUser(index); callbacks.onPageSelected(pageNumbers[index]) }
+                                }
+                            },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
+                        )
+                    }
+                },
+                floatingActionButton = {
+                    if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
+                        MiuixSlidingFabVisibility(fabVisible) {
+                            MiuixReaderReplyFab(callbacks.onReplyTopic) { callbacks.onRefreshPage(uiState.currentPage) }
+                        }
+                    }
+                },
+            ) { page ->
+                ArticleReaderPagerContent(
+                    uiState = uiState,
+                    tokens = tokens,
+                    currentUserId = currentUserId,
+                    scrollToTopTrigger = scrollToTopTrigger,
+                    callbacks = callbacks,
+                    miuixPage = page,
+                    useSolidBg = useSolidBg,
+                    classicTopInset = 0.dp,
+                    pageListStates = null,
+                    modifier = Modifier.fillMaxSize().nestedScroll(fabScrollConnection),
+                )
+            }
+        }
+    } else {
+        ClassicTheme(darkTheme = isDark) {
+            val colors = LocalClassicColors.current
+            val expressive = isExpressiveComposition
+            val canvasColor = if (expressive) colors.windowBackground else colors.rowPrimary
+            ClassicSystemBarsEffect(
+                statusBarColor = colors.primaryDark,
+                navigationBarColor = canvasColor,
+                darkTheme = isDark,
+            )
+            val tokens = rememberClassicPostBodyTokens(
+                fontSizeSp = uiState.fontSizeSp,
+                isDark = isDark,
+                emoticonSizeDp = uiState.emoticonSizePx,
+                avatarSizePx = uiState.avatarSizePx,
+            )
+            val topBarHeightPx = with(LocalDensity.current) { ClassicDimens.toolbarHeight.toPx() }
+            val allowCollapse = !uiState.isSingleReplyMode
+            val classicTopInset = ClassicDimens.toolbarHeight +
+                if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
+            val pageListStates = remember { mutableMapOf<Int, LazyListState>() }
+            val currentPageState by rememberUpdatedState(uiState.currentPage)
+            val topBarState = rememberClassicCollapsibleTopBarState(
+                maxCollapsePx = topBarHeightPx,
+                enabled = allowCollapse,
+                canSnapCollapsed = {
+                    val activeList = pageListStates[currentPageState]
+                    activeList == null ||
+                        activeList.firstVisibleItemIndex > 0 ||
+                        activeList.firstVisibleItemScrollOffset >= topBarHeightPx
+                },
+                enterAlways = expressive,
+                onScrollDelta = { consumedY, source ->
+                    if (hideFabOnScroll && source == NestedScrollSource.UserInput) {
+                        if (consumedY < -6f) fabVisible = false else if (consumedY > 6f) fabVisible = true
+                    }
+                },
+            )
+            LaunchedEffect(uiState.currentPage, allowCollapse) { topBarState.reset() }
+            val pageTabTitles = remember(pageNumbers) { pageNumbers.map(Int::toString) }
+            val pageCount = pageNumbers.size.coerceAtLeast(1)
+            val pagerState = rememberPagerState(selectedIndex.coerceIn(0, pageCount - 1)) { pageCount }
+
+            Scaffold(
+                modifier = modifier,
+                containerColor = canvasColor,
+                contentWindowInsets = WindowInsets(0),
+                floatingActionButton = {
+                    if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
+                        AnimatedVisibility(
+                            visible = fabVisible,
+                            enter = fadeIn() + scaleIn(),
+                            exit = fadeOut() + scaleOut(),
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                        ) {
+                            ClassicFab(
+                                onClick = callbacks.onReplyTopic,
+                                onLongPressRepeat = { callbacks.onRefreshPage(uiState.currentPage) },
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.btn_ic_create),
+                                    contentDescription = "回复",
+                                    tint = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .windowInsetsPadding(WindowInsets.navigationBars),
+                ) {
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.primaryDark)
+                            .statusBarsPadding(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clipToBounds(),
+                    ) {
+                        ArticleReaderPagerContent(
+                            uiState = uiState,
+                            tokens = tokens,
+                            currentUserId = currentUserId,
+                            scrollToTopTrigger = scrollToTopTrigger,
+                            callbacks = callbacks,
+                            miuixPage = null,
+                            useSolidBg = useSolidBg,
+                            classicTopInset = classicTopInset,
+                            pageListStates = pageListStates,
+                            externalPagerState = pagerState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(topBarState.nestedScrollConnection),
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset { IntOffset(0, topBarState.offsetPx.roundToInt()) },
+                            color = colors.toolbarBackground,
+                            shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
+                                if (!uiState.isSingleReplyMode) {
+                                    ClassicTabBar(
+                                        tabs = pageTabTitles,
+                                        selectedIndex = selectedIndex,
+                                        onSelectTab = { index ->
+                                            val pageNum = pageNumbers.getOrElse(index) { index + 1 }
+                                            if (index == selectedIndex) {
+                                                topBarState.animateExpand()
+                                                scrollToTopTrigger++
+                                            } else {
+                                                callbacks.onPageSelected(pageNum)
+                                            }
+                                        },
+                                        onSelectedTabLongPressRepeat = {
+                                            callbacks.onRefreshPage(uiState.currentPage)
+                                        },
+                                        shadowElevation = 0.dp,
+                                        pagerPositionProvider = {
+                                            pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                        },
+                                        compactPagination = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArticleReaderPagerContent(
+    uiState: ArticleReaderUiState,
+    tokens: PostBodyTokens,
+    currentUserId: String?,
+    scrollToTopTrigger: Int,
+    callbacks: ArticleReaderCallbacks,
+    miuixPage: MiuixPageContent?,
+    useSolidBg: Boolean,
+    classicTopInset: Dp,
+    pageListStates: MutableMap<Int, LazyListState>?,
+    externalPagerState: PagerState? = null,
+    modifier: Modifier = Modifier,
+) {
+    val pageNumbers = uiState.resolvedPageNumbers
+    val pageCount = pageNumbers.size.coerceAtLeast(1)
+    val pagerState = externalPagerState
+        ?: rememberPagerState(pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)) { pageCount }
+
+    LaunchedEffect(uiState.currentPage, pageNumbers) {
+        val targetIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
+        if (pagerState.currentPage != targetIndex) {
+            if (abs(pagerState.currentPage - targetIndex) <= 2) pagerState.animateScrollToPage(targetIndex)
+            else pagerState.scrollToPage(targetIndex)
+        }
+    }
+
+    val currentUiPage by rememberUpdatedState(uiState.currentPage)
+    val currentPageNumbers by rememberUpdatedState(pageNumbers)
+    val currentOnPageSelected by rememberUpdatedState(callbacks.onPageSelected)
+    LaunchedEffect(pagerState) {
+        var previousSettled = pagerState.settledPage
+        snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { settled ->
+            if (settled != previousSettled) {
+                previousSettled = settled
+                val pageNumber = currentPageNumbers.getOrNull(settled) ?: return@collect
+                if (pageNumber != currentUiPage) currentOnPageSelected(pageNumber)
+            }
+        }
+    }
+
+    val isSinglePidMode = uiState.requestParam.pid != 0
+    HorizontalPager(pagerState, modifier = modifier, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
+        val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
+        ArticleReaderPageBody(
+            pageNumber = pageNum,
+            isActivePage = pageNum == uiState.currentPage,
+            pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
+            pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
+            showImages = uiState.showImages,
+            showAvatars = uiState.showAvatars,
+            showSignatures = uiState.showSignatures,
+            isCacheMode = uiState.isCacheMode,
+            isSingleReplyMode = uiState.isSingleReplyMode,
+            isSinglePidMode = isSinglePidMode,
+            highlightPid = uiState.highlightPid,
+            tokens = tokens,
+            currentUserId = currentUserId,
+            scrollToTopTrigger = scrollToTopTrigger,
+            callbacks = callbacks,
+            miuixPage = miuixPage,
+            useSolidBg = useSolidBg,
+            classicTopInset = classicTopInset,
+            pageListStates = pageListStates,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ArticleReaderPageBody(
+    pageNumber: Int,
+    isActivePage: Boolean,
+    pageState: ArticlePageState,
+    pendingAnchor: ArticleScrollAnchor?,
+    showImages: Boolean,
+    showAvatars: Boolean,
+    showSignatures: Boolean,
+    isCacheMode: Boolean,
+    isSingleReplyMode: Boolean,
+    isSinglePidMode: Boolean,
+    highlightPid: Int,
+    tokens: PostBodyTokens,
+    currentUserId: String?,
+    scrollToTopTrigger: Int,
+    callbacks: ArticleReaderCallbacks,
+    miuixPage: MiuixPageContent?,
+    useSolidBg: Boolean,
+    classicTopInset: Dp,
+    pageListStates: MutableMap<Int, LazyListState>?,
+) {
+    val cacheWindow = remember { LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp) }
+    val listState = rememberLazyListState(cacheWindow = cacheWindow)
+    DisposableEffect(pageListStates, pageNumber, listState) {
+        pageListStates?.put(pageNumber, listState)
+        onDispose { pageListStates?.remove(pageNumber, listState) }
+    }
+    val isActiveState by rememberUpdatedState(isActivePage)
+    LaunchedEffect(scrollToTopTrigger) { if (scrollToTopTrigger > 0 && isActiveState) listState.animateScrollToItem(0) }
+
+    LaunchedEffect(pendingAnchor, pageState) {
+        val anchor = pendingAnchor ?: return@LaunchedEffect
+        if (anchor.page != pageNumber || pageState !is ArticlePageState.Content) return@LaunchedEffect
+        val targetIndex = when {
+            anchor.pid > 0 -> pageState.floors.indexOfFirst { it.pid == anchor.pid }
+            anchor.floor != null -> pageState.floors.indexOfFirst {
+                ArticleRowPresentation.hasFloor(it.row) && it.lou == anchor.floor
+            }
+            else -> -1
+        }
+        if (targetIndex >= 0) {
+            listState.animateScrollToItem(targetIndex)
+        } else {
+            ToastUtils.info("未找到目标回复或楼层，阅读位置未能保留")
+        }
+        callbacks.onAnchorConsumed(anchor.token)
+    }
+
+    when (pageState) {
+        ArticlePageState.Idle, ArticlePageState.Loading -> {
+            val tip = rememberLoadingTip(pageNumber)
+            if (miuixPage != null) {
+                MiuixLoading(
+                    modifier = Modifier.fillMaxSize().padding(top = miuixPage.padding.calculateTopPadding()),
+                    tipText = tip,
+                )
+            } else {
+                ClassicLoadingView(
+                    modifier = Modifier.padding(top = classicTopInset),
+                    tipText = tip,
+                )
+            }
+        }
+
+        is ArticlePageState.Error -> {
+            val failedText = stringResource(R.string.error_load_failed)
+            val errorList: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
+                LazyColumn(modifier = listModifier, contentPadding = padding) {
+                    item(key = "error_$pageNumber", contentType = "error") {
+                        if (miuixPage != null) {
+                            MiuixMessage(text = failedText, modifier = Modifier.fillParentMaxSize())
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillParentMaxSize()
+                                    .padding(ClassicDimens.spaceXXL),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = failedText,
+                                    color = LocalClassicColors.current.textPrimary,
+                                    style = ClassicTextStyles.subtitle,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (miuixPage != null) {
+                val listPadding = miuixListPadding(miuixPage.padding)
+                val listModifier = Modifier.fillMaxSize().then(miuixPage.scrollModifier)
+                if (isCacheMode) {
+                    errorList(listModifier, listPadding)
+                } else {
+                    MiuixPullToRefresh(miuixPage, isRefreshing = false, { callbacks.onRefreshPage(pageNumber) }) {
+                        errorList(listModifier, listPadding)
+                    }
+                }
+            } else {
+                val listPadding = PaddingValues(top = classicTopInset)
+                if (isCacheMode) {
+                    errorList(Modifier.fillMaxSize(), listPadding)
+                } else {
+                    ClassicPullRefreshBox(
+                        isRefreshing = false,
+                        onRefresh = { callbacks.onRefreshPage(pageNumber) },
+                        indicatorTopPadding = classicTopInset,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        errorList(Modifier.fillMaxSize(), listPadding)
+                    }
+                }
+            }
+        }
+
+        is ArticlePageState.Content -> {
+            val bottomClearance = if (isCacheMode || isSingleReplyMode) 16.dp else 80.dp
+            val listContent: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
+                LazyColumn(state = listState, modifier = listModifier, contentPadding = padding) {
+                    if (pageState.floors.isEmpty()) {
+                        item(key = "empty_$pageNumber", contentType = "empty") {
+                            if (miuixPage != null) MiuixMessage(text = "暂无内容", modifier = Modifier.fillParentMaxSize())
+                            else ClassicEmptyView(text = "暂无内容", modifier = Modifier.fillParentMaxSize())
+                        }
+                    } else if (miuixPage != null) {
+                        items(
+                            items = pageState.floors,
+                            key = { "${it.pid}_${it.lou}" },
+                            contentType = { "miuix_floor" },
+                        ) { floor ->
+                            ArticleFloorCard(
+                                floor = floor,
+                                tokens = tokens,
+                                showImages = showImages,
+                                showAvatars = showAvatars,
+                                showSignature = showSignatures,
+                                isHighlighted = !isSingleReplyMode && highlightPid > 0 && floor.pid == highlightPid,
+                                isCacheMode = isCacheMode,
+                                isSingleReplyMode = isSinglePidMode,
+                                isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
+                                callbacks = callbacks,
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = pageState.floors,
+                            key = { _, floor -> "${floor.pid}_${floor.lou}" },
+                            contentType = { _, _ -> "classic_floor" },
+                        ) { index, floor ->
+                            ClassicArticleFloorItem(
+                                index = index,
+                                floor = floor,
+                                tokens = tokens,
+                                showImages = showImages,
+                                showAvatars = showAvatars,
+                                showSignatures = showSignatures,
+                                useSolidBackground = useSolidBg,
+                                isHighlighted = !isSingleReplyMode && highlightPid > 0 && floor.pid == highlightPid,
+                                isCacheMode = isCacheMode,
+                                isSingleReplyMode = isSinglePidMode,
+                                isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
+                                callbacks = callbacks,
+                            )
+                        }
+                    }
+                }
+            }
+            if (miuixPage != null) {
+                val basePadding = miuixListPadding(miuixPage.padding, extraBottom = bottomClearance)
+                val listPadding = PaddingValues(top = basePadding.calculateTopPadding() + 6.dp, bottom = basePadding.calculateBottomPadding())
+                val listModifier = Modifier.fillMaxSize().then(miuixPage.scrollModifier)
+                if (isCacheMode) {
+                    listContent(listModifier, listPadding)
+                } else {
+                    MiuixPullToRefresh(miuixPage, pageState.isRefreshing, { callbacks.onRefreshPage(pageNumber) }) {
+                        listContent(listModifier, listPadding)
+                    }
+                }
+            } else {
+                val listPadding = PaddingValues(top = classicTopInset, bottom = bottomClearance)
+                if (isCacheMode) {
+                    listContent(Modifier.fillMaxSize(), listPadding)
+                } else {
+                    ClassicPullRefreshBox(
+                        isRefreshing = pageState.isRefreshing,
+                        onRefresh = { callbacks.onRefreshPage(pageNumber) },
+                        indicatorTopPadding = classicTopInset,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        listContent(Modifier.fillMaxSize(), listPadding)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: () -> Unit, onTitleClick: () -> Unit) {
+    val colors = LocalClassicColors.current
+    val menuEntries = rememberHostOptionsMenu(activity)
+    val promoted = remember(menuEntries) { menuEntries.filter { it.asAction && it.icon != null }.take(2) }
+    val overflow = remember(menuEntries, promoted) { menuEntries.filterNot { it in promoted } }
+    var overflowExpanded by remember { mutableStateOf(false) }
+
+    ClassicTopAppBar(
+        title = {
+            ClassicTopAppBarTitle(
+                text = title,
+                modifier = Modifier.clickable(onClick = onTitleClick),
+            )
+        },
+        elevation = 0.dp,
+        applyStatusBarsPadding = false,
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.toolbarText)
+            }
+        },
+        actions = {
+            promoted.forEach { entry -> ClassicReaderHostActionIconButton(entry) { activity?.performHostMenuItem(entry.item) } }
+            if (overflow.isNotEmpty()) {
+                Box {
+                    ClassicOverflowIconButton(onClick = { overflowExpanded = true })
+                    ClassicOverflowDropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                    ) {
+                        overflow.forEach { entry ->
+                            ClassicOverflowMenuItem(
+                                text = entry.title,
+                                enabled = entry.enabled,
+                                onClick = { overflowExpanded = false; activity?.performHostMenuItem(entry.item) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ClassicReaderHostActionIconButton(entry: MiuixMenuEntry, onClick: () -> Unit) {
+    val colors = LocalClassicColors.current
+    val iconSizePx = with(LocalDensity.current) { 24.dp.toPx().roundToInt().coerceAtLeast(1) }
+    val bitmap = remember(entry.icon, iconSizePx) {
+        entry.icon?.toOpaqueIconBitmap(iconSizePx)
+    }
+    IconButton(onClick = onClick, enabled = entry.enabled) {
+        if (bitmap != null) Icon(bitmap, entry.title, Modifier.size(24.dp), tint = colors.toolbarText)
+    }
+}
+
+@Composable
+private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> Unit) {
+    MiuixSurface(
+        modifier = Modifier
+            .semantics { contentDescription = "回复" }
+            .longPressRepeatable(
+                onClick = onClick,
+                onLongPressRepeat = onLongPressRefresh,
+                role = Role.Button,
+                repeatIntervalMs = FAB_LONG_PRESS_REPEAT_MS,
+                indication = null,
+            ),
+        shape = CircleShape,
+        color = MiuixTheme.colorScheme.primary,
+        shadowElevation = MiuixFabDefaults.ShadowElevation,
+    ) {
+        Box(Modifier.defaultMinSize(MiuixFabDefaults.MinWidth, MiuixFabDefaults.MinHeight), contentAlignment = Alignment.Center) {
+            MiuixIcon(MiuixIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
+        }
+    }
+}
+
+private fun createFabVisibilityScrollConnection(
+    hideOnScroll: Boolean,
+    onVisibilityChange: (Boolean) -> Unit,
+) = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (hideOnScroll && source == NestedScrollSource.UserInput) {
+            if (consumed.y < -6f) onVisibilityChange(false) else if (consumed.y > 6f) onVisibilityChange(true)
+        }
+        return Offset.Zero
+    }
+}

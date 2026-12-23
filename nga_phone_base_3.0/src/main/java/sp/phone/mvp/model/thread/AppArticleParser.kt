@@ -14,7 +14,7 @@ import sp.phone.mvp.model.entity.ThreadPageInfo
  * GPL-3.0. The original source/author/row mapping is reused with explicit query, paging and
  * completeness checks. Rendering remains the app's existing ArticleConvertFactory seam.
  */
-class AppArticleParser @JvmOverloads constructor(
+class AppArticleParser(
     private val renderer: ArticleRowRenderer = ArticleRowRenderer(ArticleConvertFactory::renderRow),
     private val blacklist: ArticleBlacklist = ArticleBlacklist { UserManagerImpl.getInstance().checkBlackList(it) },
 ) {
@@ -67,6 +67,7 @@ class AppArticleParser @JvmOverloads constructor(
         }
         return ThreadData().apply {
             rawData = raw
+            attachmentsPrefix = prefix
             threadInfo = ThreadPageInfo().apply {
                 this.tid = tid
                 authorId = bean.tauthorid ?: 0
@@ -75,9 +76,9 @@ class AppArticleParser @JvmOverloads constructor(
                 fid = bean.fid
                 board = bean.forum_name
             }
-            rowList = rows
+            rowList = rows.toMutableList()
             rowNum = rows.size
-            set__ROWS(bean.vrows ?: 0)
+            __ROWS = bean.vrows ?: 0
             isContentComplete = complete(rows)
             pagingInfo = ArticlePagingInfo(query, ArticleSource.APP_API, tid, requestedPage,
                 effectivePage, size, total, totalRows, basis,
@@ -116,7 +117,7 @@ class AppArticleParser @JvmOverloads constructor(
             } }
         }?.toMap(LinkedHashMap())
         val childIdentities = HashSet<Int>()
-        comments = result.comments?.mapNotNull { child -> child?.let {
+        comments = result.comments?.mapNotNullTo(ArrayList()) { child -> child?.let {
             post(it, owner, topic, comment = true,
                 uniqueIdentity = it.pid != null && childIdentities.add(it.pid))
         } }
@@ -130,8 +131,10 @@ class AppArticleParser @JvmOverloads constructor(
     }
 
     private fun complete(rows: List<ThreadRowInfo>): Boolean = rows.all {
-        it.presentation.sourceAvailable && it.presentation.supplementalContentAvailable &&
-            (it.comments == null || complete(it.comments))
+        val pres = it.presentation
+        val comments = it.comments
+        pres != null && pres.sourceAvailable && pres.supplementalContentAvailable &&
+            (comments == null || complete(comments))
     }
 
     private fun mapAuthor(row: ThreadRowInfo, author: ThreadAppBean.Author?) {

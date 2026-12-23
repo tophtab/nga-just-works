@@ -1,8 +1,6 @@
 package com.justwen.androidnga.base.service.api
 
-import com.alibaba.android.arouter.facade.template.IProvider
-
-interface IThemeManagerService : IProvider {
+interface IThemeManagerService {
 
     companion object {
         const val ROUTER_PATH = "/service/theme"
@@ -16,5 +14,14 @@ interface IThemeManagerService : IProvider {
 
     /** 当前外观是否为 Miuix（HyperOS）风格。 */
     fun isMiuixStyle(): Boolean
+
+    /** 当前外观是否为 Material 3 Expressive 风格。 */
+    fun isExpressiveStyle(): Boolean = false
+
+    /** Material 3 Expressive 下是否启用系统动态取色（Material You）。 */
+    fun isExpressiveDynamicColor(): Boolean = false
+
+    /** Material 3 Expressive 专属配色方案标识。 */
+    fun getExpressiveColorScheme(): String = "violet"
 
 }

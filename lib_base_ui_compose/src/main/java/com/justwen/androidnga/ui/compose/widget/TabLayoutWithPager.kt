@@ -1,23 +1,32 @@
 package com.justwen.androidnga.ui.compose.widget
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.ContentAlpha
-import androidx.compose.material.LocalContentColor
-import androidx.compose.material.LocalTextStyle
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.ScrollableTabRow
-import androidx.compose.material.Tab
-import androidx.compose.material.TabRow
-import androidx.compose.material.TabRowDefaults
-import androidx.compose.material.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material.Text
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTabItem
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.expressive.ExpressivePillTrackItem
+import com.justwen.androidnga.ui.compose.expressive.ExpressivePillTrackRow
+import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,9 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -45,37 +56,22 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TabEdgeMoveDelayMillis = 120L
 
-data class PagerInteractionState(
-    val settledPage: Int,
-    val isScrollInProgress: Boolean,
-)
+data class PagerInteractionState(val settledPage: Int, val isScrollInProgress: Boolean)
 
-internal data class StableTabMove(
-    val fromIndex: Int,
-    val toIndex: Int,
-    val order: List<String>,
-)
+internal data class StableTabMove(val fromIndex: Int, val toIndex: Int, val order: List<String>)
 
-internal fun resolveStableTabMove(
-    order: List<String>,
-    draggedKey: String,
-    targetIndex: Int,
-): StableTabMove? {
+internal fun resolveStableTabMove(order: List<String>, draggedKey: String, targetIndex: Int): StableTabMove? {
     val fromIndex = order.indexOf(draggedKey)
-    if (fromIndex !in order.indices || targetIndex !in order.indices || fromIndex == targetIndex) {
-        return null
-    }
-    val movedOrder = order.toMutableList()
-    movedOrder.add(targetIndex, movedOrder.removeAt(fromIndex))
+    if (fromIndex !in order.indices || targetIndex !in order.indices || fromIndex == targetIndex) return null
+    val movedOrder = order.toMutableList().apply { add(targetIndex, removeAt(fromIndex)) }
     return StableTabMove(fromIndex, targetIndex, movedOrder)
 }
 
@@ -88,16 +84,11 @@ internal fun resolveRenderedTabTargetIndex(
 ): Int? {
     val first = reorderableRange.first.coerceAtLeast(0)
     val last = reorderableRange.last.coerceAtMost(renderedOrder.lastIndex)
-    if (first > last) {
-        return null
-    }
+    if (first > last) return null
     return (first..last).firstOrNull { candidateIndex ->
-        val candidateBounds = tabBounds[renderedOrder[candidateIndex]]
-            ?: return@firstOrNull false
-        val visible = visibleBounds == null ||
-            candidateBounds.right >= visibleBounds.left &&
-            candidateBounds.left <= visibleBounds.right
-        visible && pointerX in candidateBounds.left..candidateBounds.right
+        val bounds = tabBounds[renderedOrder[candidateIndex]] ?: return@firstOrNull false
+        val visible = visibleBounds == null || (bounds.right >= visibleBounds.left && bounds.left <= visibleBounds.right)
+        visible && pointerX in bounds.left..bounds.right
     }
 }
 
@@ -129,17 +120,9 @@ fun TabLayoutWithPager(
     val hapticFeedback = LocalHapticFeedback.current
     val edgeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
     val stableKeysAreValid = tabKeys.size == tabs.size && tabKeys.distinct().size == tabs.size
-    val effectiveTabKeys = if (stableKeysAreValid) {
-        tabKeys
-    } else {
-        tabs.indices.map { index -> "tab-$index" }
-    }
-    val reorderConfigured = stableKeysAreValid &&
-        reorderableTabRange != null &&
-        onTabReorderStart != null &&
-        onTabReorderMove != null &&
-        onTabReorderCommit != null &&
-        onTabReorderCancel != null
+    val effectiveTabKeys = if (stableKeysAreValid) tabKeys else tabs.indices.map { "tab-$it" }
+    val reorderConfigured = stableKeysAreValid && reorderableTabRange != null &&
+        onTabReorderStart != null && onTabReorderMove != null && onTabReorderCommit != null && onTabReorderCancel != null
 
     val currentOnPagerInteractionChanged by rememberUpdatedState(onPagerInteractionChanged)
     val currentTabKeys by rememberUpdatedState(effectiveTabKeys)
@@ -157,9 +140,7 @@ fun TabLayoutWithPager(
     var draggedPointerX by remember { mutableFloatStateOf(0f) }
     var draggedTouchOffsetX by remember { mutableFloatStateOf(0f) }
     var edgeMoveDirection by remember { mutableIntStateOf(0) }
-    var selectedTabKey by remember {
-        mutableStateOf(effectiveTabKeys.getOrNull(initialPage))
-    }
+    var selectedTabKey by remember { mutableStateOf(effectiveTabKeys.getOrNull(initialPage)) }
 
     fun allowedRange(keys: List<String>): IntRange? {
         val configured = currentReorderableTabRange ?: return null
@@ -173,12 +154,8 @@ fun TabLayoutWithPager(
         val keys = draggedTabOrder ?: currentTabKeys
         val range = allowedRange(keys) ?: return false
         val move = resolveStableTabMove(keys, draggedKey, targetIndex) ?: return false
-        if (move.fromIndex !in range || move.toIndex !in range) {
-            return false
-        }
-        if (currentOnTabReorderMove?.invoke(move.fromIndex, move.toIndex) != true) {
-            return false
-        }
+        if (move.fromIndex !in range || move.toIndex !in range) return false
+        if (currentOnTabReorderMove?.invoke(move.fromIndex, move.toIndex) != true) return false
         draggedTabOrder = move.order
         return true
     }
@@ -188,227 +165,156 @@ fun TabLayoutWithPager(
         val keys = draggedTabOrder ?: currentTabKeys
         val range = allowedRange(keys) ?: return false
         val fromIndex = keys.indexOf(draggedKey)
-        if (fromIndex !in range) {
-            return false
-        }
-        val targetIndex = (fromIndex + direction).coerceIn(range)
-        return moveDraggedTabTo(targetIndex)
+        if (fromIndex !in range) return false
+        return moveDraggedTabTo((fromIndex + direction).coerceIn(range))
     }
 
     fun finishTabReorder(commit: Boolean) {
-        if (draggedTabKey == null) {
-            return
-        }
-        if (commit) {
-            currentOnTabReorderCommit?.invoke()
-        } else {
-            currentOnTabReorderCancel?.invoke()
-        }
-        draggedTabKey = null
-        draggedTabOrder = null
-        draggedPointerX = 0f
-        draggedTouchOffsetX = 0f
-        edgeMoveDirection = 0
+        if (draggedTabKey == null) return
+        if (commit) currentOnTabReorderCommit?.invoke() else currentOnTabReorderCancel?.invoke()
+        draggedTabKey = null; draggedTabOrder = null; draggedPointerX = 0f; draggedTouchOffsetX = 0f; edgeMoveDirection = 0
         currentOnTabReorderActiveChanged(false)
     }
 
-    fun moveTabForAccessibility(
-        tabKey: String,
-        targetIndex: (fromIndex: Int, range: IntRange) -> Int,
-    ): Boolean {
+    fun moveTabForAccessibility(tabKey: String, targetIndex: (Int, IntRange) -> Int): Boolean {
         val keys = currentTabKeys
         val range = allowedRange(keys) ?: return false
         val fromIndex = keys.indexOf(tabKey)
-        if (fromIndex !in range) {
-            return false
-        }
+        if (fromIndex !in range) return false
         val toIndex = targetIndex(fromIndex, range)
-        if (toIndex !in range || toIndex == fromIndex) {
-            return false
-        }
-
+        if (toIndex !in range || toIndex == fromIndex) return false
         currentOnTabReorderStart?.invoke(tabKey)
         currentOnTabReorderActiveChanged(true)
         val moved = currentOnTabReorderMove?.invoke(fromIndex, toIndex) == true
-        if (moved) {
-            currentOnTabReorderCommit?.invoke()
-        } else {
-            currentOnTabReorderCancel?.invoke()
-        }
+        if (moved) currentOnTabReorderCommit?.invoke() else currentOnTabReorderCancel?.invoke()
         currentOnTabReorderActiveChanged(false)
         return moved
     }
 
     LaunchedEffect(pagerState) {
-        snapshotFlow {
-            PagerInteractionState(
-                settledPage = pagerState.settledPage,
-                isScrollInProgress = pagerState.isScrollInProgress,
-            )
-        }.collect { interaction -> currentOnPagerInteractionChanged?.invoke(interaction) }
+        snapshotFlow { PagerInteractionState(pagerState.settledPage, pagerState.isScrollInProgress) }
+            .collect { currentOnPagerInteractionChanged?.invoke(it) }
     }
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { currentPage ->
-            if (draggedTabKey == null) {
-                currentTabKeys.getOrNull(currentPage)?.let { selectedTabKey = it }
-            }
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            if (draggedTabKey == null) currentTabKeys.getOrNull(page)?.let { selectedTabKey = it }
         }
     }
     LaunchedEffect(effectiveTabKeys) {
         val selectedIndex = effectiveTabKeys.indexOf(selectedTabKey)
-        if (selectedIndex >= 0 && selectedIndex != pagerState.currentPage) {
-            pagerState.scrollToPage(selectedIndex)
-        }
+        if (selectedIndex >= 0 && selectedIndex != pagerState.currentPage) pagerState.scrollToPage(selectedIndex)
     }
     LaunchedEffect(draggedTabKey, edgeMoveDirection) {
         while (draggedTabKey != null && edgeMoveDirection != 0) {
             delay(TabEdgeMoveDelayMillis)
-            if (!moveDraggedTabBy(edgeMoveDirection)) {
-                edgeMoveDirection = 0
-            }
+            if (!moveDraggedTabBy(edgeMoveDirection)) edgeMoveDirection = 0
         }
     }
     DisposableEffect(pagerState) {
         onDispose {
-            if (draggedTabKey != null) {
-                currentOnTabReorderCancel?.invoke()
-                currentOnTabReorderActiveChanged(false)
-            }
+            if (draggedTabKey != null) { currentOnTabReorderCancel?.invoke(); currentOnTabReorderActiveChanged(false) }
             currentOnPagerInteractionChanged?.invoke(null)
         }
     }
 
-    val logicalSelectedIndex = effectiveTabKeys.indexOf(selectedTabKey)
-        .takeIf { it >= 0 }
-        ?: pagerState.currentPage
-    val rowSelectedIndex = draggedTabKey
-        ?.let(effectiveTabKeys::indexOf)
-        ?.takeIf { it >= 0 }
-        ?: logicalSelectedIndex
+    val logicalSelectedIndex = effectiveTabKeys.indexOf(selectedTabKey).takeIf { it >= 0 } ?: pagerState.currentPage
+    val rowSelectedIndex = draggedTabKey?.let(effectiveTabKeys::indexOf)?.takeIf { it >= 0 } ?: logicalSelectedIndex
     val tabRowItems: @Composable () -> Unit = {
         tabs.forEachIndexed { index, title ->
             val stableKey = effectiveTabKeys[index]
             key(stableKey) {
-                DisposableEffect(stableKey) {
-                    onDispose { tabBounds.remove(stableKey) }
-                }
+                DisposableEffect(stableKey) { onDispose { tabBounds.remove(stableKey) } }
                 val range = allowedRange(effectiveTabKeys)
                 val isReorderable = reorderConfigured && range != null && index in range
                 val isDragging = draggedTabKey == stableKey
-                val accessibilityActions = if (isReorderable) {
-                    listOf(
-                        CustomAccessibilityAction("左移") {
-                            moveTabForAccessibility(stableKey) { fromIndex, allowed ->
-                                allowed.first.coerceAtLeast(fromIndex - 1)
+                val accessibilityActions = if (isReorderable) listOf(
+                    CustomAccessibilityAction("左移") { moveTabForAccessibility(stableKey) { f, r -> r.first.coerceAtLeast(f - 1) } },
+                    CustomAccessibilityAction("右移") { moveTabForAccessibility(stableKey) { f, r -> r.last.coerceAtMost(f + 1) } },
+                    CustomAccessibilityAction("移到最前") { moveTabForAccessibility(stableKey) { _, r -> r.first } },
+                    CustomAccessibilityAction("移到最后") { moveTabForAccessibility(stableKey) { _, r -> r.last } },
+                ) else emptyList()
+                val reorderModifier = if (isReorderable) Modifier.pointerInput(stableKey, reorderableTabRange) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { touchOffset ->
+                            draggedTabOrder = currentTabKeys.toList()
+                            currentOnTabReorderStart?.invoke(stableKey)
+                            draggedTabKey = stableKey
+                            draggedTouchOffsetX = touchOffset.x
+                            draggedPointerX = (tabBounds[stableKey]?.left ?: 0f) + touchOffset.x
+                            edgeMoveDirection = 0
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnTabReorderActiveChanged(true)
+                        },
+                        onDragCancel = { finishTabReorder(commit = false) },
+                        onDragEnd = { finishTabReorder(commit = true) },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            draggedPointerX += dragAmount.x
+                            val rowBounds = tabRowBounds
+                            val newEdgeDirection = when {
+                                rowBounds == null -> 0
+                                draggedPointerX <= rowBounds.left + edgeThreshold -> -1
+                                draggedPointerX >= rowBounds.right - edgeThreshold -> 1
+                                else -> 0
                             }
-                        },
-                        CustomAccessibilityAction("右移") {
-                            moveTabForAccessibility(stableKey) { fromIndex, allowed ->
-                                allowed.last.coerceAtMost(fromIndex + 1)
+                            if (newEdgeDirection != 0 && newEdgeDirection != edgeMoveDirection) moveDraggedTabBy(newEdgeDirection)
+                            edgeMoveDirection = newEdgeDirection
+                            if (newEdgeDirection == 0) {
+                                allowedRange(draggedTabOrder ?: currentTabKeys)?.let { r ->
+                                    resolveRenderedTabTargetIndex(currentTabKeys, tabBounds, r, draggedPointerX, rowBounds)
+                                }?.let(::moveDraggedTabTo)
                             }
-                        },
-                        CustomAccessibilityAction("移到最前") {
-                            moveTabForAccessibility(stableKey) { _, allowed -> allowed.first }
-                        },
-                        CustomAccessibilityAction("移到最后") {
-                            moveTabForAccessibility(stableKey) { _, allowed -> allowed.last }
                         },
                     )
-                } else {
-                    emptyList()
-                }
-                val reorderModifier = if (isReorderable) {
-                    Modifier.pointerInput(stableKey, reorderableTabRange) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { touchOffset ->
-                                draggedTabOrder = currentTabKeys.toList()
-                                currentOnTabReorderStart?.invoke(stableKey)
-                                draggedTabKey = stableKey
-                                draggedTouchOffsetX = touchOffset.x
-                                draggedPointerX =
-                                    (tabBounds[stableKey]?.left ?: 0f) + touchOffset.x
-                                edgeMoveDirection = 0
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentOnTabReorderActiveChanged(true)
-                            },
-                            onDragCancel = { finishTabReorder(commit = false) },
-                            onDragEnd = { finishTabReorder(commit = true) },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                draggedPointerX += dragAmount.x
+                } else Modifier
 
-                                val rowBounds = tabRowBounds
-                                val newEdgeDirection = when {
-                                    rowBounds == null -> 0
-                                    draggedPointerX <= rowBounds.left + edgeThreshold -> -1
-                                    draggedPointerX >= rowBounds.right - edgeThreshold -> 1
-                                    else -> 0
-                                }
-                                if (newEdgeDirection != 0 &&
-                                    newEdgeDirection != edgeMoveDirection
-                                ) {
-                                    moveDraggedTabBy(newEdgeDirection)
-                                }
-                                edgeMoveDirection = newEdgeDirection
-
-                                if (newEdgeDirection == 0) {
-                                    val gestureOrder = draggedTabOrder ?: currentTabKeys
-                                    val currentRange = allowedRange(gestureOrder)
-                                    val targetIndex = currentRange?.let { range ->
-                                        resolveRenderedTabTargetIndex(
-                                            renderedOrder = currentTabKeys,
-                                            tabBounds = tabBounds,
-                                            reorderableRange = range,
-                                            pointerX = draggedPointerX,
-                                            visibleBounds = rowBounds,
-                                        )
-                                    }
-                                    if (targetIndex != null) {
-                                        moveDraggedTabTo(targetIndex)
-                                    }
-                                }
-                            },
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-
+                val expressive = isExpressiveComposition
                 val tabModifier = Modifier
                     .onGloballyPositioned { tabBounds[stableKey] = it.boundsInRoot() }
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer {
                         if (isDragging) {
-                            val baseLeft = tabBounds[stableKey]?.left ?: 0f
-                            translationX = draggedPointerX - baseLeft - draggedTouchOffsetX
+                            translationX = draggedPointerX - (tabBounds[stableKey]?.left ?: 0f) - draggedTouchOffsetX
                             shadowElevation = 8.dp.toPx()
+                            if (expressive) shape = CircleShape
                         }
                     }
                     .semantics { customActions = accessibilityActions }
                     .then(reorderModifier)
-                val onTabClick: () -> Unit = {
-                    coroutineScope.launch {
-                        pagerState.animateScrollToPage(index)
-                    }
-                }
+                val onTabClick: () -> Unit = { coroutineScope.launch { pagerState.animateScrollToPage(index) } }
                 if (miuixTabs != null) {
-                    MiuixTab(
-                        title = title,
+                    MiuixTab(title, logicalSelectedIndex == index, isDragging, miuixTabs, onTabClick, tabModifier, index)
+                } else if (expressive) {
+                    ExpressivePillTrackItem(
+                        label = title,
+                        index = index,
                         selected = logicalSelectedIndex == index,
                         dragging = isDragging,
-                        tabs = miuixTabs,
+                        fontSize = MaterialTheme.typography.titleSmall.fontSize,
+                        horizontalPadding = if (fixed) 10.dp else 14.dp,
                         onClick = onTabClick,
-                        modifier = tabModifier,
-                        index = index,
+                        modifier = tabModifier
+                            .fillMaxHeight()
+                            .then(if (fixed) Modifier else Modifier.widthIn(min = 56.dp)),
                     )
                 } else {
-                    Tab(
+                    ClassicTabItem(
+                        label = title,
                         selected = logicalSelectedIndex == index,
-                        selectedContentColor = LocalContentColor.current,
-                        unselectedContentColor = LocalContentColor.current.copy(alpha = ContentAlpha.medium),
+                        contentColor = Color.White,
+                        fontSize = ClassicTextStyles.button.fontSize,
+                        selectedFontWeight = FontWeight.Medium,
+                        unselectedFontWeight = FontWeight.Medium,
+                        letterSpacing = if (fixed) ClassicTextStyles.button.letterSpacing else 1.0.sp,
+                        maxLines = if (fixed) 2 else 1,
+                        horizontalPadding = 16.dp,
+                        textAlign = TextAlign.Center,
                         onClick = onTabClick,
-                        modifier = tabModifier,
-                        text = { Text(title, style = LocalTextStyle.current) },
+                        modifier = tabModifier
+                            .height(ClassicDimens.tabBarHeight)
+                            .then(
+                                if (fixed) Modifier.fillMaxWidth() else Modifier.widthIn(min = 92.dp),
+                            ),
                     )
                 }
             }
@@ -416,73 +322,84 @@ fun TabLayoutWithPager(
     }
 
     val tabsHeader: @Composable () -> Unit = {
-        if (miuixTabs != null) {
-            // Miuix TabRow takes only strings, so it cannot carry the per-tab reorder gestures,
-            // bounds tracking and accessibility actions above. This row reproduces its look (rounded
-            // track, sliding selected block, bold selected text) around the same tab items.
-            MiuixReorderableTabRow(
-                selectedTabIndex = rowSelectedIndex,
-                tabs = miuixTabs,
-                modifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
-            ) {
-                tabRowItems()
-            }
-        } else if (fixed) {
-            TabRow(
-                selectedTabIndex = logicalSelectedIndex,
-                modifier = Modifier
-                    .background(color = MaterialTheme.colors.primary)
-                    .onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
-            ) {
-                tabRowItems()
-            }
-        } else {
-            ScrollableTabRow(
-                selectedTabIndex = rowSelectedIndex,
-                edgePadding = 0.dp,
-                modifier = Modifier
-                    .background(color = MaterialTheme.colors.primary)
-                    .onGloballyPositioned { tabRowBounds = it.boundsInRoot() },
-                indicator = { tabPositions ->
-                    tabPositions.getOrNull(logicalSelectedIndex)?.let { selectedPosition ->
-                        TabRowDefaults.Indicator(
-                            Modifier.tabIndicatorOffset(selectedPosition)
+        val rowModifier = Modifier.onGloballyPositioned { tabRowBounds = it.boundsInRoot() }
+        val classicColors = LocalClassicColors.current
+        val expressive = isExpressiveComposition
+        val containerColor = classicColors.toolbarBackground
+        val tabContentColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
+        val classicTabDivider: @Composable () -> Unit = {
+            HorizontalDivider(
+                thickness = ClassicDimens.dividerThickness,
+                color = Color.White.copy(alpha = 0.12f),
+            )
+        }
+        when {
+            miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
+            expressive -> ExpressivePillTrackRow(
+                tabCount = tabs.size,
+                selectedIndex = rowSelectedIndex,
+                fixed = fixed,
+                containerColor = containerColor,
+                contentColor = tabContentColor,
+                pagerPositionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                isDraggingAny = draggedTabKey != null,
+                modifier = rowModifier,
+                content = tabRowItems,
+            )
+            fixed -> PrimaryTabRow(
+                selectedTabIndex = logicalSelectedIndex, modifier = rowModifier,
+                containerColor = containerColor, contentColor = tabContentColor,
+                indicator = {
+                    if (logicalSelectedIndex in tabs.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                            height = ClassicDimens.tabIndicatorHeight,
+                            color = Color.White,
                         )
                     }
                 },
-            ) {
-                tabRowItems()
-            }
+                divider = classicTabDivider,
+                tabs = tabRowItems,
+            )
+            else -> PrimaryScrollableTabRow(
+                selectedTabIndex = rowSelectedIndex, modifier = rowModifier,
+                containerColor = containerColor, contentColor = tabContentColor,
+                edgePadding = 0.dp,
+                indicator = {
+                    if (logicalSelectedIndex in tabs.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
+                            height = ClassicDimens.tabIndicatorHeight,
+                            color = Color.White,
+                        )
+                    }
+                },
+                divider = classicTabDivider,
+                tabs = tabRowItems,
+            )
         }
     }
     val pagerContent: @Composable (Dp) -> Unit = { headerHeight ->
         HorizontalPager(
-            state = pagerState,
-            modifier = pagerModifier,
-            userScrollEnabled = userScrollEnabled && draggedTabKey == null,
-            key = { pageIndex -> currentTabKeys.getOrNull(pageIndex) ?: "__pending_tab_$pageIndex" },
+            state = pagerState, modifier = pagerModifier, userScrollEnabled = userScrollEnabled && draggedTabKey == null,
+            key = { currentTabKeys.getOrNull(it) ?: "__pending_tab_$it" },
         ) { pageIndex ->
             if (overlayTabs && overlayPageContent != null) overlayPageContent(pageIndex, headerHeight)
             else content?.invoke(pageIndex)
         }
     }
     if (overlayTabs) {
-        // Measure the fixed header before composing page content in the same frame.
-        // No zero-height first composition or post-layout state write can hide its first row.
         SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-            val header = subcompose("tabs") {
-                Box(Modifier.padding(top = tabsTopPadding)) { tabsHeader() }
-            }.map { it.measure(constraints.copy(minHeight = 0)) }
+            val header = subcompose("tabs") { Box(Modifier.padding(top = tabsTopPadding)) { tabsHeader() } }
+                .map { it.measure(constraints.copy(minHeight = 0)) }
             val headerHeight = (header.maxOfOrNull { it.height } ?: 0).toDp()
-            val pages = subcompose("pages") { pagerContent(headerHeight) }
-                .map { it.measure(constraints) }
+            val pages = subcompose("pages") { pagerContent(headerHeight) }.map { it.measure(constraints) }
             layout(constraints.maxWidth, constraints.maxHeight) {
                 pages.forEach { it.placeRelative(0, 0) }
                 header.forEach { it.placeRelative(0, 0) }
             }
         }
     } else {
-        // Default/classic layout keeps its original measured header above the pager.
         Column { tabsHeader(); pagerContent(0.dp) }
     }
 }

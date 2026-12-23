@@ -37,17 +37,16 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.get
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -72,12 +71,10 @@ object MiuixMenuIcons {
     private val byItemId = HashMap<Int, Int>()
     private val byClassicIcon = HashMap<Int, Int>()
 
-    @JvmStatic
     fun registerMenuItem(itemId: Int, @DrawableRes miuixIcon: Int) {
         byItemId[itemId] = miuixIcon
     }
 
-    @JvmStatic
     fun registerIcon(@DrawableRes classicIcon: Int, @DrawableRes miuixIcon: Int) {
         byClassicIcon[classicIcon] = miuixIcon
     }
@@ -288,7 +285,7 @@ private fun ActionIcon(action: HostAction) {
     val drawable = action.drawable ?: return
     val sizePx = with(LocalDensity.current) { 24.dp.roundToPx() }
     val bitmap = remember(drawable, sizePx) {
-        drawable.mutate().toBitmap(sizePx, sizePx).asImageBitmap()
+        drawable.toOpaqueIconBitmap(sizePx)
     }
     Icon(bitmap = bitmap, contentDescription = description, tint = tint, modifier = Modifier.size(24.dp))
 }

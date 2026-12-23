@@ -9,7 +9,7 @@
 
 [下载最新稳定版 APK](https://github.com/tophtab/nga-just-works/releases/latest/download/NGA-Just-Works.apk) — 链接始终指向最新正式版，同页附有 `.sha256` 校验文件。
 
-历史版本与预览版见 [GitHub Releases](https://github.com/tophtab/nga-just-works/releases)。
+历史版本见 [GitHub Releases](https://github.com/tophtab/nga-just-works/releases)。
 
 
 ## 功能对比
@@ -54,6 +54,10 @@
 ![It just works](assets/it-just-works.jpg)
 
 ## 致谢
+
+**协作者**
+
+- [@ghr1025](https://github.com/ghr1025) — 合作开发
 
 **代码基线**
 

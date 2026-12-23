@@ -136,7 +136,7 @@ internal class MiuixMyProfileActions(
         val lease = fence.capture() ?: return {}
         return fence.guard(lease, Action.TOPICS) { state ->
             if (state.details?.adminForums?.any { it.fid == fid } == true) withHost {
-                // Same handler and data URI as WebViewClientEx's existing thread.php branch.
+                // Same handler and data URI as TopicListActivity's thread.php deep-link branch.
                 startActivity(Intent(this, TopicListActivity::class.java).setData(
                     Uri.parse("http://nga.178.com/thread.php?fid=$fid")))
             }
@@ -174,7 +174,7 @@ internal class MiuixMyProfileActions(
         when (action) {
             Action.REFRESH -> Unit // Handled before requiring a resolved target UID.
             Action.MESSAGE -> if (details != null) withHost {
-                com.alibaba.android.arouter.launcher.ARouter.getInstance()
+                com.justwen.androidnga.base.router.AppRouter
                     .build(gov.anzong.androidnga.arouter.ARouterConstants.ACTIVITY_MESSAGE_POST)
                     .withString("to", details.name).withString(ParamKey.KEY_ACTION, "new")
                     .withString("messagemode", "yes").navigation(this)
@@ -236,11 +236,10 @@ internal class MiuixMyProfileActions(
         val lease = fence.capture() ?: return
         val state = fence.current(lease)?.takeUnless { it.loading } ?: return
         val url = FunctionUtils.parseAvatarUrl(state.details?.avatarUrl)?.takeIf(String::isNotBlank) ?: return
-        val users = UserManager.getUserListLiveData().value.orEmpty()
-        val user = MiuixMyProfileOwner.selected(users, UserManager.getActiveIndexLiveData().value) ?: return
+        val users = UserManager.getUserList()
+        val user = MiuixMyProfileOwner.selected(users, UserManager.getActiveIndex()) ?: return
         if (!lease.owner.sameSession(user.toMiuixProfileOwner()) || user.avatarUrl == url) return
         UserManager.setAvatarUrl(lease.owner.uid, url)
-        UserManager.getUserListLiveData().value = UserManager.getUserList().toList()
     }
 }
 

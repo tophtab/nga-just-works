@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
@@ -28,8 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +46,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -52,6 +55,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBackground
@@ -69,8 +73,7 @@ import androidx.compose.foundation.shape.CircleShape
 @Composable
 internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onSearch: (String) -> Unit) {
     NgaMiuixTheme {
-        val draft by viewModel.state.observeAsState()
-        val options = draft ?: return@NgaMiuixTheme
+        val options by viewModel.state.collectAsState()
         val tabIndex = viewModel.searchData.indexOfFirst { it.second == options.mode }
         Scaffold(
             topBar = {
@@ -82,7 +85,8 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                             WindowInsets.systemBars.union(WindowInsets.displayCutout)
                                 .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                         )
-                        .padding(start = MiuixCardHorizontalMargin, end = MiuixCardHorizontalMargin, top = 8.dp, bottom = 8.dp),
+                        .height(TopAppBarDefaults.CollapsedHeight)
+                        .padding(horizontal = MiuixCardHorizontalMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MiuixNavigationIcon(MiuixNavIcon.Back, onBack)
@@ -122,7 +126,8 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     onTabSelected = { index ->
                         viewModel.selectMode(viewModel.searchData[index].second)
                     },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    height = MiuixTabTrackHeight,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
                 )
                 SearchOptions(viewModel, options)
                 SearchHistory(viewModel, onSearch)
@@ -166,7 +171,7 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
         }
 
         SearchViewModel.SEARCH_MODE_BOARD -> {
-            val status by viewModel.boardStatus.observeAsState(SearchViewModel.BoardStatus.IDLE)
+            val status by viewModel.boardStatus.collectAsState()
             if (status != SearchViewModel.BoardStatus.IDLE) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp)) {
                     Text(status.label)
@@ -211,7 +216,7 @@ internal fun searchHistoryHeaderPlacement(
 
 @Composable
 private fun SearchHistory(viewModel: SearchViewModel, onSearch: (String) -> Unit) {
-    val history by viewModel.keyList.observeAsState(emptyList())
+    val history by viewModel.keyList.collectAsState()
     SearchHistoryContent(history, onSearch, viewModel::deleteHistory, viewModel::clearHistory)
 }
 

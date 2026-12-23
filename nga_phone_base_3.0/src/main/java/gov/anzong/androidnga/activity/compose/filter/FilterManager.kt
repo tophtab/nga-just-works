@@ -129,7 +129,10 @@ object FilterManager {
     }
 
     fun filterTopic(threadPageList: MutableList<ThreadPageInfo>) {
-        threadPageList.removeIf { filterUserByName(it.author) || filterWord(it.subject) }
+        threadPageList.removeIf {
+            (it.author != null && filterUserByName(it.author!!)) ||
+                (it.subject != null && filterWord(it.subject!!))
+        }
     }
 
 }

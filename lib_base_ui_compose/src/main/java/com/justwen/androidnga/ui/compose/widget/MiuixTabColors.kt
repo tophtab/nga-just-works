@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,6 +52,10 @@ import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurBackground
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
+
+/** Miuix tab track height; with [MiuixTabRowTopPadding] the full row is 34dp. */
+val MiuixTabTrackHeight = 32.dp
+val MiuixTabRowTopPadding = 2.dp
 
 /**
  * Miuix TabRow look for the shared reorderable tab row; null outside the Miuix appearance.
@@ -119,8 +123,8 @@ internal fun MiuixReorderableTabRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .height(TabRowDefaults.TabRowHeight)
+            .padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding)
+            .height(MiuixTabTrackHeight)
             .squircleClip(tabs.cornerRadius)
             .background(tabs.track)
             .onSizeChanged { viewport = it.width },

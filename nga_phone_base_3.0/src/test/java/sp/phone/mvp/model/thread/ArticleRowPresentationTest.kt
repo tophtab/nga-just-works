@@ -16,7 +16,7 @@ class ArticleRowPresentationTest {
             assertTrue(ArticleRowPresentation.canReply(row))
             assertFalse(ArticleRowPresentation.hasUser(row))
             if (kind == ArticleRowKind.COMMENT) assertEquals("50173", ArticleNavigation.quoteAddress(row))
-            row.presentation = row.presentation.copy(sourceAvailable = false)
+            row.presentation = row.presentation!!.copy(sourceAvailable = false)
             assertFalse(ArticleRowPresentation.canReply(row))
         }
     }
@@ -27,7 +27,7 @@ class ArticleRowPresentationTest {
         assertFalse(ArticleRowPresentation.canReply(row))
         row.lou = 0
         assertTrue(ArticleRowPresentation.canReply(row))
-        row.presentation = row.presentation.copy(kind = ArticleRowKind.COMMENT)
+        row.presentation = row.presentation!!.copy(kind = ArticleRowKind.COMMENT)
         assertFalse(ArticleRowPresentation.canReply(row))
         row.pid = 50173; row.tid = 0
         assertFalse(ArticleRowPresentation.canReply(row))
@@ -41,7 +41,7 @@ class ArticleRowPresentationTest {
         row.content = source
         assertEquals(ArticleSourceText.normalizeReplyHeader(source), ArticleSourceText.renderBody(row))
         assertEquals(source, row.content)
-        row.presentation = row.presentation.copy(sourceAvailable = false)
+        row.presentation = row.presentation!!.copy(sourceAvailable = false)
         assertTrue(ArticleSourceText.renderBody(row)!!.startsWith("此条内容暂无法完整显示"))
         assertEquals(source, row.content)
         row.content = null

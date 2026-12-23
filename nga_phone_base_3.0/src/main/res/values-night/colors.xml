@@ -34,5 +34,7 @@
 
     <color name="title_blue">#ff3181f4</color>
     <color name="title_red">#ffc63e37</color>
+    <color name="expressive_surface">#FF141218</color>
+    <color name="expressive_accent">#FFCFBCFF</color>
 
 </resources>

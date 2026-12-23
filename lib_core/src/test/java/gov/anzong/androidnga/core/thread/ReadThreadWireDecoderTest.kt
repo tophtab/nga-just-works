@@ -206,11 +206,37 @@ class ReadThreadWireDecoderTest {
 
     @Test fun invalidPrimitiveAndContainerConversionsKeepOuterNullDispositionInBothModes() {
         val rows=listOf("""{"pid":"bad"}""","""{"comment":[]}""","""{"attachs":[]}""",
-            """{"isanonymous":{}}""")
+            """{"attachs":"bad"}""","""{"attachs":"{}"}""","""{"attachs":123}""","""{"isanonymous":{}}""")
         for(row in rows) for(mode in ReadDecodeMode.values()) failure(data("""{"0":$row}"""),ReadShapeProblem.UNREADABLE_VALUE,mode)
         for(mode in ReadDecodeMode.values()) {
             val obj=data();obj["__ROWS"]="900";failure(obj,ReadShapeProblem.UNREADABLE_VALUE,mode)
             obj["__ROWS"]=900;obj["__U"]=JSON.parseArray("[]");failure(obj,ReadShapeProblem.UNREADABLE_VALUE,mode)
+        }
+    }
+
+    @Test fun blankStringAttachsDecodesAsNoAttachmentsWithoutMaskingMalformedValues() {
+        for (blank in listOf("", " ", "\t")) {
+            val obj = data(
+                """{"0":{"tid":39215028,"pid":0,"lou":0,"content":"main"},""" +
+                    """"1":{"tid":39215028,"pid":856575823,"lou":1,"content":"reply","attachs":${JSON.toJSONString(blank)},""" +
+                    """"comment":{"0":{"tid":39215028,"pid":856575824,"content":"nested","attachs":${JSON.toJSONString(blank)}}}}}""",
+                count = 2,
+            )
+            for (mode in ReadDecodeMode.values()) {
+                val wire = success(obj, mode)
+                assertEquals(2, wire.rows.value!!.size)
+                val reply = wire.rows.value!![1]
+                assertTrue(reply.attachments.valid)
+                assertEquals(ReadValueKind.STRING, reply.attachments.kind)
+                assertNull(reply.attachments.value)
+                val nested = reply.comments.value!!.single()
+                assertTrue(nested.attachments.valid)
+                assertNull(nested.attachments.value)
+            }
+        }
+        // Invalid alias before a blank overwrite must still fail.
+        for (mode in ReadDecodeMode.values()) {
+            failure(data("""{"0":{"attachs":"bad","Attachs":""}}"""), ReadShapeProblem.UNREADABLE_VALUE, mode)
         }
     }
 

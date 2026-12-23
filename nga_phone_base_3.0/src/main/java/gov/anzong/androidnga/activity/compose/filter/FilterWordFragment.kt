@@ -1,9 +1,8 @@
 package gov.anzong.androidnga.activity.compose.filter
 
 import android.os.Bundle
-import android.widget.EditText
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -13,20 +12,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.Icon
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
+import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
+import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
 import sp.phone.common.User
@@ -45,14 +53,10 @@ class FilterWordFragment : BaseComposeFragment() {
 
     @Composable
     override fun ContentView() {
-        val tabs = mutableListOf<String>()
-        for (item in viewModel.filterStateList) {
-            tabs.add(item.title)
-        }
+        val tabs = viewModel.filterStateList.map { it.title }
         TabLayoutWithPager(tabs = tabs, initialPage = 0, fixed = true) {
             FilterView(viewModel.filterStateList[it])
         }
-
     }
 
     @Composable
@@ -63,45 +67,107 @@ class FilterWordFragment : BaseComposeFragment() {
     @Preview
     @Composable
     fun FilterView(filterState: FilterState<*> = FilterState<String>(title = "屏蔽词")) {
-        val userFilters = filterState.filterData.observeAsState()
+        val colors = LocalClassicColors.current
+        val userFilters = filterState.filterData.collectAsState()
+        var showAddDialog by remember { mutableStateOf(false) }
+        var addDraft by remember { mutableStateOf("") }
+        var deleteTarget by remember { mutableStateOf<Pair<String, Any>?>(null) }
+
+        if (showAddDialog) {
+            ClassicAlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                title = "新增屏蔽项",
+                confirmText = "确定",
+                onConfirm = {
+                    filterState.addAction?.invoke(addDraft)
+                    addDraft = ""
+                    showAddDialog = false
+                },
+                dismissText = "取消",
+                onDismiss = {
+                    addDraft = ""
+                    showAddDialog = false
+                },
+            ) {
+                ClassicOutlinedTextField(
+                    value = addDraft,
+                    onValueChange = { addDraft = it },
+                    placeholder = "如果是用户名，请输入\"用户ID/用户名\"，如果是关键词，请直接输入关键词",
+                    textStyle = ClassicTextStyles.meta,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        deleteTarget?.let { (label, target) ->
+            ClassicAlertDialog(
+                onDismissRequest = { deleteTarget = null },
+                title = "删除屏蔽项",
+                confirmText = "确定",
+                onConfirm = {
+                    filterState.removeAction?.invoke(target)
+                    deleteTarget = null
+                },
+                dismissText = "取消",
+                onDismiss = { deleteTarget = null },
+            ) {
+                ClassicDialogBodyText(
+                    text = "确定要删除屏蔽项 “$label” 吗？",
+                    style = ClassicTextStyles.body,
+                )
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp)
+                .background(colors.windowBackground)
+                .padding(ClassicDimens.spaceLG),
         ) {
             if (filterState.addAction != null) {
                 Row(
-                    modifier = Modifier.padding(bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.clickable {
-                                showAddFilterDialog(filterState.addAction)
-                            }) {
+                                addDraft = ""
+                                showAddDialog = true
+                            },
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "新增",
+                                tint = colors.accent,
                             )
-                            Text(text = "新增", fontSize = 14.sp)
+                            Text(text = "新增", style = ClassicTextStyles.subtitle, color = colors.accent)
                         }
                     }
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(text = "长按子项可删除", fontSize = 14.sp, color = Color.Gray)
+                        Text(text = "长按子项可删除", style = ClassicTextStyles.subtitle, color = colors.textSecondary)
                     }
                 }
             }
-            Row(modifier = Modifier.padding(bottom = 16.dp)) {
-                if (!filterState.tips.isNullOrEmpty()) {
-                    Text(text = filterState.tips!!, color = Color.Gray)
-                }
+            if (!filterState.tips.isNullOrEmpty()) {
+                Text(
+                    text = filterState.tips!!,
+                    color = colors.textSecondary,
+                    style = ClassicTextStyles.meta,
+                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
+                )
             }
             LazyColumn {
-                userFilters.value?.let { it ->
-                    items(it.size) { index ->
-                        FilterItemView(filterState, it[index]!!, index)
-                    }
+                val items = userFilters.value
+                items(items.size) { index ->
+                    if (index > 0) ClassicDivider(horizontalInset = 0.dp)
+                    val item = items[index]!!
+                    FilterItemView(
+                        filterState = filterState,
+                        data = item,
+                        onRequestDelete = { label -> deleteTarget = label to item },
+                    )
                 }
             }
         }
@@ -109,61 +175,31 @@ class FilterWordFragment : BaseComposeFragment() {
 
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    fun FilterItemView(filterState: FilterState<*>, data: Any, index: Int) {
+    fun FilterItemView(
+        filterState: FilterState<*>,
+        data: Any,
+        onRequestDelete: (String) -> Unit,
+    ) {
+        val colors = LocalClassicColors.current
         val dataStr = when (data) {
             is User -> data.userId + "/" + data.nickName
-            is FilterKeyword -> data.keyword
+            is FilterKeyword -> data.keyword.orEmpty()
             else -> data.toString()
         }
         Box(
             modifier = Modifier
-                .padding(bottom = 8.dp)
                 .fillMaxWidth()
                 .combinedClickable(
-                    onLongClick = {
-                        showDeleteFilterDialog(dataStr, { filterState.removeAction?.invoke(data) })
-                    },
-                    onClick = {
-                        filterState.showAction?.invoke(data)
-                    },
+                    onLongClick = if (filterState.removeAction != null) ({ onRequestDelete(dataStr) }) else null,
+                    onClick = { filterState.showAction?.invoke(data) },
                 )
+                .padding(vertical = ClassicDimens.spaceMD),
         ) {
             Text(
-                modifier = Modifier
-                    .padding(bottom = 8.dp, top = 8.dp), text = dataStr, fontSize = 16.sp
+                text = dataStr,
+                style = ClassicTextStyles.itemTitle,
+                color = colors.textPrimary,
             )
         }
     }
-
-    private fun showAddFilterDialog(action: ((String) -> Unit)?) {
-        val editText = EditText(requireContext())
-        editText.hint = "如果是用户名，请输入\"用户ID/用户名\"，如果是关键词，请直接输入关键词"
-
-        val dialog = AlertDialog.Builder(requireContext())
-            .setTitle("新增屏蔽项")
-            .setView(editText)
-            .setPositiveButton("确定") { dialog, which ->
-                action?.invoke(editText.text.toString())
-            }
-            .setNegativeButton("取消") { dialog, which ->
-                dialog.dismiss()
-            }
-            .create()
-        dialog.show()
-    }
-
-    private fun showDeleteFilterDialog(data: String, action: (() -> Unit)?) {
-        val dialog = AlertDialog.Builder(requireContext())
-            .setTitle("删除屏蔽项")
-            .setMessage("确定要删除屏蔽项 “${data}” 吗？")
-            .setPositiveButton("确定") { dialog, which ->
-                action?.invoke()
-            }
-            .setNegativeButton("取消") { dialog, which ->
-                dialog.dismiss()
-            }
-            .create()
-        dialog.show()
-    }
-
 }

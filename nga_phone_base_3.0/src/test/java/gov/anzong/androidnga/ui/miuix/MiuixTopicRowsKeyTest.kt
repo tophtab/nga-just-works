@@ -12,8 +12,8 @@ import sp.phone.mvp.model.entity.ThreadPageInfo
 class MiuixTopicRowsKeyTest {
 
     private fun info(tid: Int, pid: Int = 0) = ThreadPageInfo().apply {
-        setTid(tid)
-        setPid(pid)
+        this.tid = tid
+        this.pid = pid
     }
 
     @Test

@@ -19,7 +19,6 @@ import sp.phone.util.StringUtils
 
 /** Adapts protocol data to the retained Java models; all display policy stays in the app. */
 internal object ReadThreadLegacyMapper {
-    @JvmStatic
     fun map(wire: ReadThreadWire, raw: String, strict: Boolean,
             renderer: ArticleRowRenderer, blacklist: ArticleBlacklist, fallbacks: ReadThreadBeanFallbacks): ThreadData {
         val prefix = NgaImageHost.attachmentsPrefix(wire.attachmentBaseView.value)
@@ -29,12 +28,13 @@ internal object ReadThreadLegacyMapper {
         }
         return ThreadData().apply {
             rawData = raw
+            attachmentsPrefix = prefix
             threadInfo = wire.topic.value?.let(::topic)
             rowList = rows
-            set__ROWS(wire.totalRowCount.value!!)
+            __ROWS = wire.totalRowCount.value!!
             // Keep the rendered page coordinates separate from list-page semantics on ThreadPageInfo.
-            set__PAGE(wire.page.value ?: 0)
-            set__R__ROWS_PAGE(wire.rowsPerPage.value ?: 0)
+            __PAGE = wire.page.value ?: 0
+            __R__ROWS_PAGE = wire.rowsPerPage.value ?: 0
             rowNum = rows.size
             if (strict) isContentComplete = complete(rows)
         }
@@ -131,7 +131,8 @@ internal object ReadThreadLegacyMapper {
     }
 
     private fun complete(rows: List<ThreadRowInfo>): Boolean = rows.all {
-        it.presentation.sourceAvailable && (it.comments == null || complete(it.comments))
+        val comments = it.comments
+        it.presentation!!.sourceAvailable && (comments == null || complete(comments))
     }
 
     private fun attachment(wire: ReadAttachmentWire) = Attachment().apply {

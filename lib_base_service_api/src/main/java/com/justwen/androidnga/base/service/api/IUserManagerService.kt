@@ -1,9 +1,8 @@
 package com.justwen.androidnga.base.service.api
 
 import android.content.Context
-import com.alibaba.android.arouter.facade.template.IProvider
 
-interface IUserManagerService : IProvider {
+interface IUserManagerService {
 
     companion object {
         const val ROUTER_PATH = "/service/user"

@@ -1,6 +1,6 @@
 package com.justwen.androidnga.ui.compose.miuix
 
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 
 /**
@@ -14,14 +14,16 @@ object NgaUiStyle {
     @set:JvmStatic
     var appearanceExitInProgress: Boolean = false
 
-    private fun service(): IThemeManagerService? = runCatching {
-        ARouter.getInstance().build(IThemeManagerService.ROUTER_PATH).navigation() as? IThemeManagerService
-    }.getOrNull()
+    private fun service(): IThemeManagerService? = ServiceRegistry.getOrNull()
 
     /** Whether pages render with Miuix (HyperOS) components instead of the classic UI. */
-    @JvmStatic
     fun isMiuix(): Boolean = service()?.isMiuixStyle() == true
 
-    @JvmStatic
+    /** Whether pages render with the Material 3 Expressive design system. */
+    fun isExpressive(): Boolean = service()?.isExpressiveStyle() == true
+
+    /** Whether Material 3 Expressive follows system wallpaper colors (Material You). */
+    fun isExpressiveDynamicColor(): Boolean = service()?.isExpressiveDynamicColor() != false
+
     fun isNightMode(): Boolean = service()?.isNightMode() == true
 }

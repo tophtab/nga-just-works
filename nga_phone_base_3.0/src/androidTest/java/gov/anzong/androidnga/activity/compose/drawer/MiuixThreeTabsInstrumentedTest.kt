@@ -44,11 +44,11 @@ class MiuixThreeTabsInstrumentedTest {
                     org.junit.Assume.assumeTrue(sp.phone.theme.ThemeManager.getInstance().isMiuixStyle)
                     val fragment = activity.supportFragmentManager.fragments
                         .filterIsInstance<sp.phone.ui.fragment.SettingsFragment>().single()
-                    val style = requireNotNull(fragment.findPreference<androidx.preference.ListPreference>(MIUIX_BOTTOM_BAR_STYLE_KEY))
-                    assertEquals("floating", style.value)
-                    assertEquals(listOf("classic", "floating", "os4"), style.entryValues.map { it.toString() })
-                    assertNull(fragment.findPreference<androidx.preference.Preference>(MIUIX_HOME_NAV_KEY))
-                    style.value = "os4"
+                    val style = requireNotNull(fragment.findSettingItem(MIUIX_BOTTOM_BAR_STYLE_KEY) as? gov.anzong.androidnga.ui.settings.SettingsItem.Choice)
+                    assertEquals("floating", style.selectedValue)
+                    assertEquals(listOf("classic", "floating", "os4"), style.values)
+                    assertNull(fragment.findSettingItem(MIUIX_HOME_NAV_KEY))
+                    style.onValueSelected("os4")
                 }
                 instrumentation.waitForIdleSync()
                 assertEquals("os4", preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null))
@@ -66,14 +66,22 @@ class MiuixThreeTabsInstrumentedTest {
             scenario.onActivity { activity ->
                 val fragment = activity.supportFragmentManager.fragments
                     .filterIsInstance<sp.phone.ui.fragment.SettingsFragment>().single()
-                val night = requireNotNull(fragment.findPreference<androidx.preference.Preference>(gov.anzong.androidnga.common.PreferenceKey.NIGHT_MODE))
-                val follow = requireNotNull(fragment.findPreference<androidx.preference.Preference>(gov.anzong.androidnga.common.PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM))
-                val group = requireNotNull(night.parent)
-                val visible = (0 until group.preferenceCount).map { group.getPreference(it) }.filter { it.isVisible }
-                assertEquals("System following and night mode must be adjacent", visible.indexOf(follow) + 1, visible.indexOf(night))
-                fragment.findPreference<androidx.preference.Preference>(MIUIX_BOTTOM_BAR_STYLE_KEY)?.let { bar ->
-                    val appearance = requireNotNull(fragment.findPreference<androidx.preference.Preference>(gov.anzong.androidnga.common.PreferenceKey.KEY_UI_STYLE))
-                    assertEquals("Bar style must immediately follow Appearance", visible.indexOf(appearance) + 1, visible.indexOf(bar))
+                val sections = fragment.currentSections()
+                val appearanceSection = requireNotNull(sections.firstOrNull { section ->
+                    section.items.any { it.key == gov.anzong.androidnga.common.PreferenceKey.NIGHT_MODE }
+                })
+                val visibleKeys = appearanceSection.items.map { it.key }
+                assertEquals(
+                    "System following and night mode must be adjacent",
+                    visibleKeys.indexOf(gov.anzong.androidnga.common.PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM) + 1,
+                    visibleKeys.indexOf(gov.anzong.androidnga.common.PreferenceKey.NIGHT_MODE),
+                )
+                if (MIUIX_BOTTOM_BAR_STYLE_KEY in visibleKeys) {
+                    assertEquals(
+                        "Bar style must immediately follow Appearance",
+                        visibleKeys.indexOf(gov.anzong.androidnga.common.PreferenceKey.KEY_UI_STYLE) + 1,
+                        visibleKeys.indexOf(MIUIX_BOTTOM_BAR_STYLE_KEY),
+                    )
                 }
             }
         }

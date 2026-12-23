@@ -1,0 +1,237 @@
+package sp.phone.profile
+
+import com.alibaba.fastjson2.JSON
+import gov.anzong.androidnga.ui.reader.ArticlePageRepository
+import gov.anzong.androidnga.ui.reader.ArticlePageState
+import gov.anzong.androidnga.ui.reader.ArticleReaderEnvironment
+import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
+import gov.anzong.androidnga.ui.reader.VoteOutcome
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import sp.phone.http.bean.ThreadData
+import sp.phone.http.bean.ThreadRowInfo
+import sp.phone.mvp.model.thread.ArticleAccount
+import sp.phone.param.ArticleListParam
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executor
+
+class AuthorLocationRepositoryAndStoreTest {
+
+    @Rule
+    @JvmField
+    val tempDir = TemporaryFolder()
+
+    private val sessionA = ProfileSession.create("https://bbs.nga.cn", "7", "secret-cid-a", "FixtureUA")!!
+    private val sessionB = ProfileSession.create("https://bbs.nga.cn", "8", "secret-cid-b", "FixtureUA")!!
+
+    private class PendingCall(
+        val session: ProfileSession,
+        val author: Int,
+        val callback: (ProfileLocationResult) -> Unit,
+    ) {
+        var cancelled = false
+        fun finish(result: ProfileLocationResult) = callback(result)
+    }
+
+    private class Harness(var session: ProfileSession? = null, var now: Long = 1_700_000_000_000L) {
+        var elapsed = 1_000L
+        val calls = mutableListOf<PendingCall>()
+        val persisted = mutableListOf<List<AuthorLocationCache.Entry>>()
+        var scheduledDelay: Long? = null
+        private var scheduledAction: Runnable? = null
+
+        val repo = AuthorLocationRepository(
+            transport = AuthorLocationRepository.Transport { s, author, cb ->
+                val call = PendingCall(s, author, cb)
+                calls.add(call)
+                AuthorLocationRepository.Cancellation { call.cancelled = true }
+            },
+            clock = { now },
+            elapsedClock = { elapsed },
+            sessionSource = { session },
+            completionExecutor = Executor { it.run() },
+            scheduler = AuthorLocationRepository.Scheduler { action, delay ->
+                scheduledDelay = delay
+                scheduledAction = action
+                AuthorLocationRepository.Cancellation {
+                    if (scheduledAction === action) {
+                        scheduledAction = null
+                        scheduledDelay = null
+                    }
+                }
+            },
+            persist = { persisted.add(it) },
+            interval = { 300L },
+        ).apply { restore(emptyList()) }
+
+        fun advanceAndRunWakeup(ms: Long) {
+            elapsed += ms
+            val action = scheduledAction
+            scheduledAction = null
+            scheduledDelay = null
+            action?.run()
+        }
+    }
+
+    @Test
+    fun storeMatchesFrozenLegacyGoldenAndEnforcesTtlAndRateLimitEviction() {
+        val golden = javaClass.getResourceAsStream("/json-legacy/author-locations.json")!!
+            .readBytes().toString(StandardCharsets.UTF_8)
+        val input = tempDir.newFile("golden-in.json").apply { writeText(golden, StandardCharsets.UTF_8) }
+        val entries = AuthorLocationStore(input).read()
+        assertEquals(5, entries.size)
+        assertEquals(AuthorLocationCache.Kind.NETWORK_FAILURE, entries[3].kind)
+        assertNull(entries[1].location)
+
+        val output = File(tempDir.root, "nested/golden-out.json")
+        AuthorLocationStore(output).write(entries)
+        val writtenText = output.readText(StandardCharsets.UTF_8)
+        assertEquals(JSON.parseObject(golden), JSON.parseObject(writtenText))
+        assertFalse(JSON.parseObject(writtenText).getJSONArray("entries").getJSONObject(1).containsKey("location"))
+        assertFalse(writtenText.contains("secret-cid-a") || writtenText.contains("FixtureUA"))
+
+        // Expiry boundaries & RATE_LIMIT survival under 1000-entry churn.
+        val now = 1_700_000_000_000L
+        val cache = AuthorLocationCache()
+        cache.pause(sessionA, now, now + AuthorLocationCache.RATE_LIMIT_MILLIS)
+        for (uid in 1..AuthorLocationCache.MAX_ENTRIES + 5) {
+            cache.observe(AuthorLocationCache.Key(sessionB, uid), "上海", now)
+        }
+        assertTrue(cache.isPaused(sessionA, now + AuthorLocationCache.RATE_LIMIT_MILLIS - 1))
+        assertFalse(cache.isPaused(sessionA, now + AuthorLocationCache.RATE_LIMIT_MILLIS))
+        assertEquals("上海", cache.get(AuthorLocationCache.Key(sessionB, AuthorLocationCache.MAX_ENTRIES + 5), now + AuthorLocationCache.FRESH_MILLIS - 1)?.location)
+        assertNull(cache.get(AuthorLocationCache.Key(sessionB, AuthorLocationCache.MAX_ENTRIES + 5), now + AuthorLocationCache.FRESH_MILLIS))
+    }
+
+    @Test
+    fun repositoryEnforcesSingleFlightPacingBackoffCircuitBreakAndLifecycle() {
+        val h = Harness(session = sessionA)
+        val owner = h.repo.createOwner().apply { setForeground(true) }
+        var latest: AuthorLocationRepository.Snapshot = AuthorLocationRepository.Snapshot.empty()
+        val sub = h.repo.subscribe(listOf(10, 20, 30), online = true, owner = owner, listener = { latest = it })
+
+        // Single-flight: only author 10 starts; after completion 300ms pacing delays author 20.
+        assertEquals(listOf(10), h.calls.map { it.author })
+        h.calls[0].finish(ProfileLocationResult.success("广东"))
+        assertEquals("广东", latest.location(10, h.now))
+        assertEquals(300L, h.scheduledDelay)
+        assertEquals(1, h.calls.size)
+
+        // Network failure re-enqueues to tail (after 30) and retries once before 30s cooldown.
+        h.advanceAndRunWakeup(300L)
+        assertEquals(20, h.calls.last().author)
+        h.calls.last().finish(ProfileLocationResult.networkFailure())
+        h.advanceAndRunWakeup(300L)
+        assertEquals(30, h.calls.last().author)
+
+        // Backgrounding cancels in-flight call (30); resuming re-dispatches without consuming attempt.
+        owner.setForeground(false)
+        assertTrue(h.calls.last().cancelled)
+        h.calls.last().finish(ProfileLocationResult.networkFailure())
+        owner.setForeground(true)
+        h.advanceAndRunWakeup(300L)
+        assertEquals(20, h.calls.last().author) // retry #1 of 20
+        h.calls.last().finish(ProfileLocationResult.networkFailure()) // 2nd failure -> 30s cooldown
+        h.advanceAndRunWakeup(300L)
+        assertEquals(30, h.calls.last().author) // 30 retried after background cancel
+
+        // 429 rate limit pauses session for >= 30 min and persists pause.
+        h.calls.last().finish(ProfileLocationResult.rateLimit(h.now + AuthorLocationCache.RATE_LIMIT_MILLIS))
+        assertTrue(h.persisted.last().any { it.kind == AuthorLocationCache.Kind.RATE_LIMIT })
+        val countAfter429 = h.calls.size
+        h.repo.subscribe(listOf(40), online = true, owner = owner, listener = {})
+        h.advanceAndRunWakeup(300L)
+        assertEquals(countAfter429, h.calls.size)
+        sub.close()
+
+        // SESSION_REJECTED stops all subsequent requests for that session.
+        h.session = sessionB
+        h.repo.synchronizeSession()
+        h.repo.subscribe(listOf(50, 60), online = true, owner = owner, listener = {})
+        h.advanceAndRunWakeup(300L)
+        assertEquals(50, h.calls.last().author)
+        val beforeReject = h.calls.size
+        h.calls.last().finish(ProfileLocationResult.rejected())
+        h.advanceAndRunWakeup(300L)
+        assertEquals(beforeReject, h.calls.size)
+        owner.close()
+    }
+
+    @Test
+    fun readerViewModelDeliversPrefetchedPagesRespectsCacheModeAndClearsOnSessionInvalidation() = runBlocking {
+        val h = Harness(session = sessionA)
+        val client = AuthorLocationService.clientFor(h.repo, clock = { h.now })
+        fun pageData(uid: Int, totalRows: Int = 60) = ThreadData().apply {
+            __ROWS = totalRows; __R__ROWS_PAGE = 20; rowNum = 1
+            rowList = mutableListOf(ThreadRowInfo().apply {
+                tid = 1; pid = uid; lou = 0; author = "u$uid"; authorid = uid; content = "hi"
+            })
+        }
+        val repo = object : ArticlePageRepository {
+            override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean) =
+                Result.success(pageData(if (page == 1) 101 else 202))
+            override suspend fun addBookmark(tid: Int, pid: Int) = Result.success("ok")
+            override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean) = Result.success(VoteOutcome("ok", 1))
+            override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?) = Result.success(Unit)
+        }
+        val env = object : ArticleReaderEnvironment {
+            override fun isCompatEnabled() = false
+            override fun accountFingerprint() = "7"
+            override fun captureAccount(): ArticleAccount = error("unused in legacy mode")
+            override fun currentOwner() = "7"
+            override fun userAgent() = "FixtureUA"
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val vm = ArticleReaderViewModel(repo, env, locationClient = client, externalScope = scope, ioDispatcher = Dispatchers.Unconfined, defaultDispatcher = Dispatchers.Unconfined)
+            vm.initialize(ArticleListParam().apply { tid = 1; page = 1 })
+            repeat(8) { yield() }
+            // Still backgrounded before onReaderResumed -> no network requests yet.
+            assertTrue(h.calls.isEmpty())
+
+            vm.onReaderResumed()
+            // Page 1 (101) and prefetched page 2 (202) both delivered -> single-flight fetches 101 then 202.
+            assertEquals(listOf(101), h.calls.map { it.author })
+            h.calls.last().finish(ProfileLocationResult.success("北京"))
+            h.advanceAndRunWakeup(300L)
+            assertEquals(202, h.calls.last().author)
+            h.calls.last().finish(ProfileLocationResult.success("上海"))
+
+            val p1 = vm.uiState.value.pages[1] as ArticlePageState.Content
+            val p2 = vm.uiState.value.pages[2] as ArticlePageState.Content
+            assertEquals("北京", p1.floors.single().authorLocation)
+            assertEquals("上海", p2.floors.single().authorLocation)
+
+            // Account invalidation immediately clears displayed author locations.
+            h.repo.invalidateSession()
+            assertNull((vm.uiState.value.pages[1] as ArticlePageState.Content).floors.single().authorLocation)
+            assertNull((vm.uiState.value.pages[2] as ArticlePageState.Content).floors.single().authorLocation)
+
+            // Offline cache mode shows cached location without issuing any network call.
+            h.repo.synchronizeSession()
+            val callsBeforeCache = h.calls.size
+            val cacheVm = ArticleReaderViewModel(repo, env, locationClient = client, externalScope = scope, ioDispatcher = Dispatchers.Unconfined, defaultDispatcher = Dispatchers.Unconfined)
+            cacheVm.initializeCached(ArticleListParam().apply { tid = 1; page = 1; loadCache = true }, listOf(1))
+            repeat(8) { yield() }
+            cacheVm.onReaderResumed()
+            assertEquals(callsBeforeCache, h.calls.size)
+            assertEquals("北京", (cacheVm.uiState.value.pages[1] as ArticlePageState.Content).floors.single().authorLocation)
+            assertNotNull(cacheVm.uiState.value.pages[1])
+        } finally {
+            scope.cancel()
+        }
+    }
+}

@@ -166,7 +166,6 @@ object MiuixConfirmationDialogs {
     private val active = WeakHashMap<LifecycleOwner, MiuixConfirmationWindow>()
 
     /** One application initialization connection, avoiding a common -> Compose dependency cycle. */
-    @JvmStatic
     fun install() {
         ConfirmDialog.installDialogFactory { fragment, title, message, positiveText, negativeText, positive, negative ->
             createDialog(fragment, title, message, positiveText, negativeText, positive, negative)
@@ -174,7 +173,6 @@ object MiuixConfirmationDialogs {
     }
 
     /** DialogFragment retains its original lifecycle, cancellation and DialogInterface identity. */
-    @JvmStatic
     fun createDialog(
         fragment: DialogFragment,
         title: CharSequence?,
@@ -197,8 +195,6 @@ object MiuixConfirmationDialogs {
      * Returns false only for a classic host. A Miuix request on a stopped/destroyed owner is
      * consumed without showing anything; it must not fall back to a second classic window.
      */
-    @JvmStatic
-    @JvmOverloads
     fun show(
         fragment: Fragment,
         owner: LifecycleOwner,

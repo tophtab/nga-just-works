@@ -95,7 +95,6 @@ class MiuixAiSummarySurface private constructor(
 
     companion object {
         /** Select once from the Activity's actual appearance, not an independently changing global flag. */
-        @JvmStatic
         fun create(context: Context, title: String, onRetry: Runnable, onCopy: Runnable, onDismiss: Runnable): MiuixAiSummarySurface? {
             val activity = context.fragmentActivity() ?: return null
             return if (isMiuixHost(activity)) MiuixAiSummarySurface(activity, title, onRetry, onCopy, onDismiss) else null

@@ -1,60 +1,31 @@
 package gov.anzong.androidnga.ui.miuix
 
-import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.ScrollableTabRow
-import androidx.compose.material.Tab
-import androidx.compose.material.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-
-import androidx.compose.ui.platform.ComposeView
-
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
-
-
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTabItem
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
-import com.justwen.androidnga.ui.compose.theme.AppTheme
-import java.util.function.Consumer
-import sp.phone.ui.fragment.BoardSubTabs
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
-
-/** Java entry point for the classic fragment's existing ComposeView header. */
-object BoardSubTabsUi {
-    @JvmStatic
-    fun renderClassic(
-        view: ComposeView,
-        tabs: List<BoardSubTabs.Tab>,
-        selectedKey: String,
-        onSelect: Consumer<String>,
-    ) {
-        val snapshot = tabs.toList()
-        view.visibility = if (snapshot.size <= 1) View.GONE else View.VISIBLE
-        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        view.setContent {
-            if (snapshot.size > 1) {
-                // The existing app theme, not the system's separate day/night choice, owns colours.
-                AppTheme(darkTheme = false) {
-                    BoardSubTabsBar(snapshot, selectedKey, onSelect::accept)
-                }
-            }
-        }
-    }
-}
+import sp.phone.ui.fragment.BoardSubTabs
 
 /** Stateless navigation chrome: route keys and selection belong to the existing fragment. */
 @Composable
@@ -97,27 +68,40 @@ internal fun BoardSubTabsBar(
         // the shared row paints the sampled background in a foreground-free sibling.
         if (backgroundBlurred) BoardTabBlurSurface(content = row) else row()
     } else {
-        val colors = MaterialTheme.colors
-        ScrollableTabRow(
+        val colorScheme = MaterialTheme.colorScheme
+        PrimaryScrollableTabRow(
             selectedTabIndex = selectedIndex,
             modifier = modifier.fillMaxWidth().semantics {
                 collectionInfo = CollectionInfo(rowCount = 1, columnCount = tabs.size)
             },
-            backgroundColor = colors.primary,
-            contentColor = colors.background,
+            containerColor = colorScheme.primary,
+            contentColor = colorScheme.onPrimary,
             edgePadding = 0.dp,
+            indicator = {
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = false),
+                    color = colorScheme.onPrimary,
+                )
+            },
         ) {
             tabs.forEachIndexed { index, tab ->
                 key(tab.key) {
-                    Tab(
+                    ClassicTabItem(
+                        label = tab.title,
                         selected = index == selectedIndex,
+                        contentColor = colorScheme.onPrimary,
+                        fontSize = 16.sp,
+                        selectedFontWeight = FontWeight.Normal,
+                        unselectedFontWeight = FontWeight.Normal,
+                        horizontalPadding = 12.dp,
+                        textAlign = TextAlign.Center,
                         onClick = { select(tab.key) },
-                        modifier = Modifier.height(48.dp).semantics {
-                            collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
-                        },
-                    ) {
-                        Text(tab.title, modifier = Modifier.padding(horizontal = 12.dp), softWrap = false, maxLines = 1)
-                    }
+                        modifier = Modifier
+                            .height(ClassicDimens.tabBarHeight)
+                            .semantics {
+                                collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
+                            },
+                    )
                 }
             }
         }

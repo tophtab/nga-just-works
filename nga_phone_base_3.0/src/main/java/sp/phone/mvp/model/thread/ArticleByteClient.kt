@@ -1,14 +1,18 @@
 package sp.phone.mvp.model.thread
 
-import io.reactivex.Observable
+import com.justwen.androidnga.base.network.retrofit.converter.NgaGbkDecoder
+import gov.anzong.androidnga.common.util.suspendRunCatching
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Authenticator
 import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -17,47 +21,73 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.MalformedInputException
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-/** THREAD.PAGE / THREAD.PAGE.APP_COMPAT only. No shared interceptors, converters or Cookie lookup. */
-class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factory = newClient()) {
-    fun read(operation: ArticleOperation): Observable<String> = Observable.create { emitter ->
-        try {
-            val call = calls.newCall(request(operation))
-            emitter.setCancellable(call::cancel)
-            if (emitter.isDisposed) return@create
-            call.execute().use { response ->
-                ArticleErrors.classifyHttp(response.code)
-                val raw = decode(response)
-                if (!emitter.isDisposed) {
-                    emitter.onNext(raw)
-                    emitter.onComplete()
+/** Scoped thread page transport (read.php + app_api.php). No shared interceptors or Cookie lookup. */
+class ArticleByteClient(private val calls: Call.Factory = newClient()) {
+
+    suspend fun read(operation: ArticleOperation): String = suspendCancellableCoroutine { cont ->
+        if (!cont.isActive) return@suspendCancellableCoroutine
+        val call = suspendRunCatching { calls.newCall(request(operation)) }.getOrElse { error ->
+            if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
+            return@suspendCancellableCoroutine
+        }
+        cont.invokeOnCancellation { call.cancel() }
+        suspendRunCatching {
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(e))
                 }
-            }
-        } catch (error: Exception) {
-            if (!emitter.isDisposed) emitter.onError(ArticleErrors.failure(error))
+
+                override fun onResponse(call: Call, response: Response) {
+                    val decoded = suspendRunCatching {
+                        response.use { res ->
+                            ArticleErrors.classifyHttp(res.code)
+                            decode(res)
+                        }
+                    }
+                    if (!cont.isActive) return
+                    decoded.onSuccess(cont::resume)
+                        .onFailure { cont.resumeWithException(ArticleErrors.failure(it)) }
+                }
+            })
+        }.onFailure { error ->
+            if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
         }
     }
 
     companion object {
         const val MAX_BODY_BYTES = 4 * 1024 * 1024
         private val hosts = setOf("bbs.nga.cn", "bbs.ngacn.cc", "nga.178.com", "nga.donews.com", "ngabbs.com")
+        private val allowedCharsets = setOf("UTF-8", "UTF8", "GBK", "GB2312", "GB18030")
 
-        @JvmStatic fun newClient(): OkHttpClient = OkHttpClient.Builder()
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-            .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE)
-            .proxyAuthenticator(Authenticator.NONE).build()
+        fun newClient(): OkHttpClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .authenticator(Authenticator.NONE)
+            .proxyAuthenticator(Authenticator.NONE)
+            .build()
 
-        @JvmStatic fun validateOrigin(origin: String): String {
-            val uri = try { URI(origin) } catch (_: Exception) { throw ArticleFailure(ArticleFailureKind.PROTOCOL) }
-            if (uri.scheme != "https" || uri.host?.lowercase(Locale.ROOT) !in hosts ||
-                uri.rawUserInfo != null || uri.port !in listOf(-1, 443) || uri.rawQuery != null ||
-                uri.rawFragment != null || uri.rawPath !in listOf("", "/") || uri.rawAuthority?.contains('%') == true) {
+        fun validateOrigin(origin: String): String {
+            val uri = try {
+                URI(origin)
+            } catch (_: Exception) {
                 throw ArticleFailure(ArticleFailureKind.PROTOCOL)
             }
-            return "https://${uri.host.lowercase(Locale.ROOT)}"
+            val host = uri.host?.lowercase(Locale.ROOT)
+            if (uri.scheme != "https" || host !in hosts ||
+                uri.rawUserInfo != null || uri.port !in listOf(-1, 443) || uri.rawQuery != null ||
+                uri.rawFragment != null || uri.rawPath !in listOf("", "/") || uri.rawAuthority?.contains('%') == true
+            ) {
+                throw ArticleFailure(ArticleFailureKind.PROTOCOL)
+            }
+            return "https://$host"
         }
 
-        @JvmStatic fun request(operation: ArticleOperation): Request {
+        fun request(operation: ArticleOperation): Request {
             val origin = validateOrigin(operation.origin)
             val query = operation.key.query
             if (!query.isValid() || operation.page <= 0) throw ArticleFailure(ArticleFailureKind.CONTENT)
@@ -66,7 +96,6 @@ class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factor
                 .header("User-Agent", operation.userAgent)
                 .header("X-User-Agent", "Nga_Official")
             if (operation.source == ArticleSource.APP_API) {
-                // Justwen 2becba2a ArticleListModel.loadPageWithAppApi, GPL-3.0.
                 val fields = FormBody.Builder().add("page", operation.page.toString())
                 if (query.tid != 0) fields.add("tid", query.tid.toString())
                 if (query.pid != 0) fields.add("pid", query.pid.toString())
@@ -83,6 +112,12 @@ class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factor
             }
             return builder.build()
         }
+
+        private val gbkCharsets = setOf(
+            Charset.forName("GBK"),
+            Charset.forName("GB2312"),
+            Charset.forName("GB18030"),
+        )
 
         internal fun decode(response: Response): String {
             val body = response.body ?: throw ArticleFailure(ArticleFailureKind.EMPTY)
@@ -103,49 +138,77 @@ class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factor
             val charset = charset(response.header("Content-Type"))
             val encoded = bytes.toByteArray()
             return try {
-                try {
-                    decodeStrict(encoded, charset)
-                } catch (error: CharacterCodingException) {
-                    if (charset != Charset.forName("GBK")) {
-                        if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
-                        throw error
+                if (charset in gbkCharsets) {
+                    NgaGbkDecoder.decode(encoded) { buf, offset, length ->
+                        decodeStrictWithFallback(buf, offset, length, charset)
                     }
-                    // NGA may label GB18030 content as GBK. Preserve successful GBK mappings.
-                    try {
-                        decodeStrict(encoded, Charset.forName("GB18030"))
-                    } catch (fallback: CharacterCodingException) {
-                        // A decodable prefix with only a final incomplete character is a
-                        // truncated document, not an unsupported encoding. Keep FORMAT so the
-                        // existing App/browser recovery can read the same page.
-                        if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
-                        throw fallback
-                    }
+                } else {
+                    decodeStrictWithFallback(encoded, 0, encoded.size, charset)
                 }
             } catch (failure: ArticleFailure) {
                 throw failure
-            } catch (_: Exception) { throw ArticleFailure(ArticleFailureKind.PROTOCOL) }
+            } catch (_: Exception) {
+                throw ArticleFailure(ArticleFailureKind.PROTOCOL)
+            }
         }
 
         private class TruncatedTail : CharacterCodingException()
 
-        private fun decodeStrict(bytes: ByteArray, charset: Charset): String {
-            val decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+        private fun decodeStrictWithFallback(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): String {
+            return try {
+                decodeStrict(bytes, offset, length, charset)
+            } catch (error: CharacterCodingException) {
+                if (charset != Charset.forName("GBK")) {
+                    if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
+                    throw error
+                }
+                // NGA may label GB18030 content as GBK. Preserve successful GBK mappings.
+                try {
+                    decodeStrict(bytes, offset, length, Charset.forName("GB18030"))
+                } catch (fallback: CharacterCodingException) {
+                    if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
+                    throw fallback
+                }
+            }
+        }
+
+        private fun decodeStrict(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): String {
+            val decoder = charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
             return try {
-                decoder.decode(ByteBuffer.wrap(bytes)).toString()
+                decoder.decode(ByteBuffer.wrap(bytes, offset, length)).toString()
             } catch (error: MalformedInputException) {
-                if (truncatedTail(bytes, charset)) throw TruncatedTail()
+                if (offset + length == bytes.size && truncatedTail(bytes, offset, length, charset)) {
+                    throw TruncatedTail()
+                }
                 throw error
             }
         }
 
-        /** True when the only malformed input is an incomplete sequence at the very end. */
-        private fun truncatedTail(bytes: ByteArray, charset: Charset): Boolean {
-            val decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+        private fun truncatedTail(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): Boolean {
+            val decoder = charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-            val input = ByteBuffer.wrap(bytes)
+            val input = ByteBuffer.wrap(bytes, offset, length)
             val output = CharBuffer.allocate(
-                (bytes.size * decoder.maxCharsPerByte()).toInt().coerceAtLeast(1) + 16)
+                (length * decoder.maxCharsPerByte()).toInt().coerceAtLeast(1) + 16,
+            )
             val result = decoder.decode(input, output, true)
             return result.isMalformed && input.position() > 0 &&
                 input.position() + result.length() == input.limit()
@@ -161,9 +224,12 @@ class ArticleByteClient @JvmOverloads constructor(private val calls: Call.Factor
             }
             if (declarations.size != 1 || '=' !in declarations[0]) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
             val declared = declarations[0].substringAfter('=').trim()
-            val name = if (declared.startsWith('"') && declared.endsWith('"') && declared.length > 2)
-                declared.substring(1, declared.length - 1) else declared
-            if (name.uppercase(Locale.ROOT) !in setOf("UTF-8", "UTF8", "GBK", "GB2312", "GB18030")) {
+            val name = if (declared.startsWith('"') && declared.endsWith('"') && declared.length > 2) {
+                declared.substring(1, declared.length - 1)
+            } else {
+                declared
+            }
+            if (name.uppercase(Locale.ROOT) !in allowedCharsets) {
                 throw ArticleFailure(ArticleFailureKind.PROTOCOL)
             }
             return Charset.forName(name)

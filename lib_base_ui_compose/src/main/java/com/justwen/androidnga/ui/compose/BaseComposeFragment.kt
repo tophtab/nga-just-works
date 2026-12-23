@@ -4,22 +4,14 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
-import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
-import com.justwen.androidnga.ui.compose.miuix.MiuixScaffoldApp
-import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
-import com.justwen.androidnga.ui.compose.theme.AppTheme
-import com.justwen.androidnga.ui.compose.widget.ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
 open class BaseComposeFragment : Fragment(), MiuixFragment {
@@ -28,35 +20,16 @@ open class BaseComposeFragment : Fragment(), MiuixFragment {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        if (isMiuixHost(activity)) {
-            return ComposeView(inflater.context).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    NgaMiuixTheme {
-                        MiuixScaffoldApp(topAppBarData = getTopAppBarData()) { page ->
-                            MiuixContentView(page)
-                        }
-                    }
-                }
-            }
-        }
-        return ComposeView(inflater.context).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                AppTheme {
-                    ScaffoldApp(
-                        topAppBarData = getTopAppBarData()
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colors.background
-                        ) {
-                            ContentView()
-                        }
-                    }
-                }
-            }
+    ): View = ComposeView(inflater.context).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        val miuix = isMiuixHost(activity)
+        setContent {
+            NgaComposePage(
+                isMiuixStyle = miuix,
+                topAppBarData = getTopAppBarData(),
+                miuixContent = { MiuixContentView(it) },
+                classicContent = { ContentView() },
+            )
         }
     }
 
@@ -68,7 +41,6 @@ open class BaseComposeFragment : Fragment(), MiuixFragment {
 
     @Composable
     open fun ContentView() {
-
     }
 
     /** Content of the Miuix appearance; see BaseComposeActivity.MiuixContentView. */

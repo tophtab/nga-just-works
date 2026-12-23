@@ -60,7 +60,6 @@ object TabletSplit {
     private var lastAppliedSignature: String? = null
 
     /** Registers the rules when supported and enabled; clears them when turned off. Idempotent. */
-    @JvmStatic
     fun apply(context: Context) = apply(context, context.applicationContext.resources.configuration)
 
     /**
@@ -86,7 +85,6 @@ object TabletSplit {
      * Recompute rather than caching: folding or moving to another display can change its class.
      * Non-UI callers retain the configuration fallback; split eligibility still uses [canSplit].
      */
-    @JvmStatic
     fun isTabletDevice(context: Context): Boolean {
         val activity = context.findActivity()
         if (activity != null) {
@@ -118,14 +116,17 @@ object TabletSplit {
      * Application.onConfigurationChanged pass the new one: the application resources may still
      * hold the old configuration at that point.
      */
-    @JvmStatic
     fun apply(context: Context, configuration: Configuration) {
+        val active = isEnabled() &&
+            canSplit(configuration.screenWidthDp, configuration.screenHeightDp)
+        if (!active && (lastAppliedSignature == null || lastAppliedSignature == "off")) {
+            lastAppliedSignature = "off"
+            return
+        }
         val app = context.applicationContext
         if (SplitController.getInstance(app).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) {
             return
         }
-        val active = isEnabled() &&
-            canSplit(configuration.screenWidthDp, configuration.screenHeightDp)
         val color = if (active) pageBackground(app, configuration) else 0
         val signature = if (active) "on:$color" else "off"
         if (signature == lastAppliedSignature) {
@@ -158,7 +159,6 @@ object TabletSplit {
         )
     }
 
-    @JvmStatic
     fun isEnabled(): Boolean = PreferenceUtils.getData(PreferenceKey.KEY_TABLET_SPLIT, true)
 
     private const val EXPECTED_NATIVE_TRANSITION = "gov.anzong.androidnga.expected_native_split_transition"
@@ -173,7 +173,6 @@ object TabletSplit {
         else -> false
     }
 
-    @JvmStatic
     fun preparePageTransition(source: Activity, intent: Intent) {
         val target = intent.component ?: return
         if (target.packageName != source.packageName) return
@@ -181,7 +180,6 @@ object TabletSplit {
     }
 
     /** Embedding owns secondary-page bounds/motion; do not also animate the whole window. */
-    @JvmStatic
     fun ownsPageTransition(activity: Activity): Boolean {
         if (!isEnabled() || lastAppliedSignature?.startsWith("on:") != true) return false
         if (SplitController.getInstance(activity).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) return false
@@ -238,7 +236,12 @@ object TabletSplit {
                 if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         }
         val themed = context.createConfigurationContext(config)
-        return ContextCompat.getColor(themed, if (theme.isMiuixStyle()) R.color.miuix_surface else R.color.background_color)
+        val bgRes = when {
+            theme.isMiuixStyle() -> R.color.miuix_surface
+            theme.isExpressiveStyle() -> R.color.expressive_surface
+            else -> R.color.background_color
+        }
+        return ContextCompat.getColor(themed, bgRes)
     }
 
     private fun pair(

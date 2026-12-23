@@ -98,7 +98,7 @@ class ArticleErrorsTest {
         val source = "帖子已删除、HTTP 403、没有权限和验证码只是讨论内容"
         val raw = """{"currentPage":1,"perPage":20,"totalPage":1,"result":[{"tid":100001,"pid":50001,"lou":1,"content":"$source","author":{"uid":42,"username":"Synthetic"}}]}"""
         val data = AppArticleParser(ArticleRowRenderer { _, _ -> }, noBlacklist).parse(raw, query, 1)
-        assertEquals(source, data.rowList.single().content)
+        assertEquals(source, data.rowList!!.single().content)
         assertEquals(raw, data.rawData)
     }
 

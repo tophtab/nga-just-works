@@ -17,8 +17,6 @@ buildscript {
         lifecycle_version = "2.6.2"
         retrofit_version = '2.6.0'
         paging_version = '3.3.0'
-        arouter_version = '1.5.2'
-        rxjava_version = '2.2.6'
     }
     repositories {
         // CI runs outside China, where the Aliyun mirrors are slow and intermittently
@@ -85,7 +83,7 @@ def effectiveAppVersionName = localAppVersionName
 def effectiveAppVersionCode = localAppVersionCode
 
 if (ciVersionName != null) {
-    if (!(ciVersionName ==~ /[0-9]+\.[0-9]+\.[0-9]+(?:-debug\.[0-9]+)?/)) {
+    if (!(ciVersionName ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
         throw new GradleException("Invalid CI_VERSION_NAME: ${ciVersionName}")
     }
 
@@ -132,9 +130,5 @@ project.ext {
     appVersionName = effectiveAppVersionName
     appVersionCode = effectiveAppVersionCode
 
-    rxAndroid = '2.1.1'
-
-    room_version = "2.4.1"
-
-    preference_version = "1.1.1"
+    room_version = "2.8.5"
 }

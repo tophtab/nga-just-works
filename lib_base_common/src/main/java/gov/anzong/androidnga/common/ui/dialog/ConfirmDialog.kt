@@ -37,7 +37,6 @@ class ConfirmDialog() : DialogFragment() {
         @Volatile private var dialogFactory: DialogFactory? = null
 
         /** Install the stateless Miuix factory from the Application's UI initialization. */
-        @JvmStatic
         fun installDialogFactory(factory: DialogFactory) {
             dialogFactory = factory
         }

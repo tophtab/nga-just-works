@@ -17,11 +17,10 @@ internal class ReadThreadBeanFallbacks private constructor(
         // Finite inventory of fields omitted from protocol data. Client/presentation are later
         // overwritten, but their original conversion still runs. Nested bean comments remain
         // unprocessed display fallbacks; literal protocol `comment` is decoded by core instead.
-        private val fields = setOf("comments", "hotReplies", "isInBlackList", "_IsInBlackList",
+        private val fields = setOf("comments", "hotReplies", "isInBlackList", "_IsInBlackList", "_isInBlackList",
             "formattedHtmlData", "mFormattedHtmlData", "imageUrls", "mImageUrlList", "presentation",
             "fromClientModel", "from_client_model")
 
-        @JvmStatic
         fun decode(data: JSONObject, strict: Boolean): ReadThreadBeanFallbacks {
             val rows = linkedMapOf<String, ThreadRowInfo>()
             val invalid = linkedSetOf<String>()
@@ -37,12 +36,18 @@ internal class ReadThreadBeanFallbacks private constructor(
                     val path = "$parent[$index]"
                     val ordered = if (strict) JSONObject(HashMap(source)) else source
                     val selected = JSONObject()
-                    for (name in ordered.keys) {
-                        val field = reader.getFieldReader(name)
-                            ?: reader.getFieldReaderLCase(Fnv.hashCode64LCase(name))
-                        if (field != null && field.fieldName in fields) selected[name] = ordered[name]
-                    }
                     try {
+                        for (name in ordered.keys) {
+                            val field = reader.getFieldReader(name)
+                                ?: reader.getFieldReaderLCase(Fnv.hashCode64LCase(name))
+                            if (field != null && field.fieldName in fields) {
+                                if (selected.containsKey(field.fieldName)) {
+                                    // Preserve earlier alias validation before last-write-wins overwrite.
+                                    selected.toJavaObject(ThreadRowInfo::class.java, JSONReader.Feature.SupportSmartMatch)
+                                }
+                                selected[field.fieldName] = ordered[name]
+                            }
+                        }
                         rows[path] = selected.toJavaObject(ThreadRowInfo::class.java, JSONReader.Feature.SupportSmartMatch)
                     } catch (_: RuntimeException) {
                         invalid.add(path)

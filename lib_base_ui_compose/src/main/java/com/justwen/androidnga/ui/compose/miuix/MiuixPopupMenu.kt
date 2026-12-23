@@ -90,7 +90,6 @@ object MiuixPopupMenu {
     }
 
     /** [onItemClick] receives the chosen enabled item (java.util.function.Consumer, for Java callers). */
-    @JvmStatic
     fun show(anchor: View, menu: Menu, onItemClick: Consumer<MenuItem>) {
         val activity = anchor.context.findActivity() as? ComponentActivity ?: return
         if (activity.isFinishing || activity.isDestroyed) return

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import com.justwen.androidnga.ui.compose.widget.TextSelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -106,7 +106,7 @@ internal fun MiuixAiSummarySheet(
                     }
                     if (!result?.answer.isNullOrEmpty()) {
                         // Match the original terminal-state selection/copy rule. Thinking is never copied.
-                        if (state.canCopy) SelectionContainer { MiuixAiSummaryAnswer(result?.answer.orEmpty()) }
+                        if (state.canCopy) TextSelectionContainer { MiuixAiSummaryAnswer(result?.answer.orEmpty()) }
                         else MiuixAiSummaryAnswer(result?.answer.orEmpty())
                     }
                     if (!result?.errorMessage.isNullOrEmpty()) {

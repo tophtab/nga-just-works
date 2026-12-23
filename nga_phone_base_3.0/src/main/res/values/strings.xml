@@ -139,8 +139,6 @@
     <string name="split">菜单按钮在下面(4.0以上)</string>
     <string name="replysplit">发帖按钮在下面(4.0以上)</string>
     <string name="fullscreenmode">全屏模式</string>
-    <string name="kitwebview">列表卡顿修复(测试)</string>
-    <string name="kitwebviewinfo">如果你的手机在主题帖中不卡顿,请不要启用本功能!</string>
     <string name="addreplybutton">主题页面显示回复按钮</string>
     <string name="report">举报</string>
     <string name="reportdialog_description">不要仅仅因为意见不同而举报</string>
@@ -238,7 +236,6 @@
     <string name="cancle">取消</string>
     <string name="showColortxtWarn">彩虹发帖模式易导致禁言,专供有自杀需求的用户!</string>
     <string name="showNewweibaWarn">发送可见尾巴易导致禁言,专供有自杀需求的用户!</string>
-    <string name="about_client">NGA Just Works&lt;br/&gt;基于 Justwen 的 NGA 客户端开源版二次开发&lt;br/&gt;原项目代码:[@竹井詩織里]/[@cfan8]/[@jjimmys]/[@Moandor]/[@Elrond]/[@Justwen]&lt;br/&gt;原项目美工:[@那个惩戒骑]/[@从来不卖萌]&lt;br/&gt;本项目为非官方客户端，与 NGA 及原项目作者不存在隶属、授权或背书关系&lt;br/&gt;更新请前往 GitHub 项目发布页&lt;br/&gt;License:&lt;a style="color:blue;" href="file:///android_asset/LICENSE.TXT"&gt;GNU GPL v2&lt;/a&gt;,&lt;a style="color:blue;" href="file:///android_asset/OSLICENSE.TXT"&gt;开放源代码许可&lt;/a&gt;&lt;br/&gt;软件版本:%1$s</string>
     <string name="richtext">富文本</string>
     <string name="atsomeone">[@用户名]</string>
     <string name="urladd">[url]</string>
@@ -349,6 +346,10 @@
     <string name="setting_home_layout_compact">紧凑</string>
     <string name="setting_ui_style_classic">经典</string>
     <string name="setting_ui_style_miuix">Miuix</string>
+    <string name="setting_ui_style_expressive">Material 3 Expressive</string>
+    <string name="setting_title_expressive_color_scheme">配色方案</string>
+    <string name="setting_title_expressive_dynamic_color">动态取色</string>
+    <string name="setting_summary_expressive_dynamic_color">开启后改为跟随系统壁纸配色（Material You）</string>
     <string name="miuix_switch_account">切换账号</string>
     <string name="summary_show_with_webview">加载出错时默认使用内置浏览器打开</string>
     <string name="title_show_with_webview">使用内置浏览器打开</string>

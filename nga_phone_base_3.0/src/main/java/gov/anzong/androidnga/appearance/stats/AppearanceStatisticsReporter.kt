@@ -24,25 +24,37 @@ import java.util.concurrent.Executors
 class AppearanceStatisticsReporter private constructor(application: Application) :
     Application.ActivityLifecycleCallbacks, SharedPreferences.OnSharedPreferenceChangeListener, ComponentCallbacks {
 
+    private val app: Application = application
     private val main = Handler(Looper.getMainLooper())
     private val resumed = LinkedHashSet<Activity>()
-    private val owner = Executors.newSingleThreadExecutor { task -> Thread(task, "appearance-statistics").apply { isDaemon = true } }
-    private val coordinator = AppearanceStatisticsCoordinator(
-        AppearanceStatisticsFileStore { application.noBackupFilesDir },
-        AppearanceStatisticsHttpTransport(), owner, System::currentTimeMillis,
-    )
+    private val sampleRunnable = Runnable { sampleEffectiveAppearance() }
+    private val coordinator: AppearanceStatisticsCoordinator by lazy {
+        val owner = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "appearance-statistics").apply { isDaemon = true }
+        }
+        AppearanceStatisticsCoordinator(
+            AppearanceStatisticsFileStore { app.noBackupFilesDir },
+            AppearanceStatisticsHttpTransport(),
+            owner,
+            System::currentTimeMillis,
+        ).also { it.start() }
+    }
 
     init {
         application.registerActivityLifecycleCallbacks(this)
         application.registerComponentCallbacks(this)
         PreferenceUtils.getDefaultPreferences().registerOnSharedPreferenceChangeListener(this)
-        coordinator.start() // queues its first disk read; no file/client initialization on this thread
+    }
+
+    private fun scheduleSample() {
+        main.removeCallbacks(sampleRunnable)
+        main.post(sampleRunnable)
     }
 
     private fun sampleEffectiveAppearance() {
         // Maximum window metrics must come from a real resumed host, never an app context/pane.
         val activity = resumed.lastOrNull() ?: return
-        val appearance = if (ThemeManager.getInstance().isMiuixStyle) "miuix" else "classic"
+        val appearance = ThemeManager.getInstance().getUiStyle()
         val bottomBar = if (appearance == "miuix") MiuixHomeNavigationPolicy.platformStyle(
             MiuixHomeNavigationRepository.initialStyle(), Build.VERSION.SDK_INT,
         ) else AppearanceStatisticsProfile.NOT_APPLICABLE
@@ -59,7 +71,7 @@ class AppearanceStatisticsReporter private constructor(application: Application)
         coordinator.onForeground(appearance, profile)
     }
 
-    override fun onActivityResumed(activity: Activity) { resumed.add(activity); sampleEffectiveAppearance() }
+    override fun onActivityResumed(activity: Activity) { resumed.add(activity); scheduleSample() }
     override fun onActivityPaused(activity: Activity) { resumed.remove(activity) }
     override fun onActivityDestroyed(activity: Activity) { resumed.remove(activity) }
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) { }
@@ -67,13 +79,10 @@ class AppearanceStatisticsReporter private constructor(application: Application)
     override fun onActivityStopped(activity: Activity) { }
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) { }
     override fun onSharedPreferenceChanged(preferences: SharedPreferences, key: String?) {
-        if (key == null || key in SNAPSHOT_KEYS) main.post {
-            // UI preference is desired, not rendered. ThemeManager supplies the effective style.
-            if (resumed.isNotEmpty()) sampleEffectiveAppearance()
-        }
+        if (key == null || key in SNAPSHOT_KEYS) scheduleSample()
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
-        main.post { if (resumed.isNotEmpty()) sampleEffectiveAppearance() }
+        scheduleSample()
     }
     override fun onLowMemory() { }
 
@@ -83,13 +92,12 @@ class AppearanceStatisticsReporter private constructor(application: Application)
             PreferenceKey.KEY_PREDICTIVE_BACK, AutoClearCachePolicy.PREFERENCE_KEY, PreferenceKey.KEY_BOARD_SUB_TABS,
             PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES)
         private var instance: AppearanceStatisticsReporter? = null
-        @JvmStatic fun install(application: Application) {
+        fun install(application: Application) {
             if (instance == null) instance = AppearanceStatisticsReporter(application)
         }
 
-        @JvmStatic fun onEffectiveAppearanceChanged() {
-            val current = instance ?: return
-            current.main.post { if (current.resumed.isNotEmpty()) current.sampleEffectiveAppearance() }
+        fun onEffectiveAppearanceChanged() {
+            instance?.scheduleSample()
         }
     }
 }

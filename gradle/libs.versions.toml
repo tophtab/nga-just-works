@@ -1,13 +1,17 @@
 [versions]
 gradle = "9.5.2"
 kotlin = "2.4.21"
+ksp = "2.3.16"
 fastjson2 = "2.0.59.android8"
 coroutines = "1.10.2"
+kotlinx-serialization = "1.8.1"
+navigation-compose = "2.9.5"
 
 [plugins]
 # kotlin
-android-legacy-kapt = { id = "com.android.legacy-kapt", version.ref = "gradle" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 
 
 [libraries]
@@ -21,5 +25,12 @@ gradle = { module = "com.android.tools.build:gradle", version.ref = "gradle" }
 # fastJson
 fastjson2 = { group = "com.alibaba.fastjson2", name = "fastjson2", version.ref = "fastjson2" }
 
-# kotlinx-coroutines (test-only for now; no product runtime dependency is added)
+# kotlinx-coroutines
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+
+# kotlinx-serialization
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+
+# navigation compose
+androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation-compose" }

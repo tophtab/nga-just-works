@@ -1,7 +1,7 @@
 plugins {
     id 'com.android.application'
-    alias(libs.plugins.android.legacy.kapt)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 def static getDate() {
@@ -23,7 +23,7 @@ def signingConfigured = [
 
 gradle.taskGraph.whenReady { taskGraph ->
     def releasePackageRequested = taskGraph.allTasks.any { task ->
-        task.project == project && task.name.toLowerCase().matches('.*(assemble|bundle|package).*(release|preview).*')
+        task.project == project && task.name.toLowerCase().matches('.*(assemble|bundle|package).*release.*')
     }
     if (releasePackageRequested && !signingConfigured) {
         throw new GradleException('Release signing requires ANDROID_SIGNING_STORE_FILE, ANDROID_SIGNING_STORE_PASSWORD, ANDROID_SIGNING_KEY_ALIAS, and ANDROID_SIGNING_KEY_PASSWORD')
@@ -45,18 +45,6 @@ android {
         versionName project.appVersionName
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-
-        javaCompileOptions {
-            annotationProcessorOptions {
-                arguments = [AROUTER_MODULE_NAME: project.getName()]
-            }
-        }
-
-        kapt {
-            arguments {
-                arg("AROUTER_MODULE_NAME", project.getName())
-            }
-        }
 
         ndk {
             abiFilters 'arm64-v8a'
@@ -87,7 +75,8 @@ android {
 
             pseudoLocalesEnabled false
             minifyEnabled true
-            proguardFiles 'proguard.cfg'
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard.cfg'
 
             if (signingConfigured) {
                 signingConfig signingConfigs.release
@@ -98,16 +87,9 @@ android {
             debuggable true
             minifyEnabled false
         }
-        preview {
-            initWith release
-            matchingFallbacks = ['release']
-            debuggable true
-            minifyEnabled false
-            if (signingConfigured) {
-                signingConfig signingConfigs.release
-            }
-        }
     }
+
+    experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
 
     lint {
         abortOnError false
@@ -140,10 +122,12 @@ kotlin {
     compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_compiler_config.conf"))
+}
+
 dependencies {
     implementation "com.google.android.material:material:$androidx_material_version"
-    implementation "androidx.cardview:cardview:1.0.0"
-    implementation "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0"
 
     implementation 'commons-io:commons-io:2.11.0'
 
@@ -154,43 +138,24 @@ dependencies {
     // declared here because the app now calls it directly).
     implementation "androidx.window:window:1.5.0"
 
-    //butterKnife
-    implementation 'com.jakewharton:butterknife:10.2.1'
     implementation "androidx.compose.material3:material3-android:$compose_material3_version"
     implementation "androidx.compose.animation:animation-android:$compose_version"
-    annotationProcessor 'com.jakewharton:butterknife-compiler:10.2.1'
-    kapt 'com.jakewharton:butterknife-compiler:10.2.1'
 
     //compose
     implementation "androidx.activity:activity-compose:$compose_activity_version"
     implementation "androidx.compose.ui:ui:$compose_ui_version"
     implementation "androidx.compose.ui:ui-tooling-preview:$compose_ui_version"
-    implementation "androidx.compose.material:material:$compose_version"
     debugImplementation "androidx.compose.ui:ui-tooling:$compose_ui_version"
-
-    //glide
-    implementation 'com.github.bumptech.glide:glide:4.11.0'
-    annotationProcessor 'com.github.bumptech.glide:compiler:4.11.0'
-    kapt 'com.github.bumptech.glide:compiler:4.11.0'
+    implementation libs.kotlinx.serialization.json
+    implementation libs.androidx.navigation.compose
 
     // retrofit
     // AI RequestBody.isOneShot() requires the version already resolved by the app runtime.
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation "com.squareup.retrofit2:retrofit:$retrofit_version"
-    implementation 'io.reactivex.rxjava2:rxandroid:2.0.1'
     implementation "com.squareup.retrofit2:retrofit-converters:$retrofit_version"
     implementation "com.squareup.retrofit2:converter-scalars:$retrofit_version"
-    implementation "com.squareup.retrofit2:adapter-rxjava2:$retrofit_version"
 
-    implementation 'com.github.chrisbanes:PhotoView:2.3.0'
-
-    implementation 'com.jakewharton.rxbinding2:rxbinding:2.0.0'
-    implementation 'com.trello.rxlifecycle2:rxlifecycle-components:2.1.0'
-    implementation "com.alibaba:arouter-api:$arouter_version"
-    annotationProcessor "com.alibaba:arouter-compiler:$arouter_version"
-    kapt "com.alibaba:arouter-compiler:$arouter_version"
-    implementation 'com.github.tbruyelle:rxpermissions:0.10.2'
-    implementation 'com.github.daniel-stoneuk:material-about-library:2.3.0'
     implementation project(':lib_base_common')
     implementation project(':lib_bu_statistics')
     implementation project(':lib_core')
@@ -206,19 +171,16 @@ dependencies {
 
     implementation project(':lib_module_debug')
 
-    // database
-    implementation "androidx.room:room-runtime:$room_version"
-    annotationProcessor "androidx.room:room-compiler:$room_version"
-    kapt "androidx.room:room-compiler:$room_version"
-
     // kotlin
     implementation "androidx.core:core-ktx:$core_ktx_version"
-
-    //noinspection KtxExtensionAvailable
-    implementation "androidx.preference:preference:$preference_version"
+    implementation libs.kotlinx.coroutines.core
+    implementation libs.kotlinx.coroutines.android
 
     // paging
     implementation "androidx.paging:paging-compose:$paging_version"
+
+    // Install Baseline Profile on sideloaded / non-Play installs as well as Play builds.
+    implementation "androidx.profileinstaller:profileinstaller:1.4.0"
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'com.alibaba:fastjson:1.1.71.android' // Migration oracle only; never runtime.

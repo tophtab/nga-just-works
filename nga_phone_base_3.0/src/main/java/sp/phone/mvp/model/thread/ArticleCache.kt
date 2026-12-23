@@ -18,7 +18,7 @@ import java.util.UUID
 import java.util.function.Supplier
 
 /** A validated cache handle, never an arbitrary caller-supplied filesystem path. */
-data class ArticleCacheEntry(@JvmField val tid: Int, @JvmField val owner: String?, @JvmField val layoutId: String?) {
+data class ArticleCacheEntry(val tid: Int, val owner: String?, val layoutId: String?) {
     init {
         require(tid > 0)
         require((owner == null) == (layoutId == null))
@@ -39,9 +39,9 @@ data class ArticleCacheEntry(@JvmField val tid: Int, @JvmField val owner: String
 
     companion object {
         private val layoutPattern = Regex("(read_php|app_api)-([1-9][0-9]{0,9}|window-[0-9a-f]{32})")
-        @JvmStatic fun validOwner(owner: String?) = owner == "guest" || ArticleAccount.owner(owner) != null
-        @JvmStatic fun from(param: ArticleListParam) = ArticleCacheEntry(param.tid, param.cacheOwner, param.cacheLayoutId)
-        @JvmStatic fun forPaging(paging: ArticlePagingInfo): ArticleCacheEntry {
+        fun validOwner(owner: String?) = owner == "guest" || ArticleAccount.owner(owner) != null
+        fun from(param: ArticleListParam) = ArticleCacheEntry(param.tid, param.cacheOwner, param.cacheLayoutId)
+        fun forPaging(paging: ArticlePagingInfo): ArticleCacheEntry {
             require(paging.query.kind == ArticleQueryKind.FULL && paging.owner != null)
             val suffix = paging.pageSize?.toString() ?: "window-${UUID.randomUUID().toString().replace("-", "")}"
             return ArticleCacheEntry(paging.resolvedTid, paging.owner, "${paging.source.format}-$suffix")
@@ -51,11 +51,11 @@ data class ArticleCacheEntry(@JvmField val tid: Int, @JvmField val owner: String
 
 /** Immutable write snapshot: only original source and prepared topic metadata are persisted. */
 class ArticleCacheWrite(
-    @JvmField val entry: ArticleCacheEntry,
-    @JvmField val page: Int,
-    @JvmField val topicInfo: String,
-    @JvmField val raw: String,
-    @JvmField val paging: ArticlePagingInfo?,
+    val entry: ArticleCacheEntry,
+    val page: Int,
+    val topicInfo: String,
+    val raw: String,
+    val paging: ArticlePagingInfo?,
 ) {
     init {
         require(page > 0 && raw.isNotBlank() && topicInfo.isNotBlank())
@@ -69,19 +69,19 @@ class ArticleCacheWrite(
 }
 
 class ArticleStoredPage(
-    @JvmField val entry: ArticleCacheEntry,
-    @JvmField val page: Int,
-    @JvmField val requestedPage: Int,
-    @JvmField val raw: String,
-    @JvmField val source: ArticleSource?,
-    @JvmField val pageSize: Int?,
-    @JvmField val pageBasis: ArticlePageBasis?,
+    val entry: ArticleCacheEntry,
+    val page: Int,
+    val requestedPage: Int,
+    val raw: String,
+    val source: ArticleSource?,
+    val pageSize: Int?,
+    val pageBasis: ArticlePageBasis?,
 )
 
 class ArticleCacheRecord(
-    @JvmField val entry: ArticleCacheEntry,
-    @JvmField val topicInfo: String,
-    @JvmField val pages: List<Int>,
+    val entry: ArticleCacheEntry,
+    val topicInfo: String,
+    val pages: List<Int>,
 ) {
     fun asThreadInfo(): ThreadPageInfo = JSON.parseObject(topicInfo, ThreadPageInfo::class.java).apply {
         cacheEntry = entry
@@ -90,7 +90,7 @@ class ArticleCacheRecord(
 
 /** Explicit version/format dispatch. Invalid owned data never falls through to the legacy parser. */
 object ArticleCacheCodec {
-    @JvmStatic fun encode(write: ArticleCacheWrite): String {
+    fun encode(write: ArticleCacheWrite): String {
         val paging = requireNotNull(write.paging)
         require(!write.entry.isLegacy())
         val envelope = JSONObject().apply {
@@ -102,7 +102,7 @@ object ArticleCacheCodec {
         return JSON.toJSONString(envelope, JSONWriter.Feature.WriteMapNullValue)
     }
 
-    @JvmStatic fun decode(text: String, entry: ArticleCacheEntry, page: Int): ArticleStoredPage {
+    fun decode(text: String, entry: ArticleCacheEntry, page: Int): ArticleStoredPage {
         require(!entry.isLegacy())
         val value = JSON.parse(text) as? JSONObject ?: throw IOException("Invalid cache envelope")
         require(value["schema"] == "thread-page" && value["version"] == 1)
@@ -128,7 +128,7 @@ fun interface ArticleCacheDecoder {
     fun decode(source: ArticleSource?, raw: String, query: ArticleQuery, page: Int): ThreadData?
 }
 
-class ArticleCacheReplay @JvmOverloads constructor(private val decoder: ArticleCacheDecoder = ArticleCacheDecoder { source, raw, query, page ->
+class ArticleCacheReplay(private val decoder: ArticleCacheDecoder = ArticleCacheDecoder { source, raw, query, page ->
     when (source) {
         null -> ArticleConvertFactory.getArticleInfo(raw)
         ArticleSource.READ_PHP -> NormalArticleParser().parse(raw, query, page)

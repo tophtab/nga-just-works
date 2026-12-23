@@ -1,12 +1,13 @@
 package gov.anzong.androidnga.activity.compose
 
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import com.alibaba.android.arouter.launcher.ARouter
+import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.arouter.ARouterConstants
-import io.reactivex.disposables.Disposable
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import sp.phone.param.ParamKey
 import sp.phone.task.SearchBoardTask
 
@@ -50,7 +51,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         val withContent: Boolean,
     )
 
-    private val draft = MutableLiveData(SearchState(
+    private val draft = MutableStateFlow(SearchState(
         text = saved.get<String>("search.text").orEmpty(),
         mode = saved.get<Int>("search.mode")?.takeIf { mode -> searchData.any { it.second == mode } }
             ?: SEARCH_MODE_TOPIC,
@@ -60,18 +61,18 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
             ?: SEARCH_MODE_USER_NAME,
         withContent = saved.get<Boolean>("search.content") ?: false,
     ))
-    private val current get() = requireNotNull(draft.value)
-    val state: LiveData<SearchState> = draft
+    private val current get() = draft.value
+    val state: StateFlow<SearchState> = draft.asStateFlow()
     private val searchModel = SearchModel()
-    private val history = MutableLiveData(searchModel.getSearchHistory(current.mode))
-    val keyList: LiveData<List<String>> = history
+    private val history = MutableStateFlow(searchModel.getSearchHistory(current.mode))
+    val keyList: StateFlow<List<String>> = history.asStateFlow()
 
     enum class BoardStatus(val label: String) {
         IDLE(""), LOADING("正在搜索板块…"), EMPTY("未找到相关板块"), FAILURE("板块搜索失败")
     }
-    private val status = MutableLiveData(BoardStatus.IDLE)
-    val boardStatus: LiveData<BoardStatus> = status
-    private var boardRequest: Disposable? = null
+    private val status = MutableStateFlow(BoardStatus.IDLE)
+    val boardStatus: StateFlow<BoardStatus> = status.asStateFlow()
+    private var boardRequest: Job? = null
     private var generation = 0L
 
     fun edit(text: String) {
@@ -112,13 +113,13 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         val options = current
         searchModel.putHistory(options.mode, text)?.let { history.value = it }
         when (options.mode) {
-            SEARCH_MODE_USER -> ARouter.getInstance()
+            SEARCH_MODE_USER -> AppRouter
                 .build(ARouterConstants.ACTIVITY_PROFILE)
                 .withString("mode", options.userMode)
                 .withString(options.userMode, text)
                 .navigation()
             SEARCH_MODE_TOPIC -> {
-                val route = ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
+                val route = AppRouter.build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                     .withInt("content", if (options.withContent) 1 else 0)
                     .withString("key", text)
                 if (options.topicMode == SEARCH_MODE_TOPIC_CURRENT && fid != 0) {
@@ -142,8 +143,8 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
                 SearchBoardTask.Status.FAILURE -> status.value = BoardStatus.FAILURE
                 SearchBoardTask.Status.FOUND -> {
                     status.value = BoardStatus.IDLE
-                    val board = result.board
-                    ARouter.getInstance().build(ARouterConstants.ACTIVITY_TOPIC_LIST)
+                    val board = result.board ?: return@executeSearch
+                    AppRouter.build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                         .withInt(ParamKey.KEY_FID, board.fid)
                         .withString(ParamKey.BOARD_HEAD, board.head)
                         .withString(ParamKey.KEY_TITLE, board.name)
@@ -161,7 +162,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
 
     fun cancelBoardSearch() {
         generation++
-        boardRequest?.dispose()
+        boardRequest?.cancel()
         boardRequest = null
         if (status.value != BoardStatus.IDLE) status.value = BoardStatus.IDLE
     }

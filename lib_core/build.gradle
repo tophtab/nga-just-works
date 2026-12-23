@@ -38,8 +38,6 @@ dependencies {
     // compileOnly 不进入单元测试运行时 classpath，ForumBasicDecoder 依赖的 StringUtils 会 NoClassDefFoundError
     testImplementation project(':lib_base_common')
 
-    implementation "androidx.lifecycle:lifecycle-livedata:$lifecycle_version"
-
     implementation(libs.fastjson2)
 
 }

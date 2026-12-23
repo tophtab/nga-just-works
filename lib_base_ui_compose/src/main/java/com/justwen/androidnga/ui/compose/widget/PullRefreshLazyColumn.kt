@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material.Divider
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Text
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +71,7 @@ fun <T : Any> LazyColumnEx(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
-                                color = com.justwen.androidnga.ui.compose.theme.PrimaryGreen,
+                                color = LocalClassicColors.current.accent,
                                 strokeWidth = 3.dp,
                             )
                         }
@@ -90,13 +88,13 @@ fun <T : Any> LazyColumnEx(
 
 @Composable
 fun DividerView() {
-    Divider(
+    HorizontalDivider(
         modifier = Modifier.padding(
             start = dimensionResource(id = R.dimen.topic_list_item_padding),
             end = dimensionResource(id = R.dimen.topic_list_item_padding)
         ),
-        color = Color(0xFFC4BEAE),
-        thickness = 0.5.dp
+        thickness = 0.5.dp,
+        color = LocalClassicColors.current.divider,
     )
 }
 
@@ -107,14 +105,13 @@ private fun LazyItemScope.CircularProgressIndicatorView() {
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(70.dp),
-            color = com.justwen.androidnga.ui.compose.theme.PrimaryGreen,
-            strokeWidth = 6.dp
+            modifier = Modifier.size(56.dp),
+            color = LocalClassicColors.current.accent,
+            strokeWidth = 4.dp,
         )
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun <T : Any> PullRefreshColumn(
     columnItem: @Composable (T) -> Unit,
@@ -126,12 +123,11 @@ fun <T : Any> PullRefreshColumn(
     onRefresh: () -> Unit,
 ) {
     val refreshing = lazyPagingItems.loadState.refresh is LoadState.Loading && lazyPagingItems.itemCount > 0
-    val state = rememberPullRefreshState(refreshing = refreshing, onRefresh = onRefresh)
 
-    Box(
-        modifier = Modifier
-            .pullRefresh(state = state)
-            .fillMaxSize(),
+    ClassicPullRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumnEx(
             columnItem = columnItem,
@@ -141,7 +137,6 @@ fun <T : Any> PullRefreshColumn(
             appendErrorText = appendErrorText,
             retryText = retryText,
         )
-        PullRefreshIndicator(refreshing, state, Modifier.align(Alignment.TopCenter))
     }
 }
 

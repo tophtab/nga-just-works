@@ -4,21 +4,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.function.IntConsumer
 
-/** Ephemeral, Java-friendly request. Fields and callbacks are deliberately not saveable. */
+/** Ephemeral settings dialog request. Fields and callbacks are deliberately not saveable. */
 class MiuixSettingsDialogSpec(
     val title: String,
-    initialText: String,
-    val hint: String,
-    val multiline: Boolean,
-    val secret: Boolean,
-    options: List<String>,
-    selectedOption: Int,
-    inputOption: Int,
-    val inlineInput: Boolean,
+    initialText: String = "",
+    val hint: String = "",
+    val multiline: Boolean = false,
+    val secret: Boolean = false,
+    options: List<String> = emptyList(),
+    selectedOption: Int = -1,
+    inputOption: Int = -1,
+    val inlineInput: Boolean = false,
     confirmation: SettingsDialogSession.Confirmation,
-    onCancel: Runnable,
+    onCancel: Runnable = Runnable {},
 ) {
     internal val session = SettingsDialogSession(initialText, selectedOption, confirmation, onCancel)
     val id: Long get() = session.id
@@ -35,9 +34,9 @@ class MiuixSettingsDialogSpec(
     var uriInput by mutableStateOf(false)
     internal var focusRequest by mutableIntStateOf(0)
         private set
-    private var onOptionChange: IntConsumer? = null
+    private var onOptionChange: ((Int) -> Unit)? = null
 
-    fun setOnOptionChange(listener: IntConsumer) { onOptionChange = listener }
+    fun setOnOptionChange(listener: (Int) -> Unit) { onOptionChange = listener }
 
     /** Discovery may change rows, but must not overwrite the draft or move its cursor. */
     fun updateOptions(values: List<String>, selected: Int, input: Int, status: String) {
@@ -54,7 +53,7 @@ class MiuixSettingsDialogSpec(
         selectedOption = index
         session.selectedOption = index
         error = ""
-        onOptionChange?.accept(index)
+        onOptionChange?.invoke(index)
         if (requestFocus && index == inputOption) focusRequest++
     }
 
