@@ -120,7 +120,6 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
 @Composable
 fun TopicPostScreen(
     state: TopicPostUiState,
-    restoreImeTick: Int = 0,
     onBack: () -> Unit,
     onSubmit: () -> Unit,
     onTitleChange: (String) -> Unit,
@@ -156,7 +155,6 @@ fun TopicPostScreen(
                 state = state,
                 currentAccount = currentAccount,
                 localPreviews = localPreviews,
-                restoreImeTick = restoreImeTick,
                 onBack = onBack,
                 onSubmit = onSubmit,
                 onTitleChange = onTitleChange,
@@ -181,7 +179,6 @@ fun TopicPostScreen(
                 state = state,
                 currentAccount = currentAccount,
                 localPreviews = localPreviews,
-                restoreImeTick = restoreImeTick,
                 onBack = onBack,
                 onSubmit = onSubmit,
                 onTitleChange = onTitleChange,
@@ -428,7 +425,6 @@ private fun MiuixTopicPostScreen(
     state: TopicPostUiState,
     currentAccount: PostAccountItem?,
     localPreviews: Map<String, String>,
-    restoreImeTick: Int,
     onBack: () -> Unit,
     onSubmit: () -> Unit,
     onTitleChange: (String) -> Unit,
@@ -464,10 +460,6 @@ private fun MiuixTopicPostScreen(
         isTitleFocused = { titleFocused },
         editTextRef = editTextRef,
     )
-
-    LaunchedEffect(restoreImeTick) {
-        if (restoreImeTick > 0) showEditorIme(editTextRef)
-    }
 
     MiuixPage(
         title = screenTitle,
@@ -842,7 +834,6 @@ private fun ClassicTopicPostScreen(
     state: TopicPostUiState,
     currentAccount: PostAccountItem?,
     localPreviews: Map<String, String>,
-    restoreImeTick: Int,
     onBack: () -> Unit,
     onSubmit: () -> Unit,
     onTitleChange: (String) -> Unit,
@@ -881,10 +872,6 @@ private fun ClassicTopicPostScreen(
         isTitleFocused = { titleFocused },
         editTextRef = editTextRef,
     )
-
-    LaunchedEffect(restoreImeTick) {
-        if (restoreImeTick > 0) showEditorIme(editTextRef)
-    }
 
     val titleHint = if (state.action == TopicPostViewModel.ACTION_NEW) {
         "标题"

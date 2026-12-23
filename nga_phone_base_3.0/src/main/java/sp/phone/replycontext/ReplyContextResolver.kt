@@ -1,9 +1,12 @@
 package sp.phone.replycontext
 
+import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.NgaImageHost
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.ast.PostBlock
+import gov.anzong.androidnga.core.ast.QuoteHeader
 import gov.anzong.androidnga.core.data.HtmlData
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -187,7 +190,17 @@ object ReplyContextResolver {
         return resolved
     }
 
-    /** Injects parent AST blocks into the first empty Quote block (shared by Classic & Miuix). */
+    /** Returns localized source label ("原帖" for topic pid=0, "原回复" for parent reply). */
+    fun defaultSourceLabel(target: Target): String = runCatching {
+        ContextUtils.getContext().getString(
+            if (target.pid == 0) R.string.reply_context_topic_source else R.string.reply_context_parent_source,
+        )
+    }.getOrElse { if (target.pid == 0) "原帖" else "原回复" }
+
+    /**
+     * Injects parent AST blocks into the first empty Quote block (shared by Classic & Miuix).
+     * If the empty Quote has no header or no empty Quote exists, attaches [sourceLabel] ("原回复" / "原帖").
+     */
     fun attachToAstBlocks(
         blocks: List<PostBlock>,
         parent: ResolvedParent,
@@ -195,6 +208,7 @@ object ReplyContextResolver {
         showImages: Boolean,
         ngaHost: String,
         imageCollector: MutableList<String>? = null,
+        sourceLabel: String = defaultSourceLabel(parent.target),
     ): List<PostBlock> {
         val parentHtmlData = buildParentHtmlData(parent, isDark, showImages, ngaHost)
         val parentBlocks = ForumAstParser.parseBlocks(
@@ -204,12 +218,25 @@ object ReplyContextResolver {
             imageCollector = imageCollector,
         )
         if (parentBlocks.isEmpty()) return blocks
+        val fallbackHeader = QuoteHeader(
+            author = null,
+            uid = null,
+            pid = null,
+            tid = null,
+            timestamp = null,
+            rawSummary = sourceLabel.takeIf { it.isNotBlank() },
+        )
         val idx = blocks.indexOfFirst { it is PostBlock.Quote && it.children.isEmpty() }
         if (idx >= 0) {
             val quote = blocks[idx] as PostBlock.Quote
-            return blocks.toMutableList().apply { set(idx, quote.copy(children = parentBlocks)) }
+            return blocks.toMutableList().apply {
+                set(idx, quote.copy(header = quote.header ?: fallbackHeader, children = parentBlocks))
+            }
         }
-        return blocks
+        val insertAt = if (blocks.firstOrNull() is PostBlock.Heading) 1 else 0
+        return blocks.toMutableList().apply {
+            add(insertAt, PostBlock.Quote(header = fallbackHeader, children = parentBlocks))
+        }
     }
 
     private fun buildParentHtmlData(parent: ResolvedParent, isDark: Boolean, showImages: Boolean, ngaHost: String): HtmlData =

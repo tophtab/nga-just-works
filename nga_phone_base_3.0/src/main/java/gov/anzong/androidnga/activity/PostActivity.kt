@@ -12,12 +12,9 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -31,7 +28,6 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.post.PostAccountChoiceSession
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.post.PostAccountItem
-import gov.anzong.androidnga.ui.post.PostEditorPanel
 import gov.anzong.androidnga.ui.post.TopicPostEvent
 import gov.anzong.androidnga.ui.post.TopicPostScreen
 import gov.anzong.androidnga.ui.post.TopicPostViewModel
@@ -45,7 +41,6 @@ class PostActivity : BaseActivity() {
 
     private lateinit var viewModel: TopicPostViewModel
 
-    private var closePanelRestoreImeTick by mutableStateOf(0)
     private var accountChoiceSession: PostAccountChoiceSession? = null
     private var accountSnapshot: List<PostAccountItem> = emptyList()
     private var preImeBackInvokedCallback: OnBackInvokedCallback? = null
@@ -56,15 +51,6 @@ class PostActivity : BaseActivity() {
     ) { uri ->
         if (uri != null) {
             viewModel.uploadImage(this, uri)
-        }
-    }
-
-    private val backCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() {
-            if (viewModel.uiState.value.activePanel != PostEditorPanel.None) {
-                viewModel.closePanel()
-                closePanelRestoreImeTick++
-            }
         }
     }
 
@@ -95,15 +81,13 @@ class PostActivity : BaseActivity() {
             isMiuixStyle = isMiuixPage(),
         )
 
-        onBackPressedDispatcher.addCallback(this, backCallback)
-        observeStateAndEvents()
+        observeEvents()
 
         val composeView = ComposeView(this).apply {
             setContent {
                 val uiState by viewModel.uiState.collectAsState()
                 TopicPostScreen(
                     state = uiState,
-                    restoreImeTick = closePanelRestoreImeTick,
                     onBack = ::exitPost,
                     onSubmit = { viewModel.submitPost() },
                     onTitleChange = viewModel::updateTitle,
@@ -205,37 +189,30 @@ class PostActivity : BaseActivity() {
         preImeBackCallbackRegistered = false
     }
 
-    private fun observeStateAndEvents() {
+    private fun observeEvents() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    viewModel.uiState.collect { state ->
-                        backCallback.isEnabled = state.activePanel != PostEditorPanel.None
-                    }
-                }
-                launch {
-                    viewModel.events.collect { event ->
-                        when (event) {
-                            is TopicPostEvent.PostSucceeded -> {
-                                if (event.message.isNotBlank()) ToastUtils.success(event.message)
-                                val replyTid = event.replyRefreshTid
-                                if (replyTid != null && replyTid > 0) {
-                                    setResult(
-                                        Activity.RESULT_OK,
-                                        Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID, replyTid),
-                                    )
-                                } else {
-                                    setResult(Activity.RESULT_OK)
-                                }
-                                finish()
+                viewModel.events.collect { event ->
+                    when (event) {
+                        is TopicPostEvent.PostSucceeded -> {
+                            if (event.message.isNotBlank()) ToastUtils.success(event.message)
+                            val replyTid = event.replyRefreshTid
+                            if (replyTid != null && replyTid > 0) {
+                                setResult(
+                                    Activity.RESULT_OK,
+                                    Intent().putExtra(PostParam.EXTRA_REPLY_REFRESH_TID, replyTid),
+                                )
+                            } else {
+                                setResult(Activity.RESULT_OK)
                             }
-
-                            is TopicPostEvent.ShowMessage -> {
-                                if (event.isError) ToastUtils.error(event.message) else ToastUtils.info(event.message)
-                            }
-
-                            is TopicPostEvent.UploadFailed -> ToastUtils.error(event.message)
+                            finish()
                         }
+
+                        is TopicPostEvent.ShowMessage -> {
+                            if (event.isError) ToastUtils.error(event.message) else ToastUtils.info(event.message)
+                        }
+
+                        is TopicPostEvent.UploadFailed -> ToastUtils.error(event.message)
                     }
                 }
             }

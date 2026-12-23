@@ -22,10 +22,13 @@ class UiPolicyAndSessionTest {
     fun loadingTipsFabScrollInputPolicyAndImageMigration() {
         assertFalse(R.string.loading_tip_ai_feature in LoadingTipCatalog.eligibleTips(false))
         assertTrue(R.string.loading_tip_ai_feature in LoadingTipCatalog.eligibleTips(true))
-        assertTrue(LoadingTipCatalog.isAiSettingsEntry("pref_ai_settings", "sp.phone.ui.fragment.SettingsAiFragment") { it == "sp.phone.ui.fragment.SettingsAiFragment" })
-        assertFalse(LoadingTipCatalog.isAiSettingsEntry("pref_ai_settings", "sp.phone.ui.fragment.SettingsAiFragment") { false })
-        assertFalse(LoadingTipCatalog.isAiSettingsEntry("pref_ai_settings", "sp.phone.ui.fragment.SettingsLabFragment") { true })
-        assertFalse(LoadingTipCatalog.isAiSettingsEntry("other", "sp.phone.ui.fragment.SettingsAiFragment") { true })
+        val rng = kotlin.random.Random(12)
+        val picks = List(20) { LoadingTipCatalog.nextTipResId(aiSettingsAvailable = true, random = rng) }
+        assertTrue(picks.all { it in LoadingTipCatalog.eligibleTips(true) })
+        assertTrue(R.string.loading_tip_ai_feature in picks)
+        for (i in 1 until picks.size) {
+            assertNotEquals("Consecutive loading tips must not repeat", picks[i - 1], picks[i])
+        }
 
         // FabScrollController
         val page = Any(); val flips = mutableListOf<Boolean>()

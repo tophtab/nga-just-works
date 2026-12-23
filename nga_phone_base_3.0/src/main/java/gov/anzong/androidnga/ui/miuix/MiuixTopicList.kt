@@ -87,6 +87,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import sp.phone.ui.fragment.BoardSubTabs
+import sp.phone.view.rememberLoadingTip
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -367,7 +368,10 @@ private fun MiuixTopicListPage(
                 if (boardKeys.getOrNull(index) == boardSelected) {
                     TopicListBody(page, state, callbacks, listState, ::requestDelete)
                 } else {
-                    MiuixLoading(Modifier.fillMaxSize().padding(top = page.padding.calculateTopPadding()))
+                    MiuixLoading(
+                        modifier = Modifier.fillMaxSize().padding(top = page.padding.calculateTopPadding()),
+                        tipText = rememberLoadingTip(index),
+                    )
                 }
             }
         } else {
@@ -406,7 +410,10 @@ private fun TopicListBody(
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
     if (state.initialLoading) {
-        MiuixLoading(Modifier.fillMaxSize().padding(page.padding).testTag("topic-source-loading"))
+        MiuixLoading(
+            modifier = Modifier.fillMaxSize().padding(page.padding).testTag("topic-source-loading"),
+            tipText = rememberLoadingTip(state.boardSelectedKey),
+        )
         return
     }
     val rows = state.rows

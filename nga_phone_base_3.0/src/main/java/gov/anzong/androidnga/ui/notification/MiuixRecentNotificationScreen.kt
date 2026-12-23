@@ -31,6 +31,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.MiuixPullToRefresh
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import gov.anzong.androidnga.R
+import sp.phone.view.rememberLoadingTip
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -72,7 +73,10 @@ fun MiuixRecentNotificationScreen(
             when {
                 uiState.isInitialLoading -> {
                     item(key = "miuix-notification-loading") {
-                        MiuixLoading(modifier = Modifier.fillParentMaxSize())
+                        MiuixLoading(
+                            modifier = Modifier.fillParentMaxSize(),
+                            tipText = rememberLoadingTip(),
+                        )
                     }
                 }
 

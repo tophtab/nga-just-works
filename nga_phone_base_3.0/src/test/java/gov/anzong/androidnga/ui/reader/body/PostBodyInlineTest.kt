@@ -295,4 +295,36 @@ class PostBodyInlineTest {
             )
         }
     }
+
+    @Test
+    fun inlineMediaHelpers_classifyDirectVideoParseDurationAndCoordinatePlayback() {
+        listOf(
+            "https://img.nga.178.com/attachments/mon_2026/clip.mp4" to true,
+            "https://img.nga.178.com/attachments/mon_2026/clip.WEBM?x=1" to true,
+            "https://example.com/stream?filename=test.mov" to true,
+            "https://www.bilibili.com/video/BV1xx411c7mD" to false,
+            "https://youtu.be/dQw4w9WgXcQ" to false,
+            "not-a-url.mp4" to false,
+        ).forEach { (url, expected) ->
+            assertEquals("url=$url", expected, isPlayableDirectVideoUrl(url))
+        }
+
+        assertEquals(12_000, parseDurationHintMs("https://img.nga.cn/a.mp3?duration=12&filename=nga_audio.mp3"))
+        assertEquals(0, parseDurationHintMs("https://img.nga.cn/a.mp3"))
+        assertEquals("00:00", formatMediaTime(0))
+        assertEquals("01:05", formatMediaTime(65_400))
+
+        val idA = Any()
+        val idB = Any()
+        var pausedA = 0
+        var pausedB = 0
+        InlineMediaPlaybackCoordinator.claim(idA) { pausedA++ }
+        InlineMediaPlaybackCoordinator.claim(idB) { pausedB++ }
+        assertEquals(1, pausedA)
+        assertEquals(0, pausedB)
+        InlineMediaPlaybackCoordinator.release(idB)
+        InlineMediaPlaybackCoordinator.claim(idA) { pausedA++ }
+        assertEquals(0, pausedB)
+        InlineMediaPlaybackCoordinator.release(idA)
+    }
 }

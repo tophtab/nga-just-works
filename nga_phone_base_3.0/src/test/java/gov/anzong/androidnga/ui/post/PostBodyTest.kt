@@ -91,4 +91,14 @@ class PostBodyTest {
         val expanded = InlineMediaSource.expandSelection(4, 5, listOf(3..10))
         assertArrayEquals(intArrayOf(3, 10), expanded)
     }
+
+    @Test
+    fun `source-mode format wrapping preserves inner selection and places empty cursor inside tags`() {
+        // Non-empty selection: wrapping "hello" in "[code]" / "[/code]" keeps "hello" selected.
+        assertEquals(6 to 11, InlineMediaEditText.computeWrappedSelectionRange(0, 5, "[code]".length, 18))
+        // Chained second format on selected "hello": "[code][b]hello[/b][/code]" keeps inner selection.
+        assertEquals(9 to 14, InlineMediaEditText.computeWrappedSelectionRange(6, 11, "[b]".length, 25))
+        // Empty selection (cursor): cursor lands between opening and closing tags.
+        assertEquals(8 to 8, InlineMediaEditText.computeWrappedSelectionRange(3, 3, "[img]".length, 14))
+    }
 }

@@ -1,8 +1,10 @@
 package sp.phone.view
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import gov.anzong.androidnga.R
-import sp.phone.ui.fragment.SettingsFragment
 import kotlin.random.Random
 
 object LoadingTipCatalog {
@@ -15,17 +17,8 @@ object LoadingTipCatalog {
 
     private var lastPickedResId: Int = 0
 
-    fun eligibleTips(aiSettingsAvailable: Boolean): List<Int> =
+    fun eligibleTips(aiSettingsAvailable: Boolean = true): List<Int> =
         if (aiSettingsAvailable) BASE_TIPS + R.string.loading_tip_ai_feature else BASE_TIPS
-
-    fun isAiSettingsEntry(
-        preferenceKey: String?,
-        fragmentName: String?,
-        isBundledFragment: (String) -> Boolean,
-    ): Boolean =
-        preferenceKey == SettingsFragment.AI_SETTINGS_KEY &&
-            fragmentName == SettingsFragment.AI_SETTINGS_FRAGMENT_CLASS &&
-            isBundledFragment(fragmentName)
 
     /** Non-repeating tip selector matching 6.5.1 BundledLoadingTips / LoadingTipSelector. */
     @Synchronized
@@ -42,4 +35,10 @@ object LoadingTipCatalog {
         lastPickedResId = picked
         return picked
     }
+}
+
+@Composable
+fun rememberLoadingTip(key: Any? = Unit): String? {
+    val tipRes = remember(key) { LoadingTipCatalog.nextTipResId(aiSettingsAvailable = true) }
+    return tipRes.takeIf { it != 0 }?.let { stringResource(it) }
 }

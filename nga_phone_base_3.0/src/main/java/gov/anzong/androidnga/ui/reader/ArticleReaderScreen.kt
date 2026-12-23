@@ -124,6 +124,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.thread.ArticleRowPresentation
+import sp.phone.view.rememberLoadingTip
 import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults as MiuixFabDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
@@ -516,10 +517,19 @@ private fun ArticleReaderPageBody(
     }
 
     when (pageState) {
-        ArticlePageState.Idle, ArticlePageState.Loading -> if (miuixPage != null) {
-            MiuixLoading(Modifier.fillMaxSize().padding(top = miuixPage.padding.calculateTopPadding()))
-        } else {
-            ClassicLoadingView(Modifier.padding(top = classicTopInset))
+        ArticlePageState.Idle, ArticlePageState.Loading -> {
+            val tip = rememberLoadingTip(pageNumber)
+            if (miuixPage != null) {
+                MiuixLoading(
+                    modifier = Modifier.fillMaxSize().padding(top = miuixPage.padding.calculateTopPadding()),
+                    tipText = tip,
+                )
+            } else {
+                ClassicLoadingView(
+                    modifier = Modifier.padding(top = classicTopInset),
+                    tipText = tip,
+                )
+            }
         }
 
         is ArticlePageState.Error -> {

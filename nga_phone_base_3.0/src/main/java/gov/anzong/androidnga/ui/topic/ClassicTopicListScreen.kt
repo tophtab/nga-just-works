@@ -130,7 +130,7 @@ import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.ui.fragment.BoardSubTabs
 import sp.phone.util.StringUtils
 import sp.phone.view.ClassicBoardSwipePolicy
-import sp.phone.view.LoadingTipCatalog
+import sp.phone.view.rememberLoadingTip
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -300,10 +300,10 @@ fun ClassicTopicListScreen(
                 val listContent: @Composable () -> Unit = {
                     when {
                         rows.isEmpty() && state.isInitialLoading -> CenteredScrollableState(topInset) {
-                            val tipRes = remember { LoadingTipCatalog.eligibleTips(false).randomOrNull() }
+                            val tipText = rememberLoadingTip(state.selectedTabKey)
                             CircularProgressIndicator(color = colors.accent, strokeWidth = 3.5.dp)
                             Text(
-                                text = tipRes?.let { stringResource(it) } ?: "正在加载…",
+                                text = tipText ?: "正在加载…",
                                 style = ClassicTextStyles.subtitle,
                                 color = colors.textSecondary,
                                 textAlign = TextAlign.Center,

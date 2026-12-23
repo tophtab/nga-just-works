@@ -544,6 +544,71 @@ class TopicListViewModelTest {
         }
     }
 
+    @Test
+    fun cacheLoad_resolvesGuestOwnerForUnauthenticatedSessionAndIsolatesLoggedInAccounts() = runVmTest { scope, disp ->
+        val tempDir = Files.createTempDirectory("topic-vm-guest-cache").toFile()
+        try {
+            val store = sp.phone.mvp.model.thread.ArticleCacheStore(tempDir)
+            fun writeOwned(tid: Int, owner: String, subject: String) {
+                val paging = sp.phone.mvp.model.thread.ArticlePagingInfo(
+                    sp.phone.mvp.model.thread.ArticleQuery(tid, 0, 0, 0),
+                    sp.phone.mvp.model.thread.ArticleSource.READ_PHP,
+                    tid, 1, 1, 20, 1, 1,
+                    sp.phone.mvp.model.thread.ArticlePageBasis.REQUESTED,
+                    false, owner = owner, generation = 1,
+                )
+                val entry = ArticleCacheEntry.forPaging(paging)
+                val topicJson = """{"tid":$tid,"subject":"$subject"}"""
+                store.write(
+                    sp.phone.mvp.model.thread.ArticleCacheWrite(entry, 1, topicJson, "raw-$tid", paging),
+                ) { owner }
+            }
+            writeOwned(1001, "guest", "游客缓存帖")
+            writeOwned(1002, "42", "登录用户缓存帖")
+
+            val guestSession = sp.phone.task.SubBoardSubscriptionOperations.Session(
+                epoch = 1L, selected = false, uid = null, cid = null,
+            )
+            val invalidSelectedSession = sp.phone.task.SubBoardSubscriptionOperations.Session(
+                epoch = 2L, selected = true, uid = null, cid = null,
+            )
+            val loggedInSession = sp.phone.task.SubBoardSubscriptionOperations.Session(
+                epoch = 3L, selected = true, uid = "42", cid = "cid-42",
+            )
+
+            var activeSession: Any? = guestSession
+            val vm = createVm(
+                scope,
+                disp,
+                emptyMap(),
+                accountProvider = { activeSession },
+                filesDirProvider = { tempDir },
+            )
+
+            assertEquals("guest", vm.resolveCacheOwner(guestSession))
+            assertNull(vm.resolveCacheOwner(invalidSelectedSession))
+            assertEquals("42", vm.resolveCacheOwner(loggedInSession))
+
+            vm.loadPage(1, TopicListParam().apply { loadCache = true })
+            drain()
+            assertEquals(listOf(1001), vm.uiState.value.items.map { it.tid })
+            assertEquals("guest", vm.uiState.value.items.single().cacheEntry?.owner)
+
+            activeSession = loggedInSession
+            vm.loadPage(1, TopicListParam().apply { loadCache = true })
+            drain()
+            assertEquals(listOf(1002), vm.uiState.value.items.map { it.tid })
+            assertEquals("42", vm.uiState.value.items.single().cacheEntry?.owner)
+
+            activeSession = invalidSelectedSession
+            vm.loadPage(1, TopicListParam().apply { loadCache = true })
+            drain()
+            assertTrue(vm.uiState.value.items.isEmpty())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     private fun createVm(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,

@@ -20,6 +20,7 @@ import sp.phone.common.User
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.ThreadPageKey
 import sp.phone.mvp.model.entity.TopicListInfo
+import sp.phone.mvp.model.thread.ArticleAccount
 import sp.phone.param.TopicListParam
 import sp.phone.task.SubBoardSubscriptionOperations
 import sp.phone.ui.fragment.BoardSubTabs
@@ -433,10 +434,11 @@ class TopicListViewModel(
         }
     }
 
-    private fun resolveCacheOwner(accountOwner: Any?): String? = when (accountOwner) {
+    internal fun resolveCacheOwner(accountOwner: Any?): String? = when (accountOwner) {
         null -> null
-        is SubBoardSubscriptionOperations.Session -> accountOwner.uid?.ifBlank { null }
-        is User -> accountOwner.userId.ifBlank { null }
+        is SubBoardSubscriptionOperations.Session ->
+            if (!accountOwner.selected) "guest" else ArticleAccount.owner(accountOwner.uid)
+        is User -> ArticleAccount.owner(accountOwner.userId)
         is String -> accountOwner.ifBlank { null }
         else -> accountOwner.toString().ifBlank { null }
     }

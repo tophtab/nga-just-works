@@ -45,11 +45,29 @@ fun MiuixGroupCard(
     }
 }
 
-/** Centered loading indicator for initial page loads. */
+/** Centered loading indicator for initial page loads, with an optional loading tip below. */
 @Composable
-fun MiuixLoading(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+fun MiuixLoading(
+    modifier: Modifier = Modifier,
+    tipText: String? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         InfiniteProgressIndicator(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        if (!tipText.isNullOrBlank()) {
+            Text(
+                text = tipText,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.body2,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
     }
 }
 

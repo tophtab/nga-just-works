@@ -260,11 +260,27 @@ private fun PostBlockNode(block: PostBlock, textAlign: TextAlign) {
         is PostBlock.Album -> AlbumBlockView(block)
         is PostBlock.Dice -> DiceBlockView(block)
         is PostBlock.Vote -> VoteBlockView(block)
-        is PostBlock.Audio -> MediaCardView("音频", block.title?.takeIf { it.isNotBlank() } ?: "点击播放音频", block.url) {
-            env.callbacks.onAudioClick(block.url, block.title)
-        }
-        is PostBlock.VideoLink -> MediaCardView(block.provider?.takeIf { it.isNotBlank() } ?: "视频", block.title?.takeIf { it.isNotBlank() } ?: "打开视频链接", block.url) {
-            env.callbacks.onVideoClick(block.url, block.title)
+        is PostBlock.Audio -> InlineAudioPlayer(
+            url = block.url,
+            title = block.title,
+            tokens = tokens,
+            onOpenExternal = { env.callbacks.onAudioClick(block.url, block.title) },
+        )
+        is PostBlock.VideoLink -> if (isPlayableDirectVideoUrl(block.url)) {
+            InlineVideoPlayer(
+                url = block.url,
+                title = block.title,
+                tokens = tokens,
+                onOpenExternal = { env.callbacks.onVideoClick(block.url, block.title) },
+            )
+        } else {
+            MediaCardView(
+                block.provider?.takeIf { it.isNotBlank() } ?: "视频",
+                block.title?.takeIf { it.isNotBlank() } ?: "打开视频链接",
+                block.url,
+            ) {
+                env.callbacks.onVideoClick(block.url, block.title)
+            }
         }
         is PostBlock.Notice -> NoticeBlockView(block)
         PostBlock.Divider -> PostHairline(tokens.dividerColor, Modifier.padding(vertical = 4.dp))
@@ -645,7 +661,16 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
                     env.callbacks.onQuoteJump(header.pid, header.tid)
                 }
             }
-            else -> MiuixMetaChip("引用", tokens, nested, metaSize)
+            else -> MiuixMetaChip(
+                label = if (author == null && timestamp == null) {
+                    header.rawSummary?.takeIf { it.isNotBlank() } ?: "引用"
+                } else {
+                    "引用"
+                },
+                tokens = tokens,
+                nested = nested,
+                metaSize = metaSize,
+            )
         }
         if (author != null) {
             MiuixMetaChip("发表者", tokens, nested, metaSize)
@@ -662,7 +687,7 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
                     Modifier
                 },
             )
-        } else if (timestamp == null && !header.rawSummary.isNullOrBlank()) {
+        } else if ((hasPid || hasTid) && timestamp == null && !header.rawSummary.isNullOrBlank()) {
             BasicText(
                 text = header.rawSummary!!,
                 style = tokens.bodyTextStyle(
@@ -1644,24 +1669,18 @@ private fun AttachmentItemsList(attachments: List<AttachmentItem>) {
         val ext = item.name.substringAfterLast('.', "").lowercase()
         when {
             item.isImage -> CollapsibleImageAttachment(item)
-            ext in AUDIO_EXTENSIONS -> if (tokens.isMiuix) {
-                MediaCardView("音频附件", item.name.ifBlank { "播放音频" }, item.fullUrl) {
-                    env.callbacks.onAudioClick(item.fullUrl, item.name)
-                }
-            } else {
-                ClassicAttachmentLink(item.name.ifBlank { "nga_audio.mp3" }, tokens) {
-                    env.callbacks.onAudioClick(item.fullUrl, item.name)
-                }
-            }
-            ext in VIDEO_EXTENSIONS -> if (tokens.isMiuix) {
-                MediaCardView("视频附件", item.name.ifBlank { "播放视频" }, item.fullUrl) {
-                    env.callbacks.onVideoClick(item.fullUrl, item.name)
-                }
-            } else {
-                ClassicAttachmentLink(item.name.ifBlank { "nga_video.mp4" }, tokens) {
-                    env.callbacks.onVideoClick(item.fullUrl, item.name)
-                }
-            }
+            ext in AUDIO_EXTENSIONS -> InlineAudioPlayer(
+                url = item.fullUrl,
+                title = item.name.ifBlank { "音频附件" },
+                tokens = tokens,
+                onOpenExternal = { env.callbacks.onAudioClick(item.fullUrl, item.name) },
+            )
+            ext in VIDEO_EXTENSIONS -> InlineVideoPlayer(
+                url = item.fullUrl,
+                title = item.name.ifBlank { "视频附件" },
+                tokens = tokens,
+                onOpenExternal = { env.callbacks.onVideoClick(item.fullUrl, item.name) },
+            )
             else -> if (tokens.isMiuix) {
                 Row(
                     modifier = Modifier.postCard(

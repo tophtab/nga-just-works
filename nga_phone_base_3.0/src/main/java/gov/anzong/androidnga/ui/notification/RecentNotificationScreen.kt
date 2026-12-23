@@ -42,6 +42,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
+import sp.phone.view.rememberLoadingTip
 
 @Composable
 fun RecentNotificationScreen(
@@ -74,7 +75,7 @@ fun RecentNotificationScreen(
                 .fillMaxSize()
                 .background(colors.windowBackground),
         ) {
-            ClassicLoadingView()
+            ClassicLoadingView(tipText = rememberLoadingTip())
         }
         return
     }

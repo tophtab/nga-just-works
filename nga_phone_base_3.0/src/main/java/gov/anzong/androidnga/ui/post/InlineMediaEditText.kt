@@ -337,11 +337,10 @@ class InlineMediaEditText(
         val selected = editable.subSequence(from, to).toString()
         val replacement = "$open$selected$close"
         editable.replace(from, to, replacement)
-        val cursor = if (selected.isEmpty()) from + open.length else from + replacement.length
-        val clamped = cursor.coerceIn(0, editable.length)
-        setSelection(clamped, clamped)
-        capturedSelStart = clamped
-        capturedSelEnd = clamped
+        val (selStart, selEnd) = computeWrappedSelectionRange(from, to, open.length, editable.length)
+        setSelection(selStart, selEnd)
+        capturedSelStart = selStart
+        capturedSelEnd = selEnd
         return true
     }
 
@@ -548,6 +547,18 @@ class InlineMediaEditText(
     companion object {
         private const val MAX_CONCURRENT_LOADS = 2
         private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "collapse", "color", "size", "url")
+
+        internal fun computeWrappedSelectionRange(
+            from: Int,
+            to: Int,
+            openLength: Int,
+            maxLength: Int,
+        ): Pair<Int, Int> {
+            val safeMax = maxLength.coerceAtLeast(0)
+            val start = (from + openLength).coerceIn(0, safeMax)
+            val end = (to + openLength).coerceIn(start, safeMax)
+            return start to end
+        }
 
         private fun packRange(start: Int, end: Int): Long = (start.toLong() shl 32) or (end.toLong() and 0xFFFFFFFFL)
 

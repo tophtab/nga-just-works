@@ -36,143 +36,123 @@ class PostBackNavigationInstrumentedTest {
 
     @Test
     fun firstEdgeSwipeBackWithImeAndDraftExitsImmediately() {
-        val cases = listOf(
+        listOf(
             Case(Constants.UI_STYLE_CLASSIC, TopicPostViewModel.ACTION_NEW, null, predictiveBack = false),
             Case(Constants.UI_STYLE_CLASSIC, PostParam.ACTION_REPLY, "123456", predictiveBack = false),
             Case(Constants.UI_STYLE_MIUIX, TopicPostViewModel.ACTION_NEW, null, predictiveBack = false),
             Case(Constants.UI_STYLE_MIUIX, PostParam.ACTION_REPLY, "123456", predictiveBack = true),
             Case(Constants.UI_STYLE_EXPRESSIVE, PostParam.ACTION_REPLY, "123456", predictiveBack = false),
-        )
-        cases.forEach { case ->
+        ).forEach { case ->
             withSettings(case.style, case.predictiveBack) {
-                launchFromHostAndVerify(createPostIntent(case.action, case.tid)) { activity ->
+                launchPost(case.action, case.tid) { activity ->
                     waitForImeVisible(activity, "$case")
                     enterDraftText(activity, case.action)
                     waitForImeVisible(activity, "$case after draft")
-
-                    val metrics = activity.resources.displayMetrics
-                    val startY = (metrics.heightPixels * 0.4f).toInt()
-                    val endX = (metrics.widthPixels * 0.35f).toInt()
-                    execShell("input swipe 2 $startY $endX $startY 180")
-
-                    assertTrue(
-                        "[$case] First edge swipe back should exit directly without hiding IME first or showing discard dialog",
-                        waitUntil(timeoutMs = 2_500L) { isActivityFinished(activity) },
-                    )
+                    edgeSwipeBack(activity)
+                    assertTrue("[$case] First swipe back should exit directly", waitFinished(activity))
                 }
             }
         }
     }
 
     @Test
-    fun firstKeyBackWithImeAndDraftExitsImmediately() {
+    fun edgeSwipeBackWithBottomPanelOpenExitsDirectlyWithoutRestoringIme() {
         listOf(
-            TopicPostViewModel.ACTION_NEW to null,
-            PostParam.ACTION_REPLY to "123456",
-        ).forEach { (action, tid) ->
+            Triple(Constants.UI_STYLE_MIUIX, "添加表情", "主题分类"),
+            Triple(Constants.UI_STYLE_CLASSIC, "表情", "文字格式"),
+        ).forEach { (style, panelA, panelB) ->
+            listOf(panelA, panelB).forEach { buttonDesc ->
+                withSettings(style, predictiveBack = false) {
+                    launchPost(PostParam.ACTION_REPLY, "123456") { activity ->
+                        waitForImeVisible(activity, "$style/$buttonDesc")
+                        assertTrue("[$style] Bottom button '$buttonDesc' not found", clickByDesc(activity, buttonDesc))
+                        waitUntil(2_000L) { !isImeVisible(activity) }
+                        edgeSwipeBack(activity)
+                        assertTrue("[$style/$buttonDesc] Swipe back with panel open should exit directly", waitFinished(activity))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun keyBackAndToolbarBackWithDraftExitImmediately() {
+        listOf(TopicPostViewModel.ACTION_NEW to null, PostParam.ACTION_REPLY to "123456").forEach { (action, tid) ->
             withSettings(Constants.UI_STYLE_MIUIX, predictiveBack = false) {
-                launchFromHostAndVerify(createPostIntent(action, tid)) { activity ->
+                launchPost(action, tid) { activity ->
                     waitForImeVisible(activity, action)
                     enterDraftText(activity, action)
-                    waitForImeVisible(activity, "$action after draft")
-
                     InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-
-                    assertTrue(
-                        "[$action] First KEYCODE_BACK with IME visible and draft should exit immediately",
-                        waitUntil(timeoutMs = 2_500L) { isActivityFinished(activity) },
-                    )
+                    assertTrue("[$action] First KEYCODE_BACK should exit immediately", waitFinished(activity))
                 }
             }
         }
-    }
-
-    @Test
-    fun toolbarBackWithDraftExitsImmediatelyWithoutDialog() {
-        listOf(
-            Constants.UI_STYLE_CLASSIC to TopicPostViewModel.ACTION_NEW,
-            Constants.UI_STYLE_MIUIX to PostParam.ACTION_REPLY,
-        ).forEach { (style, action) ->
-            withSettings(style, predictiveBack = false) {
-                val tid = if (action == PostParam.ACTION_REPLY) "123456" else null
-                launchFromHostAndVerify(createPostIntent(action, tid)) { activity ->
-                    waitForImeVisible(activity, "$style/$action")
-                    enterDraftText(activity, action)
-
-                    assertTrue("[$style/$action] Toolbar back button not found", clickBackButton(activity))
-                    assertTrue(
-                        "[$style/$action] Toolbar back with draft should exit immediately without discard dialog",
-                        waitUntil(timeoutMs = 2_500L) { isActivityFinished(activity) },
-                    )
+        listOf(Constants.UI_STYLE_CLASSIC to TopicPostViewModel.ACTION_NEW, Constants.UI_STYLE_MIUIX to PostParam.ACTION_REPLY)
+            .forEach { (style, action) ->
+                withSettings(style, predictiveBack = false) {
+                    launchPost(action, if (action == PostParam.ACTION_REPLY) "123456" else null) { activity ->
+                        waitForImeVisible(activity, "$style/$action")
+                        enterDraftText(activity, action)
+                        assertTrue("[$style] Toolbar back button not found", clickByDesc(activity, "返回", "Back"))
+                        assertTrue("[$style] Toolbar back should exit immediately", waitFinished(activity))
+                    }
                 }
             }
-        }
     }
 
-    private data class Case(
-        val style: String,
-        val action: String,
-        val tid: String?,
-        val predictiveBack: Boolean,
-    )
+    private data class Case(val style: String, val action: String, val tid: String?, val predictiveBack: Boolean)
+
+    private fun edgeSwipeBack(activity: PostActivity) {
+        val metrics = activity.resources.displayMetrics
+        val y = (metrics.heightPixels * 0.4f).toInt()
+        val endX = (metrics.widthPixels * 0.35f).toInt()
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("input swipe 2 $y $endX $y 180").use { pfd ->
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).readBytes()
+            }
+    }
+
+    private fun isImeVisible(activity: PostActivity): Boolean = onMain {
+        ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    }
 
     private fun waitForImeVisible(activity: PostActivity, label: String) {
-        var visible = false
-        waitUntil(timeoutMs = 3_000L) {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                visible = ViewCompat.getRootWindowInsets(activity.window.decorView)
-                    ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-            }
-            visible
-        }
-        assertTrue("[$label] Expected soft keyboard to be visible", visible)
+        assertTrue("[$label] Expected soft keyboard to be visible", waitUntil(3_000L) { isImeVisible(activity) })
     }
 
-    private fun enterDraftText(activity: PostActivity, action: String) {
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            if (action == TopicPostViewModel.ACTION_NEW) {
-                findSemanticsNode(activity.window.decorView, merged = false) { node ->
-                    node.config.getOrNull(SemanticsActions.SetText) != null
-                }?.config?.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString("测试标题"))
-            }
-            findView(activity.window.decorView, InlineMediaEditText::class.java)?.setText("测试正文内容")
+    private fun waitFinished(activity: PostActivity): Boolean =
+        waitUntil(2_500L) { onMain { activity.isFinishing || activity.isDestroyed } }
+
+    private fun enterDraftText(activity: PostActivity, action: String) = onMain {
+        if (action == TopicPostViewModel.ACTION_NEW) {
+            findSemanticsNode(activity.window.decorView, merged = false) {
+                it.config.getOrNull(SemanticsActions.SetText) != null
+            }?.config?.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString("测试标题"))
         }
+        findView(activity.window.decorView, InlineMediaEditText::class.java)?.setText("测试正文内容")
     }
 
-    private fun clickBackButton(activity: PostActivity): Boolean {
-        var clicked = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val node = findSemanticsNode(activity.window.decorView, merged = true) { candidate ->
-                candidate.config.getOrNull(SemanticsProperties.ContentDescription)
-                    ?.any { it == "返回" || it.equals("Back", ignoreCase = true) } == true &&
-                    candidate.config.getOrNull(SemanticsActions.OnClick) != null
-            }
-            clicked = node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
+    private fun clickByDesc(activity: PostActivity, vararg descriptions: String): Boolean = onMain {
+        val node = findSemanticsNode(activity.window.decorView, merged = true) { candidate ->
+            candidate.config.getOrNull(SemanticsProperties.ContentDescription)
+                ?.any { d -> descriptions.any { d.equals(it, ignoreCase = true) } } == true &&
+                candidate.config.getOrNull(SemanticsActions.OnClick) != null
         }
-        return clicked
+        node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
     }
 
-    private fun isActivityFinished(activity: PostActivity): Boolean {
-        var finished = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            finished = activity.isFinishing || activity.isDestroyed
+    private fun launchPost(action: String, tid: String?, verify: (PostActivity) -> Unit) {
+        val intent = Intent(InstrumentationRegistry.getInstrumentation().targetContext, PostActivity::class.java).apply {
+            putExtra(ParamKey.KEY_ACTION, action)
+            putExtra(ParamKey.KEY_FID, -7)
+            if (tid != null) putExtra(ParamKey.KEY_TID, tid)
         }
-        return finished
-    }
-
-    private fun execShell(cmd: String) {
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd).use { pfd ->
-            ParcelFileDescriptor.AutoCloseInputStream(pfd).readBytes()
-        }
-    }
-
-    private fun launchFromHostAndVerify(intent: Intent, verify: (PostActivity) -> Unit) {
         ActivityScenario.launch(SettingsActivity::class.java).use { hostScenario ->
             var launched: PostActivity? = null
-            hostScenario.onActivity { host -> host.startActivity(intent) }
-            waitUntil(timeoutMs = 3_000L) {
-                InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                    launched = ActivityLifecycleMonitorRegistry.getInstance()
+            hostScenario.onActivity { it.startActivity(intent) }
+            waitUntil(3_000L) {
+                launched = onMain {
+                    ActivityLifecycleMonitorRegistry.getInstance()
                         .getActivitiesInStage(Stage.RESUMED)
                         .filterIsInstance<PostActivity>()
                         .firstOrNull()
@@ -183,43 +163,38 @@ class PostBackNavigationInstrumentedTest {
             try {
                 verify(activity)
             } finally {
-                InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                    if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
-                }
+                onMain { if (!activity.isFinishing && !activity.isDestroyed) activity.finish() }
             }
         }
     }
-
-    private fun createPostIntent(action: String, tid: String? = null): Intent =
-        Intent(InstrumentationRegistry.getInstrumentation().targetContext, PostActivity::class.java).apply {
-            putExtra(ParamKey.KEY_ACTION, action)
-            putExtra(ParamKey.KEY_FID, -7)
-            if (tid != null) putExtra(ParamKey.KEY_TID, tid)
-        }
 
     private fun withSettings(style: String, predictiveBack: Boolean, block: () -> Unit) {
         val tm = ThemeManager.getInstance()
         val uiStyleField = ThemeManager::class.java.getDeclaredField("mUiStyle").apply { isAccessible = true }
         val miuixField = ThemeManager::class.java.getDeclaredField("mMiuixStyle").apply { isAccessible = true }
-        var previousStyle = Constants.UI_STYLE_CLASSIC
-        var previousMiuix = false
-        val previousPredictive = PredictiveBack.isEnabled()
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            previousStyle = uiStyleField.get(tm) as String
-            previousMiuix = miuixField.getBoolean(tm)
-            uiStyleField.set(tm, style)
-            miuixField.setBoolean(tm, style == Constants.UI_STYLE_MIUIX)
-            PreferenceUtils.putData(PredictiveBack.KEY, predictiveBack)
+        val previous = onMain {
+            Triple(uiStyleField.get(tm) as String, miuixField.getBoolean(tm), PredictiveBack.isEnabled()).also {
+                uiStyleField.set(tm, style)
+                miuixField.setBoolean(tm, style == Constants.UI_STYLE_MIUIX)
+                PreferenceUtils.putData(PredictiveBack.KEY, predictiveBack)
+            }
         }
         try {
             block()
         } finally {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                uiStyleField.set(tm, previousStyle)
-                miuixField.setBoolean(tm, previousMiuix)
-                PreferenceUtils.putData(PredictiveBack.KEY, previousPredictive)
+            onMain {
+                uiStyleField.set(tm, previous.first)
+                miuixField.setBoolean(tm, previous.second)
+                PreferenceUtils.putData(PredictiveBack.KEY, previous.third)
             }
         }
+    }
+
+    private fun <T> onMain(block: () -> T): T {
+        var result: Any? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { result = block() }
+        @Suppress("UNCHECKED_CAST")
+        return result as T
     }
 
     private fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
@@ -239,17 +214,9 @@ class PostBackNavigationInstrumentedTest {
         return null
     }
 
-    private fun findSemanticsNode(
-        root: View,
-        merged: Boolean,
-        predicate: (SemanticsNode) -> Boolean,
-    ): SemanticsNode? {
+    private fun findSemanticsNode(root: View, merged: Boolean, predicate: (SemanticsNode) -> Boolean): SemanticsNode? {
         val composeRoot = findView(root, ViewRootForTest::class.java) ?: return null
-        val start = if (merged) {
-            composeRoot.semanticsOwner.rootSemanticsNode
-        } else {
-            composeRoot.semanticsOwner.unmergedRootSemanticsNode
-        }
+        val start = if (merged) composeRoot.semanticsOwner.rootSemanticsNode else composeRoot.semanticsOwner.unmergedRootSemanticsNode
         fun walk(node: SemanticsNode): SemanticsNode? {
             if (predicate(node)) return node
             for (child in node.children) walk(child)?.let { return it }
