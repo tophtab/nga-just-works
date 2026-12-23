@@ -76,11 +76,7 @@ class SearchModel {
         if (!keyList.contains(key)) {
             keyList.add(0, key)
             if (keyList.size > SEARCH_KEY_MAX_COUNT) {
-                try {
-                    keyList.removeLast()
-                } catch (e: Throwable) {
-                    keyList.removeAt(keyList.size - 1)
-                }
+                keyList.removeAt(keyList.size - 1)
             }
             saveHistory(searchMode, keyList)
             return keyList.toList()
