@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.topic
 
+import com.justwen.androidnga.base.network.retrofit.converter.NgaGbkDecoder
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +11,9 @@ import sp.phone.mvp.model.convert.TopicConvertFactory
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.TopicListInfo
 import sp.phone.param.TopicListParam
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.charset.Charset
 
 class TopicListRepositoryTest {
 
@@ -275,6 +278,27 @@ class TopicListRepositoryTest {
         assertNotNull(emptyParsed)
         assertTrue(emptyParsed!!.threadPageList.isEmpty())
         assertFalse(emptyParsed.hasNextPage())
+    }
+
+    @Test
+    fun topicConvertFactory_parsesGbkPayloadWithEmbeddedUtf8JdataAndTj() {
+        val gbk = Charset.forName("GBK")
+        val raw = ByteArrayOutputStream().apply {
+            write("""{"data":{"__F":{"fid":428,"name":"手机/页游讨论"},"__ROWS":55,"__T__ROWS":1,"__T__ROWS_PAGE":35,"__T":{"0":{"tid":11828336,"fid":635,"author":"yeshanglcx","authorid":"6548667","subject":"手游评分版","jdata":"{\"skw\": \"""".toByteArray(gbk))
+            write("手游评分版".toByteArray(Charsets.UTF_8))
+            write("""\"}","topic_misc_var":{"3":571,"1":33},"parent":{"0":635,"2":"版面镜像"},"__TJ":{"skw":"""".toByteArray(gbk))
+            write("手游评分版".toByteArray(Charsets.UTF_8))
+            write(""""}}}},"encode":"GBK","time":1700000000}""".toByteArray(gbk))
+        }.toByteArray()
+
+        val decoded = NgaGbkDecoder.decode(raw)
+        val parsed = testConvertFactory().getTopicListInfo(decoded, 1)
+        assertNotNull(parsed)
+        assertEquals("手机/页游讨论", parsed!!.name)
+        assertEquals(1, parsed.threadPageList.size)
+        assertEquals(11828336, parsed.threadPageList[0].tid)
+        assertEquals("手游评分版", parsed.threadPageList[0].subject)
+        assertEquals("版面镜像", parsed.threadPageList[0].board)
     }
 
     private fun testConvertFactory(): TopicConvertFactory = object : TopicConvertFactory() {

@@ -48,6 +48,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 import kotlinx.coroutines.launch
 import sp.phone.common.User
 import gov.anzong.androidnga.R
@@ -90,7 +92,8 @@ internal fun MiuixFilterWordPage(page: MiuixPageContent, viewModel: FilterWordVi
             tabs = states.map { it.title.removeSuffix("屏蔽") },
             selectedTabIndex = pagerState.currentPage,
             onTabSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            height = MiuixTabTrackHeight,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
         )
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { index ->
             FilterTab(

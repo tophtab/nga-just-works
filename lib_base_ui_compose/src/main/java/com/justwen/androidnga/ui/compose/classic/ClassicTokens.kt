@@ -91,7 +91,8 @@ val ClassicM3Shapes = Shapes(
 )
 
 /**
- * Classic spacing, chrome, elevation, and dialog/sheet dimensions matching 6.5.1.
+ * Classic spacing, chrome, elevation, and dialog/sheet dimensions matching 6.5.1. The toolbar
+ * (52dp) and tab bar (40dp) heights are shared across appearances.
  */
 @Immutable
 object ClassicDimens {
@@ -103,10 +104,9 @@ object ClassicDimens {
     val spaceXL = 20.dp
     val spaceXXL = 24.dp
 
-    val toolbarHeight = 56.dp
+    val toolbarHeight = 52.dp
     val toolbarElevation = 4.dp
-    val tabBarHeight = 40.dp
-    val tabBarPrimaryHeight = 48.dp
+    val tabBarHeight = 34.dp
     val tabIndicatorHeight = 2.dp
     val fabSize = 56.dp
     val fabElevation = 6.dp

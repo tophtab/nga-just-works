@@ -107,7 +107,6 @@ import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
-import com.justwen.androidnga.ui.compose.classic.ClassicToolbarHeight
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
@@ -194,12 +193,11 @@ fun ClassicTopicListScreen(
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val effectiveToolbarHeight = if (expressive) 64.dp else ClassicToolbarHeight
-    val toolbarHeightPx = remember(density, effectiveToolbarHeight) { with(density) { effectiveToolbarHeight.toPx() } }
+    val toolbarHeightPx = remember(density) { with(density) { ClassicDimens.toolbarHeight.toPx() } }
     val allowCollapse = config.showTopBar && config.collapsibleTopBar
     val hasSubTabs = state.subBoardTabs.size > 1
-    val topInset = (if (config.showTopBar) effectiveToolbarHeight else 0.dp) +
-        (if (hasSubTabs) ClassicDimens.tabBarPrimaryHeight else 0.dp)
+    val topInset = (if (config.showTopBar) ClassicDimens.toolbarHeight else 0.dp) +
+        (if (hasSubTabs) ClassicDimens.tabBarHeight else 0.dp)
     val topBarState = rememberClassicCollapsibleTopBarState(
         maxCollapsePx = toolbarHeightPx,
         enabled = allowCollapse,
@@ -476,7 +474,6 @@ fun ClassicTopicListScreen(
                                         callbacks.onBoardTabSelected(state.boardOwnerToken, state.subBoardTabs[idx].key)
                                     },
                                     fixedMaxCount = 0,
-                                    height = ClassicDimens.tabBarPrimaryHeight,
                                     containerColor = colors.toolbarBackground,
                                     contentColor = tabTint,
                                     fontSize = if (expressive) 14.sp else 16.sp,

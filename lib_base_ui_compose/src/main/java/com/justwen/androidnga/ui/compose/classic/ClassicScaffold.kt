@@ -93,7 +93,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 const val CLASSIC_LONG_PRESS_REPEAT_MS = 5_000L
-val ClassicToolbarHeight = ClassicDimens.toolbarHeight
 
 /**
  * Zero-recomposition overlay controller for Classic `scroll|enterAlways|snap` toolbars.
@@ -252,7 +251,6 @@ fun ClassicTopAppBar(
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
     val effectiveElevation = if (expressive) 0.dp else elevation
-    val effectiveHeight = if (expressive) 64.dp else ClassicToolbarHeight
     val effectiveEndPadding = if (expressive && endPadding == 0.dp) 4.dp else endPadding
 
     Surface(
@@ -273,7 +271,7 @@ fun ClassicTopAppBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(effectiveHeight)
+                    .height(ClassicDimens.toolbarHeight)
                     .padding(start = if (expressive) 12.dp else 4.dp, end = if (expressive) 12.dp else effectiveEndPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

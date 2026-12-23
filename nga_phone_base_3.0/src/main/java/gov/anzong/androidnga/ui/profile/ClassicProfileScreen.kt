@@ -135,14 +135,13 @@ fun ClassicProfileScreen(
 ) {
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
-    val collapsedHeight = if (expressive) 64.dp else COLLAPSED_HEADER_HEIGHT
     ClassicSystemBarsEffect(
         statusBarColor = if (expressive) colors.primaryDark else colors.primary,
         navigationBarColor = colors.windowBackground,
     )
 
     val density = LocalDensity.current
-    val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - collapsedHeight).toPx() }
+    val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - COLLAPSED_HEADER_HEIGHT).toPx() }
     var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
 
     val nestedScrollConnection = remember(maxCollapsePx) {
@@ -259,7 +258,6 @@ private fun ClassicProfileCollapsingHeader(
 ) {
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
-    val collapsedHeight = if (expressive) 64.dp else COLLAPSED_HEADER_HEIGHT
     val headerBg = if (expressive) {
         lerp(MaterialTheme.colorScheme.primaryContainer, colors.toolbarBackground, collapseFraction)
     } else {
@@ -307,7 +305,7 @@ private fun ClassicProfileCollapsingHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = collapsedHeight, start = 16.dp, end = 16.dp)
+                        .padding(top = COLLAPSED_HEADER_HEIGHT, start = 16.dp, end = 16.dp)
                         .alpha(expandedAlpha),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -350,7 +348,7 @@ private fun ClassicProfileCollapsingHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(collapsedHeight)
+                    .height(COLLAPSED_HEADER_HEIGHT)
                     .padding(horizontal = ClassicDimens.spaceXS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -284,11 +284,13 @@ object EmoticonUtils {
      * Uses the built-in tuples, never the user's display-order indices or URL lookup.
      */
     fun resolveAssetPath(category: String?, name: String?): String? {
+        if (category == null || name == null) return null
         for (c in EMOTICON_LABEL.indices) {
-            if (EMOTICON_LABEL[c][0] == category) {
+            val canonicalCategory = EMOTICON_LABEL[c][0]
+            if (canonicalCategory.equals(category, ignoreCase = true)) {
                 for (emoticon in EMOTICON_URL[c]) {
-                    if (emoticon[0] == name) {
-                        return "$category/${emoticon[1]}"
+                    if (emoticon[0].equals(name, ignoreCase = true)) {
+                        return "$canonicalCategory/${emoticon[1]}"
                     }
                 }
                 return null

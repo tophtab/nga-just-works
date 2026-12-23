@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.classic.CLASSIC_LONG_PRESS_REPEAT_MS
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
@@ -64,8 +65,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private val TrackHorizontalMargin = 12.dp
-private val TrackVerticalMargin = 4.dp
-private val TrackInnerInset = 3.dp
+private val TrackTopMargin = 2.dp
 private val TrackEdgeFadeWidth = 24.dp
 private const val PaginationVisibleSlots = 5
 
@@ -170,7 +170,7 @@ internal fun ExpressivePillTrackRow(
     fixed: Boolean,
     containerColor: Color,
     contentColor: Color,
-    height: Dp = 48.dp,
+    height: Dp = ClassicDimens.tabBarHeight,
     fillTrackWidth: Boolean = fixed,
     pagerPositionProvider: (() -> Float)? = null,
     isDraggingAny: Boolean = false,
@@ -210,7 +210,7 @@ internal fun ExpressivePillTrackRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .padding(horizontal = TrackHorizontalMargin, vertical = TrackVerticalMargin),
+                .padding(start = TrackHorizontalMargin, end = TrackHorizontalMargin, top = TrackTopMargin),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -218,8 +218,7 @@ internal fun ExpressivePillTrackRow(
                     .then(if (fillTrackWidth) Modifier.fillMaxWidth() else Modifier)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(trackColor)
-                    .padding(TrackInnerInset),
+                    .background(trackColor),
             ) {
                 if (fixed) {
                     val scope = remember(positionProvider, isDraggingAny) {
@@ -360,7 +359,6 @@ internal fun ExpressivePillTrackTabBar(
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) return
-    val resolvedHeight = maxOf(height, 48.dp)
     val renderTrack: @Composable (
         fixed: Boolean,
         fillWidth: Boolean,
@@ -374,7 +372,7 @@ internal fun ExpressivePillTrackTabBar(
             fixed = isFixed,
             containerColor = containerColor,
             contentColor = contentColor,
-            height = resolvedHeight,
+            height = height,
             fillTrackWidth = fillWidth,
             pagerPositionProvider = pagerPositionProvider,
             modifier = trackModifier,
@@ -404,7 +402,7 @@ internal fun ExpressivePillTrackTabBar(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val innerWidthDp = (maxWidth - TrackHorizontalMargin * 2 - TrackInnerInset * 2).value.coerceAtLeast(0f)
+        val innerWidthDp = (maxWidth - TrackHorizontalMargin * 2).value.coerceAtLeast(0f)
         val layout = resolveExpressivePaginationLayout(tabs.size, innerWidthDp)
         val isFixed = layout.mode == ExpressivePaginationMode.FIXED_EQUAL
         renderTrack(isFixed, true, layout.slotWidthDp.dp, 8.dp, Modifier)

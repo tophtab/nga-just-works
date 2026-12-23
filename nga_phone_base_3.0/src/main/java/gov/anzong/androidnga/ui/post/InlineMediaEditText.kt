@@ -85,6 +85,107 @@ private class InlineEmoticonSpan(drawable: Drawable) : ImageSpan(drawable, ALIGN
 }
 
 /**
+ * Bounded concurrent load scheduler for inline editor media.
+ * Handles synchronous cache-hit completions (e.g. Coil Dispatchers.Main.immediate) without leaking
+ * active slots or recursing deeply, and isolates callbacks across generation resets.
+ */
+internal class InlineMediaLoadQueue<H>(
+    private val maxConcurrent: Int,
+    private val disposeHandle: (H) -> Unit,
+) {
+    private data class QueuedLoad(
+        val token: InlineMediaToken,
+        val generation: Long,
+    )
+
+    var generation: Long = 0L
+        private set
+
+    private val queue = ArrayDeque<QueuedLoad>()
+    private val activeHandles = ArrayList<H>()
+    private val pendingKeys = HashSet<String>()
+    private var pumping = false
+
+    fun pruneQueued(validTokens: Map<Long, InlineMediaToken>, packRange: (Int, Int) -> Long) {
+        if (queue.isEmpty()) return
+        val it = queue.iterator()
+        while (it.hasNext()) {
+            val t = it.next().token
+            val matched = validTokens[packRange(t.start, t.end)]
+            if (matched == null || matched.source != t.source || matched.resource != t.resource) {
+                it.remove()
+                pendingKeys.remove(pendingKey(t))
+            }
+        }
+    }
+
+    fun enqueue(token: InlineMediaToken): Boolean {
+        val key = pendingKey(token)
+        if (!pendingKeys.add(key)) return false
+        queue.addLast(QueuedLoad(token, generation))
+        return true
+    }
+
+    fun pump(startLoad: (token: InlineMediaToken, loadGeneration: Long, onFinish: () -> Unit) -> H?) {
+        if (pumping) return
+        pumping = true
+        try {
+            while (activeHandles.size < maxConcurrent && queue.isNotEmpty()) {
+                val next = queue.removeFirst()
+                val key = pendingKey(next.token)
+                if (next.generation != generation) {
+                    pendingKeys.remove(key)
+                    continue
+                }
+                var handleRef: H? = null
+                var finished = false
+                val onFinish: () -> Unit = {
+                    if (!finished) {
+                        finished = true
+                        if (next.generation == generation) {
+                            handleRef?.let { activeHandles.remove(it) }
+                            pendingKeys.remove(key)
+                            if (!pumping) {
+                                pump(startLoad)
+                            }
+                        }
+                    }
+                }
+                val handle = startLoad(next.token, next.generation, onFinish)
+                if (handle != null) {
+                    if (!finished && next.generation == generation) {
+                        handleRef = handle
+                        activeHandles.add(handle)
+                    } else if (!finished) {
+                        disposeHandle(handle)
+                    }
+                } else if (!finished) {
+                    onFinish()
+                }
+            }
+        } finally {
+            pumping = false
+        }
+    }
+
+    fun clear() {
+        generation++
+        queue.clear()
+        pendingKeys.clear()
+        val toDispose = ArrayList(activeHandles)
+        activeHandles.clear()
+        toDispose.forEach(disposeHandle)
+    }
+
+    internal fun activeCount(): Int = activeHandles.size
+
+    internal fun queuedCount(): Int = queue.size
+
+    private fun pendingKey(token: InlineMediaToken): String =
+        "${token.start}:${token.end}:${token.resource}"
+}
+
+/**
  * Shared Classic + Miuix EditText hosting lossless WYSIWYG <-> Source BBCode editing with
  * nested quote cards, localized metadata chips, and incremental Coil-loaded inline media.
  */
@@ -97,11 +198,6 @@ class InlineMediaEditText(
         val span: ImageSpan,
         val source: String,
         val resource: String,
-    )
-
-    private data class QueuedLoad(
-        val token: InlineMediaToken,
-        val generation: Long,
     )
 
     private var adjustingSelection = false
@@ -117,13 +213,10 @@ class InlineMediaEditText(
     private var bodyModel = PostBody.parse("", hideEmptyMetadata = miuixQuoteCards)
     private var lastSyncedSource: String = ""
     private var localPreviews: Map<String, String> = emptyMap()
-    private var mediaGeneration = 0L
 
     private val formatSpans = PostFormatSpans(miuixQuoteCards)
     private val boundSpans = ArrayList<BoundMediaSpan>()
-    private val loadQueue = ArrayDeque<QueuedLoad>()
-    private val activeDisposables = ArrayList<Disposable>()
-    private val pendingTokens = HashSet<String>()
+    private val mediaLoadQueue = InlineMediaLoadQueue<Disposable>(MAX_CONCURRENT_LOADS) { it.dispose() }
     private val failedResources = HashSet<String>()
     private var onStateChange: ((TextFieldValue) -> Unit)? = null
     private var onFocused: (() -> Unit)? = null
@@ -410,54 +503,25 @@ class InlineMediaEditText(
         }
 
         // Prune queued loads whose ranges no longer match the current text.
-        if (loadQueue.isNotEmpty()) {
-            val queueIt = loadQueue.iterator()
-            while (queueIt.hasNext()) {
-                val queued = queueIt.next()
-                val t = queued.token
-                val matched = tokenByRange[packRange(t.start, t.end)]
-                if (matched == null || matched.source != t.source || matched.resource != t.resource) {
-                    queueIt.remove()
-                    pendingTokens.remove("${t.start}:${t.end}:${t.resource}")
-                }
-            }
-        }
+        mediaLoadQueue.pruneQueued(tokenByRange, ::packRange)
 
         if (tokens.isEmpty()) return
         val imageLoadEnabled = PhoneConfiguration.getInstance().isImageLoadEnabled()
-        val generation = mediaGeneration
         for (token in tokens) {
             val key = packRange(token.start, token.end)
             if (key in retainedRanges) continue
             if (token.isImage && !token.isLocalPreview && !imageLoadEnabled) continue
             if (token.resource in failedResources) continue
-            val pendingKey = "${token.start}:${token.end}:${token.resource}"
-            if (pendingTokens.add(pendingKey)) {
-                loadQueue.addLast(QueuedLoad(token, generation))
-            }
+            mediaLoadQueue.enqueue(token)
         }
         pumpLoadQueue()
     }
 
     private fun pumpLoadQueue() {
-        while (activeDisposables.size < MAX_CONCURRENT_LOADS && loadQueue.isNotEmpty()) {
-            val next = loadQueue.removeFirst()
-            val token = next.token
-            val pendingKey = "${token.start}:${token.end}:${token.resource}"
-            if (next.generation != mediaGeneration) {
-                pendingTokens.remove(pendingKey)
-                continue
-            }
+        mediaLoadQueue.pump { token, loadGeneration, onFinish ->
             val maxImageWidthPx = (width - totalPaddingLeft - totalPaddingRight).takeIf { it > 0 }
                 ?: (resources.displayMetrics.widthPixels - (48 * resources.displayMetrics.density).roundToInt()).coerceAtLeast(240)
             val maxImageHeightPx = (200 * resources.displayMetrics.density).roundToInt()
-
-            var disposableRef: Disposable? = null
-            val finish: () -> Unit = {
-                disposableRef?.let { activeDisposables.remove(it) }
-                pendingTokens.remove(pendingKey)
-                pumpLoadQueue()
-            }
 
             val request = ImageRequest.Builder(context)
                 .data(token.resource)
@@ -465,24 +529,25 @@ class InlineMediaEditText(
                     if (!token.isImage) size(Size.ORIGINAL)
                     else size(maxImageWidthPx, maxImageHeightPx)
                 }
+                .listener(
+                    onCancel = { onFinish() },
+                )
                 .target(
                     onSuccess = { drawable ->
-                        if (next.generation == mediaGeneration) {
+                        if (loadGeneration == mediaLoadQueue.generation) {
                             attachLoadedDrawable(token, drawable, maxImageWidthPx, maxImageHeightPx)
                         }
-                        finish()
+                        onFinish()
                     },
                     onError = {
-                        if (next.generation == mediaGeneration) {
+                        if (loadGeneration == mediaLoadQueue.generation) {
                             failedResources.add(token.resource)
                         }
-                        finish()
+                        onFinish()
                     },
                 )
                 .build()
-            val disposable = context.imageLoader.enqueue(request)
-            disposableRef = disposable
-            activeDisposables.add(disposable)
+            context.imageLoader.enqueue(request)
         }
     }
 
@@ -495,6 +560,14 @@ class InlineMediaEditText(
         val current = text ?: return
         if (token.end > current.length || current.subSequence(token.start, token.end).toString() != token.source) {
             return
+        }
+        val existingIt = boundSpans.iterator()
+        while (existingIt.hasNext()) {
+            val existing = existingIt.next()
+            if (current.getSpanStart(existing.span) == token.start && current.getSpanEnd(existing.span) == token.end) {
+                current.removeSpan(existing.span)
+                existingIt.remove()
+            }
         }
         val targetDrawable = drawable.mutate()
         val iw = targetDrawable.intrinsicWidth.coerceAtLeast(1)
@@ -521,12 +594,8 @@ class InlineMediaEditText(
     }
 
     private fun clearMediaSpans() {
-        mediaGeneration++
-        loadQueue.clear()
-        pendingTokens.clear()
+        mediaLoadQueue.clear()
         failedResources.clear()
-        activeDisposables.forEach { it.dispose() }
-        activeDisposables.clear()
         val editable = text
         if (editable != null) {
             boundSpans.forEach { editable.removeSpan(it.span) }

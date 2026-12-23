@@ -2,12 +2,9 @@ package gov.anzong.androidnga.ui.miuix
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -19,7 +16,12 @@ import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTabItem
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
@@ -84,15 +86,22 @@ internal fun BoardSubTabsBar(
         ) {
             tabs.forEachIndexed { index, tab ->
                 key(tab.key) {
-                    Tab(
+                    ClassicTabItem(
+                        label = tab.title,
                         selected = index == selectedIndex,
+                        contentColor = colorScheme.onPrimary,
+                        fontSize = 16.sp,
+                        selectedFontWeight = FontWeight.Normal,
+                        unselectedFontWeight = FontWeight.Normal,
+                        horizontalPadding = 12.dp,
+                        textAlign = TextAlign.Center,
                         onClick = { select(tab.key) },
-                        modifier = Modifier.height(48.dp).semantics {
-                            collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
-                        },
-                    ) {
-                        Text(tab.title, modifier = Modifier.padding(horizontal = 12.dp), softWrap = false, maxLines = 1)
-                    }
+                        modifier = Modifier
+                            .height(ClassicDimens.tabBarHeight)
+                            .semantics {
+                                collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
+                            },
+                    )
                 }
             }
         }

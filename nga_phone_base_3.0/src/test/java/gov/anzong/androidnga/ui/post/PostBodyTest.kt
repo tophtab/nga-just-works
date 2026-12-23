@@ -101,4 +101,58 @@ class PostBodyTest {
         // Empty selection (cursor): cursor lands between opening and closing tags.
         assertEquals(8 to 8, InlineMediaEditText.computeWrappedSelectionRange(3, 3, "[img]".length, 14))
     }
+
+    @Test
+    fun `parses case-insensitive emoticons and drains load queue across synchronous cache hits`() {
+        val tokens = InlineMediaSource.parse(
+            source = "[s:ac:blink][s:ac:goodjob][S:AC:上][s:ac:中枪][s:dt:roll]",
+        )
+        assertEquals(5, tokens.size)
+        assertEquals("file:///android_asset/ac/ac2.png", tokens[2].resource)
+        assertEquals("ac/ac2.png", tokens[2].emoticonAssetPath)
+        assertEquals("file:///android_asset/dt/dt01.png", tokens[4].resource)
+
+        // Synchronous completion (Coil memory cache hit) must not leak active slots past maxConcurrent=2.
+        val disposed = mutableListOf<String>()
+        val loaded = mutableListOf<String>()
+        val scheduler = InlineMediaLoadQueue<String>(maxConcurrent = 2) { disposed += it }
+        tokens.forEach { assertTrue(scheduler.enqueue(it)) }
+        scheduler.pump { token, _, onFinish ->
+            loaded += token.source
+            onFinish() // fires synchronously before returning the handle
+            "handle:${token.start}"
+        }
+        assertEquals(tokens.map { it.source }, loaded)
+        assertEquals(0, scheduler.activeCount())
+        assertEquals(0, scheduler.queuedCount())
+        assertTrue(disposed.isEmpty())
+
+        // Async completion enforces maxConcurrent, drains remaining tokens, and isolates clear().
+        val pendingCallbacks = mutableListOf<Pair<String, () -> Unit>>()
+        val asyncLoaded = mutableListOf<String>()
+        tokens.forEach { assertTrue(scheduler.enqueue(it)) }
+        scheduler.pump { token, _, onFinish ->
+            asyncLoaded += token.source
+            pendingCallbacks += token.source to onFinish
+            "async:${token.start}"
+        }
+        assertEquals(2, asyncLoaded.size)
+        assertEquals(2, scheduler.activeCount())
+        assertEquals(3, scheduler.queuedCount())
+
+        // Complete the first two async loads; remaining tokens drain in order.
+        pendingCallbacks[0].second()
+        assertEquals(3, asyncLoaded.size)
+        pendingCallbacks[1].second()
+        assertEquals(4, asyncLoaded.size)
+
+        // Clearing disposes active handles and ignores late callbacks from the old generation.
+        val staleCallback = pendingCallbacks[2].second
+        scheduler.clear()
+        assertEquals(0, scheduler.activeCount())
+        assertEquals(0, scheduler.queuedCount())
+        assertEquals(2, disposed.size)
+        staleCallback()
+        assertEquals(4, asyncLoaded.size)
+    }
 }

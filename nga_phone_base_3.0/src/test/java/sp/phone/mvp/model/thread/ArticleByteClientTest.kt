@@ -106,6 +106,16 @@ class ArticleByteClientTest {
         val truncatedGbk = "测试".toByteArray(Charset.forName("GBK")) + byteArrayOf(0xB0.toByte())
         assertFailure(read(testBody(truncatedGbk), operation(), contentType = "text/plain; charset=GBK").first, ArticleFailureKind.FORMAT)
 
+        // GBK read.php payload with embedded UTF-8 jdata (e.g. tid=11828336 / tid=19317848).
+        val gbk = Charset.forName("GBK")
+        listOf("手游评分版", "*火影忍者-疾风传*").forEach { skw ->
+            val mixed = """{"data":{"__T":{"jdata":"{\"skw\": \"""".toByteArray(gbk) +
+                skw.toByteArray(Charsets.UTF_8) +
+                """\"}","subject":"测试"}}}""".toByteArray(gbk)
+            val (mixedResult, _) = read(testBody(mixed), operation(), contentType = "text/plain; charset=GBK")
+            assertEquals("""{"data":{"__T":{"jdata":"{\"skw\": \"$skw\"}","subject":"测试"}}}""", mixedResult.getOrThrow())
+        }
+
         // Malformed byte in the middle of UTF-8 -> PROTOCOL (not truncated tail).
         val malformedMiddle = byteArrayOf('a'.code.toByte(), 0xFF.toByte(), 'b'.code.toByte())
         assertFailure(read(testBody(malformedMiddle), operation(), contentType = "application/json; charset=UTF-8").first, ArticleFailureKind.PROTOCOL)

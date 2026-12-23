@@ -122,10 +122,9 @@ class ClassicFoundationTest {
         assertEquals(ClassicShapes.bottomSheet, ClassicM3Shapes.large)
         assertEquals(ClassicShapes.dialog, ClassicM3Shapes.extraLarge)
 
-        assertEquals(56.dp, ClassicDimens.toolbarHeight)
+        assertEquals(52.dp, ClassicDimens.toolbarHeight)
         assertEquals(4.dp, ClassicDimens.toolbarElevation)
-        assertEquals(40.dp, ClassicDimens.tabBarHeight)
-        assertEquals(48.dp, ClassicDimens.tabBarPrimaryHeight)
+        assertEquals(34.dp, ClassicDimens.tabBarHeight)
         assertEquals(2.dp, ClassicDimens.tabIndicatorHeight)
         assertEquals(56.dp, ClassicDimens.fabSize)
         assertEquals(1.dp, ClassicDimens.dividerThickness)

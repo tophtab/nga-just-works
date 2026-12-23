@@ -284,7 +284,7 @@ fun ArticleFloorCard(
             .clip(cardShape)
             .background(bg)
             .then(if (isHighlighted) Modifier.border(1.5.dp, primary.copy(alpha = 0.75f), cardShape) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         FloorHeaderRow(floor, tokens, showAvatars, callbacks.onAuthorClick, callbacks.onAvatarClick)
         Spacer(Modifier.height(10.dp))
@@ -347,11 +347,16 @@ private fun FloorHeaderRow(
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
                 Text(
                     text = authorName,
                     color = statusColor,
                     fontSize = 14.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -369,7 +374,7 @@ private fun FloorHeaderRow(
                 if (floor.isPinned) FloorBadgeChip("置顶", tokens.chipBackground, tokens.chipTextColor)
             }
             if (floor.postDate.isNotBlank() || authorDetail.isNotBlank() || clientIconRes != null) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -380,7 +385,7 @@ private fun FloorHeaderRow(
                             text = floor.postDate,
                             color = tokens.secondaryTextColor,
                             fontSize = 11.sp,
-                            lineHeight = 14.sp,
+                            lineHeight = 16.sp,
                         )
                     }
                     if (clientIconRes != null) {
@@ -400,7 +405,7 @@ private fun FloorHeaderRow(
                             text = authorDetail,
                             color = tokens.secondaryTextColor,
                             fontSize = 11.sp,
-                            lineHeight = 14.sp,
+                            lineHeight = 16.sp,
                         )
                     }
                 }
@@ -408,7 +413,13 @@ private fun FloorHeaderRow(
         }
         if (floor.floorLabel.isNotBlank()) {
             Spacer(Modifier.width(8.dp))
-            Text(floor.floorLabel, color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(
+                floor.floorLabel,
+                color = tokens.secondaryTextColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }

@@ -1060,7 +1060,11 @@ object ForumAstParser {
                 if (matchEnd > end) return null
                 val group = match.groupValues[1]
                 val assetPath = EmoticonUtils.resolveAssetPath(group, match.groupValues[2])
-                val node = if (assetPath != null) PostInline.Emoticon(match.value, assetPath, group) else PostInline.Text(match.value)
+                val node = if (assetPath != null) {
+                    PostInline.Emoticon(match.value, assetPath, assetPath.substringBefore('/'))
+                } else {
+                    PostInline.Text(match.value)
+                }
                 return node to matchEnd
             }
             val legacyMatch = LEGACY_EMOTICON_AT_REGEX.matchAt(input, pos) ?: return null
