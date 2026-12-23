@@ -247,7 +247,7 @@ class TopicPostViewModelTest {
         vm.submitPost(commitTitle = "", commitBody = "回复内容")
         drain()
 
-        val replyEvent = events.removeLast() as TopicPostEvent.PostSucceeded
+        val replyEvent = events.removeAt(events.lastIndex) as TopicPostEvent.PostSucceeded
         assertEquals("发贴完毕", replyEvent.message)
         assertEquals(12345, replyEvent.replyRefreshTid)
         assertEquals("回复内容", capturedParam?.postContent)
@@ -258,21 +258,21 @@ class TopicPostViewModelTest {
         drain()
         vm.submitPost(commitTitle = "新帖标题", commitBody = "新帖正文")
         drain()
-        assertNull((events.removeLast() as TopicPostEvent.PostSucceeded).replyRefreshTid)
+        assertNull((events.removeAt(events.lastIndex) as TopicPostEvent.PostSucceeded).replyRefreshTid)
 
         // 3. action = "modify" with tid -> replyRefreshTid = null.
         vm.initialize(createParam(action = "modify", fid = 7, tid = "12345", pid = "99"), force = true)
         drain()
         vm.submitPost(commitTitle = "编辑标题", commitBody = "编辑正文")
         drain()
-        assertNull((events.removeLast() as TopicPostEvent.PostSucceeded).replyRefreshTid)
+        assertNull((events.removeAt(events.lastIndex) as TopicPostEvent.PostSucceeded).replyRefreshTid)
 
         // 4. action = "quote" with tid -> replyRefreshTid = null.
         vm.initialize(createParam(action = "quote", fid = 7, tid = "12345", pid = "99"), force = true)
         drain()
         vm.submitPost(commitTitle = "", commitBody = "[quote]old[/quote]new")
         drain()
-        assertNull((events.removeLast() as TopicPostEvent.PostSucceeded).replyRefreshTid)
+        assertNull((events.removeAt(events.lastIndex) as TopicPostEvent.PostSucceeded).replyRefreshTid)
 
         // 5. action = "reply" with invalid / non-positive tids -> replyRefreshTid = null.
         for (invalidTid in listOf("0", "-10", "abc", "", null)) {
@@ -283,7 +283,7 @@ class TopicPostViewModelTest {
             drain()
             vm.submitPost(commitTitle = "", commitBody = "测试内容")
             drain()
-            val event = events.removeLast() as TopicPostEvent.PostSucceeded
+            val event = events.removeAt(events.lastIndex) as TopicPostEvent.PostSucceeded
             assertNull("Expected null replyRefreshTid for tid=$invalidTid", event.replyRefreshTid)
         }
 
