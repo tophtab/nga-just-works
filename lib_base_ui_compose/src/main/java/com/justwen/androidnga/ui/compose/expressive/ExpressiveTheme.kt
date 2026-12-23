@@ -66,20 +66,6 @@ object ExpressiveShapes {
         index == count - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
         else -> RoundedCornerShape(inner)
     }
-
-    /** Corner radii for a horizontal Connected Button Group item before shape morphing. */
-    fun connectedHorizontalRadii(
-        index: Int,
-        count: Int,
-        selected: Boolean,
-        outer: Dp = 20.dp,
-        inner: Dp = 8.dp,
-    ): Pair<Dp, Dp> = when {
-        selected || count <= 1 -> outer to outer
-        index == 0 -> outer to inner
-        index == count - 1 -> inner to outer
-        else -> inner to inner
-    }
 }
 
 @Immutable
