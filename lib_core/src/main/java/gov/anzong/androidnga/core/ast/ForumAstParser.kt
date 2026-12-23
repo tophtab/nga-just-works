@@ -27,9 +27,6 @@ object ForumAstParser {
     private val IMG_TAG_REGEX = Regex("(?is)\\[img]\\s*(.*?)\\s*\\[/img]")
     private val STRIP_BBCODE_REGEX = Regex("\\[[^\\]]+]")
     private val WHITESPACE_REGEX = Regex("\\s+")
-    private val HTML_REPLY_HEADER_REGEX = Regex(
-        "(?is)(?>\\[uid=-?\\d{1,50}][\\s\\S]*?\\[/uid])|<b>((?:Reply\\s+to|回复|回应)\\s*(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])[^<]*?)</b>",
-    )
     private val STANDALONE_REPLY_REGEX = Regex(
         "(?i)\\[b](?:Reply\\s+to|回复|回应)\\s*(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])(?:\\s*(?:(?!\\[/?(?:b|quote)]).)*?)\\[/b]",
     )
@@ -70,11 +67,11 @@ object ForumAstParser {
         "l", "r", "h", "hr", "album", "dice", "flash", "audio", "video", "lessernuke",
     )
     private val INLINE_TAGS = setOf(
-        "b", "i", "u", "del", "s", "color", "size", "sup", "sub", "font",
+        "b", "i", "u", "del", "s", "strike", "color", "size", "sup", "sub", "font",
         "url", "tid", "pid", "uid", "img", "item", "hip",
     )
     private val STYLE_WRAPPER_TAGS = setOf(
-        "b", "i", "u", "del", "s", "color", "size", "sup", "sub", "font", "item", "hip",
+        "b", "i", "u", "del", "s", "strike", "color", "size", "sup", "sub", "font", "item", "hip",
     )
     private val ALL_KNOWN_TAGS = BLOCK_TAGS + INLINE_TAGS + setOf("tr", "td")
     private val ATTR_SPACE_TAGS = setOf(
@@ -152,12 +149,7 @@ object ForumAstParser {
                 }
             }
         }
-        if (content.contains("<b>", ignoreCase = true)) {
-            content = HTML_REPLY_HEADER_REGEX.replace(content) { m ->
-                val inner = m.groupValues.getOrNull(1).orEmpty()
-                if (inner.isEmpty()) m.value else "[b]$inner[/b]"
-            }
-        }
+        content = NgaHtmlNormalizer.normalize(content)
         if (STANDALONE_REPLY_REGEX.containsMatchIn(content)) {
             content = STANDALONE_REPLY_REGEX.replace(content) { match ->
                 val before = content.substring(0, match.range.first)
@@ -681,7 +673,7 @@ object ForumAstParser {
                 "i" -> PostInline.Styled(InlineStyle(italic = true), children)
                 "u" -> PostInline.Styled(InlineStyle(underline = true), children)
                 "del" -> PostInline.Styled(InlineStyle(deleted = true), children)
-                "s" -> PostInline.Styled(InlineStyle(strike = true), children)
+                "s", "strike" -> PostInline.Styled(InlineStyle(strike = true), children)
                 "sup" -> PostInline.Styled(InlineStyle(superscript = true), children)
                 "sub" -> PostInline.Styled(InlineStyle(subscript = true), children)
                 "color" -> PostInline.Styled(InlineStyle(color = attr?.takeIf { it.isNotEmpty() }), children)
@@ -764,11 +756,12 @@ object ForumAstParser {
             val tid = pidMatch?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: tidMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
             val uid = uidMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+            val strippedCandidate = STRIP_BBCODE_REGEX.replace(candidate, "")
             val author = uidMatch?.groupValues?.getOrNull(2)?.trim()?.let(::decodeBracketEntities)?.takeIf { it.isNotEmpty() }
-                ?: QUOTE_POST_BY_REGEX.find(candidate)?.groupValues?.getOrNull(1)
-                    ?.let { decodeBracketEntities(STRIP_BBCODE_REGEX.replace(it, "").trim()) }?.takeIf { it.isNotEmpty() }
+                ?: QUOTE_POST_BY_REGEX.find(strippedCandidate)?.groupValues?.getOrNull(1)
+                    ?.let { decodeBracketEntities(it.trim()) }?.takeIf { it.isNotEmpty() }
             val timestamp = tsMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            val rawSummary = decodeBracketEntities(STRIP_BBCODE_REGEX.replace(candidate, "").replace(WHITESPACE_REGEX, " ").trim()).takeIf { it.isNotEmpty() }
+            val rawSummary = decodeBracketEntities(strippedCandidate.replace(WHITESPACE_REGEX, " ").trim()).takeIf { it.isNotEmpty() }
             return QuoteHeader(author, uid, pid, tid, timestamp, rawSummary)
         }
 
@@ -1028,7 +1021,7 @@ object ForumAstParser {
                 "i" -> InlineStyle(italic = true)
                 "u" -> InlineStyle(underline = true)
                 "del" -> InlineStyle(deleted = true)
-                "s" -> InlineStyle(strike = true)
+                "s", "strike" -> InlineStyle(strike = true)
                 "sup" -> InlineStyle(superscript = true)
                 "sub" -> InlineStyle(subscript = true)
                 "color" -> attr?.takeIf { it.isNotEmpty() }?.let { InlineStyle(color = it) }
@@ -1125,20 +1118,21 @@ object ForumAstParser {
             val nl = input.indexOf('\n', pos + 1)
             if (nl in 0 until closeBracket) return null
 
-            val inside = input.substring(pos + 1, closeBracket)
+            val inside = input.substring(pos + 1, closeBracket).trim()
             if (inside.isEmpty()) return null
             val isClosing = inside[0] == '/'
-            val body = if (isClosing) inside.substring(1) else inside
+            val body = (if (isClosing) inside.substring(1) else inside).trimStart()
             var nameEnd = 0
             while (nameEnd < body.length && body[nameEnd].isLetter()) nameEnd++
             if (nameEnd == 0) return null
 
             val nameLower = body.substring(0, nameEnd).lowercase()
+            val tail = body.substring(nameEnd)
             val attr: String? = when {
-                nameEnd == body.length -> null
+                tail.isBlank() -> null
                 isClosing -> return null
-                body[nameEnd] == '=' -> body.substring(nameEnd + 1).trim().removeSurrounding("\"").removeSurrounding("'")
-                body[nameEnd].isWhitespace() && nameLower in ATTR_SPACE_TAGS -> body.substring(nameEnd + 1).trim()
+                tail[0] == '=' -> tail.substring(1).trim().removeSurrounding("\"").removeSurrounding("'")
+                tail[0].isWhitespace() && nameLower in ATTR_SPACE_TAGS -> tail.trim()
                 else -> return null
             }
             return TagToken(nameLower, attr, isClosing, closeBracket + 1, input.substring(pos, closeBracket + 1))
