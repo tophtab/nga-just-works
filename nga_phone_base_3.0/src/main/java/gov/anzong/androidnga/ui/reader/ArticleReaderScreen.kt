@@ -387,6 +387,7 @@ fun ArticleReaderScreen(
                                         pagerPositionProvider = {
                                             pagerState.currentPage + pagerState.currentPageOffsetFraction
                                         },
+                                        compactPagination = true,
                                     )
                                 }
                             }

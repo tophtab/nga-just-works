@@ -4,9 +4,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.justwen.androidnga.ui.compose.classic.expressiveFixedPillRange
-import com.justwen.androidnga.ui.compose.classic.expressiveInterpolatedPillRange
-import com.justwen.androidnga.ui.compose.classic.expressiveTabFocus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -57,7 +54,7 @@ class ExpressiveFoundationTest {
     }
 
     @Test
-    fun expressiveSegmentedAndConnectedShapesMatchPositions() {
+    fun expressiveSegmentedShapesMatchPositions() {
         assertEquals(RoundedCornerShape(24.dp), ExpressiveShapes.segmentedItem(0, 1))
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
@@ -68,11 +65,23 @@ class ExpressiveFoundationTest {
             RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
             ExpressiveShapes.segmentedItem(2, 3),
         )
+    }
 
-        assertEquals(20.dp to 8.dp, ExpressiveShapes.connectedHorizontalRadii(0, 4, selected = false))
-        assertEquals(8.dp to 8.dp, ExpressiveShapes.connectedHorizontalRadii(1, 4, selected = false))
-        assertEquals(8.dp to 20.dp, ExpressiveShapes.connectedHorizontalRadii(3, 4, selected = false))
-        assertEquals(20.dp to 20.dp, ExpressiveShapes.connectedHorizontalRadii(1, 4, selected = true))
+    @Test
+    fun expressivePaginationLayoutMatchesClassicFivePageWidth() {
+        listOf(330f, 354f, 363f, 382f).forEach { innerWidth ->
+            (1..5).forEach { count ->
+                val layout = resolveExpressivePaginationLayout(count, innerWidthDp = innerWidth)
+                assertEquals("width=$innerWidth count=$count", ExpressivePaginationMode.FIXED_EQUAL, layout.mode)
+                assertEquals(innerWidth / count, layout.slotWidthDp, 1e-3f)
+            }
+            listOf(6, 7, 20, 120).forEach { count ->
+                val layout = resolveExpressivePaginationLayout(count, innerWidthDp = innerWidth)
+                assertEquals("width=$innerWidth count=$count", ExpressivePaginationMode.SCROLLABLE, layout.mode)
+                assertEquals(innerWidth / 5f, layout.slotWidthDp, 1e-3f)
+                assertEquals(innerWidth, layout.slotWidthDp * 5f, 1e-3f)
+            }
+        }
     }
 
     @Test

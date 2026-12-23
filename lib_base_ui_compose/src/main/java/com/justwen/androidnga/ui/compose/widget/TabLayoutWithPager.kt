@@ -1,19 +1,15 @@
 package com.justwen.androidnga.ui.compose.widget
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -22,18 +18,14 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
-import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
-import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
+import com.justwen.androidnga.ui.compose.expressive.ExpressivePillTrackItem
+import com.justwen.androidnga.ui.compose.expressive.ExpressivePillTrackRow
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -276,6 +268,7 @@ fun TabLayoutWithPager(
                     )
                 } else Modifier
 
+                val expressive = isExpressiveComposition
                 val tabModifier = Modifier
                     .onGloballyPositioned { tabBounds[stableKey] = it.boundsInRoot() }
                     .zIndex(if (isDragging) 1f else 0f)
@@ -283,6 +276,7 @@ fun TabLayoutWithPager(
                         if (isDragging) {
                             translationX = draggedPointerX - (tabBounds[stableKey]?.left ?: 0f) - draggedTouchOffsetX
                             shadowElevation = 8.dp.toPx()
+                            if (expressive) shape = CircleShape
                         }
                     }
                     .semantics { customActions = accessibilityActions }
@@ -290,63 +284,19 @@ fun TabLayoutWithPager(
                 val onTabClick: () -> Unit = { coroutineScope.launch { pagerState.animateScrollToPage(index) } }
                 if (miuixTabs != null) {
                     MiuixTab(title, logicalSelectedIndex == index, isDragging, miuixTabs, onTabClick, tabModifier, index)
-                } else if (isExpressiveComposition) {
-                    val selected = logicalSelectedIndex == index
-                    val scheme = MaterialTheme.colorScheme
-                    val (targetStart, targetEnd) = ExpressiveShapes.connectedHorizontalRadii(
+                } else if (expressive) {
+                    ExpressivePillTrackItem(
+                        label = title,
                         index = index,
-                        count = tabs.size,
-                        selected = selected,
-                        outer = 20.dp,
-                        inner = 8.dp,
-                    )
-                    val startRadius by animateDpAsState(
-                        targetValue = targetStart,
-                        animationSpec = ExpressiveMotion.spatialSpring(),
-                        label = "expressiveHomeTabStart",
-                    )
-                    val endRadius by animateDpAsState(
-                        targetValue = targetEnd,
-                        animationSpec = ExpressiveMotion.spatialSpring(),
-                        label = "expressiveHomeTabEnd",
-                    )
-                    val chipBg by animateColorAsState(
-                        targetValue = if (selected) scheme.primary else scheme.surfaceContainerHigh,
-                        animationSpec = ExpressiveMotion.effectsSpring(),
-                        label = "expressiveHomeTabBg",
-                    )
-                    val chipText by animateColorAsState(
-                        targetValue = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
-                        animationSpec = ExpressiveMotion.effectsSpring(),
-                        label = "expressiveHomeTabText",
-                    )
-                    val chipShape = RoundedCornerShape(
-                        topStart = startRadius,
-                        bottomStart = startRadius,
-                        topEnd = endRadius,
-                        bottomEnd = endRadius,
-                    )
-                    Box(
+                        selected = logicalSelectedIndex == index,
+                        dragging = isDragging,
+                        fontSize = MaterialTheme.typography.titleSmall.fontSize,
+                        horizontalPadding = if (fixed) 10.dp else 14.dp,
+                        onClick = onTabClick,
                         modifier = tabModifier
-                            .height(48.dp)
-                            .padding(horizontal = 2.dp, vertical = 5.dp)
-                            .clip(chipShape)
-                            .background(chipBg)
-                            .clickable(role = Role.Tab, onClick = onTabClick)
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = title,
-                            color = chipText,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                            .fillMaxHeight()
+                            .then(if (fixed) Modifier else Modifier.widthIn(min = 56.dp)),
+                    )
                 } else {
                     Tab(
                         selected = logicalSelectedIndex == index,
@@ -376,20 +326,29 @@ fun TabLayoutWithPager(
         val containerColor = classicColors.toolbarBackground
         val tabContentColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
         val classicTabDivider: @Composable () -> Unit = {
-            if (!expressive) {
-                HorizontalDivider(
-                    thickness = ClassicDimens.dividerThickness,
-                    color = Color.White.copy(alpha = 0.12f),
-                )
-            }
+            HorizontalDivider(
+                thickness = ClassicDimens.dividerThickness,
+                color = Color.White.copy(alpha = 0.12f),
+            )
         }
         when {
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
+            expressive -> ExpressivePillTrackRow(
+                tabCount = tabs.size,
+                selectedIndex = rowSelectedIndex,
+                fixed = fixed,
+                containerColor = containerColor,
+                contentColor = tabContentColor,
+                pagerPositionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                isDraggingAny = draggedTabKey != null,
+                modifier = rowModifier,
+                content = tabRowItems,
+            )
             fixed -> PrimaryTabRow(
                 selectedTabIndex = logicalSelectedIndex, modifier = rowModifier,
                 containerColor = containerColor, contentColor = tabContentColor,
                 indicator = {
-                    if (!expressive && logicalSelectedIndex in tabs.indices) {
+                    if (logicalSelectedIndex in tabs.indices) {
                         TabRowDefaults.SecondaryIndicator(
                             Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
                             height = ClassicDimens.tabIndicatorHeight,
@@ -403,9 +362,9 @@ fun TabLayoutWithPager(
             else -> PrimaryScrollableTabRow(
                 selectedTabIndex = rowSelectedIndex, modifier = rowModifier,
                 containerColor = containerColor, contentColor = tabContentColor,
-                edgePadding = if (expressive) 12.dp else 0.dp,
+                edgePadding = 0.dp,
                 indicator = {
-                    if (!expressive && logicalSelectedIndex in tabs.indices) {
+                    if (logicalSelectedIndex in tabs.indices) {
                         TabRowDefaults.SecondaryIndicator(
                             Modifier.tabIndicatorOffset(logicalSelectedIndex, matchContentSize = false),
                             height = ClassicDimens.tabIndicatorHeight,
