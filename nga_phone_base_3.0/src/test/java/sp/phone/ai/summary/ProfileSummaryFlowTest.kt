@@ -10,6 +10,7 @@ import sp.phone.ai.AiConfig
 import sp.phone.ai.AiProfilePrompt
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.ui.fragment.dialog.MiuixAiSummarySurfaceState
+import sp.phone.util.StringHelper
 import java.util.ArrayDeque
 
 class ProfileSummaryFlowTest {
@@ -39,6 +40,15 @@ class ProfileSummaryFlowTest {
         val prompt = profile.toPrompt(customPrompt)
         assertTrue("样本数量：主题 20 条，回复 20 条" in prompt && "简短输出" in prompt)
         assertFalse(Character.isHighSurrogate(entries[0].body.last()))
+
+        // Double-encoded NGA numeric entities and supplementary emoji decode in both unescapeHTML and SummaryText.
+        assertEquals("就\uD83D\uDC8A了", SummaryText.plain("就&amp;#128138;了", 100))
+        listOf(
+            "红利&amp;#128138;和&#128138;与&amp;#x1f48a;" to "红利\uD83D\uDC8A和\uD83D\uDC8A与\uD83D\uDC8A",
+            "x&sup2;&frac12;&apos;&amp;lt;&amp;#60;" to "x²½'&lt;&#60;",
+        ).forEach { (raw, expected) ->
+            assertEquals(expected, StringHelper.unescapeHTML(raw))
+        }
     }
 
     @Test

@@ -1,5 +1,7 @@
 package sp.phone.util
 
+import gov.anzong.androidnga.core.ast.ForumAstParser
+
 /**
  * Utilities for String formatting, manipulation, and queries.
  * More information about this class is available from <a target="_top" href=
@@ -233,6 +235,7 @@ object StringHelper {
         "diams" to 9830,
         "quot" to 34,
         "amp" to 38,
+        "apos" to 39,
         "lt" to 60,
         "gt" to 62,
         "OElig" to 338,
@@ -275,34 +278,8 @@ object StringHelper {
      */
     fun unescapeHTML(s: String?): String? {
         if (s == null) return null
-        val result = StringBuffer(s.length)
-        var ampInd = s.indexOf("&")
-        var lastEnd = 0
-        while (ampInd >= 0) {
-            val nextAmp = s.indexOf("&", ampInd + 1)
-            val nextSemi = s.indexOf(";", ampInd + 1)
-            if (nextSemi != -1 && (nextAmp == -1 || nextSemi < nextAmp)) {
-                var value = -1
-                val escape = s.substring(ampInd + 1, nextSemi)
-                try {
-                    value = if (escape.startsWith("#")) {
-                        escape.substring(1).toInt(10)
-                    } else {
-                        htmlEntities[escape] ?: -1
-                    }
-                } catch (_: NumberFormatException) {
-                }
-                result.append(s.substring(lastEnd, ampInd))
-                lastEnd = nextSemi + 1
-                if (value in 0..0xffff) {
-                    result.append(value.toChar())
-                } else {
-                    result.append("&").append(escape).append(";")
-                }
-            }
-            ampInd = nextAmp
+        return ForumAstParser.decodeHtmlEntities(s) { entity ->
+            htmlEntities[entity]?.toChar()?.toString()
         }
-        result.append(s.substring(lastEnd))
-        return result.toString()
     }
 }
