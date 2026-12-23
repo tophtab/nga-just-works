@@ -5,23 +5,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.classic.ClassicTabItem
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressivePillTrackItem
@@ -298,21 +298,23 @@ fun TabLayoutWithPager(
                             .then(if (fixed) Modifier else Modifier.widthIn(min = 56.dp)),
                     )
                 } else {
-                    Tab(
+                    ClassicTabItem(
+                        label = title,
                         selected = logicalSelectedIndex == index,
-                        selectedContentColor = LocalContentColor.current,
-                        unselectedContentColor = LocalContentColor.current.copy(alpha = 0.74f),
+                        contentColor = Color.White,
+                        fontSize = ClassicTextStyles.button.fontSize,
+                        selectedFontWeight = FontWeight.Medium,
+                        unselectedFontWeight = FontWeight.Medium,
+                        letterSpacing = if (fixed) ClassicTextStyles.button.letterSpacing else 1.0.sp,
+                        maxLines = if (fixed) 2 else 1,
+                        horizontalPadding = 16.dp,
+                        textAlign = TextAlign.Center,
                         onClick = onTabClick,
-                        modifier = if (fixed) tabModifier else tabModifier.widthIn(min = 92.dp),
-                        text = {
-                            Text(
-                                text = title,
-                                style = if (fixed) ClassicTextStyles.button else ClassicTextStyles.button.copy(letterSpacing = 1.0.sp),
-                                maxLines = if (fixed) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                        },
+                        modifier = tabModifier
+                            .height(ClassicDimens.tabBarHeight)
+                            .then(
+                                if (fixed) Modifier.fillMaxWidth() else Modifier.widthIn(min = 92.dp),
+                            ),
                     )
                 }
             }

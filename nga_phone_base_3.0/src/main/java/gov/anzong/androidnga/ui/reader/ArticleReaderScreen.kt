@@ -114,6 +114,7 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
+import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.miuix.MiuixReaderPageTabs
 import gov.anzong.androidnga.ui.miuix.ReaderPaginationSelection
@@ -227,7 +228,7 @@ fun ArticleReaderScreen(
                                     else { pagination = pagination.selectFromUser(index); callbacks.onPageSelected(pageNumbers[index]) }
                                 }
                             },
-                            modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
                         )
                     }
                 },
@@ -269,11 +270,10 @@ fun ArticleReaderScreen(
                 emoticonSizeDp = uiState.emoticonSizePx,
                 avatarSizePx = uiState.avatarSizePx,
             )
-            val effectiveToolbarHeight = if (expressive) 64.dp else ClassicDimens.toolbarHeight
-            val effectiveTabHeight = if (expressive) 48.dp else ClassicDimens.tabBarHeight
-            val topBarHeightPx = with(LocalDensity.current) { effectiveToolbarHeight.toPx() }
+            val topBarHeightPx = with(LocalDensity.current) { ClassicDimens.toolbarHeight.toPx() }
             val allowCollapse = !uiState.isSingleReplyMode
-            val classicTopInset = effectiveToolbarHeight + if (!uiState.isSingleReplyMode) effectiveTabHeight else 0.dp
+            val classicTopInset = ClassicDimens.toolbarHeight +
+                if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
             val pageListStates = remember { mutableMapOf<Int, LazyListState>() }
             val currentPageState by rememberUpdatedState(uiState.currentPage)
             val topBarState = rememberClassicCollapsibleTopBarState(
@@ -382,7 +382,6 @@ fun ArticleReaderScreen(
                                         onSelectedTabLongPressRepeat = {
                                             callbacks.onRefreshPage(uiState.currentPage)
                                         },
-                                        height = ClassicDimens.tabBarHeight,
                                         shadowElevation = 0.dp,
                                         pagerPositionProvider = {
                                             pagerState.currentPage + pagerState.currentPageOffsetFraction

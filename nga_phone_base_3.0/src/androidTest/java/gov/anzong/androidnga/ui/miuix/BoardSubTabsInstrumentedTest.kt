@@ -38,7 +38,8 @@ import sp.phone.ui.fragment.BoardSubTabs
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import com.justwen.androidnga.ui.compose.classic.ClassicDimens
+import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 
 /**
  * Controlled production-component fixtures, with no fragment, presenter, fake theme API,
@@ -68,7 +69,7 @@ class BoardSubTabsInstrumentedTest {
                 onMain {
                     val selected = fixture.tab(2)
                     assertEquals("同名子板块", selected.label())
-                    val height = if (miuix) TabRowDefaults.TabRowHeight.value else 48f
+                    val height = if (miuix) MiuixTabTrackHeight.value else ClassicDimens.tabBarHeight.value
                     assertEquals(height * fixture.view.resources.displayMetrics.density, selected.size.height.toFloat(), 1f)
                     assertTrue(fixture.scroll().config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f)
                     assertTrue(selected.config[SemanticsActions.OnClick].action!!.invoke())
@@ -87,7 +88,7 @@ class BoardSubTabsInstrumentedTest {
                 onMain {
                     val target = fixture.tab(3)
                     assertEquals("很长的已启用子板块标题", target.label())
-                    val height = if (miuix) TabRowDefaults.TabRowHeight.value else 48f
+                    val height = if (miuix) MiuixTabTrackHeight.value else ClassicDimens.tabBarHeight.value
                     assertEquals(height * fixture.view.resources.displayMetrics.density, target.size.height.toFloat(), 1f)
                     val layouts = mutableListOf<TextLayoutResult>()
                     val getLayout = flatten(target).mapNotNull {

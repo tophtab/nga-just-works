@@ -1,5 +1,6 @@
 package sp.phone.mvp.model.thread
 
+import com.justwen.androidnga.base.network.retrofit.converter.NgaGbkDecoder
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Authenticator
@@ -112,6 +113,12 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
             return builder.build()
         }
 
+        private val gbkCharsets = setOf(
+            Charset.forName("GBK"),
+            Charset.forName("GB2312"),
+            Charset.forName("GB18030"),
+        )
+
         internal fun decode(response: Response): String {
             val body = response.body ?: throw ArticleFailure(ArticleFailureKind.EMPTY)
             val declared = body.contentLength()
@@ -131,20 +138,12 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
             val charset = charset(response.header("Content-Type"))
             val encoded = bytes.toByteArray()
             return try {
-                try {
-                    decodeStrict(encoded, charset)
-                } catch (error: CharacterCodingException) {
-                    if (charset != Charset.forName("GBK")) {
-                        if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
-                        throw error
+                if (charset in gbkCharsets) {
+                    NgaGbkDecoder.decode(encoded) { buf, offset, length ->
+                        decodeStrictWithFallback(buf, offset, length, charset)
                     }
-                    // NGA may label GB18030 content as GBK. Preserve successful GBK mappings.
-                    try {
-                        decodeStrict(encoded, Charset.forName("GB18030"))
-                    } catch (fallback: CharacterCodingException) {
-                        if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
-                        throw fallback
-                    }
+                } else {
+                    decodeStrictWithFallback(encoded, 0, encoded.size, charset)
                 }
             } catch (failure: ArticleFailure) {
                 throw failure
@@ -155,25 +154,60 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
 
         private class TruncatedTail : CharacterCodingException()
 
-        private fun decodeStrict(bytes: ByteArray, charset: Charset): String {
+        private fun decodeStrictWithFallback(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): String {
+            return try {
+                decodeStrict(bytes, offset, length, charset)
+            } catch (error: CharacterCodingException) {
+                if (charset != Charset.forName("GBK")) {
+                    if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
+                    throw error
+                }
+                // NGA may label GB18030 content as GBK. Preserve successful GBK mappings.
+                try {
+                    decodeStrict(bytes, offset, length, Charset.forName("GB18030"))
+                } catch (fallback: CharacterCodingException) {
+                    if (error is TruncatedTail) throw ArticleFailure(ArticleFailureKind.FORMAT)
+                    throw fallback
+                }
+            }
+        }
+
+        private fun decodeStrict(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): String {
             val decoder = charset.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
             return try {
-                decoder.decode(ByteBuffer.wrap(bytes)).toString()
+                decoder.decode(ByteBuffer.wrap(bytes, offset, length)).toString()
             } catch (error: MalformedInputException) {
-                if (truncatedTail(bytes, charset)) throw TruncatedTail()
+                if (offset + length == bytes.size && truncatedTail(bytes, offset, length, charset)) {
+                    throw TruncatedTail()
+                }
                 throw error
             }
         }
 
-        private fun truncatedTail(bytes: ByteArray, charset: Charset): Boolean {
+        private fun truncatedTail(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): Boolean {
             val decoder = charset.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-            val input = ByteBuffer.wrap(bytes)
+            val input = ByteBuffer.wrap(bytes, offset, length)
             val output = CharBuffer.allocate(
-                (bytes.size * decoder.maxCharsPerByte()).toInt().coerceAtLeast(1) + 16,
+                (length * decoder.maxCharsPerByte()).toInt().coerceAtLeast(1) + 16,
             )
             val result = decoder.decode(input, output, true)
             return result.isMalformed && input.position() > 0 &&

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
@@ -45,6 +46,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
+import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -52,6 +55,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBackground
@@ -81,7 +85,8 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                             WindowInsets.systemBars.union(WindowInsets.displayCutout)
                                 .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                         )
-                        .padding(start = MiuixCardHorizontalMargin, end = MiuixCardHorizontalMargin, top = 8.dp, bottom = 8.dp),
+                        .height(TopAppBarDefaults.CollapsedHeight)
+                        .padding(horizontal = MiuixCardHorizontalMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MiuixNavigationIcon(MiuixNavIcon.Back, onBack)
@@ -121,7 +126,8 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     onTabSelected = { index ->
                         viewModel.selectMode(viewModel.searchData[index].second)
                     },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    height = MiuixTabTrackHeight,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
                 )
                 SearchOptions(viewModel, options)
                 SearchHistory(viewModel, onSearch)

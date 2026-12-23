@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -214,7 +215,7 @@ private fun ClassicFloorHeader(
                     Modifier
                 },
             )
-            .padding(horizontal = if (expressive) 16.dp else 10.dp, vertical = if (expressive) 13.dp else 10.dp),
+            .padding(horizontal = if (expressive) 16.dp else 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fallback = painterResource(MessageR.drawable.default_avatar)
@@ -251,6 +252,8 @@ private fun ClassicFloorHeader(
         }
 
         val metaFontSize = with(LocalDensity.current) { 14.dp.toSp() }
+        // Expressive bodyLarge carries a 24sp line height; clamp metadata back to Classic's natural line height.
+        val metaLineHeight = if (expressive) metaFontSize * 1.17f else TextUnit.Unspecified
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -276,6 +279,7 @@ private fun ClassicFloorHeader(
                     text = floor.postDate,
                     color = colors.textDisabled,
                     fontSize = metaFontSize,
+                    lineHeight = metaLineHeight,
                     maxLines = 1,
                 )
             }
@@ -291,6 +295,7 @@ private fun ClassicFloorHeader(
                         text = postsText,
                         color = colors.textDisabled,
                         fontSize = metaFontSize,
+                        lineHeight = metaLineHeight,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -324,7 +329,7 @@ private fun ClassicFloorHeader(
                                     if (isOpFloor) MaterialTheme.colorScheme.tertiaryContainer
                                     else MaterialTheme.colorScheme.secondaryContainer,
                                 )
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                                .padding(horizontal = 10.dp),
                         ) {
                             Text(
                                 text = if (isOpFloor) "#0 楼主" else "#${floor.lou}",

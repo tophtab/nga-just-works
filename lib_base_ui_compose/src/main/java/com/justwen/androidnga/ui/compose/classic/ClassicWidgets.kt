@@ -81,6 +81,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -131,7 +132,7 @@ fun ClassicTabBar(
             tabs = tabs,
             safeSelected = safeSelected,
             useFixed = useFixed,
-            height = maxOf(height, 48.dp),
+            height = height,
             containerColor = containerColor,
             contentColor = contentColor,
             fontSize = fontSize,
@@ -368,17 +369,23 @@ fun Modifier.longPressRepeatable(
         }
 }
 
+/** Shared Classic tab item: 40dp row slot with centered label and tab semantics. */
 @Composable
-private fun ClassicTabItem(
+fun ClassicTabItem(
     label: String,
     selected: Boolean,
     contentColor: Color,
     fontSize: TextUnit,
-    selectedFontWeight: FontWeight,
     onClick: () -> Unit,
-    onLongPressRepeat: (() -> Unit)?,
-    repeatIntervalMs: Long,
     modifier: Modifier = Modifier,
+    selectedFontWeight: FontWeight = FontWeight.Medium,
+    unselectedFontWeight: FontWeight = FontWeight.Normal,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    maxLines: Int = 1,
+    horizontalPadding: Dp = ClassicDimens.spaceMD,
+    textAlign: TextAlign? = null,
+    onLongPressRepeat: (() -> Unit)? = null,
+    repeatIntervalMs: Long = CLASSIC_LONG_PRESS_REPEAT_MS,
 ) {
     val clickModifier = Modifier.longPressRepeatable(
         onClick = onClick,
@@ -389,17 +396,20 @@ private fun ClassicTabItem(
 
     Box(
         modifier = modifier
+            .semantics { this.selected = selected }
             .then(clickModifier)
-            .padding(horizontal = ClassicDimens.spaceMD),
+            .padding(horizontal = horizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             color = if (selected) contentColor else contentColor.copy(alpha = 0.74f),
             fontSize = fontSize,
-            fontWeight = if (selected) selectedFontWeight else FontWeight.Normal,
-            maxLines = 1,
+            fontWeight = if (selected) selectedFontWeight else unselectedFontWeight,
+            letterSpacing = letterSpacing,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
+            textAlign = textAlign,
         )
     }
 }

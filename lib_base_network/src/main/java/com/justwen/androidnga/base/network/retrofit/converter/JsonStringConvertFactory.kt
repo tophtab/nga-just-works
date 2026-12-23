@@ -2,7 +2,6 @@ package com.justwen.androidnga.base.network.retrofit.converter
 
 import gov.anzong.androidnga.base.logger.Logger
 import okhttp3.ResponseBody
-import org.apache.commons.io.IOUtils
 import retrofit2.Converter
 import retrofit2.Retrofit
 import java.io.IOException
@@ -29,7 +28,7 @@ class JsonStringConvertFactory : Converter.Factory() {
         override fun convert(responseBody: ResponseBody): String {
             return try {
                 responseBody.byteStream().use { inputStream ->
-                    val body = IOUtils.toString(inputStream, "GBK")
+                    val body = NgaGbkDecoder.decode(inputStream.readBytes())
                     Logger.d(body)
                     body
                 }

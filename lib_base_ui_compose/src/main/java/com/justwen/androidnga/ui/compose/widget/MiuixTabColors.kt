@@ -53,6 +53,10 @@ import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
 
+/** Miuix tab track height; with [MiuixTabRowTopPadding] the full row is 34dp. */
+val MiuixTabTrackHeight = 32.dp
+val MiuixTabRowTopPadding = 2.dp
+
 /**
  * Miuix TabRow look for the shared reorderable tab row; null outside the Miuix appearance.
  * Matches Miuix TabRowDefaults: a rounded track in the surface colour, the selected tab as a
@@ -119,8 +123,8 @@ internal fun MiuixReorderableTabRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .height(TabRowDefaults.TabRowHeight)
+            .padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding)
+            .height(MiuixTabTrackHeight)
             .squircleClip(tabs.cornerRadius)
             .background(tabs.track)
             .onSizeChanged { viewport = it.width },

@@ -266,7 +266,7 @@ fun ForumBoardGroupView(board: BoardEntity) {
         val scheme = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
-                .padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 8.dp)
+                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
                 .clip(ExpressiveShapes.pill)
                 .background(scheme.tertiaryContainer)
                 .padding(start = 8.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
@@ -287,7 +287,7 @@ fun ForumBoardGroupView(board: BoardEntity) {
         }
         return
     }
-    Row(Modifier.padding(16.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
         Image(painterResource(R.drawable.default_board_icon), contentDescription = "", modifier = Modifier.size(24.dp))
         Text(
             text = board.name,
@@ -477,7 +477,7 @@ fun ForumBoardBookmarkContent(
             columns = boardGridColumns(),
             state = gridState,
             contentPadding = PaddingValues(
-                top = if (expressive) 6.dp else LocalMiuixHomeContentTopPadding.current,
+                top = if (expressive) 0.dp else LocalMiuixHomeContentTopPadding.current,
                 bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
             ),
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -600,7 +600,7 @@ fun ForumBoardContent(
     LazyVerticalGrid(
         columns = boardGridColumns(),
         contentPadding = PaddingValues(
-            top = if (expressive) 6.dp else LocalMiuixHomeContentTopPadding.current,
+            top = if (expressive) 0.dp else LocalMiuixHomeContentTopPadding.current,
             bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
         ),
         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),

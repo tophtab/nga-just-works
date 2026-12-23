@@ -116,7 +116,7 @@ class SearchActivity : BaseComposeActivity() {
 
         Box(
             modifier = Modifier
-                .padding(top = 10.dp, bottom = 10.dp, end = ClassicDimens.spaceLG)
+                .padding(top = 8.dp, bottom = 8.dp, end = ClassicDimens.spaceLG)
                 .fillMaxSize(),
         ) {
             BasicTextField(
@@ -190,7 +190,6 @@ class SearchActivity : BaseComposeActivity() {
                 tabs = tabData.map { it.first },
                 selectedIndex = tabIndex,
                 onSelectTab = { index -> viewModel.selectMode(tabData[index].second) },
-                height = 40.dp,
                 indicatorColor = if (colors.isDark) colors.accent else Color.White,
             )
             Column(

@@ -47,15 +47,22 @@ class ForumAstParserTest {
     @Test
     fun parsesEmoticonsAndPreservesUnknownEmoticonAsText() {
         val knownAsset = EmoticonUtils.resolveAssetPath("ac", "blink")
-        val raw = "Hi [s:ac:blink] and [s:unknown:missing]!"
+        val raw = "Hi [s:ac:blink] [S:AC:上] [s:dt:roll] and [s:unknown:missing]!"
         val doc = ForumAstParser.parse(raw, imageBaseUrl = testImageBase)
         val paragraph = doc.blocks.single() as PostBlock.Paragraph
 
         if (knownAsset != null) {
-            val emoticon = paragraph.inlines.filterIsInstance<PostInline.Emoticon>().single()
-            assertEquals("[s:ac:blink]", emoticon.code)
-            assertEquals(knownAsset, emoticon.assetPath)
-            assertEquals("ac", emoticon.group)
+            val emoticons = paragraph.inlines.filterIsInstance<PostInline.Emoticon>()
+            assertEquals(3, emoticons.size)
+            assertEquals("[s:ac:blink]", emoticons[0].code)
+            assertEquals(knownAsset, emoticons[0].assetPath)
+            assertEquals("ac", emoticons[0].group)
+            assertEquals("[S:AC:上]", emoticons[1].code)
+            assertEquals("ac/ac2.png", emoticons[1].assetPath)
+            assertEquals("ac", emoticons[1].group)
+            assertEquals("[s:dt:roll]", emoticons[2].code)
+            assertEquals("dt/dt01.png", emoticons[2].assetPath)
+            assertEquals("dt", emoticons[2].group)
         }
         val plain = paragraph.inlines.filterIsInstance<PostInline.Text>().joinToString("") { it.text }
         assertTrue(plain.contains("[s:unknown:missing]"))

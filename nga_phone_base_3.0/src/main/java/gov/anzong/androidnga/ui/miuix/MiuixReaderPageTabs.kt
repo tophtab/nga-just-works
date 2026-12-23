@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBackground
@@ -72,7 +73,7 @@ internal fun MiuixReaderPageTabs(
             }
         }
         BoxWithConstraints(
-            modifier.fillMaxWidth().height(TabRowDefaults.TabRowHeight)
+            modifier.fillMaxWidth().height(MiuixTabTrackHeight)
                 .background(MiuixTheme.colorScheme.surface).clipToBounds(),
         ) {
             val density = LocalDensity.current
