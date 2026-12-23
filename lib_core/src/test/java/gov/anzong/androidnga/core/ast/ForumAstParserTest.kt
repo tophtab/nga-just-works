@@ -566,4 +566,31 @@ class ForumAstParserTest {
         val trailingPara = unclosedBoldDoc.blocks.last() as PostBlock.Paragraph
         assertTrue(trailingPara.inlines.filterIsInstance<PostInline.Styled>().none { it.style.bold })
     }
+
+    @Test
+    fun decodesNgaDoubleEncodedNumericEntitiesAndGuardsBoundaries() {
+        val floor21 = "楼主好歹还是车上的，没来得及上车的更惨。连经验都没有，红利也没吃上就&amp;#128138;了[s:a2:偷吃]"
+        val floor21Doc = ForumAstParser.parse(floor21, imageBaseUrl = testImageBase)
+        val floor21Para = floor21Doc.blocks.single() as PostBlock.Paragraph
+        val floor21Text = floor21Para.inlines.filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertEquals("楼主好歹还是车上的，没来得及上车的更惨。连经验都没有，红利也没吃上就\uD83D\uDC8A了", floor21Text)
+        assertTrue(floor21Para.inlines.any { it is PostInline.Emoticon && it.code == "[s:a2:偷吃]" })
+
+        listOf(
+            "&amp;#128138;" to "\uD83D\uDC8A",
+            "&amp;#x1F48A;" to "\uD83D\uDC8A",
+            "&amp;#10084;&amp;#65039;" to "\u2764\uFE0F",
+            "&amp;#128104;&amp;#8205;&amp;#128187;" to "\uD83D\uDC68\u200D\uD83D\uDCBB",
+            "&#128138;" to "\uD83D\uDC8A",
+            "&amp;#60;" to "&#60;",
+            "&amp;#20013;" to "&#20013;",
+            "&amp;#55357;" to "&#55357;",
+            "&#55357;" to "&#55357;",
+            "&amp;#9999999999;" to "&#9999999999;",
+            "&amp;lt;" to "&lt;",
+            "&amp;amp;#128138;" to "&amp;#128138;",
+        ).forEach { (raw, expected) ->
+            assertEquals("Input: $raw", expected, ForumAstParser.decodeHtmlEntities(raw))
+        }
+    }
 }

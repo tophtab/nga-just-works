@@ -15,7 +15,8 @@ object ForumAstParser {
     private const val DEFAULT_NGA_HOST = "https://bbs.nga.cn"
 
     private val BR_REGEX = Regex("(?i)<br\\s*/?>")
-    private val HTML_ENTITY_REGEX = Regex("&(#x[0-9a-fA-F]+|#\\d+|[a-zA-Z]+);")
+    private val HTML_ENTITY_REGEX =
+        Regex("&(?:(?i:amp);(#(?:[xX][0-9a-fA-F]+|\\d+))|(#(?:[xX][0-9a-fA-F]+|\\d+)|[a-zA-Z][a-zA-Z0-9]*));")
     private val THUMB_SUFFIX_REGEX =
         Regex("(?i)(https?://\\S+)\\.(png|jpe?g|gif|webp)\\.(thumb_s|medium|thumb|thumb_ss)\\.jpg")
     private val DIVIDER_LINE_REGEX = Regex("^\\s*(?:-{4,}|={4,})\\s*$")
@@ -206,23 +207,45 @@ object ForumAstParser {
         )
     }
 
-    private fun decodeHtmlEntities(text: String, preserveBrackets: Boolean = false): String {
+    fun decodeHtmlEntities(
+        text: String,
+        preserveBrackets: Boolean = false,
+        namedEntityLookup: (String) -> String? = { NAMED_ENTITIES[it.lowercase()] },
+    ): String {
         if ('&' !in text) return text
         return HTML_ENTITY_REGEX.replace(text) { match ->
-            val entity = match.groupValues[1]
-            val decoded = NAMED_ENTITIES[entity.lowercase()] ?: when {
-                entity.startsWith("#x", ignoreCase = true) ->
-                    entity.substring(2).toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
-                entity.startsWith("#") ->
-                    entity.substring(1).toIntOrNull(10)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
-                else -> null
+            val doubleNumeric = match.groupValues[1]
+            if (doubleNumeric.isNotEmpty()) {
+                return@replace decodeNumericEntity(doubleNumeric, ngaDoubleEncoded = true)
+                    ?: "&$doubleNumeric;"
             }
+            val entity = match.groupValues[2]
+            val decoded = namedEntityLookup(entity) ?: decodeNumericEntity(entity)
             when {
                 decoded == null -> match.value
                 preserveBrackets && (decoded == "[" || decoded == "]") -> match.value
                 else -> decoded
             }
         }
+    }
+
+    /**
+     * Decodes `#128138` / `#x1F48A` into its Unicode string while rejecting surrogate code points.
+     * When [ngaDoubleEncoded] is true (NGA GBK backend turns non-GBK characters submitted as
+     * `&#...;` into `&amp;#...;`), mirrors NGA web's `js_bbscode_core.js` range by excluding ASCII
+     * (`<= 127`) and GBK CJK (`19968..40869`).
+     */
+    private fun decodeNumericEntity(entity: String, ngaDoubleEncoded: Boolean = false): String? {
+        val codePoint = when {
+            entity.startsWith("#x", ignoreCase = true) -> entity.substring(2).toIntOrNull(16)
+            entity.startsWith("#") -> entity.substring(1).toIntOrNull(10)
+            else -> null
+        } ?: return null
+        if (!Character.isValidCodePoint(codePoint) ||
+            codePoint in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code
+        ) return null
+        if (ngaDoubleEncoded && (codePoint <= 127 || codePoint in 19968..40869)) return null
+        return String(Character.toChars(codePoint))
     }
 
     private fun decodeBracketEntities(text: String): String {

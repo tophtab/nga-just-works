@@ -16,7 +16,6 @@ object SummaryText {
     private val TAGS = Pattern.compile(
         "(?i)\\[/?(?:b|i|u|s|del|h|h1|h2|size|font|color|align|center|left|right|url|uid|pid|tid|fid|code|collapse|list|li|table|tr|td)(?:[=\\s][^\\]]*)?]",
     )
-    private val NUMERIC_ENTITY = Regex("&#(x[0-9a-fA-F]+|[0-9]+);")
     private val LINE_BREAK_HTML = Regex("(?i)<br\\s*/?>|</(?:p|div|li|tr|h[1-6])\\s*>")
     private val OTHER_HTML_TAGS = Regex("(?s)</?[a-zA-Z][^>]*>")
     private val QUOTE_START = Regex("(?i)\\[quote(?:=[^\\]]*)?]")
@@ -37,7 +36,7 @@ object SummaryText {
         text = QUOTE_END.replace(text, "\n引用结束\n")
         text = SMILEY.replace(text, "[表情]")
         text = TAGS.matcher(text).replaceAll("")
-        text = StringHelper.unescapeHTML(decodeNumericEntities(text)).orEmpty()
+        text = StringHelper.unescapeHTML(text).orEmpty()
         text = text.replace('\u00a0', ' ').replace('\u3000', ' ')
         text = CONTROL_CHARS.replace(text, "")
         text = HORIZONTAL_WHITESPACE.replace(text, " ")
@@ -58,28 +57,5 @@ object SummaryText {
             end--
         }
         return value.substring(0, end)
-    }
-
-    private fun decodeNumericEntities(text: String): String {
-        return NUMERIC_ENTITY.replace(text) { match ->
-            val digits = match.groupValues[1]
-            try {
-                val value = if (digits.startsWith("x")) {
-                    digits.substring(1).toInt(16)
-                } else {
-                    digits.toInt(10)
-                }
-                if (Character.isValidCodePoint(value) &&
-                    value !in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code
-                ) {
-                    String(Character.toChars(value))
-                } else {
-                    match.value
-                }
-            } catch (_: NumberFormatException) {
-                // Preserve an invalid entity as text; never include its source in diagnostics.
-                match.value
-            }
-        }
     }
 }
