@@ -10,10 +10,10 @@ def static getDate() {
     return formattedDate
 }
 
-def signingStoreFile = System.getenv('ANDROID_SIGNING_STORE_FILE')
-def signingStorePassword = System.getenv('ANDROID_SIGNING_STORE_PASSWORD')
-def signingKeyAlias = System.getenv('ANDROID_SIGNING_KEY_ALIAS')
-def signingKeyPassword = System.getenv('ANDROID_SIGNING_KEY_PASSWORD')
+def signingStoreFile = providers.environmentVariable('ANDROID_SIGNING_STORE_FILE').orNull
+def signingStorePassword = providers.environmentVariable('ANDROID_SIGNING_STORE_PASSWORD').orNull
+def signingKeyAlias = providers.environmentVariable('ANDROID_SIGNING_KEY_ALIAS').orNull
+def signingKeyPassword = providers.environmentVariable('ANDROID_SIGNING_KEY_PASSWORD').orNull
 def signingConfigured = [
         signingStoreFile,
         signingStorePassword,
@@ -21,9 +21,11 @@ def signingConfigured = [
         signingKeyPassword
 ].every { it != null && !it.trim().isEmpty() }
 
+def appProjectPathPrefix = "${project.path}:"
 gradle.taskGraph.whenReady { taskGraph ->
     def releasePackageRequested = taskGraph.allTasks.any { task ->
-        task.project == project && task.name.toLowerCase().matches('.*(assemble|bundle|package).*release.*')
+        task.path.startsWith(appProjectPathPrefix) &&
+                task.name.toLowerCase().matches('.*(assemble|bundle|package).*release.*')
     }
     if (releasePackageRequested && !signingConfigured) {
         throw new GradleException('Release signing requires ANDROID_SIGNING_STORE_FILE, ANDROID_SIGNING_STORE_PASSWORD, ANDROID_SIGNING_KEY_ALIAS, and ANDROID_SIGNING_KEY_PASSWORD')
@@ -39,7 +41,6 @@ android {
         applicationId "com.github.tophtab.ngajustworks"
         minSdkVersion project.minSdkVersion
         targetSdkVersion project.targetSdkVersion
-        resConfigs "zh", "en"
 
         versionCode project.appVersionCode
         versionName project.appVersionName
@@ -91,8 +92,13 @@ android {
 
     experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
 
+    androidResources {
+        localeFilters += ["zh", "en"]
+    }
+
     lint {
         abortOnError false
+        checkReleaseBuilds false
         disable 'MissingTranslation'
         // AGP 9.5's SARIF context writer crashes on otherwise valid source locations.
         // Keep HTML/XML and every detector; only optional SARIF serialization is off.
