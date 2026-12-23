@@ -4,11 +4,12 @@
 Requires the workflow's Bash/Git tools and jq; no Android build or network access.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -20,8 +21,8 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = (REPOSITORY_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-REF_KEY = "Derive publication ref key"
 IDENTITY = "Derive release identity"
+SDK_SETUP = "Setup Android SDK"
 STAGING = "Verify and stage APK"
 PUBLICATION = "Create GitHub Release"
 
@@ -87,6 +88,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
             "GITHUB_RUN_NUMBER": "51",
             "GITHUB_ENV": str(self.root / "github-env"),
             "GITHUB_OUTPUT": str(self.root / "github-output"),
+            "GITHUB_PATH": str(self.root / "github-path"),
             "GH_TOKEN": "offline-fixture",
             "ANDROID_HOME": str(self.root / "sdk"),
             "WORKFLOW_FIXTURE_STATE": str(self.state_path),
@@ -306,68 +308,52 @@ sys.exit(int(os.environ.get("WORKFLOW_FIXTURE_SIGNER_EXIT", "0")))
                 self.assertEqual([], self.calls())
 
     def test_sdk_setup_avoids_retired_tools_and_installs_required_packages(self) -> None:
-        setup = workflow_step("Setup Android SDK")
-        packages_input = re.search(r"^          packages: (.+)$", setup, re.MULTILINE)
-        self.assertIsNotNone(packages_input, "Explicit packages must override setup-android's retired tools default")
-        bootstrap_packages = shlex.split(packages_input[1])
-        self.assertIn("platform-tools", bootstrap_packages)
-        self.assertNotIn("tools", bootstrap_packages)
-
-        # Execute the real SDK install command against an offline recorder so
-        # shell quoting of semicolon-containing package IDs is also exercised.
-        self.executable(self.bin / "sdkmanager", '''
+        # Execute the real SDK setup step against an offline recorder so
+        # missing-package detection, shell quoting, and PATH export are exercised.
+        sdk_calls_path = self.root / "sdkmanager-calls.jsonl"
+        self.env["WORKFLOW_FIXTURE_SDK_CALLS"] = str(sdk_calls_path)
+        self.executable(self.root / "sdk/cmdline-tools/latest/bin/sdkmanager", '''
 import json
+import os
 import sys
-print(json.dumps(sys.argv[1:]))
+from pathlib import Path
+with Path(os.environ["WORKFLOW_FIXTURE_SDK_CALLS"]).open("a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\\n")
 ''')
-        install = workflow_step("Install Android SDK packages")
-        script = re.search(r"^        run: (.+)$", install, re.MULTILINE)[1]
-        result = self.command("bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script)
-        installed_packages = json.loads(result.stdout)
-        self.assertIn("platforms;android-37.2", installed_packages)
-        self.assertIn("build-tools;36.0.0", installed_packages)
-        self.assertNotIn("tools", installed_packages)
-
-    def test_ref_key_hashes_the_exact_full_ref_without_a_checkout(self) -> None:
-        refs = (
-            "refs/tags/5.6.1",
-            "refs/tags/5.6.1-rc",
-            "refs/tags/Feature.Foo",
-            "refs/tags/feature.foo",
-            "refs/tags/$(touch${IFS}ref_key_substituted)",
+        # 1) When packages are absent, licenses are accepted and required packages are installed.
+        shutil.rmtree(self.root / "sdk/build-tools", ignore_errors=True)
+        Path(self.env["GITHUB_PATH"]).write_text("")
+        sdk_calls_path.write_text("")
+        self.assert_success(self.run_step(SDK_SETUP))
+        calls = [json.loads(line) for line in sdk_calls_path.read_text().splitlines()]
+        self.assertEqual([["--licenses"], ["platform-tools", "platforms;android-37.2", "build-tools;36.0.0"]], calls)
+        for call in calls:
+            self.assertNotIn("tools", call)
+        exported_paths = Path(self.env["GITHUB_PATH"]).read_text().splitlines()
+        self.assertEqual(
+            [str(self.root / "sdk/cmdline-tools/latest/bin"), str(self.root / "sdk/platform-tools")],
+            exported_paths,
         )
-        keys = set()
-        with tempfile.TemporaryDirectory() as checkout_free:
-            for ref in refs:
-                with self.subTest(ref=ref):
-                    self.env["GITHUB_REF"] = ref
-                    expected = hashlib.sha256(ref.encode("utf-8")).hexdigest()
-                    Path(self.env["GITHUB_OUTPUT"]).write_text("")
-                    self.assert_success(self.run_step(REF_KEY, cwd=Path(checkout_free)))
-                    values = self.read_values("GITHUB_OUTPUT")
-                    self.assertEqual({"ref_key": expected}, values)
-                    self.assertRegex(values["ref_key"], r"^[0-9a-f]{64}$")
-                    keys.add(values["ref_key"].casefold())
-            self.assertEqual([], list(Path(checkout_free).iterdir()))
-        self.assertEqual(len(refs), len(keys), "GitHub folds group names to the same case")
-        self.assertEqual([], self.calls())
 
-    def test_ref_key_pre_job_gates_build_concurrency_without_permissions_or_secrets(self) -> None:
+        # 2) When all required packages and licenses already exist on the runner, sdkmanager is skipped.
+        for rel in ("platform-tools", "platforms/android-37.2", "build-tools/36.0.0", "licenses"):
+            (self.root / "sdk" / rel).mkdir(parents=True, exist_ok=True)
+        sdk_calls_path.write_text("")
+        self.assert_success(self.run_step(SDK_SETUP))
+        self.assertEqual("", sdk_calls_path.read_text())
+
+    def test_single_job_concurrency_and_writable_gradle_cache(self) -> None:
         workflow_header = WORKFLOW.split("jobs:\n", 1)[0]
         self.assertNotIn("concurrency:", workflow_header)
-        ref_job = WORKFLOW.split("  ref-identity:\n", 1)[1].split("  build-and-publish:\n", 1)[0]
+        self.assertNotIn("  ref-identity:\n", WORKFLOW)
         build_header = WORKFLOW.split("  build-and-publish:\n", 1)[1].split("    steps:\n", 1)[0]
-        self.assertIn("    permissions: {}", ref_job)
-        self.assertNotIn("uses:", ref_job)
-        self.assertNotIn("secrets.", ref_job)
-        self.assertNotIn("github.token", ref_job)
-        self.assertIn("      ref_key: ${{ steps.ref.outputs.ref_key }}", ref_job)
-        self.assertIn("        id: ref", workflow_step(REF_KEY))
-        self.assertIn("    needs: ref-identity", build_header)
         self.assertIn("    concurrency:", build_header)
-        self.assertIn("      group: ${{ github.workflow }}-${{ needs.ref-identity.outputs.ref_key }}", build_header)
-        self.assertNotIn("github.ref }}", build_header)
+        self.assertIn("      group: ${{ github.workflow }}-${{ github.ref }}", build_header)
+        self.assertIn("      cancel-in-progress: false", build_header)
         self.assertLess(WORKFLOW.index("- name: " + IDENTITY), WORKFLOW.index("- name: Setup Gradle"))
+        setup_gradle = workflow_step("Setup Gradle")
+        self.assertIn("cache-read-only: false", setup_gradle)
+        self.assertNotIn("cache-read-only: true", setup_gradle)
 
     def test_workflow_only_publishes_stable_tags(self) -> None:
         triggers = WORKFLOW.split("on:\n", 1)[1].split("permissions:\n", 1)[0]

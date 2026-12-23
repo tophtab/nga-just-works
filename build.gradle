@@ -47,18 +47,16 @@ buildscript {
 allprojects {
     repositories {
         // Same CI/local ordering as the buildscript block above.
-        if (System.getenv('CI')) {
+        if (providers.environmentVariable('CI').isPresent()) {
             google()
             mavenCentral()
             maven { url 'https://maven.aliyun.com/repository/google' }
             //TODO Remove all dependencies in jcenter
             maven { url 'https://maven.aliyun.com/repository/public' }
-            maven { url 'https://www.jitpack.io' }
         } else {
             maven { url 'https://maven.aliyun.com/repository/google' }
             //TODO Remove all dependencies in jcenter
             maven { url 'https://maven.aliyun.com/repository/public' }
-            maven { url 'https://www.jitpack.io' }
             google()
             mavenCentral()
         }
@@ -66,8 +64,8 @@ allprojects {
 
 }
 
-task clean(type: Delete) {
-    delete rootProject.buildDir
+tasks.register('clean', Delete) {
+    delete layout.buildDirectory
 }
 
 def localAppVersionName = '7.0.0'
@@ -102,22 +100,25 @@ if (ciVersionName != null) {
 }
 
 tasks.register('printAppVersion') {
+    def versionName = effectiveAppVersionName
     doLast {
-        println project.appVersionName
+        println versionName
     }
 }
 
 tasks.register('verifyReleaseTag') {
+    def releaseTagProvider = providers.environmentVariable('RELEASE_TAG')
+    def expectedVersion = effectiveAppVersionName
     doLast {
-        def releaseTag = providers.environmentVariable('RELEASE_TAG').orNull
+        def releaseTag = releaseTagProvider.orNull
         if (!releaseTag) {
             throw new GradleException('RELEASE_TAG is required')
         }
         if (!(releaseTag ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
             throw new GradleException("Release tag must match X.Y.Z exactly: ${releaseTag}")
         }
-        if (releaseTag != project.appVersionName) {
-            throw new GradleException("Release tag ${releaseTag} does not match effective appVersionName ${project.appVersionName}")
+        if (releaseTag != expectedVersion) {
+            throw new GradleException("Release tag ${releaseTag} does not match effective appVersionName ${expectedVersion}")
         }
     }
 }

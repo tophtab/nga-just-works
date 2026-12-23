@@ -1,17 +1,29 @@
 package gov.anzong.androidnga.base.util
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.ColorInt
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import es.dmoral.toasty.Toasty
+import gov.anzong.androidnga.common.R
 
 /**
  * Created by Justwen on 2018/8/11.
  */
 object ToastUtils {
 
+    private const val COLOR_ERROR = 0xFFD50000.toInt()
+    private const val COLOR_WARNING = 0xFFFFA900.toInt()
+    private const val COLOR_DEFAULT_BG = 0xFF353A3E.toInt()
+
     /**
-     * Replaces the classic Toasty toasts while it returns true (the Miuix appearance). Set by the
+     * Replaces the classic toasts while it returns true (the Miuix appearance). Set by the
      * application, since this module sits below the UI modules that know the appearance.
      */
     fun interface Override {
@@ -38,6 +50,63 @@ object ToastUtils {
             return true
         }
         return override.show(text)
+    }
+
+    private fun showStyledToast(
+        text: String?,
+        @ColorInt backgroundColor: Int,
+        @DrawableRes iconRes: Int = 0,
+    ) {
+        if (overridden(text)) {
+            return
+        }
+        val action = Runnable {
+            val context = ContextUtils.getContext()
+            val density = context.resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+
+            val container = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(12), dp(20), dp(12))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 24f * density
+                    setColor(if (backgroundColor != 0) backgroundColor else COLOR_DEFAULT_BG)
+                }
+            }
+
+            if (iconRes != 0) {
+                ContextUtils.getDrawable(iconRes)?.let { drawable ->
+                    val iconView = ImageView(context).apply {
+                        setImageDrawable(drawable)
+                        layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                            marginEnd = dp(8)
+                        }
+                    }
+                    container.addView(iconView)
+                }
+            }
+
+            val textView = TextView(context).apply {
+                this.text = text ?: ""
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            }
+            container.addView(textView)
+
+            @Suppress("DEPRECATION")
+            Toast(context).apply {
+                duration = Toast.LENGTH_SHORT
+                view = container
+                show()
+            }
+        }
+        if (ThreadUtils.isMainThread()) {
+            action.run()
+        } else {
+            ThreadUtils.runOnMainThread(action)
+        }
     }
 
     @Deprecated("")
@@ -85,62 +154,18 @@ object ToastUtils {
     }
 
     fun success(text: String?) {
-        if (overridden(text)) {
-            return
-        }
-        if (!ThreadUtils.isMainThread()) {
-            ThreadUtils.runOnMainThread { success(text) }
-        } else {
-            Toasty.custom(
-                ContextUtils.getContext(),
-                text ?: "",
-                ContextUtils.getDrawable(es.dmoral.toasty.R.drawable.ic_check_white_24dp),
-                ThemeUtils.getAccentColor(),
-                Color.WHITE,
-                Toast.LENGTH_SHORT,
-                true,
-                true
-            ).show()
-        }
+        showStyledToast(text, ThemeUtils.getAccentColor(), R.drawable.ic_toast_check)
     }
 
     fun error(text: String?) {
-        if (overridden(text)) {
-            return
-        }
-        if (!ThreadUtils.isMainThread()) {
-            ThreadUtils.runOnMainThread {
-                Toasty.error(ContextUtils.getContext(), text ?: "").show()
-            }
-        } else {
-            Toasty.error(ContextUtils.getContext(), text ?: "").show()
-        }
+        showStyledToast(text, COLOR_ERROR, R.drawable.ic_toast_error)
     }
 
     fun info(text: String?) {
-        if (overridden(text)) {
-            return
-        }
-        if (!ThreadUtils.isMainThread()) {
-            ThreadUtils.runOnMainThread { info(text) }
-        } else {
-            Toasty.custom(
-                ContextUtils.getContext(),
-                text ?: "",
-                null,
-                ThemeUtils.getAccentColor(),
-                Color.WHITE,
-                Toast.LENGTH_SHORT,
-                false,
-                false
-            ).show()
-        }
+        showStyledToast(text, ThemeUtils.getAccentColor())
     }
 
     fun warn(text: String?) {
-        if (overridden(text)) {
-            return
-        }
-        Toasty.warning(ContextUtils.getContext(), text ?: "").show()
+        showStyledToast(text, COLOR_WARNING, R.drawable.ic_toast_warning)
     }
 }

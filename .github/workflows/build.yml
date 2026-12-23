@@ -11,25 +11,10 @@ permissions:
   contents: write
 
 jobs:
-  ref-identity:
-    runs-on: ubuntu-latest
-    permissions: {}
-    outputs:
-      ref_key: ${{ steps.ref.outputs.ref_key }}
-    steps:
-      - name: Derive publication ref key
-        id: ref
-        run: |
-          set -euo pipefail
-          # GitHub concurrency groups ignore case; hash the exact full ref first.
-          ref_digest="$(printf '%s' "$GITHUB_REF" | sha256sum)"
-          printf 'ref_key=%s\n' "${ref_digest%% *}" >> "$GITHUB_OUTPUT"
-
   build-and-publish:
-    needs: ref-identity
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ github.workflow }}-${{ needs.ref-identity.outputs.ref_key }}
+      group: ${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - name: Checkout project sources
@@ -75,18 +60,35 @@ jobs:
           java-version: 17
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          # The action default includes the retired SDK package "tools".
-          packages: platform-tools
+        run: |
+          set -euo pipefail
+          test -n "${ANDROID_HOME:-}"
+          cmdline_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          platform_tools_bin="$ANDROID_HOME/platform-tools"
+          printf '%s\n%s\n' "$cmdline_bin" "$platform_tools_bin" >> "$GITHUB_PATH"
+          export PATH="$cmdline_bin:$platform_tools_bin:$PATH"
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+          missing_packages=()
+          if [[ ! -d "$ANDROID_HOME/platform-tools" ]]; then
+            missing_packages+=("platform-tools")
+          fi
+          if [[ ! -d "$ANDROID_HOME/platforms/android-37.2" ]]; then
+            missing_packages+=("platforms;android-37.2")
+          fi
+          if [[ ! -d "$ANDROID_HOME/build-tools/36.0.0" ]]; then
+            missing_packages+=("build-tools;36.0.0")
+          fi
+          if [[ ! -d "$ANDROID_HOME/licenses" || "${#missing_packages[@]}" -gt 0 ]]; then
+            yes | sdkmanager --licenses >/dev/null || true
+          fi
+          if [[ "${#missing_packages[@]}" -gt 0 ]]; then
+            sdkmanager "${missing_packages[@]}"
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: true
+          cache-read-only: false
           cache-cleanup: on-success
 
       - name: Restore release keystore
@@ -110,7 +112,8 @@ jobs:
           set -euo pipefail
           read -r -a gradle_tasks <<< "$GRADLE_TASKS"
           test "${#gradle_tasks[@]}" -ge 1
-          ./gradlew "${gradle_tasks[@]}" --no-daemon
+          ./gradlew "${gradle_tasks[@]}" --no-daemon \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
 
       - name: Verify and stage APK
         run: |
