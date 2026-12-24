@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +21,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,8 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -91,7 +110,11 @@ internal fun ClassicSettingsSection(
  * sharing the same pure settings schema as [gov.anzong.androidnga.ui.miuix.MiuixPreferenceScreen].
  */
 @Composable
-internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
+internal fun ClassicPreferenceScreen(
+    sections: List<SettingsSection>,
+    searchBar: SettingsSearchBarState? = null,
+    pageKey: String = "default",
+) {
     val colors = LocalClassicColors.current
     val visibleSections = sections.filter { it.items.isNotEmpty() }
     var activeDialog by remember { mutableStateOf<ClassicPreferenceDialog?>(null) }
@@ -131,37 +154,154 @@ internal fun ClassicPreferenceScreen(sections: List<SettingsSection>) {
     }
 
     val expressive = isExpressiveComposition
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.windowBackground),
-        contentPadding = PaddingValues(
-            top = if (expressive) 4.dp else 0.dp,
-            bottom = if (expressive) 24.dp else 16.dp,
-        ),
     ) {
-        itemsIndexed(
-            items = visibleSections,
-            key = { index, section -> "section:$index:${section.title.orEmpty()}" },
-        ) { sectionIndex, section ->
-            if (expressive) {
-                ExpressiveSettingsSection(
-                    title = section.title,
-                    items = section.items,
-                    onOpenDialog = { activeDialog = it },
-                )
-            } else {
-                ClassicSettingsSection(
-                    title = section.title,
-                    showTopDivider = sectionIndex > 0,
-                ) {
-                    section.items.forEach { item ->
-                        ClassicPreferenceRow(
-                            item = item,
-                            onOpenDialog = { activeDialog = it },
-                        )
+        if (searchBar != null) {
+            ClassicSettingsSearchBar(searchBar = searchBar, expressive = expressive)
+        }
+        key(pageKey) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    top = if (expressive) 4.dp else 0.dp,
+                    bottom = if (expressive) 24.dp else 16.dp,
+                ),
+            ) {
+                if (searchBar != null && searchBar.query.isNotBlank() && visibleSections.isEmpty()) {
+                    item(key = "settings_search_empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = searchBar.emptyMessage,
+                                style = ClassicTextStyles.subtitle,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(
+                        items = visibleSections,
+                        key = { index, section -> "section:$index:${section.title.orEmpty()}" },
+                    ) { sectionIndex, section ->
+                        if (expressive) {
+                            ExpressiveSettingsSection(
+                                title = section.title,
+                                items = section.items,
+                                onOpenDialog = { activeDialog = it },
+                            )
+                        } else {
+                            ClassicSettingsSection(
+                                title = section.title,
+                                showTopDivider = sectionIndex > 0,
+                            ) {
+                                section.items.forEach { item ->
+                                    ClassicPreferenceRow(
+                                        item = item,
+                                        onOpenDialog = { activeDialog = it },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicSettingsSearchBar(
+    searchBar: SettingsSearchBarState,
+    expressive: Boolean,
+) {
+    val colors = LocalClassicColors.current
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(searchBar.clearFocusTrigger) {
+        if (searchBar.clearFocusTrigger > 0) {
+            focusManager.clearFocus()
+        }
+    }
+    val shape = if (expressive) ExpressiveShapes.pill else RoundedCornerShape(8.dp)
+    val containerColor = if (expressive) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        colors.editorBackground
+    }
+    val barModifier = Modifier
+        .fillMaxWidth()
+        .padding(
+            horizontal = if (expressive) 12.dp else ClassicDimens.spaceLG,
+            vertical = ClassicDimens.spaceSM,
+        )
+        .clip(shape)
+        .background(containerColor)
+        .then(
+            if (expressive) Modifier else Modifier.border(1.dp, colors.divider, shape),
+        )
+        .clickable { focusRequester.requestFocus() }
+        .heightIn(min = if (expressive) 48.dp else 44.dp)
+        .padding(start = 14.dp, end = if (searchBar.query.isNotEmpty()) 4.dp else 14.dp)
+
+    Row(
+        modifier = barModifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        BasicTextField(
+            value = searchBar.query,
+            onValueChange = searchBar.onQueryChange,
+            singleLine = true,
+            textStyle = ClassicTextStyles.itemTitle.copy(color = colors.textPrimary),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester)
+                .padding(vertical = 10.dp),
+            decorationBox = { inner ->
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (searchBar.query.isEmpty()) {
+                        Text(
+                            text = searchBar.placeholder,
+                            style = ClassicTextStyles.itemTitle,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (searchBar.query.isNotEmpty()) {
+            IconButton(
+                onClick = { searchBar.onQueryChange("") },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "清除",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -245,6 +385,7 @@ private fun ClassicPreferenceRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
+                icon = item.icon,
                 trailing = if (isColorScheme) {
                     { ExpressivePaletteSwatch(presetKey = item.selectedValue) }
                 } else {
@@ -266,6 +407,7 @@ private fun ClassicPreferenceRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
+                icon = item.icon,
                 onClick = {
                     if (item.useCustomDialog) {
                         item.onClick?.invoke()
@@ -282,6 +424,8 @@ private fun ClassicPreferenceRow(
                 title = item.title,
                 summary = summary,
                 enabled = item.enabled,
+                icon = item.icon,
+                showChevron = item.showChevron,
                 onClick = item.onClick,
             )
         }
@@ -317,9 +461,13 @@ private fun ClassicClickableRow(
     title: String,
     summary: String?,
     enabled: Boolean,
+    icon: ImageVector? = null,
+    showChevron: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val colors = LocalClassicColors.current
+    val expressive = isExpressiveComposition
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,10 +476,45 @@ private fun ClassicClickableRow(
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            if (expressive) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(ClassicDimens.spaceLG))
+            }
+        }
         ClassicRowText(title = title, summary = summary, modifier = Modifier.weight(1f))
         if (trailing != null) {
             Spacer(modifier = Modifier.width(12.dp))
             trailing()
+        } else if (showChevron) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

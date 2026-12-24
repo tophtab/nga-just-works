@@ -20,6 +20,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.ui.settings.SettingsItem
+import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
@@ -31,6 +32,8 @@ import java.util.WeakHashMap
 abstract class ComposePreferenceHost(
     protected val fragment: Fragment,
     private val buildSections: () -> List<SettingsSection>,
+    private val buildSearchBar: () -> SettingsSearchBarState? = { null },
+    private val currentPageKey: () -> String = { "default" },
 ) {
 
     private var revision by mutableIntStateOf(0)
@@ -42,7 +45,11 @@ abstract class ComposePreferenceHost(
     }
 
     @Composable
-    protected abstract fun Content(sections: List<SettingsSection>)
+    protected abstract fun Content(
+        sections: List<SettingsSection>,
+        searchBar: SettingsSearchBarState?,
+        pageKey: String,
+    )
 
     fun createView(): View {
         val context = fragment.requireContext()
@@ -53,7 +60,11 @@ abstract class ComposePreferenceHost(
             setContent {
                 @Suppress("UNUSED_VARIABLE")
                 val observed = revision
-                Content(sections = buildSections())
+                Content(
+                    sections = buildSections(),
+                    searchBar = buildSearchBar(),
+                    pageKey = currentPageKey(),
+                )
             }
         }
     }
@@ -76,7 +87,9 @@ abstract class ComposePreferenceHost(
 internal class MiuixPreferenceHost(
     fragment: Fragment,
     buildSections: () -> List<SettingsSection>,
-) : ComposePreferenceHost(fragment, buildSections) {
+    buildSearchBar: () -> SettingsSearchBarState? = { null },
+    currentPageKey: () -> String = { "default" },
+) : ComposePreferenceHost(fragment, buildSections, buildSearchBar, currentPageKey) {
 
     private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
     private var secureWindow: Window? = null
@@ -92,7 +105,11 @@ internal class MiuixPreferenceHost(
     }
 
     @Composable
-    override fun Content(sections: List<SettingsSection>) {
+    override fun Content(
+        sections: List<SettingsSection>,
+        searchBar: SettingsSearchBarState?,
+        pageKey: String,
+    ) {
         NgaMiuixTheme {
             val activity = fragment.activity
             val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
@@ -106,6 +123,8 @@ internal class MiuixPreferenceHost(
                 MiuixPreferenceScreen(
                     sections = sections,
                     page = page,
+                    searchBar = searchBar,
+                    pageKey = pageKey,
                     onEditText = ::openTextDialog,
                 )
             }

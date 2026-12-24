@@ -44,7 +44,6 @@ fun NgaAppNavHost(
             externalRoute<NgaRoute.Settings>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.SettingsSize>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.SettingsAi>(navController, onOpenExternalRoute)
-            externalRoute<NgaRoute.SettingsLab>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.Search>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.FilterWords>(navController, onOpenExternalRoute)
             externalRoute<NgaRoute.RecentNotifications>(navController, onOpenExternalRoute)
