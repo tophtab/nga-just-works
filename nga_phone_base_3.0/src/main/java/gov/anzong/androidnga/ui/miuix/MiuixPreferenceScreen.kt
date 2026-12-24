@@ -3,12 +3,20 @@ package gov.anzong.androidnga.ui.miuix
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +48,67 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+@Composable
+internal fun MiuixSettingsSearchBar(
+    searchBar: SettingsSearchBarState,
+) {
+    var searchExpanded by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(searchBar.clearFocusTrigger) {
+        if (searchBar.clearFocusTrigger > 0) {
+            searchExpanded = false
+            focusManager.clearFocus()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                    .only(WindowInsetsSides.Horizontal),
+            )
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        InputField(
+            query = searchBar.query,
+            onQueryChange = searchBar.onQueryChange,
+            onSearch = { focusManager.clearFocus() },
+            expanded = searchExpanded,
+            onExpandedChange = { searchExpanded = it },
+            label = searchBar.placeholder,
+            leadingIcon = {
+                Icon(
+                    imageVector = MiuixIcons.Search,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                    modifier = Modifier
+                        .padding(start = 14.dp, end = 8.dp)
+                        .size(18.dp),
+                )
+            },
+            trailingIcon = if (searchBar.query.isNotEmpty()) {
+                {
+                    IconButton(
+                        onClick = { searchBar.onQueryChange("") },
+                        minWidth = 40.dp,
+                        minHeight = 40.dp,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Clear,
+                            contentDescription = "清除",
+                            tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /**
  * Renders [SettingsSection] models with Miuix components.
  */
@@ -53,69 +122,18 @@ internal fun MiuixPreferenceScreen(
 ) {
     val visibleSections = sections.filter { it.items.isNotEmpty() }
     key(pageKey) {
-        var searchExpanded by remember { mutableStateOf(false) }
-        val focusManager = LocalFocusManager.current
-        if (searchBar != null) {
-            LaunchedEffect(searchBar.clearFocusTrigger) {
-                if (searchBar.clearFocusTrigger > 0) {
-                    searchExpanded = false
-                    focusManager.clearFocus()
-                }
-            }
+        val listState = rememberLazyListState()
+        val normalizedQuery = searchBar?.query?.trim().orEmpty()
+        LaunchedEffect(normalizedQuery) {
+            listState.scrollToItem(0)
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .then(page.scrollModifier),
             contentPadding = miuixListPadding(page.padding),
         ) {
-            if (searchBar != null) {
-                item(key = "settings_search_bar") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        InputField(
-                            query = searchBar.query,
-                            onQueryChange = searchBar.onQueryChange,
-                            onSearch = { focusManager.clearFocus() },
-                            expanded = searchExpanded,
-                            onExpandedChange = { searchExpanded = it },
-                            label = searchBar.placeholder,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = MiuixIcons.Search,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
-                                    modifier = Modifier
-                                        .padding(start = 14.dp, end = 8.dp)
-                                        .size(18.dp),
-                                )
-                            },
-                            trailingIcon = if (searchBar.query.isNotEmpty()) {
-                                {
-                                    IconButton(
-                                        onClick = { searchBar.onQueryChange("") },
-                                        minWidth = 40.dp,
-                                        minHeight = 40.dp,
-                                    ) {
-                                        Icon(
-                                            imageVector = MiuixIcons.Clear,
-                                            contentDescription = "清除",
-                                            tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
             if (searchBar != null && searchBar.query.isNotBlank() && visibleSections.isEmpty()) {
                 item(key = "settings_search_empty") {
                     Box(
@@ -134,7 +152,7 @@ internal fun MiuixPreferenceScreen(
             } else {
                 itemsIndexed(
                     items = visibleSections,
-                    key = { _, section -> sectionKey(section) },
+                    key = { index, section -> "$index:${sectionKey(section)}" },
                 ) { sectionIndex, section ->
                     Column {
                         if (section.title != null) {

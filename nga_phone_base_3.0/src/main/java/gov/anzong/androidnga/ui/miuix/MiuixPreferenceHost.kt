@@ -5,6 +5,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -114,19 +115,24 @@ internal class MiuixPreferenceHost(
             val activity = fragment.activity
             val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
             val menu = rememberHostOptionsMenu(activity)
-            MiuixPage(
-                title = chrome?.title.orEmpty(),
-                onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
-                navIcon = MiuixNavIcon.Back,
-                actions = { MiuixHostMenuActions(activity, menu) },
-            ) { page ->
-                MiuixPreferenceScreen(
-                    sections = sections,
-                    page = page,
-                    searchBar = searchBar,
-                    pageKey = pageKey,
-                    onEditText = ::openTextDialog,
-                )
+            key(pageKey) {
+                MiuixPage(
+                    title = chrome?.title.orEmpty(),
+                    onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
+                    navIcon = MiuixNavIcon.Back,
+                    actions = { MiuixHostMenuActions(activity, menu) },
+                    topBarExtra = searchBar?.let { bar ->
+                        { MiuixSettingsSearchBar(searchBar = bar) }
+                    },
+                ) { page ->
+                    MiuixPreferenceScreen(
+                        sections = sections,
+                        page = page,
+                        searchBar = searchBar,
+                        pageKey = pageKey,
+                        onEditText = ::openTextDialog,
+                    )
+                }
             }
             dialogRequest?.let { request ->
                 MiuixSettingsDialog(request) { finishSettingsDialog(request) }

@@ -95,12 +95,24 @@ fun searchSettingsCategories(
         } else {
             val matchedItems = buildList {
                 category.sections.forEach { section ->
-                    val sectionMatches = categoryMatches || matchesQuery(section.title, query)
-                    section.items.forEach { item ->
-                        if (sectionMatches || itemMatchesQuery(item, query)) {
-                            add(item.withCategoryLabel(category.title))
+                    val directItems = section.items.filter { itemMatchesQuery(it, query) }
+                    when {
+                        directItems.isNotEmpty() -> {
+                            directItems.forEach { add(it.withCategoryLabel(category.title)) }
+                        }
+
+                        matchesQuery(section.title, query) -> {
+                            section.items.forEach { add(it.withCategoryLabel(category.title)) }
                         }
                     }
+                }
+            }.ifEmpty {
+                if (categoryMatches) {
+                    category.sections.flatMap { section ->
+                        section.items.map { it.withCategoryLabel(category.title) }
+                    }
+                } else {
+                    emptyList()
                 }
             }
             if (matchedItems.isEmpty()) {

@@ -131,4 +131,23 @@ class NavigationSettingsPlacementTest {
             assertTrue(editor.commit())
         }
     }
+
+    @Test fun subpageBackNavigationReturnsToHubAfterActivityRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<SettingsActivity>(Intent(context, SettingsActivity::class.java)).use { scenario ->
+            scenario.onActivity { activity ->
+                val settings = activity.supportFragmentManager.fragments.filterIsInstance<SettingsFragment>().single()
+                settings.openCategory(SettingsFragment.CATEGORY_APPEARANCE)
+                assertEquals(SettingsFragment.CATEGORY_APPEARANCE, settings.activeCategoryId())
+            }
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val settings = activity.supportFragmentManager.fragments.filterIsInstance<SettingsFragment>().single()
+                assertEquals(SettingsFragment.CATEGORY_APPEARANCE, settings.activeCategoryId())
+                activity.onBackPressedDispatcher.onBackPressed()
+                assertFalse("Back from recreated subpage must return to hub, not finish SettingsActivity", activity.isFinishing)
+                assertNull(settings.activeCategoryId())
+            }
+        }
+    }
 }
