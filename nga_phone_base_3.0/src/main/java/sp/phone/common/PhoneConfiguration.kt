@@ -188,6 +188,10 @@ class PhoneConfiguration private constructor() :
         ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
             .getBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false)
 
+    /** This optional presentation preference is read live, never cached across settings. */
+    fun isFloatingPostSendButton(): Boolean =
+        PreferenceUtils.getData(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON, true)
+
     val cookie: String
         get() = UserManagerImpl.getInstance().cookie
 

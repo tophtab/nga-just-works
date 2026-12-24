@@ -13,6 +13,8 @@ object PreferenceKey {
 
     const val HIDE_POST_REPLY_ON_SCROLL = "key_hide_post_reply_on_scroll"
 
+    const val KEY_FLOATING_POST_SEND_BUTTON = "key_floating_post_send_button"
+
     const val PREFERENCE_AVATAR = "avatar"
 
     const val PREFERENCE_SETTINGS = "perference"

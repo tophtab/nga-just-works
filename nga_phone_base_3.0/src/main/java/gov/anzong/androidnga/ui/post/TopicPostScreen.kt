@@ -472,6 +472,21 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
+            if (!state.isFloatingSendButton) {
+                if (state.isSending) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        InfiniteProgressIndicator(
+                            color = scheme.primary,
+                            size = 20.dp,
+                            modifier = Modifier.semantics { contentDescription = "正在发送" },
+                        )
+                    }
+                } else {
+                    MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                        MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
+                    }
+                }
+            }
             if (state.accounts.size > 1) {
                 Box {
                     MiuixIconButton(onClick = { showOverflowMenu = true }, minWidth = 44.dp, minHeight = 44.dp) {
@@ -630,13 +645,15 @@ private fun MiuixTopicPostScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    MiuixPostSendFab(
-                        isSending = state.isSending,
-                        onClick = onSubmit,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 24.dp, bottom = 20.dp),
-                    )
+                    if (state.isFloatingSendButton) {
+                        MiuixPostSendFab(
+                            isSending = state.isSending,
+                            onClick = onSubmit,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 24.dp, bottom = 20.dp),
+                        )
+                    }
                 }
 
                 if (state.attachments.isNotEmpty()) {
@@ -982,6 +999,25 @@ private fun ClassicTopicPostScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.toolbarText)
                     }
                 },
+                actions = {
+                    if (!state.isFloatingSendButton) {
+                        if (state.isSending) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .semantics { contentDescription = "正在发送" },
+                                    strokeWidth = 2.dp,
+                                    color = colors.toolbarText,
+                                )
+                            }
+                        } else {
+                            IconButton(onClick = onSubmit) {
+                                Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = colors.toolbarText)
+                            }
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->
@@ -1178,17 +1214,19 @@ private fun ClassicTopicPostScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    ClassicPostSendFab(
-                        isSending = state.isSending,
-                        expressive = expressive,
-                        onClick = onSubmit,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = if (expressive) 24.dp else 16.dp,
-                                bottom = if (expressive) 22.dp else 16.dp,
-                            ),
-                    )
+                    if (state.isFloatingSendButton) {
+                        ClassicPostSendFab(
+                            isSending = state.isSending,
+                            expressive = expressive,
+                            onClick = onSubmit,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = if (expressive) 24.dp else 16.dp,
+                                    bottom = if (expressive) 22.dp else 16.dp,
+                                ),
+                        )
+                    }
                 }
 
                 val toggleOrRestoreIme: (PostEditorPanel) -> Unit = { panel ->

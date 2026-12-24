@@ -509,6 +509,29 @@ class TopicPostViewModelTest {
         assertEquals(64.dp, resolveEmoticonCellHeight(150.dp))
     }
 
+    @Test
+    fun floatingSendButtonDefaultsToTrueAndCanBeUpdated() = runVmTest { vmScope ->
+        val vm = TopicPostViewModel(
+            repository = FakeTopicPostRepository(),
+            externalScope = vmScope,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        assertTrue(vm.uiState.value.isFloatingSendButton)
+
+        vm.initialize(
+            param = createParam(action = "new", fid = 7),
+            isFloatingSendButton = false,
+        )
+        drain()
+        assertFalse(vm.uiState.value.isFloatingSendButton)
+
+        vm.setFloatingSendButton(true)
+        assertTrue(vm.uiState.value.isFloatingSendButton)
+
+        vm.setFloatingSendButton(false)
+        assertFalse(vm.uiState.value.isFloatingSendButton)
+    }
+
     private class FakeTopicPostRepository(
         private val onPrepare: suspend (PostParam) -> Result<PostParam> = { Result.success(it) },
         private val onSubmit: suspend (PostParam) -> Result<String> = { Result.success("发贴完毕") },

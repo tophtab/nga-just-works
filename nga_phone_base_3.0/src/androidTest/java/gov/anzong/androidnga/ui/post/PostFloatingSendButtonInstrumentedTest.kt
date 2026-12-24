@@ -24,6 +24,8 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import gov.anzong.androidnga.activity.PostActivity
 import gov.anzong.androidnga.activity.SettingsActivity
+import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.PreferenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -41,6 +43,29 @@ class PostFloatingSendButtonInstrumentedTest {
 
     @Test
     fun sendButtonIsFloatingAboveBottomBarAcrossAllStylesAndActions() {
+        withFloatingSendButtonPreference(null) {
+            verifySendButtonLayout(expectFloating = true)
+        }
+    }
+
+    @Test
+    fun sendButtonRestoresToTopBarWhenFloatingDisabledAcrossAllStylesAndActions() {
+        withFloatingSendButtonPreference(false) {
+            verifySendButtonLayout(expectFloating = false)
+        }
+    }
+
+    @Test
+    fun realTapOnFloatingSendButtonTriggersSubmitAndBlocksWhileSending() {
+        verifyRealTapAndSendingState(isFloatingSendButton = true)
+    }
+
+    @Test
+    fun realTapOnTopBarSendButtonTriggersSubmitAndBlocksWhileSending() {
+        verifyRealTapAndSendingState(isFloatingSendButton = false)
+    }
+
+    private fun verifySendButtonLayout(expectFloating: Boolean) {
         val styles = listOf(
             Constants.UI_STYLE_MIUIX to "添加表情",
             Constants.UI_STYLE_CLASSIC to "表情",
@@ -75,31 +100,36 @@ class PostFloatingSendButtonInstrumentedTest {
                                 density = activity.resources.displayMetrics.density,
                             )
                         }
-                        val label = "$style/$action"
+                        val label = "$style/$action/floating=$expectFloating"
                         assertEquals("[$label] Expected exactly one send button", 1, snapshot.sendBounds.size)
                         val send = snapshot.sendBounds.single()
                         val back = requireNotNull(snapshot.backBounds) { "[$label] Back button not found" }
                         val emoticon = requireNotNull(snapshot.emoticonBounds) { "[$label] Bottom toolbar button not found" }
-                        val minFabPx = 56f * snapshot.density - 2f
-                        assertTrue("[$label] Send button must not sit in top bar: send=$send back=$back", send.top > back.bottom)
-                        assertTrue("[$label] Send button must sit above bottom toolbar: send=$send bar=$emoticon", send.bottom <= emoticon.top + 2f)
-                        assertTrue("[$label] Send button must align toward trailing edge: send=$send width=${snapshot.decorWidth}", send.right > snapshot.decorWidth * 0.7f)
-                        assertTrue("[$label] Send button width must match FAB size: ${send.width}px < ${minFabPx}px", send.width >= minFabPx)
-                        assertTrue("[$label] Send button height must match FAB size: ${send.height}px < ${minFabPx}px", send.height >= minFabPx)
+                        if (expectFloating) {
+                            val minFabPx = 56f * snapshot.density - 2f
+                            assertTrue("[$label] Send button must not sit in top bar: send=$send back=$back", send.top > back.bottom)
+                            assertTrue("[$label] Send button must sit above bottom toolbar: send=$send bar=$emoticon", send.bottom <= emoticon.top + 2f)
+                            assertTrue("[$label] Send button must align toward trailing edge: send=$send width=${snapshot.decorWidth}", send.right > snapshot.decorWidth * 0.7f)
+                            assertTrue("[$label] Send button width must match FAB size: ${send.width}px < ${minFabPx}px", send.width >= minFabPx)
+                            assertTrue("[$label] Send button height must match FAB size: ${send.height}px < ${minFabPx}px", send.height >= minFabPx)
+                        } else {
+                            assertTrue("[$label] Restored send button must sit in top bar: send=$send back=$back", send.top < back.bottom && send.bottom > back.top)
+                            assertTrue("[$label] Restored send button must align toward trailing edge: send=$send width=${snapshot.decorWidth}", send.right > snapshot.decorWidth * 0.7f)
+                        }
                     }
                 }
             }
         }
     }
 
-    @Test
-    fun realTapOnFloatingSendButtonTriggersSubmitAndBlocksWhileSending() {
+    private fun verifyRealTapAndSendingState(isFloatingSendButton: Boolean) {
         listOf(true, false).forEach { isMiuix ->
             val submitCount = AtomicInteger(0)
             var uiState by mutableStateOf(
                 TopicPostUiState(
                     action = PostParam.ACTION_REPLY,
                     isMiuixStyle = isMiuix,
+                    isFloatingSendButton = isFloatingSendButton,
                 ),
             )
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
@@ -128,18 +158,37 @@ class PostFloatingSendButtonInstrumentedTest {
                         },
                     )
                 }
-                var fabBounds: Rect? = null
-                waitUntil(3_000L) {
+                var sendBounds: Rect? = null
+                var stableSamples = 0
+                waitUntil(4_000L) {
+                    var current: Rect? = null
+                    var imeVisible = false
                     scenario.onActivity { activity ->
-                        fabBounds = findAllNodesByDesc(activity.window.decorView, "发送")
+                        val decor = activity.window.decorView
+                        imeVisible = ViewCompat.getRootWindowInsets(decor)
+                            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                        current = findAllNodesByDesc(decor, "发送")
                             .firstOrNull()?.boundsInWindow
                     }
-                    fabBounds != null && fabBounds!!.width > 0f
+                    if (imeVisible && current != null && current!!.width > 0f) {
+                        if (current == sendBounds) {
+                            stableSamples++
+                        } else {
+                            sendBounds = current
+                            stableSamples = 0
+                        }
+                        stableSamples >= 3
+                    } else {
+                        sendBounds = current
+                        stableSamples = 0
+                        false
+                    }
                 }
-                val bounds = requireNotNull(fabBounds) { "[miuix=$isMiuix] Floating send button not found" }
+                val label = "miuix=$isMiuix/floating=$isFloatingSendButton"
+                val bounds = requireNotNull(sendBounds) { "[$label] Send button not found" }
                 tapScreen(bounds.center.x, bounds.center.y)
                 assertTrue(
-                    "[miuix=$isMiuix] Real tap on floating send button should invoke onSubmit",
+                    "[$label] Real tap on send button should invoke onSubmit",
                     waitUntil(2_000L) { submitCount.get() == 1 },
                 )
 
@@ -156,10 +205,38 @@ class PostFloatingSendButtonInstrumentedTest {
                     }
                     sendingBounds != null
                 }
-                assertNotNull("[miuix=$isMiuix] Sending progress indicator should replace send icon", sendingBounds)
+                assertNotNull("[$label] Sending progress indicator should replace send icon", sendingBounds)
                 tapScreen(bounds.center.x, bounds.center.y)
                 SystemClock.sleep(300L)
-                assertEquals("[miuix=$isMiuix] Tap while sending must not trigger duplicate submit", 1, submitCount.get())
+                assertEquals("[$label] Tap while sending must not trigger duplicate submit", 1, submitCount.get())
+            }
+        }
+    }
+
+    private fun withFloatingSendButtonPreference(value: Boolean?, block: () -> Unit) {
+        val preferences = PreferenceUtils.getDefaultPreferences()
+        val existed = preferences.contains(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON)
+        val previousValue = preferences.getBoolean(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON, true)
+        onMain {
+            val editor = preferences.edit()
+            if (value == null) {
+                editor.remove(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON)
+            } else {
+                editor.putBoolean(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON, value)
+            }
+            assertTrue(editor.commit())
+        }
+        try {
+            block()
+        } finally {
+            onMain {
+                val editor = preferences.edit()
+                if (existed) {
+                    editor.putBoolean(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON, previousValue)
+                } else {
+                    editor.remove(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON)
+                }
+                assertTrue(editor.commit())
             }
         }
     }
