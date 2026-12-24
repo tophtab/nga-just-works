@@ -14,6 +14,7 @@ import gov.anzong.androidnga.ui.miuix.dismissSettingsDialog
 import gov.anzong.androidnga.ui.miuix.showSettingsDialog
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSection
+import sp.phone.common.PhoneConfiguration
 import sp.phone.task.CheckInTask
 
 class SettingsLabFragment : BasePreferenceFragment() {
@@ -21,6 +22,7 @@ class SettingsLabFragment : BasePreferenceFragment() {
     private var mMiuixDialog: MiuixSettingsDialogSpec? = null
 
     override fun buildSections(): List<SettingsSection> {
+        val config = PhoneConfiguration.getInstance()
         val appApiKey = getString(gov.anzong.androidnga.common.R.string.pref_show_with_app_api)
         val webviewKey = getString(gov.anzong.androidnga.common.R.string.pref_show_with_webview)
         val checkInKey = getString(gov.anzong.androidnga.common.R.string.pref_check_in)
@@ -47,6 +49,16 @@ class SettingsLabFragment : BasePreferenceFragment() {
                         checked = PreferenceUtils.getData(webviewKey, true),
                         onCheckedChange = { checked ->
                             PreferenceUtils.putData(webviewKey, checked)
+                            refreshRows()
+                        },
+                    ),
+                    SettingsItem.Switch(
+                        key = PreferenceKey.SHOW_POST_ATTACHMENTS,
+                        title = getString(R.string.title_show_post_attachments),
+                        summary = getString(R.string.summary_show_post_attachments),
+                        checked = config.showPostAttachments,
+                        onCheckedChange = { checked ->
+                            config.showPostAttachments = checked
                             refreshRows()
                         },
                     ),

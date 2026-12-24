@@ -22,8 +22,11 @@ DIMS = {
     'tablet_mode': ['phone', 'tablet'],
     'tablet_split': ['enabled', 'disabled', 'not_applicable'],
     'home_layout': ['fill', 'compact', 'not_applicable'],
+    'predictive_back': ['enabled','disabled'], 'auto_clear_cache': ['0','50','100','200'],
+    'board_tabs': ['enabled','disabled'], 'auto_check_updates': ['enabled','disabled'],
 }
-COLUMNS = dict(zip(DIMS, ['version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout']))
+COLUMNS = dict(zip(DIMS, ['version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout',
+    'predictive_back','auto_clear_cache','board_tabs','auto_check_updates']))
 IDS = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']
 SALT = 'local-test-only-identity-salt-with-32-characters'
 HASHES = [hmac.new(SALT.encode(), value.encode(), hashlib.sha256).hexdigest() for value in IDS]
@@ -61,16 +64,18 @@ class SQLiteAPI:
         self.posts.append(payload)
         profile = details if not self.ignore_details and appearance is not None else None
         self.connection.execute(self.sql['UPSERT_SQL'], (
-            HASHES[which], appearance, sequence, self.now, 1 if appearance is None else 0,
+            HASHES[which], 'classic' if appearance == 'expressive' else appearance, sequence, self.now, 1 if appearance is None else 0,
             *(profile.get(key) if profile else None for key in
-              ['version', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout']),
+              ['version','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates']),
+            json.dumps({'2027-01-15':[appearance,*([None]*9)]}) if appearance else '{}',
+            appearance, self.now if appearance else 0, '2026-12-17', '2027-01-15',
         ))
 
     def statistics(self):
         cutoff = self.now - 30 * 86400000
         self.connection.execute('DELETE FROM installations WHERE last_seen < ?', [cutoff])
         groups = self.connection.execute(self.sql['STATS_SQL'], [cutoff]).fetchall()
-        result = {'window_days': 30, 'as_of': '2027-01-15T08:00:00.000Z', 'total': 0, 'classic': 0, 'miuix': 0}
+        result = {'window_days': 30, 'as_of': '2027-01-15T08:00:00.000Z', 'total': 0, 'classic': 0, 'expressive': 0, 'miuix': 0}
         buckets = {name: {**dict.fromkeys(values, 0), None: 0} for name, values in DIMS.items()}
         for row in groups:
             result['total'] += row['count']
@@ -121,7 +126,7 @@ class LiveDimensionsTest(unittest.TestCase):
         with patch.object(LIVE, 'http', side_effect=self.api.http):
             result = LIVE.dimension_stats('https://stats.invalid', {})
         self.assertEqual(0, result['total'])
-        self.assertEqual(5, sum(name in result for name in DIMS))
+        self.assertEqual(9, sum(name in result for name in DIMS))
         for name in DIMS:
             self.assertEqual({None, *DIMS[name]}, {entry['key'] for entry in result[name]})
 

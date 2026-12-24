@@ -40,9 +40,9 @@ def http(base, path, payload=None, auth=None, extra_headers=None):
     request = Request(base + path, data=body, headers=headers, method='POST' if body is not None else 'GET')
     try:
         with OPENER.open(request, timeout=30) as response:
-            return response.status, response.read(), dict(response.headers)
+            return response.status, response.read(), response.headers
     except HTTPError as error:
-        return error.code, error.read(), dict(error.headers)
+        return error.code, error.read(), error.headers
 
 
 def read_statistics(base, auth):
@@ -63,16 +63,16 @@ def read_statistics(base, auth):
         raise RuntimeError('Malformed statistics response') from None
     if not isinstance(result, dict) or result.get('window_days') != 30 or any(
             type(result.get(k)) is not int or not 0 <= result[k] <= 9007199254740991
-            for k in ('total', 'classic', 'miuix')):
+            for k in ('total', 'classic', 'expressive', 'miuix')):
         raise RuntimeError('Invalid statistics shape')
-    if result['total'] != result['classic'] + result['miuix']:
+    if result['total'] != result['classic'] + result['expressive'] + result['miuix']:
         raise RuntimeError('Statistics do not add up')
     return result
 
 
 def stats(base, auth):
     result = read_statistics(base, auth)
-    return {k: result[k] for k in ('total', 'classic', 'miuix')}
+    return {k: result[k] for k in ('total', 'classic', 'expressive', 'miuix')}
 
 
 DIMENSION_VALUES = {
@@ -81,9 +81,15 @@ DIMENSION_VALUES = {
     'tablet_mode': {'phone', 'tablet'},
     'tablet_split': {'enabled', 'disabled', 'not_applicable'},
     'home_layout': {'fill', 'compact', 'not_applicable'},
+    'predictive_back': {'enabled', 'disabled'},
+    'auto_clear_cache': {'0', '50', '100', '200'},
+    'board_tabs': {'enabled', 'disabled'},
+    'auto_check_updates': {'enabled', 'disabled'},
 }
 DETAIL_FIELDS = {'versions': 'version', 'bottom_bar': 'bottom_bar', 'tablet_mode': 'tablet_mode',
-                 'tablet_split': 'tablet_split', 'home_layout': 'home_layout'}
+                 'tablet_split': 'tablet_split', 'home_layout': 'home_layout',
+                 'predictive_back': 'predictive_back', 'auto_clear_cache': 'auto_clear_cache',
+                 'board_tabs': 'board_tabs', 'auto_check_updates': 'auto_check_updates'}
 
 
 def dimension_stats(base, auth):
@@ -107,7 +113,7 @@ def dimension_stats(base, auth):
         if total != result['total'] or None not in seen or (
                 allowed is not None and seen != allowed | {None}):
             raise RuntimeError('Incomplete statistics distribution: ' + name)
-    return {key: result[key] for key in ('total', 'classic', 'miuix', *DIMENSION_VALUES)}
+    return {key: result[key] for key in ('total', 'classic', 'expressive', 'miuix', *DIMENSION_VALUES)}
 
 
 def wait_for_installation_budget(history, which):
@@ -132,7 +138,8 @@ def verify_dimension_fixtures(api, state, base, token, fixture_ids, fixture_hash
              'tablet_split': 'not_applicable', 'home_layout': 'not_applicable'}
     classic_tablet = {**tablet, 'bottom_bar': 'not_applicable'}
     columns = ('sequence', 'appearance', 'opted_out', 'last_seen', 'version_name',
-               'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout')
+               'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout',
+               'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates')
 
     def row(which):
         return query(api, state, 'SELECT ' + ', '.join(columns) + ' FROM installations WHERE id_hash = ?',
@@ -140,21 +147,21 @@ def verify_dimension_fixtures(api, state, base, token, fixture_ids, fixture_hash
 
     def expect(label):
         actual = dimension_stats(base, token)
-        expected = {key: baseline[key] for key in ('total', 'classic', 'miuix')}
+        expected = {key: baseline[key] for key in ('total', 'classic', 'expressive', 'miuix')}
         buckets = {name: {entry['key']: entry['count'] for entry in baseline[name]}
                    for name in DIMENSION_VALUES}
         for appearance, details in active.values():
             expected['total'] += 1
             expected[appearance] += 1
             for name, field in DETAIL_FIELDS.items():
-                key = None if details is None else details[field]
+                key = None if details is None else details.get(field)
                 buckets[name][key] = buckets[name].get(key, 0) + 1
         if any(actual[key] != value for key, value in expected.items()) or any(
                 {entry['key']: entry['count'] for entry in actual[name]} != buckets[name]
                 for name in DIMENSION_VALUES):
             raise RuntimeError(label + ': actual statistics dimensions differ from the recorded baseline')
         report['checks'].append({'check': label, 'counts': {key: actual[key] for key in expected},
-                                'all_five_distributions_verified': True})
+                                'all_distributions_verified': True})
 
     def replace(label, which, sequence, appearance=None, details=None):
         post(label, which, sequence, appearance, details=details)
@@ -165,7 +172,7 @@ def verify_dimension_fixtures(api, state, base, token, fixture_ids, fixture_hash
         stored = row(which)
         if len(stored) != 1 or stored[0]['sequence'] != sequence or stored[0]['appearance'] != appearance:
             raise RuntimeError(label + ': exact D1 fixture sequence/appearance readback failed')
-        expected_values = [details[field] if details else None for field in DETAIL_FIELDS.values()]
+        expected_values = [details.get(field) if details else None for field in DETAIL_FIELDS.values()]
         if stored[0]['opted_out'] != (1 if appearance is None else 0) or [
                 stored[0][column] for column in columns[4:]] != expected_values:
             raise RuntimeError(label + ': exact D1 fixture dimensions readback failed')
@@ -322,16 +329,18 @@ def run(api, args):
                 {item['id'] for item in current} != set(original_policy_ids + [policy['id']])):
             raise RuntimeError('Temporary policy authorization scope did not read back exactly')
         baseline = stats(base, token)
+        baseline_new = read_statistics(base, token)['daily_new_installs']
         report['baseline'] = baseline
         if getattr(args, 'dimensions', False):
             baseline_dimensions = dimension_stats(base, token)
             report['baseline_dimensions'] = baseline_dimensions
         code, html, headers = http(base, '/admin', auth=token)
-        if code != 200 or 'NGA 外观统计'.encode() not in html or 'nonce-' not in headers.get('Content-Security-Policy', ''):
+        if code != 200 or 'NGA 统计'.encode() not in html or 'nonce-' not in headers.get('Content-Security-Policy', ''):
             raise RuntimeError('Authenticated HTML/CSP verification failed')
         report['checks'].append({'check': 'authenticated real dashboard HTML and CSP', 'http': code})
         if getattr(args, 'dimensions', False) and not all(title.encode() in html for title in (
-                '应用版本', '底栏样式', '平板模式', '平板分栏', '首页布局')):
+                '应用版本', '底栏样式', '平板模式', '平板分栏', '首页布局',
+                '预测返回手势', '自动清除缓存', '板块栏显示', '自动检查更新', '每日新增安装')):
             raise RuntimeError('Authenticated dashboard is missing a required dimension')
         args.html_file.parent.mkdir(parents=True, exist_ok=True)
         args.html_file.write_bytes(html)
@@ -350,21 +359,27 @@ def run(api, args):
                 raise RuntimeError(f'{label} returned HTTP {code}, expected {expected}')
             report['checks'].append({'check': label, 'http': code})
 
-        def expect(label, total, classic, miuix):
+        def expect(label, total, classic, miuix, expressive=0, new_installs=None):
             actual = stats(base, token)
-            expected = {k: baseline[k] + delta for k, delta in [('total', total), ('classic', classic), ('miuix', miuix)]}
+            expected = {k: baseline[k] + delta for k, delta in [('total', total), ('classic', classic), ('expressive', expressive), ('miuix', miuix)]}
             if actual != expected:
                 raise RuntimeError(label + ' real counts mismatch')
-            report['checks'].append({'check': label, 'counts': actual})
+            if new_installs is not None:
+                days = read_statistics(base, token)['daily_new_installs']
+                expected_days = [dict(day) for day in baseline_new]
+                expected_days[-1]['count'] += new_installs
+                if days != expected_days:
+                    raise RuntimeError(label + ' daily new-install counts mismatch')
+            report['checks'].append({'check': label, 'counts': actual, 'new_installs': new_installs})
 
-        post('public classic report', 0, 1, 'classic'); expect('first report counts once', 1, 1, 0)
-        post('same sequence retry', 0, 1, 'classic'); expect('duplicate does not add installation', 1, 1, 0)
-        post('switch to miuix', 0, 2, 'miuix'); expect('switch moves group without duplicate', 1, 0, 1)
-        post('second independent classic installation', 1, 1, 'classic'); expect('two installations', 2, 1, 1)
-        post('opt-out miuix installation', 0, 3); expect('opt-out excluded immediately', 1, 1, 0)
-        post('stale report after opt-out', 0, 2, 'miuix'); expect('late report cannot resurrect', 1, 1, 0)
-        post('re-opt-in same installation', 0, 4, 'classic'); expect('re-opt-in does not double count', 2, 2, 0)
-        post('second installation opt-out', 1, 2); expect('second opt-out excluded', 1, 1, 0)
+        post('public classic report', 0, 1, 'classic'); expect('first report counts once', 1, 1, 0, new_installs=1)
+        post('same sequence retry', 0, 1, 'classic'); expect('duplicate does not add installation', 1, 1, 0, new_installs=1)
+        post('switch to miuix', 0, 2, 'miuix'); expect('switch moves group without duplicate', 1, 0, 1, new_installs=1)
+        post('second independent classic installation', 1, 1, 'classic'); expect('two installations', 2, 1, 1, new_installs=2)
+        post('opt-out miuix installation', 0, 3); expect('opt-out excluded immediately', 1, 1, 0, new_installs=1)
+        post('stale report after opt-out', 0, 2, 'miuix'); expect('late report cannot resurrect', 1, 1, 0, new_installs=1)
+        post('re-opt-in same installation', 0, 4, 'classic'); expect('re-opt-in does not double count', 2, 2, 0, new_installs=1)
+        post('second installation opt-out', 1, 2); expect('second opt-out excluded', 1, 1, 0, new_installs=0)
         code, _, _ = http(base, '/v1/appearance', {
             'installation_id': str(uuid.uuid4()), 'sequence': 1, 'appearance': 'classic', 'account': 'not-allowed',
         })
@@ -374,6 +389,25 @@ def run(api, args):
         if getattr(args, 'dimensions', False):
             verify_dimension_fixtures(api, state, base, token, fixture_ids, fixture_hashes,
                                       report, baseline_dimensions, post)
+        current_profile = {'version': '7.0.3', 'bottom_bar': 'not_applicable', 'tablet_mode': 'phone',
+            'tablet_split': 'not_applicable', 'home_layout': 'not_applicable', 'predictive_back': 'disabled',
+            'auto_clear_cache': '0', 'board_tabs': 'enabled', 'auto_check_updates': 'enabled'}
+        post('Expressive current-client profile', 1, 200, 'expressive', details=current_profile)
+        stored = query(api, state, 'SELECT ui_style, first_seen FROM installations WHERE id_hash = ?', [fixture_hashes[1]])
+        if stored != [{'ui_style': 'expressive', 'first_seen': 0}]:
+            raise RuntimeError('Expressive exact fixture readback failed')
+        expect('Expressive is a separate appearance without another new installation', 2, 1, 0, expressive=1, new_installs=0)
+        history_response = http(base, '/admin/api/stats?days=30', auth=token)
+        if history_response[0] != 200:
+            raise RuntimeError('Authenticated daily chart API failed')
+        history = json.loads(history_response[1])
+        if history.get('history_days') != 30 or history.get('time_zone') != 'Asia/Shanghai' or len(history.get('daily', [])) != 30:
+            raise RuntimeError('Daily history contract failed')
+        if history['daily'][-1].get('expressive', 0) < 1:
+            raise RuntimeError('Expressive is missing from the daily history')
+        report['expressive_verified'] = True
+        report['daily_history_verified'] = True
+        report['new_installs_verified'] = True
         rows = query(api, state, 'SELECT COUNT(*) AS total FROM installations WHERE id_hash IN (?, ?)', fixture_hashes)
         if rows != [{'total': 2}]:
             raise RuntimeError('Real D1 fixture rows are not unique')
@@ -389,6 +423,9 @@ def run(api, args):
             if token and policy and baseline is not None:
                 if stats(base, token) != baseline:
                     raise RuntimeError('Stats did not return to the pre-fixture baseline')
+                if read_statistics(base, token)['daily_new_installs'] != baseline_new:
+                    raise RuntimeError('Daily new-install counts did not return to the pre-fixture baseline')
+                report['new_install_counts_restored'] = True
                 report['counts_restored'] = True
                 if baseline_dimensions is not None:
                     if dimension_stats(base, token) != baseline_dimensions:
@@ -426,7 +463,7 @@ def run(api, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', action='store_true', help='Explicitly permit temporary scoped Cloudflare fixtures and credentials')
-    parser.add_argument('--dimensions', action='store_true', help='Verify all five dimensions and exact D1 fixture expiry/readback')
+    parser.add_argument('--dimensions', action='store_true', help='Verify all dimensions and exact D1 fixture expiry/readback')
     parser.add_argument('--auth-file', type=Path, default=Path.home() / '.hermes/cloudflare.env')
     parser.add_argument('--state-file', type=Path, default=ROOT / '.hermes/deployments/appearance-stats.json')
     parser.add_argument('--secret-file', type=Path, default=Path.home() / '.hermes/secrets/nga-appearance-stats.json')

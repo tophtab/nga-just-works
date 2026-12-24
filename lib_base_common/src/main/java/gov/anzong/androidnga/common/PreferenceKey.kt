@@ -30,6 +30,7 @@ object PreferenceKey {
     const val VERSION = "version"
     const val REFRESH_AFTERPOST_SETTING_MODE = "refresh_after_post_setting_mode"
     const val SHOW_SIGNATURE = "showSignature"
+    const val SHOW_POST_ATTACHMENTS = "key_show_post_attachments"
     const val SHOW_STATIC = "showStatic"
     const val SHOW_COLORTXT = "showColortxt"
     const val SHOW_NEWWEIBA = "showNewweiba"

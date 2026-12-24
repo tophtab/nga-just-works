@@ -75,6 +75,7 @@ fun ClassicArticleFloorItem(
     tokens: PostBodyTokens,
     showImages: Boolean,
     showAvatars: Boolean,
+    showAttachments: Boolean,
     showSignatures: Boolean,
     useSolidBackground: Boolean,
     isHighlighted: Boolean,
@@ -141,6 +142,7 @@ fun ClassicArticleFloorItem(
                 document = floor.document,
                 tokens = tokens,
                 showImages = showImages,
+                showAttachments = showAttachments,
                 showSignature = showSignatures && floor.isSignatureVisible,
                 callbacks = bodyCallbacks,
             )

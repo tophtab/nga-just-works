@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { BASE, ID, OTHER_ID, accessContext, fixture, post } from './local-d1.mjs';
+
+const profile = { version: '7.0.0', bottom_bar: 'not_applicable', tablet_mode: 'phone',
+  tablet_split: 'not_applicable', home_layout: 'not_applicable', predictive_back: 'disabled',
+  auto_clear_cache: '0', board_tabs: 'enabled', auto_check_updates: 'enabled' };
+const requestStats = (env, query = '') => worker.fetch(new Request(BASE + '/admin/api/stats' + query), env, accessContext());
+const report = (env, id, sequence, appearance, details = profile) => worker.fetch(post('/v1/appearance', {
+  installation_id: id, sequence, appearance, details,
+}), env, {});
+const midnight = date => Date.parse(date + 'T00:00:00+08:00');
+
+test('current Android nine-field profile supports all three appearances and preserves daily controls', async t => {
+  const { env } = fixture(t);
+  t.mock.method(Date, 'now', () => midnight('2027-01-01') + 60_000);
+  assert.equal((await report(env, ID, 1, 'classic')).status, 204);
+  assert.equal((await report(env, OTHER_ID, 1, 'expressive')).status, 204,
+    'the actual current client reports expressive as root appearance');
+  assert.equal((await report(env, '00000000-0000-4000-8000-000000000003', 1, 'miuix', { ...profile, bottom_bar: 'os4' })).status, 204);
+  const response = await requestStats(env);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual([data.total, data.classic, data.expressive, data.miuix], [3, 1, 1, 1]);
+  for (const [name, key] of [['predictive_back', 'disabled'], ['auto_clear_cache', '0'], ['board_tabs', 'enabled'], ['auto_check_updates', 'enabled']]) {
+    assert.equal(data[name].find(row => row.key === key).count, 3);
+  }
+  const html = await (await worker.fetch(new Request(BASE + '/admin'), env, accessContext())).text();
+  for (const name of ['total','appearance','versions','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates','new_installs']) {
+    for (const suffix of ['chart','days-7','days-30','chart-bar','chart-line']) assert.ok(html.includes('id="' + name + '-' + suffix + '"'), name + '-' + suffix);
+  }
+  assert.ok(html.includes('每日新增安装'));
+});
+
+test('daily new installs count first server receipt once across Beijing midnight, retries and withdrawal', async t => {
+  const { env, sqlite } = fixture(t);
+  let now = midnight('2027-01-01') + 86_399_999;
+  t.mock.method(Date, 'now', () => now);
+  assert.equal((await report(env, ID, 1, 'classic')).status, 204);
+  now++;
+  assert.equal((await report(env, ID, 1, 'classic')).status, 204);
+  assert.equal((await report(env, ID, 2, 'miuix', { ...profile, bottom_bar: 'os4' })).status, 204);
+  assert.equal((await report(env, OTHER_ID, 1, 'classic')).status, 204);
+  const data = await (await requestStats(env, '?days=30')).json();
+  assert.deepEqual(data.daily_new_installs.slice(-2), [{date:'2027-01-01',count:1}, {date:'2027-01-02',count:1}]);
+  assert.equal(data.daily_new_installs.length, 30);
+  assert.deepEqual(data.daily.slice(-2).map(row => [row.date,row.total]), [['2027-01-01',1],['2027-01-02',2]]);
+  const original = sqlite.prepare('SELECT first_seen FROM installations WHERE sequence=2').get().first_seen;
+  assert.equal(original, midnight('2027-01-01') + 86_399_999);
+  await worker.fetch(post('/v1/opt-out', {installation_id:ID,sequence:3}), env, {});
+  assert.equal(sqlite.prepare('SELECT first_seen FROM installations WHERE sequence=3').get().first_seen, 0);
+  await report(env, ID, 4, 'classic');
+  const after = await (await requestStats(env)).json();
+  assert.deepEqual(after.daily_new_installs.slice(-2), [{date:'2027-01-01',count:0},{date:'2027-01-02',count:1}], 'rejoining must not invent another installation');
+});
+
+test('additive upgrade preserves old identity, sequence and history without inventing new installations', async t => {
+  const db = new DatabaseSync(':memory:'); t.after(() => db.close());
+  for (const migration of ['0001_appearance.sql','0002_dimensions.sql','0003_daily_history.sql']) {
+    db.exec(readFileSync(new URL('../migrations/' + migration, import.meta.url),'utf8'));
+  }
+  db.prepare('INSERT INTO installations (id_hash,appearance,sequence,last_seen,opted_out,daily_history) VALUES (?,?,?,?,?,?)')
+    .run('a'.repeat(64),'classic',42,midnight('2027-01-01'),0,'{"2027-01-01":["classic",null,null,null,null,null,null,null,null,null]}');
+  const before = { ...db.prepare('SELECT * FROM installations').get() };
+  db.exec(readFileSync(new URL('../migrations/0004_expressive_new_installs.sql',import.meta.url),'utf8'));
+  const after = db.prepare('SELECT * FROM installations').get();
+  for (const [key,value] of Object.entries(before)) assert.equal(after[key],value);
+  assert.equal(after.ui_style,null); assert.equal(after.first_seen,0);
+  assert.throws(() => db.exec("UPDATE installations SET appearance='expressive'"),/CHECK/);
+
+  const {env,sqlite} = fixture(t);
+  t.mock.method(Date,'now',() => midnight('2027-01-02'));
+  await report(env,ID,1,'classic');
+  sqlite.exec('UPDATE installations SET first_seen=0');
+  await report(env,ID,2,'expressive');
+  const data = await (await requestStats(env,'?days=7')).json();
+  assert.equal(data.expressive,1);
+  assert.equal(data.daily_new_installs.length,7);
+  assert.ok(data.daily_new_installs.every(row=>row.count===0),'old installation upgrades remain unknown, not new');
+  assert.equal(data.daily.at(-1).expressive,1);
+});
+
+test('daily aggregates reject truncated, duplicate, unsafe and out-of-window groups', async t => {
+  const {env,db} = fixture(t);
+  let now = midnight('2027-01-01'); t.mock.method(Date,'now',()=>now);
+  await report(env,ID,1,'classic');
+  now += 86400000; await report(env,OTHER_ID,1,'expressive');
+  const actualBatch = db.batch.bind(db);
+  const transformations = [
+    rows=>rows.slice(0,1),
+    rows=>[rows[0],rows[0]],
+    rows=>rows.map(row=>({...row,count:'1'})),
+    rows=>rows.map(row=>({...row,count:Number.MAX_SAFE_INTEGER+1})),
+    rows=>rows.map(row=>({...row,total:3})),
+    rows=>rows.map(row=>({...row,day:'1900-01-01'})),
+  ];
+  for (const transform of transformations) {
+    env.DB = {...db,batch:async statements=>{
+      const results=await actualBatch(statements);
+      results[1]={...results[1],results:transform(results[1].results)};
+      return results;
+    }};
+    const result=await requestStats(env,'?days=30');
+    assert.equal(result.status,503); assert.deepEqual(await result.json(),{error:'service_unavailable'});
+  }
+});
+
+test('new install calendar window and future times do not silently shift with device time or style', async t => {
+  const {env,sqlite}=fixture(t);
+  const now=midnight('2027-02-01')+12345; t.mock.method(Date,'now',()=>now);
+  await report(env,ID,1,'expressive');
+  await report(env,OTHER_ID,1,'classic');
+  sqlite.prepare('UPDATE installations SET first_seen=? WHERE sequence=1 AND ui_style=?')
+    .run(midnight('2027-01-03'),'expressive');
+  let data=await (await requestStats(env,'?days=30')).json();
+  assert.deepEqual(data.daily_new_installs[0],{date:'2027-01-03',count:1});
+  assert.deepEqual(data.daily_new_installs.at(-1),{date:'2027-02-01',count:1});
+  sqlite.prepare('UPDATE installations SET first_seen=? WHERE ui_style=?').run(midnight('2027-01-03')-1,'expressive');
+  sqlite.prepare('UPDATE installations SET first_seen=? WHERE ui_style=?').run(now+1,'classic');
+  data=await (await requestStats(env)).json();
+  assert.ok(data.daily_new_installs.every(row=>row.count===0));
+});

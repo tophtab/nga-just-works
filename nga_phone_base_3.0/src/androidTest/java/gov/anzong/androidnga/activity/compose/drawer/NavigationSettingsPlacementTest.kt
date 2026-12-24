@@ -89,6 +89,10 @@ class NavigationSettingsPlacementTest {
         ActivityScenario.launch<LauncherSubActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
                 val laboratory = activity.supportFragmentManager.fragments.filterIsInstance<SettingsLabFragment>().single()
+                val attachments = laboratory.findSettingItem(PreferenceKey.SHOW_POST_ATTACHMENTS)
+                assertTrue("Footer display must be a switch", attachments is SettingsItem.Switch)
+                assertEquals(sp.phone.common.PhoneConfiguration.getInstance().showPostAttachments,
+                    (attachments as SettingsItem.Switch).checked)
                 assertNull("The hide action must not stay in Laboratory", laboratory.findSettingItem(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL))
             }
         }

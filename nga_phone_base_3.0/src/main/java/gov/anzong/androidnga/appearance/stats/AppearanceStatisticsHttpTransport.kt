@@ -32,9 +32,10 @@ internal class AppearanceStatisticsHttpTransport(private val injectedCalls: Call
     companion object {
         private const val HOST = "nga-appearance-stats.ghr0229.workers.dev"
         private const val JSON = "application/json; charset=utf-8"
+        private val APPEARANCES = setOf("classic", "miuix", "expressive")
         fun request(event: AppearanceStatisticsEvent): Request {
             require(validAppearanceStatisticsId(event.installationId) && event.sequence in 1..AppearanceStatisticsEvent.MAX_SEQUENCE)
-            require(event.appearance == null || event.appearance == "classic" || event.appearance == "miuix")
+            require(event.appearance == null || event.appearance in APPEARANCES)
             require(event.profile == null || event.profile.isValidFor(event.appearance))
             val path = if (event.appearance == null) "/v1/opt-out" else "/v1/appearance"
             val appearance = event.appearance?.let { ",\"appearance\":\"$it\"" } ?: ""

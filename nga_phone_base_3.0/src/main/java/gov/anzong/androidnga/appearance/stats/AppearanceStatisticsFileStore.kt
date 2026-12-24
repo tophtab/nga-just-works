@@ -109,6 +109,6 @@ internal class AppearanceStatisticsFileStore(private val directory: () -> File) 
     companion object {
         private const val FILE_NAME = "appearance-statistics.bin"
         private const val MAGIC = 0x4E475341
-        private val APPEARANCES = setOf("classic", "miuix")
+        private val APPEARANCES = setOf("classic", "miuix", "expressive")
     }
 }

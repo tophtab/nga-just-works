@@ -353,6 +353,8 @@
     <string name="setting_summary_expressive_dynamic_color">开启后改为跟随系统壁纸配色（Material You）</string>
     <string name="miuix_switch_account">切换账号</string>
     <string name="summary_show_with_webview">加载出错时默认使用内置浏览器打开</string>
+    <string name="title_show_post_attachments">显示帖子底部附件</string>
+    <string name="summary_show_post_attachments">关闭后隐藏各楼层底部的附件列表，不影响正文中的图片和视频</string>
     <string name="title_show_with_webview">使用内置浏览器打开</string>
     <string name="setting_title_sort_by_post">按发帖顺序排序</string>
     <string name="setting_title_user">账号管理</string>

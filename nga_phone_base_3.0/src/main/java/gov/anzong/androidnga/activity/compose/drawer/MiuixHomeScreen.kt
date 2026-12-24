@@ -54,6 +54,7 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.toMiuixAction
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardContent
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.activity.compose.board.MiuixForumBoardCategories
@@ -155,6 +156,10 @@ internal fun MiuixHomeScreen(
         val navigationSurface = miuixHomeNavigationSurface(config.style)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val persistentRail = MiuixHomeNavigationPolicy.rail(tablet, maxWidth.value, MIUIX_HOME_RAIL_WIDTH_DP)
+            // Move the existing action only when the glass bottom bar is actually on screen.
+            val bottomSearch = if (!persistentRail && navigationSurface.supportsBottomSearch) {
+                menu.firstOrNull { it.icon == R.drawable.btn_ic_search && it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }
+            } else null
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MiuixTheme.colorScheme.surface,
@@ -177,7 +182,7 @@ internal fun MiuixHomeScreen(
                             // These two legacy home routes are already present in the profile's
                             // direct actions. Other global tools remain available unchanged.
                             val homeMenu = menu.filter {
-                                !profileActive || !(it.title == "我的主题" || it.title == "我的回复")
+                                it !== bottomSearch && (!profileActive || (it.title != "我的主题" && it.title != "我的回复"))
                             }
                             MiuixActions(buildList {
                                 homeMenu.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
@@ -191,7 +196,7 @@ internal fun MiuixHomeScreen(
                     }
                 },
                 bottomBar = {
-                    if (!persistentRail) navigationSurface.bottomBar(selectedId, select)
+                    if (!persistentRail) navigationSurface.bottomBar(selectedId, bottomSearch?.action, select)
                 },
             ) { padding ->
                 val behindBar = !persistentRail && navigationSurface.drawsBehindBar

@@ -42,6 +42,14 @@ class LiveVerifierContractTest(unittest.TestCase):
         self.assertEqual(b'healthy', body)
         self.assertEqual("default-src 'none'", headers.get('Content-Security-Policy'))
 
+    def test_lowercase_live_csp_header_is_case_insensitive(self):
+        response = Response()
+        response.headers = Message()
+        response.headers['content-security-policy'] = "default-src 'none'"
+        with patch.object(LIVE.OPENER, 'open', return_value=response):
+            _, _, headers = LIVE.http('https://stats.invalid', '/admin')
+        self.assertEqual("default-src 'none'", headers.get('Content-Security-Policy'))
+
     def test_opt_in_run_flag_is_mandatory_and_cannot_touch_cloudflare(self):
         with patch.object(sys, 'argv', ['live_verify.py']), patch.object(LIVE, 'Cloudflare') as cf:
             with self.assertRaises(SystemExit) as error:
@@ -63,10 +71,10 @@ class LiveVerifierContractTest(unittest.TestCase):
         self.assertIsNone(LIVE.NoRedirect().redirect_request(None, None, 302, None, {}, 'https://other.invalid'))
 
     def test_temporary_access_propagation_waits_for_real_200_without_following_login(self):
-        data = b'{"window_days":30,"total":0,"classic":0,"miuix":0}'
+        data = b'{"window_days":30,"total":0,"classic":0,"expressive":0,"miuix":0}'
         responses = [(302, b'', {}), (303, b'', {}), (200, data, {})]
         with patch.object(LIVE, 'http', side_effect=responses) as request, patch('time.sleep') as pause:
-            self.assertEqual({'total': 0, 'classic': 0, 'miuix': 0}, LIVE.stats('https://stats.invalid', {}))
+            self.assertEqual({'total': 0, 'classic': 0, 'expressive': 0, 'miuix': 0}, LIVE.stats('https://stats.invalid', {}))
         self.assertEqual(3, request.call_count)
         self.assertEqual(2, pause.call_count)
 

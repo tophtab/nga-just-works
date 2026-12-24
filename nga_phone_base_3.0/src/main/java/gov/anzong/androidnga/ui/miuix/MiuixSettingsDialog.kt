@@ -51,6 +51,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.DpSize
@@ -116,8 +117,13 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
         BoxWithConstraints {
             val availableWidth = maxWidth
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
-                Text(request.title, style = MiuixTheme.textStyles.title4, color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 16.dp).semantics { heading() })
+                Text(
+                    text = request.title,
+                    style = MiuixTheme.textStyles.title4,
+                    fontWeight = if (request.inlineInput) FontWeight.Bold else null,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 16.dp).semantics { heading() },
+                )
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("settings_dialog_scroll").verticalScroll(rememberScrollState())) {
                     if (request.status.isNotEmpty()) Text(request.status,

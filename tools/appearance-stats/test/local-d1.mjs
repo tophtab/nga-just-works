@@ -5,16 +5,31 @@ import { readFileSync } from 'node:fs';
 
 export function localD1() {
   const sqlite = new DatabaseSync(':memory:');
-  for (const name of ['0001_appearance.sql', '0002_dimensions.sql']) {
+  for (const name of ['0001_appearance.sql', '0002_dimensions.sql', '0003_daily_history.sql', '0004_expressive_new_installs.sql']) {
     sqlite.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'));
   }
   const calls = [];
+  const batchCalls = [];
   const db = {
+    async batch(statements) {
+      batchCalls.push({ method: 'batch', sql: statements.map(statement => statement.sql), count: statements.length });
+      sqlite.exec('BEGIN');
+      try {
+        const results = statements.map(statement => statement.allSync());
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+    },
     prepare(sql) {
       const statement = sqlite.prepare(sql);
       let values = [];
       const prepared = {
+        sql,
         bind(...params) { values = params; return prepared; },
+        allSync() {
+          calls.push({ method: 'all', sql, values });
+          return { success: true, results: statement.all(...values).map(row => ({ ...row })) };
+        },
         async run() {
           calls.push({ method: 'run', sql, values });
           const result = statement.run(...values);
@@ -33,7 +48,7 @@ export function localD1() {
       return prepared;
     },
   };
-  return { db, sqlite, calls, close() { sqlite.close(); } };
+  return { db, sqlite, calls, batchCalls, close() { sqlite.close(); } };
 }
 
 export function localLimiter(result = { success: true }) {

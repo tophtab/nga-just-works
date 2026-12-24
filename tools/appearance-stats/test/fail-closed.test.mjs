@@ -92,12 +92,15 @@ test('database failures are generic 503 on reads and writes, never fabricated ze
 
 test('bad aggregate shape fails closed and extra DB fields never escape the API', async t => {
   const { env } = fixture(t);
-  const group = { appearance: 'classic', version_name: null, bottom_bar_style: null, tablet_mode: null, tablet_split: null, home_layout: null, count: 1, total: 1, groups: 1 };
+  const group = { appearance: 'classic', version_name: null, bottom_bar_style: null, tablet_mode: null, tablet_split: null, home_layout: null,
+    predictive_back: null, auto_clear_cache: null, board_tabs: null, auto_check_updates: null, count: 1, total: 1, groups: 1 };
+  const fakeDB = results => ({ prepare() { return { bind() { return this; }, async run() { return { success: true }; } }; },
+    async batch(statements) { return statements.map((_, index) => index === 0 ? { success: true, results } : { success: true, results: [] }); } });
   for (const results of [null, {}, [null], [{}], [{ ...group, total: 2 }], [{ ...group, count: -1 }], [{ ...group, count: '1' }]]) {
-    env.DB = { prepare() { return { bind() { return this; }, async run() { return { success: true }; }, async all() { return { success: true, results }; } }; } };
+    env.DB = fakeDB(results);
     assert.equal((await fetchStats(env)).status, 503);
   }
-  env.DB = { prepare() { return { bind() { return this; }, async run() { return { success: true }; }, async all() { return { success: true, results: [{ ...group, id_hash: 'private-row-detail' }] }; } }; } };
+  env.DB = fakeDB([{ ...group, id_hash: 'private-row-detail' }]);
   const response = await fetchStats(env);
   assert.equal(response.status, 200);
   assert.ok(!(await response.text()).includes('id_hash'));

@@ -160,6 +160,10 @@ class PhoneConfiguration private constructor() :
         ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
             .getBoolean(PreferenceKey.KEY_USE_SOLID_COLOR_BG, true)
 
+    var showPostAttachments: Boolean
+        get() = PreferenceUtils.getData(PreferenceKey.SHOW_POST_ATTACHMENTS, true)
+        set(value) = PreferenceUtils.putData(PreferenceKey.SHOW_POST_ATTACHMENTS, value)
+
     fun isShowSignature(): Boolean = mShowSignature
 
     fun isShowColorText(): Boolean = mShowColorText

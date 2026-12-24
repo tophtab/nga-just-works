@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -183,6 +185,7 @@ internal fun SizeSettingsSplitLayout(
     previewMaxHeight: Dp = 324.dp,
     previewHeightFraction: Float = 0.52f,
     controlsScrollModifier: Modifier = Modifier,
+    scrollControlsFromPreview: Boolean = false,
     between: @Composable () -> Unit = {},
     preview: @Composable (sample: SizeSample, anchors: Map<MiuixSizeOption, BringIntoViewRequester>) -> Unit,
     controls: @Composable () -> Unit,
@@ -201,7 +204,12 @@ internal fun SizeSettingsSplitLayout(
     BoxWithConstraints(modifier) {
         val previewHeight = minOf(previewMaxHeight, maxHeight * previewHeightFraction)
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxWidth().height(previewHeight).verticalScroll(previewScroll)) {
+            // Let the preview consume its own overflow first. At either edge, pass the
+            // remaining drag/fling to the controls without moving the pinned preview.
+            val handoff = if (scrollControlsFromPreview) {
+                Modifier.scrollable(controlsScroll, Orientation.Vertical, reverseDirection = false)
+            } else Modifier
+            Column(Modifier.fillMaxWidth().height(previewHeight).then(handoff).verticalScroll(previewScroll)) {
                 preview(draft.sample(LocalDensity.current.density), anchors)
             }
             between()

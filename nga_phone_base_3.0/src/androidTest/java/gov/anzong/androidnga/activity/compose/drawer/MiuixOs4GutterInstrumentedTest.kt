@@ -37,6 +37,7 @@ class MiuixOs4GutterInstrumentedTest {
     @Test fun glassCapsuleRetainsSymmetricOuterBreathingRoomAndThreeTouchTargets() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val selected = mutableStateOf("bookmark")
+        var searches = 0
         var host: ComposeView? = null
         ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -48,7 +49,7 @@ class MiuixOs4GutterInstrumentedTest {
                                 modifier = Modifier.fillMaxSize(),
                                 bottomBar = {
                                     Box(Modifier.fillMaxWidth()) {
-                                        navigation.bottomBar(selected.value) { selected.value = it }
+                                        navigation.bottomBar(selected.value, { searches++ }) { selected.value = it }
                                     }
                                 },
                             ) {
@@ -93,6 +94,10 @@ class MiuixOs4GutterInstrumentedTest {
                 assertTrue("Left outer gutter is outside the capsule, not item padding: $rectangle", left >= gutter - 2)
                 assertTrue("Right outer gutter is outside the capsule, not item padding: $rectangle", right >= gutter - 2)
                 assertTrue("Insets-adjusted outer gutters remain symmetric", abs(left - right) <= 2)
+                val search = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_os4_search" }
+                assertEquals(search.size.width, search.size.height)
+                assertTrue(search.size.width >= 48 * density - 1)
+                assertTrue(glass.boundsInRoot.contains(search.boundsInRoot.center))
                 for (label in listOf("收藏板块", "全部板块", "个人资料")) {
                     val action = all.firstOrNull {
                         it.config.getOrNull(SemanticsActions.OnClick) != null &&
@@ -101,9 +106,13 @@ class MiuixOs4GutterInstrumentedTest {
                     }
                     assertNotNull("Destination stays exposed as an actual clickable node: $label", action)
                     val node = requireNotNull(action)
+                    assertFalse("Search stays separate from tabs", node.boundsInRoot.overlaps(search.boundsInRoot))
                     assertTrue("44dp-wide touch target remains: $label", node.size.width >= 44 * density - 2)
                     assertTrue("44dp-high touch target remains: $label", node.size.height >= 44 * density - 2)
                 }
+                assertTrue(requireNotNull(search.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+                assertEquals(1, searches)
+                assertEquals("bookmark", selected.value)
             }
         }
     }

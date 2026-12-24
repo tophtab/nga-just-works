@@ -90,6 +90,7 @@ private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
 
     SizeSettingsSplitLayout(
         draft = draft,
+        scrollControlsFromPreview = !expressive,
         modifier = Modifier
             .fillMaxSize()
             .background(colors.windowBackground),

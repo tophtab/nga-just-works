@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../src/index.mjs';
 import { BASE, ID, OTHER_ID, accessContext, fixture, post, report } from './local-d1.mjs';
 
-const names = ['versions', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout'];
+const names = ['versions', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates'];
 const bucket = (key, count = 0) => ({ key, count });
 const defaults = {
   versions: [bucket(null)],
@@ -11,28 +11,36 @@ const defaults = {
   tablet_mode: ['phone', 'tablet', null].map(key => bucket(key)),
   tablet_split: ['enabled', 'disabled', 'not_applicable', null].map(key => bucket(key)),
   home_layout: ['fill', 'compact', 'not_applicable', null].map(key => bucket(key)),
+  predictive_back: ['enabled', 'disabled', null].map(key => bucket(key)),
+  auto_clear_cache: ['0', '50', '100', '200', null].map(key => bucket(key)),
+  board_tabs: ['enabled', 'disabled', null].map(key => bucket(key)),
+  auto_check_updates: ['enabled', 'disabled', null].map(key => bucket(key)),
 };
-const details = (changes = {}) => ({ version: '8.0', bottom_bar: 'floating', tablet_mode: 'phone', tablet_split: 'not_applicable', home_layout: 'not_applicable', ...changes });
+const details = (changes = {}) => ({ version: '8.0', bottom_bar: 'floating', tablet_mode: 'phone', tablet_split: 'not_applicable', home_layout: 'not_applicable', predictive_back: 'enabled', auto_clear_cache: '100', board_tabs: 'enabled', auto_check_updates: 'disabled', ...changes });
 const v2 = (sequence = 1, changes = {}, appearance = 'miuix', installation_id = ID) => ({ ...report(sequence, appearance, installation_id), details: details(changes) });
 const requestStats = env => worker.fetch(new Request(BASE + '/admin/api/stats'), env, accessContext());
 async function stats(env) { const response = await requestStats(env); assert.equal(response.status, 200); return response.json(); }
 function totals(data) {
-  assert.equal(data.total, data.classic + data.miuix);
+  assert.equal(data.total, data.classic + data.expressive + data.miuix);
   for (const name of names) {
     assert.ok(Array.isArray(data[name]), name + ' distribution must exist');
     assert.equal(data[name].reduce((sum, row) => sum + row.count, 0), data.total, name);
   }
 }
 const get = (data, name, key) => data[name].find(row => row.key === key)?.count;
-const group = (changes = {}) => ({ appearance: 'classic', version_name: null, bottom_bar_style: null, tablet_mode: null, tablet_split: null, home_layout: null, count: 1, total: 1, groups: 1, ...changes });
+const group = (changes = {}) => ({ appearance: 'classic', version_name: null, bottom_bar_style: null, tablet_mode: null, tablet_split: null, home_layout: null, predictive_back: null, auto_clear_cache: null, board_tabs: null, auto_check_updates: null, count: 1, total: 1, groups: 1, ...changes });
 function fakeDB(result) {
-  return { prepare() { return { bind() { return this; }, async run() { return { success: true }; }, async first() { return { total: 0, classic: 0, miuix: 0 }; }, async all() { return result; } }; } };
+  return { prepare() { return { bind() { return this; }, async run() { return { success: true }; } }; },
+    async batch(statements) { return statements.map((_, index) => index === 0 ? result : { success: true, results: [] }); } };
 }
 
 test('empty database returns all five complete zero distributions with a NULL unknown bucket', async t => {
   const { env } = fixture(t); const data = await stats(env);
   for (const name of names) assert.deepEqual(data[name], defaults[name]);
-  assert.deepEqual(Object.keys(data).sort(), ['window_days', 'as_of', 'total', 'classic', 'miuix', ...names].sort());
+  assert.deepEqual(Object.keys(data).sort(), ['window_days', 'as_of', 'total', 'classic', 'expressive', 'miuix', ...names, 'daily_new_install_window_days', 'daily_new_installs'].sort());
+  assert.equal(data.daily_new_install_window_days, 30);
+  assert.equal(data.daily_new_installs.length, 30);
+  assert.ok(data.daily_new_installs.every(row => Number.isSafeInteger(row.count) && row.count === 0));
   totals(data);
 });
 
@@ -44,7 +52,7 @@ test('mixed v1/v2 groups count unknown and not-applicable separately and preserv
   await worker.fetch(post('/v1/appearance', v2(1, { version: '8.0', bottom_bar: 'os4', tablet_mode: 'tablet', tablet_split: 'enabled', home_layout: 'fill' }, 'miuix', '00000000-0000-4000-8000-000000000002')), env, {});
   await worker.fetch(post('/v1/appearance', v2(1, { version: '8.0', bottom_bar: 'classic' }, 'miuix', '00000000-0000-4000-8000-000000000003')), env, {});
   const data = await stats(env);
-  assert.equal(data.total, 5); assert.equal(data.classic, 2); assert.equal(data.miuix, 3); totals(data);
+  assert.equal(data.total, 5); assert.equal(data.classic, 2); assert.equal(data.expressive, 0); assert.equal(data.miuix, 3); totals(data);
   assert.deepEqual(data.versions, [bucket('8.0', 2), bucket('__proto__', 1), bucket('unknown', 1), bucket(null, 1)]);
   assert.deepEqual(data.bottom_bar, ['classic', 'floating', 'os4', 'not_applicable', null].map(key => bucket(key, 1)));
   assert.deepEqual(data.tablet_mode, [bucket('phone', 2), bucket('tablet', 2), bucket(null, 1)]);
@@ -81,37 +89,33 @@ test('all distributions keep exact 30-day cutoff and exclude retained tombstones
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 3);
 });
 
-test('one grouped SQL snapshot supplies appearance and all five dimensions without any identity read or LIMIT', async t => {
-  const { env, calls } = fixture(t);
+test('one transactional D1 batch supplies all ten current groups and new-install counts without identity or LIMIT', async t => {
+  const { env, calls, batchCalls } = fixture(t);
   await worker.fetch(post('/v1/appearance', v2()), env, {});
   const data = await stats(env); assert.ok(data.versions);
   const reads = calls.filter(call => call.method !== 'run');
-  assert.equal(reads.length, 1); assert.equal(reads[0].method, 'all');
-  for (const key of ['appearance', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout']) assert.ok(reads[0].sql.includes(key));
-  assert.match(reads[0].sql, /GROUP BY/i); assert.match(reads[0].sql, /COUNT\s*\(/i);
-  assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(reads[0].sql));
-  assert.equal(reads[0].values.length, 1);
+  assert.equal(reads.length, 2); assert.ok(reads.every(read => read.method === 'all'));
+  assert.equal(batchCalls.length, 1); assert.equal(batchCalls[0].sql.length, 2);
+  const summary = reads.find(read => /GROUP BY/i.test(read.sql));
+  for (const key of ['appearance', 'ui_style', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates']) assert.ok(summary.sql.includes(key));
+  assert.match(summary.sql, /GROUP BY/i); assert.match(summary.sql, /COUNT\s*\(/i);
+  assert.ok(reads.every(read => !/id_hash|SELECT \*|LIMIT/i.test(read.sql)));
+  assert.equal(summary.values.length, 1);
+  assert.match(reads.find(read => /first_seen/i.test(read.sql)).sql, /GROUP BY/i);
 });
 
-test('a write after the grouped snapshot cannot mix appearance totals with newer dimension groups', async t => {
-  const { env, db, sqlite } = fixture(t);
+test('a write after the transactional D1 batch cannot mix old summary with newer style groups', async t => {
+  const { env, db, sqlite, batchCalls } = fixture(t);
   await worker.fetch(post('/v1/appearance', report()), env, {});
-  let changed = false; let reads = 0;
-  env.DB = { prepare(sql) {
-    const prepared = db.prepare(sql);
-    if (!/SELECT/i.test(sql)) return prepared;
-    reads++;
-    const all = prepared.all;
-    prepared.all = async () => {
-      const snapshot = await all();
-      if (!changed) { changed = true; await worker.fetch(post('/v1/appearance', v2(2)), env, {}); }
-      return snapshot;
-    };
-    return prepared;
+  let changed = false;
+  env.DB = { prepare: sql => db.prepare(sql), async batch(statements) {
+    const snapshot = await db.batch(statements);
+    if (!changed) { changed = true; await worker.fetch(post('/v1/appearance', v2(2)), env, {}); }
+    return snapshot;
   } };
   const data = await stats(env);
-  assert.equal(reads, 1); assert.equal(changed, true); totals(data);
-  assert.equal(data.classic, 1); assert.equal(data.miuix, 0); assert.deepEqual(data.versions, [bucket(null, 1)]);
+  assert.equal(changed, true); assert.equal(batchCalls.length, 1); totals(data);
+  assert.equal(data.classic, 1); assert.equal(data.miuix, 0); assert.equal(data.expressive, 0); assert.deepEqual(data.versions, [bucket(null, 1)]);
   assert.equal(sqlite.prepare('SELECT appearance FROM installations').get().appearance, 'miuix');
 });
 
@@ -154,7 +158,7 @@ test('partial or cross-invalid stored profiles fail closed instead of being sile
 
 test('large version distribution is complete rather than a top-N sample', async t => {
   const { env, sqlite } = fixture(t);
-  const insert = sqlite.prepare('INSERT INTO installations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const insert = sqlite.prepare('INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out, version_name, bottom_bar_style, tablet_mode, tablet_split, home_layout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   for (let i = 0; i < 600; i++) insert.run(i.toString(16).padStart(64, '0'), 'miuix', 1, Date.now(), 0, 'v' + i.toString().padStart(3, '0'), 'floating', 'phone', 'not_applicable', 'not_applicable');
   const data = await stats(env); totals(data);
   assert.equal(data.total, 600); assert.equal(data.versions.length, 601); assert.equal(get(data, 'versions', null), 0);
@@ -166,13 +170,9 @@ test('real SQLite snapshot truncation fails closed using its own window total an
   const { env, db } = fixture(t);
   await worker.fetch(post('/v1/appearance', report()), env, {});
   await worker.fetch(post('/v1/appearance', v2(1, {}, 'miuix', OTHER_ID)), env, {});
-  env.DB = { prepare(sql) {
-    const prepared = db.prepare(sql);
-    if (/SELECT/i.test(sql)) {
-      const all = prepared.all;
-      prepared.all = async () => { const result = await all(); return { ...result, results: result.results.slice(0, 1) }; };
-    }
-    return prepared;
+  env.DB = { prepare: sql => db.prepare(sql), async batch(statements) {
+    const results = await db.batch(statements);
+    return results.map((result, index) => index === 0 ? { ...result, results: result.results.slice(0, 1) } : result);
   } };
   const response = await requestStats(env);
   assert.equal(response.status, 503); assert.deepEqual(await response.json(), { error: 'service_unavailable' });

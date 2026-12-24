@@ -177,6 +177,7 @@ fun PostDocumentRenderer(
     tokens: PostBodyTokens,
     showImages: Boolean,
     showSignature: Boolean = false,
+    showAttachments: Boolean = true,
     callbacks: PostBodyCallbacks = PostBodyCallbacks(),
     modifier: Modifier = Modifier,
 ) {
@@ -191,12 +192,12 @@ fun PostDocumentRenderer(
                     }
                     PostBlockList(bodyBlocks)
                     if (document.comments.isNotEmpty()) CommentSection(document.comments)
-                    if (document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
+                    if (showAttachments && document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
                     if (showSignature && document.signature.isNotEmpty()) SignatureSection(document.signature)
                     if (voteBlocks.isNotEmpty()) PostBlockList(voteBlocks)
                 } else {
                     PostBlockList(document.blocks)
-                    if (document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
+                    if (showAttachments && document.attachments.isNotEmpty()) AttachmentSection(document.attachments)
                     if (document.comments.isNotEmpty()) CommentSection(document.comments)
                     if (showSignature && document.signature.isNotEmpty()) SignatureSection(document.signature)
                 }

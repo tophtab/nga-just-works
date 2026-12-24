@@ -17,8 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -112,6 +112,13 @@ class SearchHistorySizingInstrumentedTest {
                 val titleBounds = bounds(title)
 
                 assertEquals("All dense history entries stay present", 60, chips.size)
+                val chipSurfaces = all.filter { it.config.getOrNull(SemanticsProperties.TestTag) == "search-history-chip-visual" }
+                assertEquals(chips.size, chipSurfaces.size)
+                val firstChip = bounds(chips.first())
+                val firstSurface = bounds(chipSurfaces.first())
+                assertTrue(firstChip.height() >= 48 * density - 1)
+                assertTrue(firstChip.contains(firstSurface))
+                if (fontScale == 1f) assertTrue(firstSurface.height() / density in 32f..40f)
                 assertTrue("Actual narrow constraint was applied", parent.width() <= widthDp * density + 1)
                 assertTrue("Touch width >= 48dp", touch.width() >= 48 * density - 1)
                 assertTrue("Touch height >= 48dp", touch.height() >= 48 * density - 1)
