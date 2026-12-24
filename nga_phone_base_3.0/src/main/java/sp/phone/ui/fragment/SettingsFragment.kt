@@ -285,7 +285,6 @@ class SettingsFragment : BasePreferenceFragment(),
         val checkInKey = getString(gov.anzong.androidnga.common.R.string.pref_check_in)
         val autoCheckInKey = getString(gov.anzong.androidnga.common.R.string.pref_auto_check_in)
         val autoCheckIn = PreferenceUtils.getData(autoCheckInKey, false)
-        val appApiKey = getString(gov.anzong.androidnga.common.R.string.pref_show_with_app_api)
         val webviewKey = getString(gov.anzong.androidnga.common.R.string.pref_show_with_webview)
         val loadPicKey = getString(gov.anzong.androidnga.common.R.string.pref_load_pic_strategy)
         val loadAvatarKey = getString(gov.anzong.androidnga.common.R.string.pref_load_avatar_strategy)
@@ -503,7 +502,6 @@ class SettingsFragment : BasePreferenceFragment(),
                                 onClick = { ImageDomainDialogFragment().show(childFragmentManager) },
                             ),
                             SettingsItem.TextInput(PreferenceKey.USER_AGENT, "USER AGENT", dialogTitle = "USER AGENT", currentValue = PreferenceUtils.getData(PreferenceKey.USER_AGENT, ""), keywords = listOf("UA", "User-Agent", "标识", "浏览器"), useCustomDialog = isMiuixHost(activity), onValueCommitted = ::applyUserAgent, onClick = ::showMiuixUserAgentDialog),
-                            prefSwitch(appApiKey, getString(R.string.title_show_with_app_api), summary = getString(R.string.summary_show_with_app_api), keywords = listOf("App API", "接口", "兼容", "乱码")),
                         ),
                     ),
                     SettingsSection(

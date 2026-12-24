@@ -7,6 +7,7 @@ import java.security.MessageDigest
 /** Request-only credentials. Neither this object nor its Cookie is a DTO/cache field. */
 class ArticleAccount private constructor(val owner: String, private val cookie: String) {
     internal fun cookieHeader() = cookie
+    internal fun withCookieHeader(cookie: String): ArticleAccount = ArticleAccount(owner, cookie)
     fun sameCredentials(other: ArticleAccount) = owner == other.owner && cookie == other.cookie
     override fun toString() = "ArticleAccount(redacted)"
 
@@ -59,5 +60,7 @@ class ArticleOperation(
 ) {
     fun forSource(source: ArticleSource) = ArticleOperation(key, origin, account, userAgent, source, page)
     fun forPage(page: Int) = ArticleOperation(key, origin, account, userAgent, source, page)
+    fun withRetryCookie(cookie: String) =
+        ArticleOperation(key, origin, account.withCookieHeader(cookie), userAgent, source, page)
     override fun toString() = "ArticleOperation(${source.format})"
 }

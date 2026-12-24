@@ -19,7 +19,6 @@ data class ArticleReaderState(
 class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGeneration: Long = 1) {
     private var state = ArticleReaderState(query, generation = initialGeneration, currentPage = initialPage.coerceAtLeast(1))
     private var accountFingerprint: String? = null
-    private var compatEnabled = false
     private var origin: String? = null
     private var handoff: ThreadData? = null
 
@@ -27,22 +26,20 @@ class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGenerat
     fun state() = state
     fun origin() = origin
 
-    /** First binding happens before any request. Subsequent changes retire every retained page. */
-    fun ensureEnvironment(fingerprint: String, enabled: Boolean, owner: String?, modelOrigin: String, page: Int): Boolean {
+    /** First binding happens before any request. Subsequent account changes retire every retained page. */
+    fun ensureEnvironment(fingerprint: String, owner: String?, modelOrigin: String, page: Int): Boolean {
         val initial = accountFingerprint == null
-        if (!initial && fingerprint == accountFingerprint && enabled == compatEnabled) return false
+        if (!initial && fingerprint == accountFingerprint) return false
         accountFingerprint = fingerprint
-        compatEnabled = enabled
         if (origin == null) origin = modelOrigin
         handoff = null
         state = ArticleReaderState(state.query, if (initial) state.generation else state.generation + 1,
-            owner = if (enabled) owner else null, currentPage = page.coerceAtLeast(1),
+            owner = owner, currentPage = page.coerceAtLeast(1),
             pendingAnchor = if (initial) state.pendingAnchor else null)
         return !initial
     }
 
-    fun environmentMatches(fingerprint: String, enabled: Boolean) =
-        accountFingerprint == fingerprint && compatEnabled == enabled
+    fun environmentMatches(fingerprint: String) = accountFingerprint == fingerprint
 
     fun key(page: Int) = ArticleRequestKey(state.query, state.generation, state.source, state.pageSize, state.owner, page)
     fun accepts(key: ArticleRequestKey) = key.query == state.query && key.generation == state.generation &&
@@ -115,9 +112,15 @@ class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGenerat
 class ArticleAttemptPolicy {
     private var appAttempted = false
     private var alignmentAttempted = false
-    fun tryApp(failure: ArticleFailure, foreground: Boolean, enabled: Boolean, current: Boolean): Boolean {
-        if (appAttempted || !failure.allowsAppFallback() || !foreground || !enabled || !current) return false
+    private var cookieAttempted = false
+    fun tryApp(failure: ArticleFailure, foreground: Boolean, current: Boolean): Boolean {
+        if (appAttempted || !failure.allowsAppFallback() || !foreground || !current) return false
         appAttempted = true
+        return true
+    }
+    fun tryCookie(failure: ArticleFailure, foreground: Boolean, current: Boolean): Boolean {
+        if (cookieAttempted || !failure.allowsCookieRetry() || !foreground || !current) return false
+        cookieAttempted = true
         return true
     }
     fun tryAlignment(candidate: Int?, foreground: Boolean, current: Boolean): Boolean {

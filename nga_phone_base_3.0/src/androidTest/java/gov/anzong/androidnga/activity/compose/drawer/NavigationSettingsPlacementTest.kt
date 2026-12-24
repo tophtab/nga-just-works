@@ -118,7 +118,6 @@ class NavigationSettingsPlacementTest {
 
                     val networkKeys = settings.findCategorySections(SettingsFragment.CATEGORY_NETWORK).flatMap { it.items }.map { it.key }
                     assertTrue(PreferenceKey.USER_AGENT in networkKeys)
-                    assertTrue(context.getString(gov.anzong.androidnga.common.R.string.pref_show_with_app_api) in networkKeys)
                 }
             }
         } finally {
