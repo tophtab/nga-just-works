@@ -19,7 +19,7 @@ class ArticleReaderSessionTest {
         pagingInfo = ArticlePagingInfo(full, source, full.tid, actual, actual, size, total, 400,
             ArticlePageBasis.REQUESTED, ArticlePagingInfo.floorWindow(full, actual, size, rowList!!))
     }
-    private fun session() = ArticleReaderSession(full, 7).apply { ensureEnvironment("first", true, "42", "https://bbs.nga.cn", 7) }
+    private fun session() = ArticleReaderSession(full, 7).apply { ensureEnvironment("first", "42", "https://bbs.nga.cn", 7) }
 
     @Test fun sourceAndLayoutHandoffRetiresEveryOldKeyAndIsConsumedOnce() {
         val session = session()
@@ -89,23 +89,20 @@ class ArticleReaderSessionTest {
         assertSame(aligned, session.takeHandoff(session.state().generation, 13))
     }
 
-    @Test fun changedAccountOrToggleResetsSourceAndRejectsInflightPages() {
+    @Test fun changedAccountResetsSourceAndRejectsInflightPages() {
         val session = session()
         session.adopt(session.key(7), page(ArticleSource.APP_API, 10, 7, 60), true)
         val app = session.key(7)
-        assertFalse(session.ensureEnvironment("first", true, "42", "https://bbs.nga.cn", 7))
-        assertTrue(session.ensureEnvironment("second", true, "43", "https://bbs.nga.cn", 7))
+        assertFalse(session.ensureEnvironment("first", "42", "https://bbs.nga.cn", 7))
+        assertTrue(session.environmentMatches("first"))
+        assertTrue(session.ensureEnvironment("second", "43", "https://bbs.nga.cn", 7))
         assertFalse(session.accepts(app))
+        assertFalse(session.environmentMatches("first"))
         assertEquals("43", session.state().owner)
         assertEquals(ArticleSource.READ_PHP, session.state().source)
-        assertNull(session.state().pendingAnchor)
-        session.adopt(session.key(7), page(ArticleSource.APP_API, 10, 7, 60), true)
-        val second = session.key(7)
-        assertTrue(session.ensureEnvironment("second", false, null, "https://bbs.nga.cn", 7))
-        assertFalse(session.accepts(second))
-        assertNull(session.state().owner)
         assertEquals(20, session.state().pageSize)
-        assertNull(session.takeHandoff(second.generation, 7))
+        assertNull(session.state().pendingAnchor)
+        assertNull(session.takeHandoff(session.state().generation, 7))
     }
 
     @Test fun pendingAnchorsWaitForTheirPageAndMatchRealRowsWithoutModulo() {
@@ -129,15 +126,25 @@ class ArticleReaderSessionTest {
     @Test fun fallbackAndAlignmentBudgetsAreIndependentBoundedAndForegroundOnly() {
         for (kind in ArticleFailureKind.entries) {
             val policy = ArticleAttemptPolicy()
-            assertEquals(kind == ArticleFailureKind.FORMAT, policy.tryApp(ArticleFailure(kind), true, true, true))
+            assertEquals(kind == ArticleFailureKind.FORMAT, policy.tryApp(ArticleFailure(kind), true, true))
+            val cookiePolicy = ArticleAttemptPolicy()
+            assertEquals(
+                kind == ArticleFailureKind.AUTH || kind == ArticleFailureKind.ACCESS ||
+                    kind == ArticleFailureKind.RATE_LIMIT,
+                cookiePolicy.tryCookie(ArticleFailure(kind), true, true),
+            )
         }
         val policy = ArticleAttemptPolicy()
         val format = ArticleFailure(ArticleFailureKind.FORMAT)
-        assertFalse(policy.tryApp(format, false, true, true))
-        assertFalse(policy.tryApp(format, true, false, true))
-        assertFalse(policy.tryApp(format, true, true, false))
-        assertTrue(policy.tryApp(format, true, true, true))
-        assertFalse(policy.tryApp(format, true, true, true))
+        assertFalse(policy.tryApp(format, false, true))
+        assertFalse(policy.tryApp(format, true, false))
+        assertTrue(policy.tryApp(format, true, true))
+        assertFalse(policy.tryApp(format, true, true))
+        val auth = ArticleFailure(ArticleFailureKind.AUTH)
+        assertFalse(policy.tryCookie(auth, false, true))
+        assertFalse(policy.tryCookie(auth, true, false))
+        assertTrue(policy.tryCookie(auth, true, true))
+        assertFalse(policy.tryCookie(auth, true, true))
         assertFalse(policy.tryAlignment(13, false, true))
         assertFalse(policy.tryAlignment(null, true, true))
         assertTrue(policy.tryAlignment(13, true, true))
@@ -200,7 +207,7 @@ class ArticleReaderSessionTest {
         val session = ArticleReaderSession(full, 9)
         val anchor = ArticleAnchor(1, 9, 50173, 173)
         session.setAnchor(anchor)
-        session.ensureEnvironment("first", true, "42", "https://bbs.nga.cn", 9)
+        session.ensureEnvironment("first", "42", "https://bbs.nga.cn", 9)
         assertSame(anchor, session.state().pendingAnchor)
         session.select(8)
         assertFalse(session.consumeAnchor(anchor))
@@ -212,7 +219,7 @@ class ArticleReaderSessionTest {
         assertTrue(session.consumeAnchor(replacement))
         assertFalse(session.consumeAnchor(replacement))
         session.setAnchor(anchor)
-        session.ensureEnvironment("second", true, "43", "https://bbs.nga.cn", 9)
+        session.ensureEnvironment("second", "43", "https://bbs.nga.cn", 9)
         assertFalse(session.consumeAnchor(anchor)); assertNull(session.state().pendingAnchor)
     }
 

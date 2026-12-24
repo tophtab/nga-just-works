@@ -71,11 +71,10 @@ open class ArticleShareViewModel : ViewModel() {
 
     fun ensureEnvironment(
         fingerprint: String,
-        enabled: Boolean,
         owner: String?,
         origin: String,
         page: Int,
-    ): Boolean = readerSession.ensureEnvironment(fingerprint, enabled, owner, origin, page)
+    ): Boolean = readerSession.ensureEnvironment(fingerprint, owner, origin, page)
         .also { if (it) publishReaderState() }
 
     fun adoptPage(key: ArticleRequestKey, data: ThreadData, foreground: Boolean): Int =
