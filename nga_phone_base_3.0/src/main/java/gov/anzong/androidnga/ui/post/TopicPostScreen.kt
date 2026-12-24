@@ -77,6 +77,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -90,6 +92,7 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
+import com.justwen.androidnga.ui.compose.classic.ClassicFab
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
@@ -106,6 +109,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -468,15 +472,6 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
-            if (state.isSending) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    InfiniteProgressIndicator(color = scheme.primary, size = 20.dp)
-                }
-            } else {
-                MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
-                    MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
-                }
-            }
             if (state.accounts.size > 1) {
                 Box {
                     MiuixIconButton(onClick = { showOverflowMenu = true }, minWidth = 44.dp, minHeight = 44.dp) {
@@ -598,37 +593,49 @@ private fun MiuixTopicPostScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(scheme.surfaceContainer)
-                        .padding(14.dp),
+                        .fillMaxWidth(),
                 ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            InlineMediaEditText(ctx, miuixQuoteCards = true).apply {
-                                setCallbacks(
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(scheme.surfaceContainer)
+                            .padding(14.dp),
+                    ) {
+                        AndroidView(
+                            factory = { ctx ->
+                                InlineMediaEditText(ctx, miuixQuoteCards = true).apply {
+                                    setCallbacks(
+                                        onStateChange = { latestOnBodyChange(it) },
+                                        onFocused = { latestOnClosePanel() },
+                                    )
+                                    editTextRef = this
+                                }
+                            },
+                            update = { editText ->
+                                editTextRef = editText
+                                editText.setCallbacks(
                                     onStateChange = { latestOnBodyChange(it) },
                                     onFocused = { latestOnClosePanel() },
                                 )
-                                editTextRef = this
-                            }
-                        },
-                        update = { editText ->
-                            editTextRef = editText
-                            editText.setCallbacks(
-                                onStateChange = { latestOnBodyChange(it) },
-                                onFocused = { latestOnClosePanel() },
-                            )
-                            editText.applyColors(textArgb, hintArgb, accentArgb, isDark = isDark)
-                            editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
-                            editText.updateLocalPreviews(localPreviews)
-                            editText.syncState(state.body, state.isWysiwyg, bodyHint)
-                        },
-                        onRelease = { editText ->
-                            if (editTextRef === editText) editTextRef = null
-                        },
-                        modifier = Modifier.fillMaxSize(),
+                                editText.applyColors(textArgb, hintArgb, accentArgb, isDark = isDark)
+                                editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
+                                editText.updateLocalPreviews(localPreviews)
+                                editText.syncState(state.body, state.isWysiwyg, bodyHint)
+                            },
+                            onRelease = { editText ->
+                                if (editTextRef === editText) editTextRef = null
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    MiuixPostSendFab(
+                        isSending = state.isSending,
+                        onClick = onSubmit,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 24.dp, bottom = 20.dp),
                     )
                 }
 
@@ -738,6 +745,33 @@ private fun MiuixTopicPostScreen(
         onSelect = { showAccountPicker = false; onSelectAccount(it) },
         onDismiss = { showAccountPicker = false },
     )
+}
+
+@Composable
+private fun MiuixPostSendFab(
+    isSending: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    MiuixFloatingActionButton(
+        onClick = { if (!isSending) onClick() },
+        modifier = modifier,
+    ) {
+        if (isSending) {
+            InfiniteProgressIndicator(
+                color = scheme.onPrimary,
+                size = 22.dp,
+                modifier = Modifier.semantics { contentDescription = "正在发送" },
+            )
+        } else {
+            MiuixIcon(
+                imageVector = MiuixIcons.Send,
+                contentDescription = "发送",
+                tint = scheme.onPrimary,
+            )
+        }
+    }
 }
 
 @Composable
@@ -948,17 +982,6 @@ private fun ClassicTopicPostScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.toolbarText)
                     }
                 },
-                actions = {
-                    if (state.isSending) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.toolbarText)
-                        }
-                    } else {
-                        IconButton(onClick = onSubmit) {
-                            Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = colors.toolbarText)
-                        }
-                    }
-                },
             )
         },
     ) { innerPadding ->
@@ -1112,44 +1135,59 @@ private fun ClassicTopicPostScreen(
 
                 val bodyContainerModifier = if (expressive) {
                     Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
                         .clip(ExpressiveShapes.itemCard)
                         .background(colors.editorBackground)
                         .padding(14.dp)
                 } else {
                     Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(8.dp)
                 }
-                Box(modifier = bodyContainerModifier) {
-                    AndroidView(
-                        factory = { ctx ->
-                            InlineMediaEditText(ctx, miuixQuoteCards = false).apply {
-                                setCallbacks(
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    Box(modifier = bodyContainerModifier) {
+                        AndroidView(
+                            factory = { ctx ->
+                                InlineMediaEditText(ctx, miuixQuoteCards = false).apply {
+                                    setCallbacks(
+                                        onStateChange = { latestOnBodyChange(it) },
+                                        onFocused = { latestOnClosePanel() },
+                                    )
+                                    editTextRef = this
+                                }
+                            },
+                            update = { editText ->
+                                editTextRef = editText
+                                editText.setCallbacks(
                                     onStateChange = { latestOnBodyChange(it) },
                                     onFocused = { latestOnClosePanel() },
                                 )
-                                editTextRef = this
-                            }
-                        },
-                        update = { editText ->
-                            editTextRef = editText
-                            editText.setCallbacks(
-                                onStateChange = { latestOnBodyChange(it) },
-                                onFocused = { latestOnClosePanel() },
-                            )
-                            editText.applyColors(editorTextArgb, editorHintArgb, accentArgb, isDark = colors.isDark)
-                            editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
-                            editText.updateLocalPreviews(localPreviews)
-                            editText.syncState(state.body, state.isWysiwyg, bodyHint)
-                        },
-                        onRelease = { editText ->
-                            if (editTextRef === editText) editTextRef = null
-                        },
-                        modifier = Modifier.fillMaxSize(),
+                                editText.applyColors(editorTextArgb, editorHintArgb, accentArgb, isDark = colors.isDark)
+                                editText.setSuppressImeOnFocus(state.activePanel != PostEditorPanel.None)
+                                editText.updateLocalPreviews(localPreviews)
+                                editText.syncState(state.body, state.isWysiwyg, bodyHint)
+                            },
+                            onRelease = { editText ->
+                                if (editTextRef === editText) editTextRef = null
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    ClassicPostSendFab(
+                        isSending = state.isSending,
+                        expressive = expressive,
+                        onClick = onSubmit,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = if (expressive) 24.dp else 16.dp,
+                                bottom = if (expressive) 22.dp else 16.dp,
+                            ),
                     )
                 }
 
@@ -1263,6 +1301,37 @@ private fun ClassicTopicPostScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ClassicPostSendFab(
+    isSending: Boolean,
+    expressive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contentColor = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White
+    ClassicFab(
+        onClick = { if (!isSending) onClick() },
+        modifier = modifier,
+    ) {
+        if (isSending) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(22.dp)
+                    .semantics { contentDescription = "正在发送" },
+                strokeWidth = 2.dp,
+                color = contentColor,
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.btn_ic_send),
+                contentDescription = "发送",
+                tint = contentColor,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }
