@@ -103,6 +103,9 @@ object PreferenceKey {
 
     const val KEY_NIGHT_MODE_FOLLOW_SYSTEM = "key_night_mode_follow_system"
 
+    /** 深色模式三选一（system / light / dark），底层仍读写 KEY_NIGHT_MODE_FOLLOW_SYSTEM 与 NIGHT_MODE。 */
+    const val KEY_DARK_MODE_OPTION = "key_dark_mode_option"
+
     /** 外观："classic" 为原有界面，"miuix" 为 HyperOS 风格界面，"expressive" 为 Material 3 Expressive 风格界面。 */
     const val KEY_UI_STYLE = "key_ui_style"
 

@@ -1,23 +1,44 @@
 package gov.anzong.androidnga.ui.miuix
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import gov.anzong.androidnga.ui.settings.SettingsItem
+import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Clear
+import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Renders [SettingsSection] models with Miuix components.
@@ -26,29 +47,110 @@ import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 internal fun MiuixPreferenceScreen(
     sections: List<SettingsSection>,
     page: MiuixPageContent,
+    searchBar: SettingsSearchBarState? = null,
+    pageKey: String = "default",
     onEditText: (SettingsItem.TextInput) -> Unit,
 ) {
     val visibleSections = sections.filter { it.items.isNotEmpty() }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(page.scrollModifier),
-        contentPadding = miuixListPadding(page.padding),
-    ) {
-        items(visibleSections, key = { section -> sectionKey(section) }) { section ->
-            Column {
-                if (section.title != null) {
-                    SmallTitle(text = section.title)
-                } else {
-                    Spacer(Modifier.padding(top = 12.dp))
+    key(pageKey) {
+        var searchExpanded by remember { mutableStateOf(false) }
+        val focusManager = LocalFocusManager.current
+        if (searchBar != null) {
+            LaunchedEffect(searchBar.clearFocusTrigger) {
+                if (searchBar.clearFocusTrigger > 0) {
+                    searchExpanded = false
+                    focusManager.clearFocus()
                 }
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                ) {
-                    section.items.forEach { item ->
-                        PreferenceRow(item = item, onEditText = onEditText)
+            }
+        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(page.scrollModifier),
+            contentPadding = miuixListPadding(page.padding),
+        ) {
+            if (searchBar != null) {
+                item(key = "settings_search_bar") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        InputField(
+                            query = searchBar.query,
+                            onQueryChange = searchBar.onQueryChange,
+                            onSearch = { focusManager.clearFocus() },
+                            expanded = searchExpanded,
+                            onExpandedChange = { searchExpanded = it },
+                            label = searchBar.placeholder,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = MiuixIcons.Search,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                                    modifier = Modifier
+                                        .padding(start = 14.dp, end = 8.dp)
+                                        .size(18.dp),
+                                )
+                            },
+                            trailingIcon = if (searchBar.query.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { searchBar.onQueryChange("") },
+                                        minWidth = 40.dp,
+                                        minHeight = 40.dp,
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Clear,
+                                            contentDescription = "清除",
+                                            tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+            if (searchBar != null && searchBar.query.isNotBlank() && visibleSections.isEmpty()) {
+                item(key = "settings_search_empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = searchBar.emptyMessage,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = visibleSections,
+                    key = { _, section -> sectionKey(section) },
+                ) { sectionIndex, section ->
+                    Column {
+                        if (section.title != null) {
+                            SmallTitle(text = section.title)
+                        } else {
+                            Spacer(Modifier.padding(top = if (sectionIndex == 0 && searchBar != null) 4.dp else 12.dp))
+                        }
+                        Card(
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 12.dp),
+                        ) {
+                            section.items.forEach { item ->
+                                PreferenceRow(item = item, onEditText = onEditText)
+                            }
+                        }
                     }
                 }
             }
@@ -60,10 +162,25 @@ private fun sectionKey(section: SettingsSection): String =
     section.title ?: ("rows:" + section.items.joinToString(",") { it.key.ifEmpty { it.title } })
 
 @Composable
+private fun MiuixSettingStartIcon(icon: ImageVector) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MiuixTheme.colorScheme.primary,
+        modifier = Modifier
+            .padding(end = 14.dp)
+            .size(22.dp),
+    )
+}
+
+@Composable
 private fun PreferenceRow(
     item: SettingsItem,
     onEditText: (SettingsItem.TextInput) -> Unit,
 ) {
+    val startAction: (@Composable () -> Unit)? = item.icon?.let { icon ->
+        { MiuixSettingStartIcon(icon) }
+    }
     when (item) {
         is SettingsItem.Switch -> SwitchPreference(
             title = item.title,
@@ -78,6 +195,7 @@ private fun PreferenceRow(
                 ArrowPreference(
                     title = item.title,
                     summary = (item.summary ?: item.selectedEntry)?.takeIf(String::isNotEmpty),
+                    startAction = startAction,
                     enabled = item.enabled,
                     onClick = { item.onClick?.invoke() },
                 )
@@ -100,6 +218,7 @@ private fun PreferenceRow(
         is SettingsItem.TextInput -> ArrowPreference(
             title = item.title,
             summary = item.summary?.takeIf(String::isNotEmpty),
+            startAction = startAction,
             enabled = item.enabled,
             onClick = {
                 if (item.useCustomDialog) {
@@ -113,6 +232,7 @@ private fun PreferenceRow(
         is SettingsItem.Action -> ArrowPreference(
             title = item.title,
             summary = item.summary?.takeIf(String::isNotEmpty),
+            startAction = startAction,
             enabled = item.enabled,
             onClick = item.onClick,
         )

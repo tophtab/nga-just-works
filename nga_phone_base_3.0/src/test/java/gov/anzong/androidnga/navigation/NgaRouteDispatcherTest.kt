@@ -84,7 +84,6 @@ class NgaRouteDispatcherTest {
             NgaRoute.Settings,
             NgaRoute.SettingsSize,
             NgaRoute.SettingsAi,
-            NgaRoute.SettingsLab,
             NgaRoute.Search(fid = 7),
             NgaRoute.FilterWords,
             NgaRoute.RecentNotifications,

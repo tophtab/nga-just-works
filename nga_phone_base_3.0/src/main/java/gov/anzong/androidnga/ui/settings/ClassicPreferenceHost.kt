@@ -17,17 +17,27 @@ import gov.anzong.androidnga.ui.miuix.ComposePreferenceHost
 class ClassicPreferenceHost(
     fragment: Fragment,
     buildSections: () -> List<SettingsSection>,
-) : ComposePreferenceHost(fragment, buildSections) {
+    buildSearchBar: () -> SettingsSearchBarState? = { null },
+    currentPageKey: () -> String = { "default" },
+) : ComposePreferenceHost(fragment, buildSections, buildSearchBar, currentPageKey) {
 
     @Composable
-    override fun Content(sections: List<SettingsSection>) {
+    override fun Content(
+        sections: List<SettingsSection>,
+        searchBar: SettingsSearchBarState?,
+        pageKey: String,
+    ) {
         ClassicTheme {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LocalClassicColors.current.windowBackground),
             ) {
-                ClassicPreferenceScreen(sections = sections)
+                ClassicPreferenceScreen(
+                    sections = sections,
+                    searchBar = searchBar,
+                    pageKey = pageKey,
+                )
             }
         }
     }
