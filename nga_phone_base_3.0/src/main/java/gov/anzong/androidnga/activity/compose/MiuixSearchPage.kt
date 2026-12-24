@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,12 +49,12 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
-import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
@@ -64,7 +66,6 @@ import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.foundation.shape.CircleShape
 
 /**
  * Miuix search page: capsule search field in the top bar, contour tabs for the search scope,
@@ -120,13 +121,18 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
             ) {
+                // Contour has a 5dp inset on every side. Its three-character labels need
+                // the contour height, not the smaller board-tab track, and room at large fonts.
+                val density = LocalDensity.current
+                val labelSize = with(density) { MiuixTheme.textStyles.body2.fontSize.toDp() }
+                val minTabWidth = maxOf(TabRowDefaults.TabRowWithContourMinWidth, labelSize * 3 + 16.dp)
                 TabRowWithContour(
                     tabs = viewModel.searchData.map { it.first },
                     selectedTabIndex = tabIndex,
-                    onTabSelected = { index ->
-                        viewModel.selectMode(viewModel.searchData[index].second)
-                    },
-                    height = MiuixTabTrackHeight,
+                    onTabSelected = { index -> viewModel.selectMode(viewModel.searchData[index].second) },
+                    height = maxOf(TabRowDefaults.TabRowWithContourHeight, labelSize * 1.5f + 22.dp),
+                    minWidth = minTabWidth,
+                    maxWidth = maxOf(TabRowDefaults.TabRowWithContourMaxWidth, minTabWidth),
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
                 )
                 SearchOptions(viewModel, options)
@@ -235,7 +241,6 @@ internal fun SearchHistoryContent(
             .fillMaxWidth()
             .padding(horizontal = MiuixCardHorizontalMargin),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         history.forEach { key ->
             HistoryChip(key, onClick = { onSearch(key) }, onDelete = { onDelete(key) })
@@ -296,30 +301,31 @@ private fun SearchHistoryHeader(onClear: () -> Unit) {
 @Composable
 private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(start = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2,
-            color = colors.onSurfaceContainer,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
+    val shape = RoundedCornerShape(18.dp)
+    // Keep independent 48dp hit targets. Only the painted pill is inset, including for two lines.
+    Box(Modifier.clip(shape).clickable(onClick = onClick)) {
+        Box(
+            Modifier.matchParentSize().padding(vertical = 6.dp)
+                .testTag("search-history-chip-visual")
+                .background(colors.surfaceContainerHigh, shape),
         )
-        IconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
-            Icon(
-                imageVector = MiuixIcons.Close,
-                contentDescription = "删除",
-                tint = colors.onSurfaceVariantSummary,
-                modifier = Modifier.size(16.dp),
+        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.body2,
+                color = colors.onSurfaceContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
             )
+            IconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
+                Icon(
+                    imageVector = MiuixIcons.Close,
+                    contentDescription = "删除",
+                    tint = colors.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

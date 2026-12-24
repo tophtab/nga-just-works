@@ -10,11 +10,12 @@ test('migration is repeatable and enforces real SQLite single-row state constrai
   const { sqlite } = fixture(t);
   assert.doesNotThrow(() => sqlite.exec(migration));
   const columns = sqlite.prepare('PRAGMA table_info(installations)').all();
-  assert.deepEqual(columns.map(row => row.name), ['id_hash', 'appearance', 'sequence', 'last_seen', 'opted_out', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout']);
+  assert.deepEqual(columns.map(row => row.name), ['id_hash', 'appearance', 'sequence', 'last_seen', 'opted_out', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates', 'daily_history', 'ui_style', 'first_seen']);
   assert.equal(columns.find(row => row.name === 'id_hash').pk, 1);
   const insert = sqlite.prepare('INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out) VALUES (?, ?, ?, ?, ?)');
   const hash = 'a'.repeat(64);
   insert.run(hash, 'classic', 1, 1_800_000_000_000, 0);
+  assert.equal(sqlite.prepare('SELECT first_seen FROM installations WHERE id_hash = ?').get(hash).first_seen, 0);
   assert.throws(() => insert.run(hash, 'miuix', 2, 1_800_000_000_000, 0), /UNIQUE/);
   for (const values of [
     ['A'.repeat(64), 'classic', 1, 100, 0],
@@ -30,13 +31,26 @@ test('migration is repeatable and enforces real SQLite single-row state constrai
     ['b'.repeat(64), 'classic', 1, 1.5, 0],
     ['b'.repeat(64), 'classic', 1, 100, 2],
   ]) assert.throws(() => insert.run(...values), /CHECK/);
+  assert.throws(() => insert.run('e'.repeat(64), 'expressive', 1, 100, 0), /CHECK/);
+  const extended = sqlite.prepare('PRAGMA table_info(installations)').all();
+  assert.equal(extended.find(row => row.name === 'ui_style').notnull, 0);
+  assert.equal(extended.find(row => row.name === 'first_seen').notnull, 1);
+  assert.equal(extended.find(row => row.name === 'first_seen').dflt_value, '0');
   insert.run('c'.repeat(64), null, 1, 100, 1);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 2);
   assert.ok(sqlite.prepare('PRAGMA index_list(installations)').all().some(row => row.name === 'installations_last_seen'));
+  const old = sqlite.prepare('SELECT * FROM installations WHERE id_hash = ?').get('a'.repeat(64));
+  assert.equal(old.first_seen, 0);
+  assert.equal(old.ui_style, null);
+  assert.equal(old.appearance, 'classic');
+  assert.throws(() => sqlite.prepare("UPDATE installations SET ui_style = 'unknown'").run(), /CHECK/);
+  assert.throws(() => sqlite.prepare('UPDATE installations SET first_seen = -1').run(), /CHECK/);
 });
 
 test('SQL injection strings never reach D1; valid values only enter prepared bind arguments', async t => {
   const { env, calls, sqlite } = fixture(t);
+  const now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
   const attacks = [
     { ...report(), installation_id: "' OR 1=1; DROP TABLE installations; --" },
     { ...report(), appearance: "classic'); DELETE FROM installations; --" },
@@ -57,14 +71,22 @@ test('SQL injection strings never reach D1; valid values only enter prepared bin
     assert.ok(!call.sql.includes(ID) && !call.sql.includes(OTHER_ID));
     assert.ok(!call.values.includes(ID) && !call.values.includes(OTHER_ID));
     if (call.method === 'run' && /^INSERT/i.test(call.sql.trim())) {
-      assert.equal((call.sql.match(/\?/g) ?? []).length, 10);
-      assert.equal(call.values.length, 10);
-      assert.deepEqual(call.values.slice(5), [null, null, null, null, null]);
+      assert.equal((call.sql.match(/\?/g) ?? []).length, 19);
+      assert.equal(call.values.length, 19);
+      assert.deepEqual(call.values.slice(5, 14), [null, null, null, null, null, null, null, null, null]);
+      const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+      const expectedHistory = call.values[4] ? '{}' : JSON.stringify({ [today]: ['classic', null, null, null, null, null, null, null, null, null] });
+      assert.equal(call.values[14], expectedHistory);
+      assert.ok(call.values[15] === null || call.values[15] === 'classic');
+      assert.ok(Number.isSafeInteger(call.values[16]));
       assert.match(call.values[0], /^[0-9a-f]{64}$/);
-    } else if (call.method === 'run') {
+    } else if (call.method === 'run' && /^DELETE FROM installations/i.test(call.sql)) {
       assert.match(call.sql, /^DELETE FROM installations WHERE last_seen < \?/);
-      assert.equal(call.values.length, 1);
-      assert.ok(Number.isSafeInteger(call.values[0]));
+      assert.deepEqual(call.values, [now - 30 * 24 * 60 * 60 * 1000]);
+    } else if (call.method === 'run') {
+      assert.match(call.sql, /UPDATE installations SET daily_history/i);
+      const oldestDay = new Date(now - 29 * 86400000 + 8 * 3600000).toISOString().slice(0, 10);
+      assert.deepEqual(call.values, [oldestDay, oldestDay]);
     }
   }
 });

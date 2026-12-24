@@ -422,6 +422,21 @@ class SafetyTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'Suspension'):
                         DEPLOY.main()
 
+    def test_update_keeps_remote_identity_salt_without_replacing_it(self):
+        state = copy.deepcopy(self.state)
+        metadata = DEPLOY.verified_upload_metadata(state, 'fixture-db', 'must-not-upload', 'index.mjs')
+        self.assertNotIn('IDENTITY_SALT', {b['name'] for b in metadata['bindings']})
+        self.assertEqual(['secret_text'], metadata['keep_bindings'])
+
+    def test_exact_existing_custom_domain_access_app_can_be_verified(self):
+        custom = copy.deepcopy(self.state)
+        custom.update(hostname='nga.fixture.invalid', access_app_id='fixture-app',
+                      access_app_name='nga-fluidcrystal-admin')
+        self.api.app = {'id':'fixture-app', **DEPLOY.access_payload(custom['hostname'], OWNER, ['fixture-idp'])}
+        self.api.app['name'] = custom['access_app_name']
+        DEPLOY.private_write(self.state_file, custom)
+        self.assertTrue(DEPLOY.verify(self.api, self.state_file)['settings_verified'])
+
     def test_verify_is_byte_for_byte_read_only(self):
         self.save_state()
         before = self.state_file.read_bytes()

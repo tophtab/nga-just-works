@@ -18,7 +18,7 @@ test('valid appearance persists one HMAC-only row in real SQLite', async t => {
   assert.equal(await response.text(), '');
   const rows = sqlite.prepare('SELECT * FROM installations').all();
   assert.equal(rows.length, 1);
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['appearance', 'bottom_bar_style', 'home_layout', 'id_hash', 'last_seen', 'opted_out', 'sequence', 'tablet_mode', 'tablet_split', 'version_name']);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['appearance', 'auto_check_updates', 'auto_clear_cache', 'board_tabs', 'bottom_bar_style', 'daily_history', 'first_seen', 'home_layout', 'id_hash', 'last_seen', 'opted_out', 'predictive_back', 'sequence', 'tablet_mode', 'tablet_split', 'ui_style', 'version_name']);
   assert.equal(rows[0].id_hash, createHmac('sha256', TEST_SALT).update(ID).digest('hex'));
   assert.equal(rows[0].appearance, 'classic');
   assert.equal(rows[0].sequence, 1);
@@ -133,14 +133,17 @@ test('malformed JSON and invalid UTF-8 return 400 rather than throwing', async t
   assert.equal(calls.length, 0);
 });
 
-function unknownStats(now, total, classic, miuix) {
+function unknownStats(now, total, classic, miuix, expressive = 0, newToday = 0) {
   const unknown = { key: null, count: total };
   const buckets = keys => [...keys.map(key => ({ key, count: 0 })), { ...unknown }];
-  return { window_days: 30, as_of: new Date(now).toISOString(), total, classic, miuix,
+  const dates = Array.from({ length: 30 }, (_, index) => new Date(now + 8 * 3600000 - (29 - index) * 86400000).toISOString().slice(0, 10));
+  return { window_days: 30, as_of: new Date(now).toISOString(), total, classic, expressive, miuix,
     versions: [{ ...unknown }], bottom_bar: buckets(['classic', 'floating', 'os4', 'not_applicable']),
     tablet_mode: buckets(['phone', 'tablet']), tablet_split: buckets(['enabled', 'disabled', 'not_applicable']),
     home_layout: buckets(['fill', 'compact', 'not_applicable']),
-  };
+    predictive_back: buckets(['enabled', 'disabled']), auto_clear_cache: buckets(['0', '50', '100', '200']),
+    board_tabs: buckets(['enabled', 'disabled']), auto_check_updates: buckets(['enabled', 'disabled']),
+    daily_new_install_window_days: 30, daily_new_installs: dates.map((date, index) => ({ date, count: index === dates.length - 1 ? newToday : 0 })) };
 }
 
 async function stats(env, ctx = accessContext()) {
@@ -170,23 +173,30 @@ test('sequence retries and older messages do not refresh last_seen or overwrite 
 });
 
 test('authenticated stats aggregate unique switches and return exactly counts with server ISO time', async t => {
-  const { env, calls } = fixture(t);
+  const { env, calls, batchCalls } = fixture(t);
   const now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
   assert.deepEqual(await stats(env), unknownStats(now, 0, 0, 0));
   await worker.fetch(post('/v1/appearance', report(1)), env, {});
-  assert.deepEqual(await stats(env), unknownStats(now, 1, 1, 0));
+  assert.deepEqual(await stats(env), unknownStats(now, 1, 1, 0, 0, 1));
   await worker.fetch(post('/v1/appearance', report(2, 'miuix')), env, {});
   await worker.fetch(post('/v1/appearance', report(1, 'classic', OTHER_ID)), env, {});
-  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1));
-  const queries = calls.filter(call => call.method === 'all');
-  assert.equal(queries.length, 3);
-  for (const query of queries) {
-    assert.match(query.sql, /COUNT\s*\(/i);
-    assert.match(query.sql, /opted_out\s*=\s*0/i);
-    assert.match(query.sql, /last_seen\s*>=\s*\?/i);
-    assert.ok(!query.sql.includes('SELECT *'));
-    assert.deepEqual(query.values, [now - 30 * 24 * 60 * 60 * 1000]);
+  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1, 0, 2));
+  const reads = calls.filter(call => call.method === 'all');
+  assert.equal(reads.length, 6);
+  assert.equal(batchCalls.length, 3);
+  assert.ok(batchCalls.every(batch => batch.count === 2));
+  for (let index = 0; index < batchCalls.length; index++) {
+    const summary = reads.find(call => call.sql === batchCalls[index].sql[0]);
+    const newInstalls = reads.find(call => call.sql === batchCalls[index].sql[1]);
+    assert.ok(summary && newInstalls);
+    assert.match(summary.sql, /GROUP BY/i);
+    assert.match(summary.sql, /COUNT\s*\(/i);
+    assert.match(summary.sql, /COALESCE\(ui_style, appearance\)/i);
+    assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(summary.sql));
+    assert.deepEqual(summary.values, [now - 30 * 24 * 60 * 60 * 1000]);
+    assert.match(newInstalls.sql, /first_seen/i);
+    assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(newInstalls.sql));
   }
 });
 
@@ -280,7 +290,7 @@ test('stats exclude expired server last_seen even before cron; exact 30-day boun
   insert.run('b'.repeat(64), 'miuix', 1, cutoff, 0);
   insert.run('c'.repeat(64), 'classic', 1, now, 0);
   insert.run('d'.repeat(64), null, 1, now, 1);
-  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1));
+  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1, 0, 0));
   // Expired physical rows are pruned on this first dashboard read, even though
   // the aggregate independently enforces the strict 30-day cutoff.
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 3);
@@ -299,10 +309,12 @@ test('scheduled cleanup removes expired active rows and tombstones only using se
   insert.run('d'.repeat(64), null, 1, cutoff, 1);
   await worker.scheduled({ scheduledTime: 0, cron: '0 3 * * *' }, env, {});
   assert.deepEqual(sqlite.prepare('SELECT id_hash FROM installations ORDER BY id_hash').all().map(row => row.id_hash), ['c'.repeat(64), 'd'.repeat(64)]);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].method, 'run');
-  assert.match(calls[0].sql, /DELETE FROM installations WHERE last_seen < \?/i);
-  assert.deepEqual(calls[0].values, [cutoff]);
+  assert.equal(calls.filter(call => call.method === 'run').length, 2);
+  assert.equal(calls.find(call => call.method === 'run' && /^DELETE/i.test(call.sql)).method, 'run');
+  assert.ok(calls.some(call => /UPDATE installations SET daily_history/i.test(call.sql)));
+  const deletion = calls.find(call => /^DELETE FROM installations/i.test(call.sql));
+  assert.match(deletion.sql, /^DELETE FROM installations WHERE last_seen < \?/i);
+  assert.deepEqual(deletion.values, [cutoff]);
   assert.equal(env.WRITE_LIMITER.calls.length, 0);
   assert.equal(env.INSTALL_LIMITER.calls.length, 0);
   await worker.scheduled({}, env, {});

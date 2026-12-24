@@ -125,6 +125,29 @@ class AppearanceStatisticsTest {
     }
 
     @Test
+    fun fileStore_expressivePendingEventSurvivesProcessRestart() {
+        val folder = temporary.newFolder()
+        val profile = AppearanceStatisticsProfile(
+            "7.0.0", NA, "phone", NA, NA, "enabled", "200", "enabled", "disabled",
+        )
+        val firstTransport = FakeTransport()
+        val firstProcess = AppearanceStatisticsCoordinator(
+            AppearanceStatisticsFileStore { folder }, firstTransport, Executor(Runnable::run), { NOW }, { ID },
+        ).also { it.start() }
+
+        firstProcess.onForeground("expressive", profile)
+
+        val event = AppearanceStatisticsEvent(ID, 1, "expressive", profile)
+        assertEquals(event, firstTransport.sent.single().event)
+        val restartedTransport = FakeTransport()
+        val restartedProcess = AppearanceStatisticsCoordinator(
+            AppearanceStatisticsFileStore { folder }, restartedTransport, Executor(Runnable::run), { NOW }, { ID },
+        ).also { it.start() }
+        restartedProcess.onForeground("expressive", profile)
+        assertEquals(event, restartedTransport.sent.single().event)
+    }
+
+    @Test
     fun fileStore_v1v2MigrationBackupRecoveryAndCorruptionRejection() {
         // v1 disabled withdrawal migrates to v3 on foreground with same identity and sequence + 1.
         val v1Dir = temporary.newFolder()
@@ -202,6 +225,37 @@ class AppearanceStatisticsTest {
             h.transport.complete(idx, true)
         }
         assertEquals(1, h.ids)
+    }
+
+    @Test
+    fun httpTransport_serializesAllAppearancesWithStableDetailsAndHeaders() {
+        val client = AppearanceStatisticsHttpTransport.newClient()
+        listOf("classic", "miuix", "expressive").forEachIndexed { index, appearance ->
+            val profile = AppearanceStatisticsProfile(
+                "7.0.0", if (appearance == "miuix") "floating" else NA,
+                "tablet", "enabled", "compact", "enabled", "200", "disabled", "enabled",
+            )
+            val request = AppearanceStatisticsHttpTransport.request(
+                AppearanceStatisticsEvent(ID, index + 1L, appearance, profile),
+            ).newBuilder().header("User-Agent", "must-not-leak").header("Cookie", "must-not-leak").build()
+            val chain = RecordingChain(request)
+
+            client.networkInterceptors.single().intercept(chain).close()
+
+            assertEquals("POST", chain.forwarded!!.method)
+            assertEquals("https://nga-appearance-stats.ghr0229.workers.dev/v1/appearance", chain.forwarded!!.url.toString())
+            assertEquals(
+                "{\"installation_id\":\"$ID\",\"sequence\":${index + 1},\"appearance\":\"$appearance\",\"details\":{" +
+                    "\"version\":\"7.0.0\",\"bottom_bar\":\"${profile.bottomBar}\",\"tablet_mode\":\"tablet\",\"tablet_split\":\"enabled\",\"home_layout\":\"compact\"," +
+                    "\"predictive_back\":\"enabled\",\"auto_clear_cache\":\"200\",\"board_tabs\":\"disabled\",\"auto_check_updates\":\"enabled\"}}",
+                body(chain.forwarded!!),
+            )
+            assertEquals(setOf("Content-Type", "Content-Length", "Host"), chain.forwarded!!.headers.names())
+            assertEquals("application/json; charset=utf-8", chain.forwarded!!.header("Content-Type"))
+            assertEquals("nga-appearance-stats.ghr0229.workers.dev", chain.forwarded!!.header("Host"))
+            assertEquals(body(request).toByteArray().size.toString(), chain.forwarded!!.header("Content-Length"))
+            assertTrue(body(chain.forwarded!!).toByteArray().size <= 512)
+        }
     }
 
     @Test

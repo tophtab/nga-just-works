@@ -11,7 +11,8 @@ import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
 internal class MiuixHomeNavigationSurface(
     val chrome: MiuixChromeSurface,
     val drawsBehindBar: Boolean = false,
-    val bottomBar: @Composable (String, (String) -> Unit) -> Unit,
+    val supportsBottomSearch: Boolean = false,
+    val bottomBar: @Composable (String, (() -> Unit)?, (String) -> Unit) -> Unit,
 ) {
     val contentModifier: Modifier get() = chrome.contentModifier
 }
@@ -22,7 +23,7 @@ internal fun miuixHomeNavigationSurface(style: String): MiuixHomeNavigationSurfa
     val supportedStyle = MiuixHomeNavigationPolicy.platformStyle(style, Build.VERSION.SDK_INT)
     val chrome = rememberMiuixChromeSurface()
     return remember(supportedStyle, chrome) {
-        MiuixHomeNavigationSurface(chrome, drawsBehindBar = supportedStyle == "floating", bottomBar = { selected, onSelect ->
+        MiuixHomeNavigationSurface(chrome, drawsBehindBar = supportedStyle == "floating", bottomBar = { selected, _, onSelect ->
             MiuixHomeBottomNavigation(selected, supportedStyle, onSelect)
         })
     }

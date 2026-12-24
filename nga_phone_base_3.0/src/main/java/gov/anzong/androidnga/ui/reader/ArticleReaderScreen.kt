@@ -178,6 +178,7 @@ fun ArticleReaderScreen(
     var scrollToTopTrigger by remember { mutableIntStateOf(0) }
     var fabVisible by remember { mutableStateOf(true) }
     var hideFabOnScroll by remember { mutableStateOf(PhoneConfiguration.getInstance().isHidePostReplyOnScroll()) }
+    var showAttachments by remember { mutableStateOf(PhoneConfiguration.getInstance().showPostAttachments) }
     var useSolidBg by remember { mutableStateOf(PhoneConfiguration.getInstance().useSolidColorBackground()) }
 
     DisposableEffect(lifecycleOwner) {
@@ -187,6 +188,7 @@ fun ArticleReaderScreen(
                 val hide = config.isHidePostReplyOnScroll()
                 hideFabOnScroll = hide
                 if (!hide) fabVisible = true
+                showAttachments = config.showPostAttachments
                 useSolidBg = config.useSolidColorBackground()
             }
         }
@@ -247,6 +249,7 @@ fun ArticleReaderScreen(
                     scrollToTopTrigger = scrollToTopTrigger,
                     callbacks = callbacks,
                     miuixPage = page,
+                    showAttachments = showAttachments,
                     useSolidBg = useSolidBg,
                     classicTopInset = 0.dp,
                     pageListStates = null,
@@ -349,6 +352,7 @@ fun ArticleReaderScreen(
                             scrollToTopTrigger = scrollToTopTrigger,
                             callbacks = callbacks,
                             miuixPage = null,
+                            showAttachments = showAttachments,
                             useSolidBg = useSolidBg,
                             classicTopInset = classicTopInset,
                             pageListStates = pageListStates,
@@ -406,6 +410,7 @@ private fun ArticleReaderPagerContent(
     scrollToTopTrigger: Int,
     callbacks: ArticleReaderCallbacks,
     miuixPage: MiuixPageContent?,
+    showAttachments: Boolean,
     useSolidBg: Boolean,
     classicTopInset: Dp,
     pageListStates: MutableMap<Int, LazyListState>?,
@@ -459,6 +464,7 @@ private fun ArticleReaderPagerContent(
             scrollToTopTrigger = scrollToTopTrigger,
             callbacks = callbacks,
             miuixPage = miuixPage,
+            showAttachments = showAttachments,
             useSolidBg = useSolidBg,
             classicTopInset = classicTopInset,
             pageListStates = pageListStates,
@@ -485,6 +491,7 @@ private fun ArticleReaderPageBody(
     scrollToTopTrigger: Int,
     callbacks: ArticleReaderCallbacks,
     miuixPage: MiuixPageContent?,
+    showAttachments: Boolean,
     useSolidBg: Boolean,
     classicTopInset: Dp,
     pageListStates: MutableMap<Int, LazyListState>?,
@@ -603,6 +610,7 @@ private fun ArticleReaderPageBody(
                                 floor = floor,
                                 tokens = tokens,
                                 showImages = showImages,
+                                showAttachments = showAttachments,
                                 showAvatars = showAvatars,
                                 showSignature = showSignatures,
                                 isHighlighted = !isSingleReplyMode && highlightPid > 0 && floor.pid == highlightPid,
@@ -623,6 +631,7 @@ private fun ArticleReaderPageBody(
                                 floor = floor,
                                 tokens = tokens,
                                 showImages = showImages,
+                                showAttachments = showAttachments,
                                 showAvatars = showAvatars,
                                 showSignatures = showSignatures,
                                 useSolidBackground = useSolidBg,

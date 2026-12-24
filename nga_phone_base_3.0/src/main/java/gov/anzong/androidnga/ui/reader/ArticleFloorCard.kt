@@ -251,6 +251,7 @@ fun ArticleFloorCard(
     tokens: PostBodyTokens,
     showImages: Boolean,
     showAvatars: Boolean,
+    showAttachments: Boolean,
     showSignature: Boolean,
     isHighlighted: Boolean,
     isCacheMode: Boolean,
@@ -292,6 +293,7 @@ fun ArticleFloorCard(
             document = floor.document,
             tokens = tokens,
             showImages = showImages,
+            showAttachments = showAttachments,
             showSignature = showSignature && floor.isSignatureVisible,
             callbacks = bodyCallbacks,
         )

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Scoped, resumable Cloudflare REST deployment. Never prints auth or HMAC secrets."""
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -72,6 +73,9 @@ def prepare_first_upload(api, state_path, state):
 
 def verified_upload_metadata(state, database_id, salt, entrypoint):
     metadata = worker_metadata(database_id, salt, entrypoint)
+    if state.get('worker_etag'):
+        metadata['bindings'] = [binding for binding in metadata['bindings'] if binding['type'] != 'secret_text']
+        metadata['keep_bindings'] = ['secret_text']
     metadata['tags'] = [NAME, require_ownership_state(state)]
     return metadata
 
@@ -291,7 +295,7 @@ def expected_additive_schema(before, statement):
     clean = re.sub(r'(?m)^\s*--[^\n]*', '', statement).strip()
     if not re.match(r'^ALTER\s+TABLE\s+installations\s+ADD\s+COLUMN\s+[a-z_]+\s+', clean, re.I):
         raise ValueError('Only additive ALTER TABLE installations ADD COLUMN migrations are supported.')
-    with sqlite3.connect(':memory:') as connection:
+    with closing(sqlite3.connect(':memory:')) as connection:
         connection.row_factory = sqlite3.Row
         for kind in ('table', 'index'):
             for row in before:
@@ -475,7 +479,7 @@ def validate_access_readback(api, state):
     domain = hostname + '/admin'
     destinations = app.get('destinations')
     expected = [{'type': 'public', 'uri': domain}]
-    if (app.get('id') != app_id or app.get('name') != NAME + '-admin' or
+    if (app.get('id') != app_id or app.get('name') != state.get('access_app_name', NAME + '-admin') or
             app.get('type') != 'self_hosted' or app.get('domain') != domain or
             destinations != expected):
         raise ValueError('Access application destinations or identity changed.')

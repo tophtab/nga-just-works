@@ -79,7 +79,7 @@ class MiuixFloatingBarInstrumentedTest {
                                     containerColor = MiuixTheme.colorScheme.surface,
                                     bottomBar = {
                                         Box(Modifier.fillMaxWidth().onGloballyPositioned { bar = it.boundsInWindow() }) {
-                                            navigation.bottomBar(selected.value) { selected.value = it }
+                                            navigation.bottomBar(selected.value, null) { selected.value = it }
                                         }
                                     },
                                 ) { padding ->
