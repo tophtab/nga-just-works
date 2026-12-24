@@ -102,6 +102,7 @@ class TopicPostViewModel(
         accounts: List<PostAccountItem> = emptyList(),
         selectedAccountIndex: Int = 0,
         isMiuixStyle: Boolean = false,
+        isFloatingSendButton: Boolean = true,
         force: Boolean = false,
     ) {
         val key = InitKey(
@@ -160,9 +161,16 @@ class TopicPostViewModel(
             selectedAccountIndex = safeAccountIndex,
             showTitleField = showTitleField,
             isMiuixStyle = isMiuixStyle,
+            isFloatingSendButton = isFloatingSendButton,
         )
         persistDraft()
         preparePost()
+    }
+
+    fun setFloatingSendButton(enabled: Boolean) {
+        _uiState.update { state ->
+            if (state.isFloatingSendButton == enabled) state else state.copy(isFloatingSendButton = enabled)
+        }
     }
 
     fun preparePost() {

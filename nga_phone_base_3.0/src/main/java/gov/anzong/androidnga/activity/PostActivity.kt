@@ -32,6 +32,7 @@ import gov.anzong.androidnga.ui.post.TopicPostEvent
 import gov.anzong.androidnga.ui.post.TopicPostScreen
 import gov.anzong.androidnga.ui.post.TopicPostViewModel
 import kotlinx.coroutines.launch
+import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
@@ -72,6 +73,7 @@ class PostActivity : BaseActivity() {
 
         val (accounts, selectedAccountIndex) = loadAccounts()
         accountSnapshot = accounts
+        val floatingSendButton = PhoneConfiguration.getInstance().isFloatingPostSendButton()
         viewModel.initialize(
             param = param,
             initialTitle = param.postSubject.orEmpty(),
@@ -79,7 +81,9 @@ class PostActivity : BaseActivity() {
             accounts = accounts,
             selectedAccountIndex = selectedAccountIndex,
             isMiuixStyle = isMiuixPage(),
+            isFloatingSendButton = floatingSendButton,
         )
+        viewModel.setFloatingSendButton(floatingSendButton)
 
         observeEvents()
 
@@ -128,6 +132,13 @@ class PostActivity : BaseActivity() {
     }
 
     override fun isMiuixPage(): Boolean = isMiuixStyle
+
+    override fun onResume() {
+        super.onResume()
+        if (::viewModel.isInitialized) {
+            viewModel.setFloatingSendButton(PhoneConfiguration.getInstance().isFloatingPostSendButton())
+        }
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

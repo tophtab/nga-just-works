@@ -234,6 +234,7 @@ class SettingsFragment : BasePreferenceFragment(),
                         openFragment(LauncherSubActivity::class.java, SettingsSizeFragment::class.java.name)
                     })
                     add(prefSwitch(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, getString(R.string.setting_title_hide_post_reply_on_scroll)))
+                    add(prefSwitch(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON, getString(R.string.setting_title_floating_post_send_button), true))
                 },
             ),
             SettingsSection(
