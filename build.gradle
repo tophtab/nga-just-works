@@ -68,8 +68,8 @@ tasks.register('clean', Delete) {
     delete layout.buildDirectory
 }
 
-def localAppVersionName = '7.0.1'
-def localAppVersionCode = 70001000
+def localAppVersionName = '7.0.2'
+def localAppVersionCode = 70002000
 def ciVersionName = providers.environmentVariable('CI_VERSION_NAME').orNull
 def ciVersionCode = providers.environmentVariable('CI_VERSION_CODE').orNull
 
