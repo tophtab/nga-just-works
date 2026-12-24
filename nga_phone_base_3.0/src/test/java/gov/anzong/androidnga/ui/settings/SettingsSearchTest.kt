@@ -144,6 +144,31 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun specificLeafMatchDoesNotPullInUnrelatedSiblingsWhenCategoryKeywordsOverlap() {
+        val categories = sampleCategories()
+
+        // "夜间" is on both cat_appearance.keywords and key_dark_mode_option.keywords;
+        // only dark mode should be returned, not sibling "use_solid_color_bg".
+        val nightResults = searchSettingsCategories(categories, "夜间")
+        assertEquals(listOf("外观与显示"), nightResults.map { it.title })
+        assertEquals(listOf("key_dark_mode_option"), nightResults.single().items.map { it.key })
+
+        // "签到" is on cat_account.keywords, section "账号与签到", and both check-in items;
+        // only the two check-in items should be returned, not "pref_user_compose".
+        val checkInResults = searchSettingsCategories(categories, "签到")
+        assertEquals(listOf("账号与提醒"), checkInResults.map { it.title })
+        assertEquals(listOf("pref_check_in", "pref_auto_check_in"), checkInResults.single().items.map { it.key })
+
+        // Searching a broad category name with no direct item/section match falls back to the full category.
+        val categoryFallback = searchSettingsCategories(categories, "外观与显示")
+        assertEquals(listOf("外观与显示"), categoryFallback.map { it.title })
+        assertEquals(
+            listOf("key_dark_mode_option", "use_solid_color_bg"),
+            categoryFallback.single().items.map { it.key },
+        )
+    }
+
+    @Test
     fun hubSectionsGroupCategoriesAndDispatchOpen() {
         var openedCategory: String? = null
         var aiOpened = false

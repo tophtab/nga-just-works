@@ -4,6 +4,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.webkit.WebSettings
 import androidx.activity.OnBackPressedCallback
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
@@ -94,8 +95,13 @@ class SettingsFragment : BasePreferenceFragment(),
         super.onCreate(savedInstanceState)
         activeCategoryId = savedInstanceState?.getString(STATE_ACTIVE_CATEGORY_ID)
         searchQuery = savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty()
-        requireActivity().onBackPressedDispatcher.addCallback(this, backCallback)
         refreshAiSummary()
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
+        syncNavigationUi()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -108,6 +114,10 @@ class SettingsFragment : BasePreferenceFragment(),
 
     fun openCategory(categoryId: String) {
         activeCategoryId = categoryId
+        if (searchQuery.isNotEmpty()) {
+            searchQuery = ""
+            clearFocusTrigger++
+        }
         syncNavigationUi()
         refreshRows()
     }
@@ -280,13 +290,16 @@ class SettingsFragment : BasePreferenceFragment(),
         val loadPicKey = getString(gov.anzong.androidnga.common.R.string.pref_load_pic_strategy)
         val loadAvatarKey = getString(gov.anzong.androidnga.common.R.string.pref_load_avatar_strategy)
 
-        val activeUserName = UserManager.getActiveUser()?.nickName?.takeIf(String::isNotBlank)
+        val activeUser = UserManager.getActiveUser()
+        val activeUserLabel = activeUser?.nickName?.takeIf(String::isNotBlank)
+            ?: activeUser?.userId?.takeIf(String::isNotBlank)?.let { "UID $it" }
+            ?: "未登录"
         val accountStatus = when {
             autoCheckIn -> "自动签到已开"
             notificationEnabled -> "消息提醒已开"
             else -> "消息提醒已关"
         }
-        val accountSummary = "${activeUserName ?: "未登录"} · $accountStatus"
+        val accountSummary = "$activeUserLabel · $accountStatus"
         val uiStyleLabel = arrayLabel(R.array.ui_style, R.array.ui_style_value, themeManager.getUiStyle())
         val appearanceSummary = "$uiStyleLabel · ${DarkModeOption.labelFor(darkModeOption)}"
         val sortByPost = PreferenceUtils.getData(PreferenceKey.SORT_BY_POST, false)
@@ -331,7 +344,7 @@ class SettingsFragment : BasePreferenceFragment(),
                         title = "消息提醒",
                         items = listOf(
                             prefSwitch(PreferenceKey.ENABLE_NOTIFIACTION, getString(R.string.notification_on), true, keywords = listOf("通知", "提醒", "回复", "消息")),
-                            prefSwitch(PreferenceKey.NOTIFIACTION_SOUND, getString(R.string.notification_sound), enabled = notificationEnabled, keywords = listOf("通知", "铃声", "音效", "提示音")),
+                            prefSwitch(PreferenceKey.NOTIFIACTION_SOUND, getString(R.string.notification_sound), enabled = notificationEnabled, keywords = listOf("通知", "提醒", "铃声", "音效", "提示音")),
                         ),
                     ),
                 ),
@@ -545,8 +558,10 @@ class SettingsFragment : BasePreferenceFragment(),
         )
         if (option == current) return
         val prefs = DarkModeOption.toPreferences(option)
-        PreferenceUtils.putData(PreferenceKey.NIGHT_MODE, prefs.nightMode)
-        PreferenceUtils.putData(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, prefs.followSystem)
+        PreferenceUtils.edit()
+            .putBoolean(PreferenceKey.NIGHT_MODE, prefs.nightMode)
+            .putBoolean(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, prefs.followSystem)
+            .apply()
         SettingsActivity.sRecreated = true
         scheduleTabletSplitApply()
         refreshRows()

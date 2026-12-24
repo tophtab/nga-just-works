@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,6 +128,9 @@ internal fun ClassicPreferenceScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(pageKey) {
+        activeDialog = null
+    }
 
     activeDialog?.let { dialog ->
         when (dialog) {
@@ -163,7 +167,13 @@ internal fun ClassicPreferenceScreen(
             ClassicSettingsSearchBar(searchBar = searchBar, expressive = expressive)
         }
         key(pageKey) {
+            val listState = rememberLazyListState()
+            val normalizedQuery = searchBar?.query?.trim().orEmpty()
+            LaunchedEffect(normalizedQuery) {
+                listState.scrollToItem(0)
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
