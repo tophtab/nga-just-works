@@ -213,35 +213,64 @@ object ForumAstParser {
         namedEntityLookup: (String) -> String? = { NAMED_ENTITIES[it.lowercase()] },
     ): String {
         if ('&' !in text) return text
-        return HTML_ENTITY_REGEX.replace(text) { match ->
+        var match: MatchResult? = HTML_ENTITY_REGEX.find(text) ?: return text
+        val out = StringBuilder(text.length)
+        var cursor = 0
+        while (match != null) {
+            out.append(text, cursor, match.range.first)
             val doubleNumeric = match.groupValues[1]
-            if (doubleNumeric.isNotEmpty()) {
-                return@replace decodeNumericEntity(doubleNumeric, ngaDoubleEncoded = true)
-                    ?: "&$doubleNumeric;"
+            val isDouble = doubleNumeric.isNotEmpty()
+            val entity = if (isDouble) doubleNumeric else match.groupValues[2]
+            val codePoint = parseNumericCodePoint(entity)
+            val next = match.next()
+            if (codePoint != null &&
+                codePoint in Character.MIN_HIGH_SURROGATE.code..Character.MAX_HIGH_SURROGATE.code &&
+                next != null &&
+                next.range.first == match.range.last + 1 &&
+                next.groupValues[1].isNotEmpty() == isDouble
+            ) {
+                val nextEntity = if (isDouble) next.groupValues[1] else next.groupValues[2]
+                val low = parseNumericCodePoint(nextEntity)
+                if (low != null && low in Character.MIN_LOW_SURROGATE.code..Character.MAX_LOW_SURROGATE.code) {
+                    out.append(codePoint.toChar()).append(low.toChar())
+                    cursor = next.range.last + 1
+                    match = next.next()
+                    continue
+                }
             }
-            val entity = match.groupValues[2]
-            val decoded = namedEntityLookup(entity) ?: decodeNumericEntity(entity)
-            when {
-                decoded == null -> match.value
-                preserveBrackets && (decoded == "[" || decoded == "]") -> match.value
-                else -> decoded
+            val replacement = if (isDouble) {
+                decodeCodePoint(codePoint, ngaDoubleEncoded = true) ?: "&$doubleNumeric;"
+            } else {
+                val decoded = namedEntityLookup(entity) ?: decodeCodePoint(codePoint, ngaDoubleEncoded = false)
+                when {
+                    decoded == null -> match.value
+                    preserveBrackets && (decoded == "[" || decoded == "]") -> match.value
+                    else -> decoded
+                }
             }
+            out.append(replacement)
+            cursor = match.range.last + 1
+            match = next
         }
+        if (cursor < text.length) out.append(text, cursor, text.length)
+        return out.toString()
+    }
+
+    private fun parseNumericCodePoint(entity: String): Int? = when {
+        entity.startsWith("#x", ignoreCase = true) -> entity.substring(2).toIntOrNull(16)
+        entity.startsWith("#") -> entity.substring(1).toIntOrNull(10)
+        else -> null
     }
 
     /**
-     * Decodes `#128138` / `#x1F48A` into its Unicode string while rejecting surrogate code points.
+     * Decodes a parsed numeric code point into its Unicode string while rejecting lone surrogates.
      * When [ngaDoubleEncoded] is true (NGA GBK backend turns non-GBK characters submitted as
      * `&#...;` into `&amp;#...;`), mirrors NGA web's `js_bbscode_core.js` range by excluding ASCII
      * (`<= 127`) and GBK CJK (`19968..40869`).
      */
-    private fun decodeNumericEntity(entity: String, ngaDoubleEncoded: Boolean = false): String? {
-        val codePoint = when {
-            entity.startsWith("#x", ignoreCase = true) -> entity.substring(2).toIntOrNull(16)
-            entity.startsWith("#") -> entity.substring(1).toIntOrNull(10)
-            else -> null
-        } ?: return null
-        if (!Character.isValidCodePoint(codePoint) ||
+    private fun decodeCodePoint(codePoint: Int?, ngaDoubleEncoded: Boolean): String? {
+        if (codePoint == null ||
+            !Character.isValidCodePoint(codePoint) ||
             codePoint in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code
         ) return null
         if (ngaDoubleEncoded && (codePoint <= 127 || codePoint in 19968..40869)) return null

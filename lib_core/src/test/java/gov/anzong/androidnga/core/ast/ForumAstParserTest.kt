@@ -576,19 +576,37 @@ class ForumAstParserTest {
         assertEquals("楼主好歹还是车上的，没来得及上车的更惨。连经验都没有，红利也没吃上就\uD83D\uDC8A了", floor21Text)
         assertTrue(floor21Para.inlines.any { it is PostInline.Emoticon && it.code == "[s:a2:偷吃]" })
 
+        val surrogateReply = ForumAstParser.parse("&amp;#55357;&amp;#56389;测试正文", imageBaseUrl = testImageBase)
+        val surrogateText = (surrogateReply.blocks.single() as PostBlock.Paragraph).inlines
+            .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+        assertEquals("\uD83D\uDC45测试正文", surrogateText)
+
         listOf(
             "&amp;#128138;" to "\uD83D\uDC8A",
             "&amp;#x1F48A;" to "\uD83D\uDC8A",
             "&amp;#10084;&amp;#65039;" to "\u2764\uFE0F",
             "&amp;#128104;&amp;#8205;&amp;#128187;" to "\uD83D\uDC68\u200D\uD83D\uDCBB",
+            "&amp;#55357;&amp;#56389;" to "\uD83D\uDC45",
+            "&#55357;&#56389;" to "\uD83D\uDC45",
+            "&amp;#xD83D;&amp;#xDC45;" to "\uD83D\uDC45",
+            "&#xD83D;&#xDC45;" to "\uD83D\uDC45",
+            "&amp;#55357;&amp;#56397;&amp;#55356;&amp;#57339;" to "\uD83D\uDC4D\uD83C\uDFFB",
+            "&amp;#55357;&amp;#56424;&amp;#8205;&amp;#55357;&amp;#56507;" to "\uD83D\uDC68\u200D\uD83D\uDCBB",
+            "&amp;#55356;&amp;#56808;&amp;#55356;&amp;#56819;" to "\uD83C\uDDE8\uD83C\uDDF3",
+            "&amp;#55357;&amp;#55357;&amp;#56389;" to "&#55357;\uD83D\uDC45",
             "&#128138;" to "\uD83D\uDC8A",
             "&amp;#60;" to "&#60;",
             "&amp;#20013;" to "&#20013;",
             "&amp;#55357;" to "&#55357;",
             "&#55357;" to "&#55357;",
+            "&amp;#56389;" to "&#56389;",
+            "&amp;#56389;&amp;#55357;" to "&#56389;&#55357;",
+            "&amp;#55357; &amp;#56389;" to "&#55357; &#56389;",
+            "&amp;#55357;&#56389;" to "&#55357;&#56389;",
             "&amp;#9999999999;" to "&#9999999999;",
             "&amp;lt;" to "&lt;",
             "&amp;amp;#128138;" to "&amp;#128138;",
+            "&amp;amp;#55357;&amp;amp;#56389;" to "&amp;#55357;&amp;#56389;",
         ).forEach { (raw, expected) ->
             assertEquals("Input: $raw", expected, ForumAstParser.decodeHtmlEntities(raw))
         }
