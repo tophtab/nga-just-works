@@ -88,11 +88,28 @@ class ReaderPaginationSelectionTest {
         assertFalse("Restore/metadata publications are never user motion", motion.shouldAnimate(7, false))
     }
 
-    @Test fun tabWidthsMatchRc01MinimumAndViewportFillBehavior() {
-        assertEquals(76, readerTabWidth(8, 360, 76f, 98f, 9f))
-        assertEquals(176, readerTabWidth(2, 360, 76f, 98f, 9f))
-        assertEquals(83, readerTabWidth(4, 360, 76f, 98f, 9f))
-        assertEquals(76, readerTabWidth(0, 0, 76f, 98f, 9f))
+    @Test fun tabWidthsKeepFivePageViewportProportion() {
+        val spacing = 25f
+        listOf(900, 1014, 1080, 1440).forEach { available ->
+            (1..5).forEach { count ->
+                val width = readerTabWidth(count, available, spacing, fallback = 76f)
+                val total = count * width + (count - 1) * spacing.toInt()
+                assertTrue("available=$available count=$count total=$total", total <= available)
+                assertTrue("available=$available count=$count total=$total", available - total < count)
+            }
+            listOf(6, 8, 20, 120).forEach { count ->
+                val width = readerTabWidth(count, available, spacing, fallback = 76f)
+                val fiveTotal = 5 * width + 4 * spacing.toInt()
+                assertTrue("available=$available count=$count fiveTotal=$fiveTotal", fiveTotal <= available)
+                assertTrue("available=$available count=$count fiveTotal=$fiveTotal", available - fiveTotal < 5)
+                assertTrue(
+                    "6th tab should start past viewport: available=$available count=$count",
+                    5 * width + 5 * spacing.toInt() > available,
+                )
+            }
+        }
+        assertEquals(76, readerTabWidth(0, 0, spacing, fallback = 76f))
+        assertEquals(76, readerTabWidth(8, 0, spacing, fallback = 76f))
     }
 
     @Test fun fractionalIndicatorPositionUsesMeasuredTabGeometry() {
