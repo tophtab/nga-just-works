@@ -342,7 +342,7 @@ with Path(os.environ["WORKFLOW_FIXTURE_SDK_CALLS"]).open("a") as log:
         self.assert_success(self.run_step(SDK_SETUP))
         self.assertEqual("", sdk_calls_path.read_text())
 
-    def test_single_job_concurrency_and_writable_gradle_cache(self) -> None:
+    def test_single_job_concurrency_and_read_only_gradle_cache(self) -> None:
         workflow_header = WORKFLOW.split("jobs:\n", 1)[0]
         self.assertNotIn("concurrency:", workflow_header)
         self.assertNotIn("  ref-identity:\n", WORKFLOW)
@@ -352,8 +352,8 @@ with Path(os.environ["WORKFLOW_FIXTURE_SDK_CALLS"]).open("a") as log:
         self.assertIn("      cancel-in-progress: false", build_header)
         self.assertLess(WORKFLOW.index("- name: " + IDENTITY), WORKFLOW.index("- name: Setup Gradle"))
         setup_gradle = workflow_step("Setup Gradle")
-        self.assertIn("cache-read-only: false", setup_gradle)
-        self.assertNotIn("cache-read-only: true", setup_gradle)
+        self.assertIn("cache-read-only: true", setup_gradle)
+        self.assertNotIn("cache-read-only: false", setup_gradle)
 
     def test_workflow_only_publishes_stable_tags(self) -> None:
         triggers = WORKFLOW.split("on:\n", 1)[1].split("permissions:\n", 1)[0]

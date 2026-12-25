@@ -88,8 +88,10 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
-          cache-cleanup: on-success
+          # GitHub never shares caches across different tag names; a tag run can
+          # only restore the default-branch cache. Saving here would add ~35s of
+          # post-action work and write entries that no later release can read.
+          cache-read-only: true
 
       - name: Restore release keystore
         env:
@@ -112,7 +114,9 @@ jobs:
           set -euo pipefail
           read -r -a gradle_tasks <<< "$GRADLE_TASKS"
           test "${#gradle_tasks[@]}" -ge 1
-          ./gradlew "${gradle_tasks[@]}" --no-daemon \
+          # Every tag run starts from a clean workspace and its tag-scoped
+          # configuration cache is never reused; storing one is pure overhead.
+          ./gradlew "${gradle_tasks[@]}" --no-daemon --no-configuration-cache \
             -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
 
       - name: Verify and stage APK
