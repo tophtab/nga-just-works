@@ -198,4 +198,70 @@ class ClassicFoundationTest {
         state.nestedScrollConnection.onPostScroll(Offset.Zero, Offset(0f, 50f), NestedScrollSource.UserInput)
         assertEquals(0f, state.offsetPx, 0.001f)
     }
+
+    @Test
+    fun classicCollapsibleTopBarStatePreScrollModeConsumesCollapseAndTopExpansion() {
+        var canCollapse = false
+        var distanceToTop = Float.POSITIVE_INFINITY
+        val deltas = mutableListOf<Float>()
+        val state = ClassicCollapsibleTopBarState(
+            maxCollapsePx = 100f,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            enabledProvider = { true },
+            canSnapCollapsed = { true },
+            enterAlways = false,
+            consumePreScroll = true,
+            canCollapse = { canCollapse },
+            distanceToTopPx = { distanceToTop },
+            onScrollDelta = { consumedY, _ -> deltas += consumedY },
+        )
+
+        // Short unscrollable page does not start collapsing.
+        assertEquals(Offset.Zero, state.nestedScrollConnection.onPreScroll(Offset(0f, -40f), NestedScrollSource.UserInput))
+        assertEquals(0f, state.offsetPx, 0.001f)
+
+        // Scrollable page consumes collapse in pre-scroll up to maxCollapsePx.
+        canCollapse = true
+        assertEquals(Offset(0f, -60f), state.nestedScrollConnection.onPreScroll(Offset(0f, -60f), NestedScrollSource.UserInput))
+        assertEquals(-60f, state.offsetPx, 0.001f)
+        assertEquals(Offset(0f, -40f), state.nestedScrollConnection.onPreScroll(Offset(0f, -90f), NestedScrollSource.UserInput))
+        assertEquals(-100f, state.offsetPx, 0.001f)
+
+        // Horizontal swipe does not move the top bar.
+        assertEquals(Offset.Zero, state.nestedScrollConnection.onPreScroll(Offset(120f, 0f), NestedScrollSource.UserInput))
+        assertEquals(-100f, state.offsetPx, 0.001f)
+
+        // Mid-list upward scroll does not expand in non-enterAlways mode.
+        assertEquals(Offset.Zero, state.nestedScrollConnection.onPreScroll(Offset(0f, 50f), NestedScrollSource.UserInput))
+        assertEquals(-100f, state.offsetPx, 0.001f)
+
+        // Crossing top boundary expands only by the excess over distanceToTop, leaving 10f for the list.
+        distanceToTop = 10f
+        assertEquals(Offset(0f, 30f), state.nestedScrollConnection.onPreScroll(Offset(0f, 40f), NestedScrollSource.UserInput))
+        assertEquals(-70f, state.offsetPx, 0.001f)
+
+        // At top, consumes remaining expansion and lets excess pass through (e.g. pull-to-refresh).
+        distanceToTop = 0f
+        assertEquals(Offset(0f, 70f), state.nestedScrollConnection.onPreScroll(Offset(0f, 90f), NestedScrollSource.UserInput))
+        assertEquals(0f, state.offsetPx, 0.001f)
+        assertEquals(listOf(-60f, -40f, 30f, 70f), deltas)
+    }
+
+    @Test
+    fun classicCollapsibleTopBarStatePreScrollEnterAlwaysExpandsMidList() {
+        val state = ClassicCollapsibleTopBarState(
+            maxCollapsePx = 100f,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            enabledProvider = { true },
+            canSnapCollapsed = { true },
+            enterAlways = true,
+            consumePreScroll = true,
+            distanceToTopPx = { Float.POSITIVE_INFINITY },
+        )
+
+        assertEquals(Offset(0f, -100f), state.nestedScrollConnection.onPreScroll(Offset(0f, -120f), NestedScrollSource.UserInput))
+        assertEquals(-100f, state.offsetPx, 0.001f)
+        assertEquals(Offset(0f, 45f), state.nestedScrollConnection.onPreScroll(Offset(0f, 45f), NestedScrollSource.UserInput))
+        assertEquals(-55f, state.offsetPx, 0.001f)
+    }
 }
