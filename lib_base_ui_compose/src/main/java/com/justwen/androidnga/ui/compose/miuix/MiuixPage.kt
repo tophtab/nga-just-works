@@ -39,8 +39,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -137,7 +135,7 @@ fun MiuixPage(
                         )
                     }
                 }
-                topBarExtra?.invoke()
+                if (topBarExtra != null) BoardTabBlurSurface(chrome, topBarExtra)
               }
             }
         },
@@ -193,7 +191,7 @@ fun MiuixNavigationIcon(navIcon: MiuixNavIcon, onClick: () -> Unit) {
             modifier = Modifier.graphicsLayer {
                 if (navIcon == MiuixNavIcon.Back && layoutDirection == LayoutDirection.Rtl) scaleX = -1f
             },
-            imageVector = if (navIcon == MiuixNavIcon.Menu) NgaMiuixIcons.Menu else MiuixIcons.Back,
+            imageVector = if (navIcon == MiuixNavIcon.Menu) NgaMiuixIcons.Menu else NgaSymbolIcons.Back,
             contentDescription = if (navIcon == MiuixNavIcon.Menu) "打开侧边栏" else "返回",
             tint = MiuixTheme.colorScheme.onBackground,
         )

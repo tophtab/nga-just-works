@@ -77,6 +77,7 @@ data class ArticleReaderUiState(
     val targetPid: Int = 0,
     val highlightPid: Int = 0,
     val pendingAnchor: ArticleScrollAnchor? = null,
+    val quoteReturnAnchors: List<ArticleScrollAnchor> = emptyList(),
     val isSingleReplyMode: Boolean = false,
     val isDark: Boolean = false,
     val fontSizeSp: Float = bodyFontSizeFromZoom(Constants.WEBVIEW_DEFAULT_TEXT_ZOOM),
@@ -91,6 +92,10 @@ data class ArticleReaderUiState(
     val fid: Int = 0,
     val tid: Int = 0,
 ) {
+    val canReturnFromQuote: Boolean
+        get() = !isCacheMode && !isSingleReplyMode && pendingAnchor == null &&
+            quoteReturnAnchors.isNotEmpty() && pages[currentPage] is ArticlePageState.Content
+
     val resolvedPageNumbers: List<Int>
         get() = if (pageNumbers.isNotEmpty()) pageNumbers else (1..totalPages.coerceAtLeast(1)).toList()
 }

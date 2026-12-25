@@ -9,6 +9,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,15 +72,13 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Miuix's pinned rc01 example Liquid navigation treatment, adapted only for the app's three
- * destinations and the existing OS4 trailing search action. The public GlassNavigationBar is
- * intentionally not relabeled here: it is the OS4 glass component, while this example uses the
- * official liquid backdrop/lens treatment.
+ * Miuix rc01 Liquid optics for both the navigation capsule and the separate search button.
+ * The OS4 path keeps its own GlassNavigationBar material.
  */
 internal const val MIUIX_LIQUID_NAV_LABEL_SP = 10
 
 internal fun liquidNavigationIndicatorColor(isDark: Boolean): Color =
-    if (isDark) Color(0xFF4A4A4A) else Color(0xFFE4E4E4)
+    if (isDark) Color(0x40D0D0D0) else Color(0x33404040)
 
 @RequiresApi(33)
 @Composable
@@ -87,16 +87,15 @@ internal fun MiuixLiquidNavigationBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     backdrop: LayerBackdrop,
-    trailingAction: (@Composable () -> Unit)?,
+    onSearch: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val liquidActive = isRuntimeShaderSupported()
-    val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
-    val containerColor = if (liquidActive) surfaceContainer.copy(alpha = 0.4f) else surfaceContainer
+    val material = Modifier.liquidNavigationMaterial(backdrop, isDark)
     val indicatorColor = liquidNavigationIndicatorColor(isDark)
-    val stroke = remember(isDark) { liquidNavigationStroke(isDark) }
+    val barHeight = 64.dp
+    val gap = 12.dp
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val captionBottom = WindowInsets.captionBar.asPaddingValues().calculateBottomPadding()
     val systemBottom = maxOf(navigationBottom, captionBottom)
@@ -116,7 +115,7 @@ internal fun MiuixLiquidNavigationBar(
             )
             .padding(start = 24.dp, end = 24.dp, bottom = floatingMargin),
     ) {
-        val capsuleWidth = if (trailingAction == null) maxWidth else maxWidth - 64.dp - 12.dp
+        val capsuleWidth = if (onSearch == null) maxWidth else maxWidth - barHeight - gap
         val slotWidth = (capsuleWidth - 8.dp) / items.size
         val indicatorOffset by animateDpAsState(
             targetValue = slotWidth * selected,
@@ -125,40 +124,14 @@ internal fun MiuixLiquidNavigationBar(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .width(capsuleWidth)
-                    .height(64.dp)
-                    .dropShadow(
-                        shape = CircleShape,
-                        shadow = Shadow(
-                            radius = 10.dp,
-                            color = Color.Black,
-                            alpha = if (isDark) 0.2f else 0.1f,
-                        ),
-                    )
-                    .then(
-                        if (liquidActive) {
-                            Modifier.drawBackdrop(
-                                backdrop = backdrop,
-                                shape = { CircleShape },
-                                effects = {
-                                    // These values and the order mirror the pinned Liquid example.
-                                    padding = maxOf(padding, 40.dp.toPx())
-                                    liquidVibrancy()
-                                    blur(4.dp.toPx(), 4.dp.toPx())
-                                    liquidLens(refractionHeight = 24.dp.toPx(), refractionAmount = 24.dp.toPx())
-                                },
-                                onDrawFront = { drawEdgeStroke(CircleShape, stroke, alpha = 0.75f) },
-                                onDrawSurface = { drawRect(containerColor) },
-                            )
-                        } else {
-                            Modifier.background(containerColor, CircleShape)
-                        },
-                    ),
+                    .height(barHeight)
+                    .then(material),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
@@ -219,8 +192,50 @@ internal fun MiuixLiquidNavigationBar(
                     }
                 }
             }
-            trailingAction?.invoke()
+            if (onSearch != null) {
+                Box(
+                    modifier = Modifier
+                        .size(barHeight)
+                        .testTag("miuix_liquid_search")
+                        .then(material)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onSearch),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MiuixHomeSearchIcon()
+                }
+            }
         }
+    }
+}
+
+@RequiresApi(33)
+@Composable
+private fun Modifier.liquidNavigationMaterial(backdrop: LayerBackdrop, isDark: Boolean): Modifier {
+    val surface = MiuixTheme.colorScheme.surfaceContainer
+    val active = isRuntimeShaderSupported()
+    return remember(this, backdrop, surface, active, isDark) {
+        val shadow = this.dropShadow(
+            shape = CircleShape,
+            shadow = Shadow(radius = 10.dp, color = Color.Black, alpha = if (isDark) 0.2f else 0.1f),
+        )
+        if (!active) return@remember shadow.background(surface, CircleShape)
+        val stroke = liquidNavigationStroke(isDark)
+        val tint = surface.copy(alpha = 0.5f)
+        shadow.drawBackdrop(
+            backdrop = backdrop,
+            shape = { CircleShape },
+            effects = {
+                // The backdrop clamps each edge independently but the lens uses a single origin.
+                // Keep sampling inside the 24dp gutter; the demo's 40dp shifts the left rim.
+                padding = maxOf(padding, 16.dp.toPx())
+                liquidVibrancy()
+                blur(10.dp.toPx())
+                liquidLens(refractionHeight = 12.dp.toPx(), refractionAmount = 10.dp.toPx())
+            },
+            onDrawFront = { drawEdgeStroke(CircleShape, stroke, alpha = 0.75f) },
+            onDrawSurface = { drawRect(tint) },
+        )
     }
 }
 

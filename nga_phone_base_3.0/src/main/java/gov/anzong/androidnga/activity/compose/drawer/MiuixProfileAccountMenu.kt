@@ -30,8 +30,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Replace
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
@@ -103,7 +102,7 @@ internal fun MiuixAccountMenu(
                 onClick = { if (isCurrent(snapshot) && session?.open != true) session = AccountMenuSession(snapshot) },
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Replace,
+                    imageVector = NgaSymbolIcons.Replace,
                     contentDescription = stringResource(R.string.miuix_switch_account),
                     tint = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp),

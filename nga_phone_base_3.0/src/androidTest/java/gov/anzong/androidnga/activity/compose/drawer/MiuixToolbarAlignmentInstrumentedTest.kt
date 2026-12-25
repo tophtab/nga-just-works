@@ -42,8 +42,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -87,7 +86,7 @@ class MiuixToolbarAlignmentInstrumentedTest {
                                             MiuixActions(buildList {
                                                 add(MiuixAction("通知", icon = MiuixNotificationBell,
                                                     alwaysShow = true, badgeCount = count.intValue) {})
-                                                add(MiuixAction("末个操作", icon = MiuixIcons.Search,
+                                                add(MiuixAction("末个操作", icon = NgaSymbolIcons.Search,
                                                     alwaysShow = true) { actionClicks.incrementAndGet() })
                                                 if (withOverflow) add(MiuixAction(MENU_TEXT) { menuClicks.incrementAndGet() })
                                             })

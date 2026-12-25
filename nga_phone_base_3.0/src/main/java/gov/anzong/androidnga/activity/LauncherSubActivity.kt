@@ -2,10 +2,16 @@ package gov.anzong.androidnga.activity
 
 import android.os.Bundle
 import android.view.MenuItem
+import android.view.View
+import androidx.core.view.updateLayoutParams
+import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
+import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import gov.anzong.androidnga.R
 import sp.phone.ui.fragment.BaseFragment
 import sp.phone.ui.fragment.BoardSubListFragment
+import sp.phone.ui.fragment.SettingsAiFragment
+import sp.phone.ui.fragment.SettingsSizeFragment
 
 open class LauncherSubActivity : BaseActivity() {
 
@@ -26,6 +32,13 @@ open class LauncherSubActivity : BaseActivity() {
             // Classic fragments get the Miuix top app bar above their content in the Miuix
             // appearance, and the toolbar layout in the classic one.
             setClassicOrMiuixContentView(R.id.main_content)
+            if (!isMiuixStyle && !isExpressiveStyle && mFragmentClass == SettingsSizeFragment::class.java) {
+                // Compose scrolls the size page, not the toolbar. Otherwise ScrollingViewBehavior
+                // measures the viewport as if the toolbar could collapse and clips the last slider.
+                findViewById<View>(R.id.toolbar).updateLayoutParams<AppBarLayout.LayoutParams> {
+                    scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL
+                }
+            }
             setupToolbar()
         }
         onBackPressedDispatcher.addCallback(
@@ -52,6 +65,16 @@ open class LauncherSubActivity : BaseActivity() {
             return true
         }
         return super.onOptionsItemSelected(item)
+    }
+
+    override fun finish() {
+        super.finish()
+        // Only settings subpages opt in; board/history pages retain their own motion owner.
+        if (isMiuixStyle && (mFragmentClass == SettingsSizeFragment::class.java ||
+                mFragmentClass == SettingsAiFragment::class.java)
+        ) {
+            MiuixTransitions.applyClose(this)
+        }
     }
 
     /** Every hosted page uses Miuix chrome in the Miuix appearance. */

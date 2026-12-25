@@ -95,7 +95,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
         }
     }
 
-    @Test fun successfulOpenThenRecreateBeforeExitDoesNotReopenReplayOrKeepTheGate() {
+    @Test fun releasePageThenRecreateBeforeExitDoesNotReopenReplayOrKeepTheGate() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         // Accept the real ACTION_VIEW call without launching any browser or download application.
         val monitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_VIEW).apply {
@@ -106,6 +106,8 @@ class MiuixGithubUpdateSheetInstrumentedTest {
         try {
             ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
                 var update = ""
+                var more = ""
+                var page = ""
                 var oldHost: ComposeView? = null
                 var fragment: GithubUpdateSheetFragment? = null
                 var gate: GithubShownTags? = null
@@ -122,10 +124,16 @@ class MiuixGithubUpdateSheetInstrumentedTest {
                     }
                     oldHost = assertHost(activity) as ComposeView
                     update = activity.getString(R.string.github_updater_update)
+                    more = activity.getString(R.string.github_updater_more_actions)
+                    page = activity.getString(R.string.github_updater_view_release)
                 }
                 await { nodes().any { it.label() == update } }
                 onMain {
-                    click(update)
+                    click(more)
+                }
+                await { nodes().any { it.label() == page } }
+                onMain {
+                    click(page)
                     // Cancel the frame/animation immediately after the real click, not after a sleep:
                     // this guarantees save/recreate happens without an onDismissFinished callback.
                     oldHost!!.disposeComposition()

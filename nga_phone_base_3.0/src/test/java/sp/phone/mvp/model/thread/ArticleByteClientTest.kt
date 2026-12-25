@@ -137,6 +137,28 @@ class ArticleByteClientTest {
         )
     }
 
+    @Test fun mislabeledUtf8JsonRecoversLocallyAndOnlyDamagedPayloadsAllowNativeFallback() {
+        val text = """{"data":{"__T":{"subject":"中"}}}"""
+        for (type in listOf(null, "text/javascript; charset=GBK", "application/json; charset=GB2312")) {
+            val result = read(testBody(text.toByteArray()), operation(), contentType = type).first
+            assertEquals("Strict UTF-8 after declared decoding fails: $type", text, result.getOrNull())
+        }
+        val malformed = """{"data":{"subject":"?"}}""".toByteArray().apply { this[indexOf(63)] = 0xff.toByte() }
+        val damaged = read(testBody(malformed), operation()).first.exceptionOrNull() as ArticleFailure
+        assertEquals(ArticleFailureKind.PROTOCOL, damaged.kind)
+        assertTrue("A bad JSON encoding must not skip native recovery", damaged.allowsAppFallback())
+        val wrapped = "/*\$js\$*/".toByteArray() + malformed
+        val legacy = read(testBody(wrapped), operation()).first.exceptionOrNull() as ArticleFailure
+        assertTrue("The normal NGA JSON wrapper is also a payload", legacy.allowsAppFallback())
+        val short = read(testBody(malformed, malformed.size + 2L), operation()).first.exceptionOrNull() as ArticleFailure
+        assertTrue("Content-Length mismatch on JSON should recover natively", short.allowsAppFallback())
+        val invalidHost = read(testBody(malformed), operation(origin = "https://invalid.example")).first.exceptionOrNull() as ArticleFailure
+        assertFalse(invalidHost.allowsAppFallback())
+        val badHtml = "<html>?</html>".toByteArray().apply { this[indexOf(63)] = 0xff.toByte() }
+        val html = read(testBody(badHtml), operation()).first.exceptionOrNull() as ArticleFailure
+        assertFalse(html.allowsAppFallback())
+    }
+
     @Test
     fun cancellationCancelsUnderlyingCallAndPropagatesCancellationException() = runBlocking {
         val started = CountDownLatch(1)

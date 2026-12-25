@@ -44,8 +44,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -76,6 +75,9 @@ internal fun MiuixGithubUpdateSheet(
     release: GithubRelease,
     state: GithubUpdateSheetState,
     publishedDate: String,
+    transfer: InstallUi,
+    onUpdate: () -> Unit,
+    onCancelDownload: () -> Unit,
     onOpen: (String) -> Boolean,
     onSkip: () -> Boolean,
     onDismissFinished: () -> Unit,
@@ -89,6 +91,7 @@ internal fun MiuixGithubUpdateSheet(
     )
     val dismiss = {
         // Notify the Fragment-owned state before any visible-state change or window teardown.
+        onCancelDownload()
         state.requestDismiss()
         show = state.show
         moreShown = false
@@ -125,7 +128,7 @@ internal fun MiuixGithubUpdateSheet(
                         fontWeight = FontWeight.Bold,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
-                    Box {
+                    if (transfer.phase != InstallPhase.NOTES) Spacer(Modifier.width(48.dp)) else Box {
                         IconButton(
                             modifier = Modifier.testTag("github_update_more"),
                             onClick = { moreShown = true; moreHeld = true },
@@ -135,7 +138,7 @@ internal fun MiuixGithubUpdateSheet(
                             minHeight = 48.dp,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.More,
+                                imageVector = NgaSymbolIcons.More,
                                 contentDescription = stringResource(R.string.github_updater_more_actions),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -169,26 +172,27 @@ internal fun MiuixGithubUpdateSheet(
                         }
                     }
                 }
-                Text(
-                    text = stringResource(R.string.github_updater_date, publishedDate),
-                    modifier = Modifier.padding(top = 8.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                MiuixReleaseNotes(
-                    notes = release.notes,
-                    modifier = Modifier.weight(1f, fill = false).testTag("github_update_notes"),
-                )
+                if (transfer.phase != InstallPhase.NOTES) {
+                    GithubDownloadContent(transfer, miuix = true, modifier = Modifier.weight(1f, fill = false))
+                } else {
+                    Text(
+                        text = stringResource(R.string.github_updater_date, publishedDate),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    MiuixReleaseNotes(
+                        notes = release.notes,
+                        modifier = Modifier.weight(1f, fill = false).testTag("github_update_notes"),
+                    )
+                }
                 Spacer(Modifier.height(24.dp))
                 MiuixDialogButtons(
-                    dismissText = stringResource(R.string.github_updater_cancel),
-                    confirmText = stringResource(R.string.github_updater_update),
+                    dismissText = stringResource(transfer.dismissLabel),
+                    confirmText = stringResource(transfer.confirmLabel),
                     onDismiss = dismiss,
-                    onConfirm = {
-                        state.performAction { onOpen(release.apkUrl) }
-                        show = state.show
-                    },
-                    confirmEnabled = show,
+                    onConfirm = { if (state.show) onUpdate() },
+                    confirmEnabled = show && !transfer.phase.busy,
                 )
             }
         }

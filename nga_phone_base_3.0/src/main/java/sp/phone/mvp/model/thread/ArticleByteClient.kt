@@ -44,7 +44,7 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
                     val decoded = suspendRunCatching {
                         response.use { res ->
                             ArticleErrors.classifyHttp(res.code)
-                            decode(res)
+                            decode(res, operation)
                         }
                     }
                     if (!cont.isActive) return
@@ -119,7 +119,20 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
             Charset.forName("GB18030"),
         )
 
-        internal fun decode(response: Response): String {
+        private val jsonPrefix = "/*\$js\$*/".toByteArray(Charsets.US_ASCII)
+
+        /** Only distinguish the two accepted object prefixes; never log raw payloads. */
+        private fun ByteArray.firstPayloadByte(offset: Int): Char? {
+            var start = offset
+            while (start < size && this[start].toInt().toChar().isWhitespace()) start++
+            if (jsonPrefix.indices.all { getOrNull(start + it) == jsonPrefix[it] }) {
+                start += jsonPrefix.size
+                while (start < size && this[start].toInt().toChar().isWhitespace()) start++
+            }
+            return getOrNull(start)?.toInt()?.toChar()
+        }
+
+        private fun decode(response: Response, operation: ArticleOperation): String {
             val body = response.body ?: throw ArticleFailure(ArticleFailureKind.EMPTY)
             val declared = body.contentLength()
             if (declared > MAX_BODY_BYTES) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
@@ -133,10 +146,26 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
                     bytes.write(buffer, 0, count)
                 }
             }
-            if (declared >= 0 && declared != bytes.size().toLong()) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
             if (bytes.size() == 0) throw ArticleFailure(ArticleFailureKind.EMPTY)
-            val charset = charset(response.header("Content-Type"))
             val encoded = bytes.toByteArray()
+            val bom = encoded.size >= 3 && encoded[0] == 0xef.toByte() &&
+                encoded[1] == 0xbb.toByte() && encoded[2] == 0xbf.toByte()
+            val first = encoded.firstPayloadByte(if (bom) 3 else 0)
+            if (first == '<') throw ArticleFailure(ArticleFailureKind.ACCESS, reason = ArticleFailureReason.HTML)
+            fun unreadable(): Nothing {
+                if (first != '{') throw ArticleFailure(ArticleFailureKind.PROTOCOL)
+                val failure = ArticleFailure(ArticleFailureKind.PROTOCOL, reason = ArticleFailureReason.UNREADABLE_JSON)
+                // A one-to-one byte view for structural inspection only, never a display decoder.
+                val start = if (bom) 3 else 0
+                val envelope = String(encoded, start, encoded.size - start, Charsets.ISO_8859_1)
+                throw ArticleErrors.damagedPayload(envelope, operation, failure)
+            }
+            if (declared >= 0 && declared != encoded.size.toLong()) unreadable()
+            val charset = try {
+                if (bom) Charsets.UTF_8 else charset(response.header("Content-Type"))
+            } catch (_: ArticleFailure) {
+                unreadable()
+            }
             return try {
                 if (charset in gbkCharsets) {
                     NgaGbkDecoder.decode(encoded) { buf, offset, length ->
@@ -145,10 +174,15 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
                 } else {
                     decodeStrictWithFallback(encoded, 0, encoded.size, charset)
                 }
-            } catch (failure: ArticleFailure) {
-                throw failure
-            } catch (_: Exception) {
-                throw ArticleFailure(ArticleFailureKind.PROTOCOL)
+            } catch (_: CharacterCodingException) {
+                if (first != '{' || charset !in gbkCharsets) unreadable()
+                // Keep successful GBK and mixed mappings. Never accept replacement characters
+                // by silently decoding an invalid byte stream with the platform defaults.
+                try {
+                    decodeStrict(encoded, 0, encoded.size, Charsets.UTF_8)
+                } catch (_: CharacterCodingException) {
+                    unreadable()
+                }
             }
         }
 

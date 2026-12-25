@@ -14,7 +14,6 @@ import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.ArticleListModel
 import sp.phone.mvp.model.thread.ArticleAccount
 import sp.phone.mvp.model.thread.ArticleAccounts
-import sp.phone.mvp.model.thread.ArticleAttemptPolicy
 import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheReplay
 import sp.phone.mvp.model.thread.ArticleCacheStore
@@ -33,7 +32,7 @@ interface ArticleReaderEnvironment {
     fun currentOwner(): String?
     fun userAgent(): String
     fun cookie(): String = ""
-    fun retryCookie(originalCookie: String): String? = null
+    fun retryAccounts(): List<ArticleAccount> = emptyList()
     fun isBlacklisted(authorId: String): Boolean = false
     fun toggleBlacklist(authorName: String?, authorId: String): Boolean = false
 }
@@ -50,10 +49,7 @@ object DefaultArticleReaderEnvironment : ArticleReaderEnvironment {
     override fun userAgent(): String = RetrofitHelper.getInstance().userAgent.orEmpty()
     override fun cookie(): String = UserManagerImpl.getInstance().cookie
 
-    override fun retryCookie(originalCookie: String): String? {
-        val manager = UserManagerImpl.getInstance()
-        return ArticleAttemptPolicy.retryCookie(manager.userSize, originalCookie) { manager.nextCookie }
-    }
+    override fun retryAccounts(): List<ArticleAccount> = ArticleAccounts.alternatives()
 
     override fun isBlacklisted(authorId: String): Boolean =
         authorId.isNotBlank() && UserManagerImpl.getInstance().checkBlackList(authorId)
@@ -171,7 +167,9 @@ class DefaultArticlePageRepository(
         articleListModel.loadScopedPage(operation).onSuccess { data ->
             val tid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 } ?: operation.key.query.tid
             val effectivePage = data.pagingInfo?.effectivePage ?: operation.page
-            if (tid > 0 && effectivePage > 0) loadedPages[tid to effectivePage] = data
+            if (operation.account.owner == operation.key.owner && tid > 0 && effectivePage > 0) {
+                loadedPages[tid to effectivePage] = data
+            }
         }
 
     override suspend fun addBookmark(tid: Int, pid: Int): Result<String> =

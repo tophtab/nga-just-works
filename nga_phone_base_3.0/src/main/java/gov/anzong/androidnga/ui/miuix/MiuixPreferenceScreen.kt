@@ -40,9 +40,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Clear
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
@@ -78,7 +76,7 @@ internal fun MiuixSettingsSearchBar(
             label = searchBar.placeholder,
             leadingIcon = {
                 Icon(
-                    imageVector = MiuixIcons.Search,
+                    imageVector = NgaSymbolIcons.Search,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
                     modifier = Modifier
@@ -94,7 +92,7 @@ internal fun MiuixSettingsSearchBar(
                         minHeight = 40.dp,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Clear,
+                            imageVector = NgaSymbolIcons.Clear,
                             contentDescription = "清除",
                             tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
                             modifier = Modifier.size(18.dp),
@@ -184,7 +182,7 @@ private fun MiuixSettingStartIcon(icon: ImageVector) {
     Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = MiuixTheme.colorScheme.primary,
+        tint = MiuixTheme.colorScheme.onSurface,
         modifier = Modifier
             .padding(end = 14.dp)
             .size(22.dp),

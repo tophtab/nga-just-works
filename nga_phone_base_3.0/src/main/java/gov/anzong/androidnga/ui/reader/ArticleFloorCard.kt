@@ -117,6 +117,23 @@ data class ArticleReaderCallbacks(
     val onAudioClick: (url: String, title: String?) -> Unit = { _, _ -> },
     val onVideoClick: (url: String, title: String?) -> Unit = { _, _ -> },
     val onAnchorConsumed: (Long) -> Unit = {},
+    val onFloorQuoteJump: ((source: ArticleFloorItem, pid: String?, tid: String?) -> Unit)? = null,
+    val onReturnFromQuote: () -> Unit = {},
+    val onAnchorResolved: ((token: Long, reached: Boolean) -> Unit)? = null,
+)
+
+/** Bind the containing post, not an embedded parent or the first visible viewport row. */
+internal fun ArticleReaderCallbacks.floorBodyCallbacks(currentFloor: () -> ArticleFloorItem) = PostBodyCallbacks(
+    onLinkClick = onLinkClick,
+    onImageClick = onImageClick,
+    onQuoteJump = { pid, tid ->
+        onFloorQuoteJump?.invoke(currentFloor(), pid, tid) ?: onQuoteJump(pid, tid)
+    },
+    onUserClick = onAuthorClick,
+    onVoteSubmit = { _, _ -> onOpenVoteDialog(currentFloor()) },
+    onAttachmentClick = onAttachmentClick,
+    onAudioClick = onAudioClick,
+    onVideoClick = onVideoClick,
 )
 
 internal data class FloorOverflowAction(
@@ -262,16 +279,7 @@ fun ArticleFloorCard(
 ) {
     val currentFloor by rememberUpdatedState(floor)
     val bodyCallbacks = remember(callbacks) {
-        PostBodyCallbacks(
-            onLinkClick = callbacks.onLinkClick,
-            onImageClick = callbacks.onImageClick,
-            onQuoteJump = callbacks.onQuoteJump,
-            onUserClick = callbacks.onAuthorClick,
-            onVoteSubmit = { _, _ -> callbacks.onOpenVoteDialog(currentFloor) },
-            onAttachmentClick = callbacks.onAttachmentClick,
-            onAudioClick = callbacks.onAudioClick,
-            onVideoClick = callbacks.onVideoClick,
-        )
+        callbacks.floorBodyCallbacks { currentFloor }
     }
 
     val cardShape = RoundedCornerShape(16.dp)
@@ -310,7 +318,6 @@ private fun FloorHeaderRow(
     onAuthorClick: (uid: String?, username: String?) -> Unit,
     onAvatarClick: (ArticleFloorItem) -> Unit,
 ) {
-    val context = LocalContext.current
     val row = floor.row
     val hasUser = ArticleRowPresentation.hasUser(row)
     val canClickAuthor = hasUser && !floor.isAnonymous
@@ -328,16 +335,14 @@ private fun FloorHeaderRow(
         }
     }
     val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
-    val authorDetail = remember(row.postCount, floor.authorLocation, hasUser) {
-        if (!hasUser) return@remember ""
-        val count = row.postCount?.takeIf { it.isNotBlank() }
-        val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
-        when {
-            loc != null && count != null -> context.getString(R.string.article_author_location_posts, loc, count)
-            loc != null -> "IP 属地：$loc"
-            count != null -> context.getString(R.string.article_author_posts, count)
-            else -> ""
-        }
+    val count = row.postCount?.takeIf { it.isNotBlank() }
+    val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
+    val authorDetail = when {
+        !hasUser -> ""
+        loc != null && count != null -> stringResource(R.string.article_author_location_posts, loc, count)
+        loc != null -> "IP 属地：$loc"
+        count != null -> stringResource(R.string.article_author_posts, count)
+        else -> ""
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -46,8 +46,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -127,7 +126,7 @@ internal fun MiuixUserManagerPage(
                                 showRemovalDialog = true
                             }) {
                                 Icon(
-                                    imageVector = MiuixIcons.Delete,
+                                    imageVector = NgaSymbolIcons.Delete,
                                     contentDescription = stringResource(R.string.miuix_account_delete_title),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                 )

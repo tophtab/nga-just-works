@@ -479,6 +479,62 @@ class ArticleReaderViewModelTest {
         assertEquals(setOf(2), vm.uiState.value.pages.keys)
     }
 
+    @Test fun unknownThirdResponseDoesNotSpendAnotherAppRequestOnAlignment() = runVmTest { scope ->
+        val ops = mutableListOf<ArticleOperation>()
+        val env = object : FakeArticleReaderEnvironment() {
+            override fun retryAccounts() = listOf("2", "3").map { ArticleAccount.from(true, it, "fixture") }
+        }
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            ops += op
+            when {
+                op.source == ArticleSource.APP_API -> Result.success(appApiThreadData(op.key.query, op.page))
+                op.account.owner == "3" -> Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                else -> Result.failure(ArticleFailure(ArticleFailureKind.FORMAT, confirmedThread = true))
+            }
+        })
+        val vm = createVm(repo, scope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 2 }); drain()
+        assertEquals(listOf("42", "2", "3", "42"), ops.map { it.account.owner })
+        assertEquals(ArticleSource.APP_API, ops.last().source)
+        assertTrue(vm.uiState.value.pages[2] is ArticlePageState.Content)
+    }
+
+    @Test fun pausedReaderDoesNotStartAlternateRequestsOrOpenWebView() = runVmTest { scope ->
+        val pending = CompletableDeferred<Result<ThreadData>>()
+        val ops = mutableListOf<ArticleOperation>()
+        val env = object : FakeArticleReaderEnvironment() {
+            override fun retryAccounts() = listOf(ArticleAccount.from(true, "2", "fixture"))
+        }
+        val vm = createVm(FakeArticlePageRepository(onLoadScopedPage = { op ->
+            ops += op; pending.await()
+        }), scope, env)
+        val events = mutableListOf<ArticleReaderEvent>()
+        val collector = launch(Dispatchers.Unconfined) { vm.events.collect { events += it } }
+        try {
+            vm.initialize(ArticleListParam().apply { tid = 10001 }); drain()
+            vm.onReaderPaused(); pending.complete(Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))); drain()
+            assertEquals(1, ops.size)
+            assertFalse(events.any { it is ArticleReaderEvent.FallbackToWebView })
+        } finally { collector.cancel() }
+    }
+
+    @Test fun exhaustedRefreshKeepsTheAlreadyReadablePageInsteadOfOpeningWebView() = runVmTest { scope ->
+        var refresh = false
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            if (refresh) Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
+            else Result.success(sampleThreadData().asScopedPage(op))
+        })
+        val vm = createVm(repo, scope)
+        val events = mutableListOf<ArticleReaderEvent>()
+        val collector = launch(Dispatchers.Unconfined) { vm.events.collect { events += it } }
+        try {
+            vm.initialize(ArticleListParam().apply { tid = 10001 })
+            drain(); refresh = true; vm.refreshCurrentPage(); drain()
+            assertFalse((vm.uiState.value.pages[1] as ArticlePageState.Content).isRefreshing)
+            assertFalse(events.any { it is ArticleReaderEvent.FallbackToWebView })
+        } finally { collector.cancel() }
+    }
+
     @Test
     fun scopedFailureRetriesNextAccountCookieAndGatesWebViewFallback() = runVmTest { vmScope ->
         val ops = mutableListOf<ArticleOperation>()
@@ -490,7 +546,7 @@ class ArticleReaderViewModelTest {
             },
         )
         val env = object : FakeArticleReaderEnvironment() {
-            override fun retryCookie(originalCookie: String): String = "ngaPassportUid=2; ngaPassportCid=b"
+            override fun retryAccounts() = listOf(ArticleAccount.from(true, "2", "b"))
         }
         val vm = createVm(repo, vmScope, env)
         vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
@@ -558,7 +614,7 @@ class ArticleReaderViewModelTest {
         }
     }
 
-    private open class FakeArticleReaderEnvironment(
+    internal open class FakeArticleReaderEnvironment(
         var fingerprint: String = "fp-42",
         var account: ArticleAccount = ArticleAccount.from(true, "42", "cid-token"),
         var ua: String = "Test-UA",
@@ -573,7 +629,7 @@ class ArticleReaderViewModelTest {
         }
     }
 
-    private class FakeArticlePageRepository(
+    internal class FakeArticlePageRepository(
         private val onLoadScopedPage: suspend (ArticleOperation) -> Result<ThreadData> = {
             Result.failure(UnsupportedOperationException())
         },

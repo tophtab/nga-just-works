@@ -63,8 +63,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -320,7 +319,7 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
             )
             IconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
                 Icon(
-                    imageVector = MiuixIcons.Close,
+                    imageVector = NgaSymbolIcons.Close,
                     contentDescription = "删除",
                     tint = colors.onSurfaceVariantSummary,
                     modifier = Modifier.size(16.dp),

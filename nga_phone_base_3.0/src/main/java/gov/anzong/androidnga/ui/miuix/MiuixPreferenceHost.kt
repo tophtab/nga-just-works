@@ -3,14 +3,30 @@ package gov.anzong.androidnga.ui.miuix
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.AnimationUtils
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -20,6 +36,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
@@ -82,6 +99,14 @@ abstract class ComposePreferenceHost(
     }
 }
 
+/** A departing page keeps its own title, rows and search UI until AnimatedContent disposes it. */
+private data class PreferencePageSnapshot(
+    val key: String,
+    val title: String,
+    val sections: List<SettingsSection>,
+    val searchBar: SettingsSearchBarState?,
+)
+
 /**
  * Hosts a Compose Miuix settings screen for a [Fragment] backed by [SettingsSection] models.
  */
@@ -116,22 +141,48 @@ internal class MiuixPreferenceHost(
             val activity = fragment.activity
             val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
             val menu = rememberHostOptionsMenu(activity)
-            key(pageKey) {
+            // The departing page is still composed during the slide. Release its input now.
+            if (searchBar != null) {
+                val focusManager = LocalFocusManager.current
+                DisposableEffect(focusManager) { onDispose { focusManager.clearFocus() } }
+            }
+            val context = LocalContext.current
+            // Match the Activity motion without introducing a second navigation stack.
+            val easing = remember(context) {
+                val interpolator = AnimationUtils.loadInterpolator(context, R.interpolator.miuix_nav_easing)
+                Easing(interpolator::getInterpolation)
+            }
+            val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+            AnimatedContent(
+                targetState = PreferencePageSnapshot(pageKey, chrome?.title.orEmpty(), sections, searchBar),
+                contentKey = { it.key },
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                transitionSpec = {
+                    val returning = targetState.searchBar != null
+                    val motion = tween<IntOffset>(500, easing = easing)
+                    val enter = slideInHorizontally(motion) { direction * if (returning) -it / 4 else it }
+                    val exit = slideOutHorizontally(motion) { direction * if (returning) it else -it / 4 }
+                    (enter togetherWith exit)
+                        .apply { targetContentZIndex = if (returning) -1f else 1f }
+                        .using(null)
+                },
+                label = "settingsPage",
+            ) { snapshot ->
                 MiuixPage(
-                    title = chrome?.title.orEmpty(),
+                    title = snapshot.title,
                     enlargeTitle = enlargeTitle,
                     onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
                     navIcon = MiuixNavIcon.Back,
                     actions = { MiuixHostMenuActions(activity, menu) },
-                    topBarExtra = searchBar?.let { bar ->
+                    topBarExtra = snapshot.searchBar?.let { bar ->
                         { MiuixSettingsSearchBar(searchBar = bar) }
                     },
                 ) { page ->
                     MiuixPreferenceScreen(
-                        sections = sections,
+                        sections = snapshot.sections,
                         page = page,
-                        searchBar = searchBar,
-                        pageKey = pageKey,
+                        searchBar = snapshot.searchBar,
+                        pageKey = snapshot.key,
                         onEditText = ::openTextDialog,
                     )
                 }

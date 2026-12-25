@@ -1,5 +1,6 @@
 package sp.phone.mvp.model.thread
 
+import com.justwent.androidnga.bu.UserManager
 import sp.phone.common.UserManagerImpl
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -7,7 +8,6 @@ import java.security.MessageDigest
 /** Request-only credentials. Neither this object nor its Cookie is a DTO/cache field. */
 class ArticleAccount private constructor(val owner: String, private val cookie: String) {
     internal fun cookieHeader() = cookie
-    internal fun withCookieHeader(cookie: String): ArticleAccount = ArticleAccount(owner, cookie)
     fun sameCredentials(other: ArticleAccount) = owner == other.owner && cookie == other.cookie
     override fun toString() = "ArticleAccount(redacted)"
 
@@ -33,6 +33,21 @@ object ArticleAccounts {
         val user = manager.activeUser
         return ArticleAccount.from(user != null || manager.userSize > 0, user?.userId, user?.cid)
     }
+    /** Read-only alternatives in switcher order. Do not touch the active account or persist a session. */
+    internal fun alternatives(snapshot: UserManager.AccountState = UserManager.accountState.value): List<ArticleAccount> {
+        val active = snapshot.activeUser ?: return emptyList()
+        val users = snapshot.users
+        return (1 until users.size).mapNotNull { step ->
+            val candidate = users[(snapshot.activeIndex + step) % users.size]
+            if (candidate.userId == active.userId) return@mapNotNull null
+            try {
+                ArticleAccount.from(true, candidate.userId, candidate.cid)
+            } catch (_: ArticleFailure) {
+                null // A stale or incomplete saved entry must not hide the next signed-in account.
+            }
+        }.distinctBy { it.owner }
+    }
+
     fun currentOwner(): String? {
         val manager = UserManagerImpl.getInstance()
         val user = manager.activeUser
@@ -60,7 +75,6 @@ class ArticleOperation(
 ) {
     fun forSource(source: ArticleSource) = ArticleOperation(key, origin, account, userAgent, source, page)
     fun forPage(page: Int) = ArticleOperation(key, origin, account, userAgent, source, page)
-    fun withRetryCookie(cookie: String) =
-        ArticleOperation(key, origin, account.withCookieHeader(cookie), userAgent, source, page)
+    fun forAccount(alternate: ArticleAccount) = ArticleOperation(key, origin, alternate, userAgent, source, page)
     override fun toString() = "ArticleOperation(${source.format})"
 }

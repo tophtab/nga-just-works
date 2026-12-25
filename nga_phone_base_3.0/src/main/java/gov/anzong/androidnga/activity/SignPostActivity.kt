@@ -67,8 +67,7 @@ import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Send
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class SignPostActivity : BaseActivity() {
@@ -203,7 +202,7 @@ private fun MiuixSignPostScreen(
                 minHeight = 44.dp,
             ) {
                 MiuixIcon(
-                    imageVector = MiuixIcons.Send,
+                    imageVector = NgaSymbolIcons.Send,
                     contentDescription = stringResource(R.string.commit),
                     tint = if (isPosting) {
                         MiuixTheme.colorScheme.disabledOnSecondaryVariant

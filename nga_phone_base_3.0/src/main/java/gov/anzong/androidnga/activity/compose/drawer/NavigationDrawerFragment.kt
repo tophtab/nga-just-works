@@ -73,8 +73,7 @@ import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -132,7 +131,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             menu = getMiuixOptionMenuData(),
             forumBoardViewModel = forumBoardViewModel,
             entries = listOf(
-                MiuixDrawerEntry("设置", MiuixIcons.Info) { viewModel.startSettingsPage(activity) },
+                MiuixDrawerEntry("设置", NgaSymbolIcons.Info) { viewModel.startSettingsPage(activity) },
             ),
             onNotifications = { viewModel.startNotificationActivity(activity) },
             notificationCount = notificationCount,

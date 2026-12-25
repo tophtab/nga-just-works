@@ -8,18 +8,44 @@ import kotlin.math.roundToInt
 internal data class ReaderPaginationSelection(
     val pages: List<String> = emptyList(),
     val selected: Int = 0,
-    val animate: Boolean = false,
-    /** Only source/restore changes replace the strip; clicks retarget its existing animation. */
+    /** Only source/restore changes replace the strip and its scroll owner. */
     val snapGeneration: Long = 0,
 ) {
     fun withPages(value: List<String>): ReaderPaginationSelection =
-        if (value == pages) this else copy(pages = value.toList(), animate = false, snapGeneration = snapGeneration + 1)
+        if (value == pages) this else copy(pages = value.toList(), snapGeneration = snapGeneration + 1)
 
     fun syncSelected(index: Int): ReaderPaginationSelection =
-        if (index == selected) this else copy(selected = index, animate = false, snapGeneration = snapGeneration + 1)
+        if (index == selected) this else copy(selected = index, snapGeneration = snapGeneration + 1)
+
+    /** A settled swipe or same-thread jump moves the existing strip, not a new data source. */
+    fun followReader(labels: List<String>, index: Int): ReaderPaginationSelection =
+        if (labels == pages) selectFromUser(index) else withPages(labels).syncSelected(index)
 
     fun selectFromUser(index: Int): ReaderPaginationSelection =
-        if (index !in pages.indices || index == selected) this else copy(selected = index, animate = true)
+        if (index !in pages.indices || index == selected) this else copy(selected = index)
+}
+
+internal data class ReaderPaginationViewport(val firstVisibleIndex: Int, val scrollOffsetPx: Int)
+
+internal fun readerPagerPosition(currentPage: Int, currentPageOffsetFraction: Float): Float =
+    currentPage + currentPageOffsetFraction
+
+/** Center a five-tab window on the live pager position without a separate strip animation. */
+internal fun readerPaginationViewport(
+    position: Float,
+    pageCount: Int,
+    tabWidthPx: Int,
+    spacingPx: Int,
+): ReaderPaginationViewport {
+    val count = pageCount.coerceAtLeast(0)
+    val visible = count.coerceAtMost(READER_PAGINATION_VISIBLE_SLOTS)
+    if (count == 0 || count <= visible || tabWidthPx <= 0) return ReaderPaginationViewport(0, 0)
+    val current = (if (position.isFinite()) position else 0f).coerceIn(0f, (count - 1).toFloat())
+    val centerOffset = (visible - 1) / 2f
+    val targetScroll = (current - centerOffset).coerceAtLeast(0f)
+    val first = floor(targetScroll).toInt().coerceAtMost(count - visible)
+    val fraction = if (first == count - visible) 0f else targetScroll - first
+    return ReaderPaginationViewport(first, (fraction * (tabWidthPx + spacingPx)).roundToInt())
 }
 
 /** Logical-start offset, matching LazyRow/Modifier.offset in both LTR and RTL. */
@@ -30,17 +56,6 @@ internal fun readerTabIndicatorOffset(
     tabWidth: Int,
     spacing: Int,
 ): Float = anchorOffset + (position - anchorIndex) * (tabWidth + spacing)
-
-/** Record the target before suspension, never from an old animation's completion. */
-internal class ReaderPaginationMotionTarget(initialIndex: Int) {
-    private var target = initialIndex
-
-    fun shouldAnimate(index: Int, fromUser: Boolean): Boolean {
-        val changed = index != target
-        target = index
-        return changed && fromUser
-    }
-}
 
 /**
  * Resolves Miuix reader page tab pixel width to keep the same 5-page viewport proportion as

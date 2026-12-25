@@ -55,7 +55,6 @@ import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
 import sp.phone.http.bean.ThreadRowInfo
@@ -102,16 +101,7 @@ fun ClassicArticleFloorItem(
 
     val currentFloor by rememberUpdatedState(floor)
     val bodyCallbacks = remember(callbacks) {
-        PostBodyCallbacks(
-            onLinkClick = callbacks.onLinkClick,
-            onImageClick = callbacks.onImageClick,
-            onQuoteJump = callbacks.onQuoteJump,
-            onUserClick = callbacks.onAuthorClick,
-            onVoteSubmit = { _, _ -> callbacks.onOpenVoteDialog(currentFloor) },
-            onAttachmentClick = callbacks.onAttachmentClick,
-            onAudioClick = callbacks.onAudioClick,
-            onVideoClick = callbacks.onVideoClick,
-        )
+        callbacks.floorBodyCallbacks { currentFloor }
     }
 
     val floorContent: @Composable () -> Unit = {
@@ -197,12 +187,10 @@ private fun ClassicFloorHeader(
     val (displayName, nameColor) = remember(row, floor.isOp, floor.isInBlackList, colors) {
         resolveClassicNickname(row, floor.isOp, floor.isInBlackList, colors.accent, colors.titleRed)
     }
-    val postsText = remember(row.postCount, floor.authorLocation) {
-        val count = row.postCount?.takeIf { it.isNotBlank() } ?: "N/A"
-        val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
-        if (loc != null) context.getString(R.string.article_author_location_posts, loc, count)
-        else context.getString(R.string.article_author_posts, count)
-    }
+    val count = row.postCount?.takeIf { it.isNotBlank() } ?: "N/A"
+    val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
+    val postsText = if (loc != null) stringResource(R.string.article_author_location_posts, loc, count)
+        else stringResource(R.string.article_author_posts, count)
     val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
 
     val expressive = isExpressiveComposition

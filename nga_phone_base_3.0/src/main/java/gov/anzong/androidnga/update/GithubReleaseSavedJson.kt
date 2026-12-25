@@ -15,6 +15,8 @@ internal object GithubReleaseSavedJson {
             "name" to "NGA-Just-Works-${release.version.tag}.apk",
             "state" to "uploaded",
             "browser_download_url" to release.apkUrl,
+            "size" to release.apkSize,
+            "digest" to release.apkDigest,
         )),
     ))
 }

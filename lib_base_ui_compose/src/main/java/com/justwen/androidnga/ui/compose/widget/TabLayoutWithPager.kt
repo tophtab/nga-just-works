@@ -334,6 +334,25 @@ fun TabLayoutWithPager(
             )
         }
         when {
+            miuixTabs != null && overlayTabs && !reorderConfigured -> {
+                // The fixed home shell owns the horizontal swipe. Keep the selected category on
+                // the requested key while the inner pager traverses intermediate pages.
+                var requested by remember(effectiveTabKeys) { mutableStateOf<String?>(null) }
+                val target = requested?.let(effectiveTabKeys::indexOf)?.takeIf { it >= 0 }
+                LaunchedEffect(target) {
+                    if (target != null) {
+                        pagerState.animateScrollToPage(target)
+                        requested = null
+                    }
+                }
+                SharedMiuixTabRow(
+                    titles = tabs,
+                    keys = effectiveTabKeys,
+                    selectedIndex = target ?: rowSelectedIndex.coerceIn(0, tabs.lastIndex.coerceAtLeast(0)),
+                    onSelect = { index -> requested = effectiveTabKeys.getOrNull(index) },
+                    modifier = rowModifier,
+                )
+            }
             miuixTabs != null -> MiuixReorderableTabRow(rowSelectedIndex, miuixTabs, rowModifier) { tabRowItems() }
             expressive -> ExpressivePillTrackRow(
                 tabCount = tabs.size,

@@ -40,6 +40,8 @@ kotlin {
 dependencies {
     testImplementation 'junit:junit:4.12'
 
+    implementation project(':lib_base_service_api') // Effective appearance for system Toast rendering.
+
     implementation "com.google.android.material:material:$androidx_material_version"
     implementation "androidx.appcompat:appcompat:$appcompat_version"
 

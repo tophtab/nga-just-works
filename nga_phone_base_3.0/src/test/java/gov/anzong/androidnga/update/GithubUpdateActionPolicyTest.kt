@@ -6,8 +6,8 @@ import org.junit.Test
 class GithubUpdateActionPolicyTest {
     private val release = requireNotNull(GithubReleaseParser.parse(GithubReleaseParserTest.fixture()))
 
-    @Test fun onlyExactValidatedReleaseAndVersionedApkLinksCanBeOpened() {
-        assertTrue(isAllowedGithubUpdateUrl(release, release.apkUrl))
+    @Test fun theMoreMenuCanOnlyOpenTheReleasePageNotADownload() {
+        assertFalse(isAllowedGithubUpdateUrl(release, release.apkUrl))
         assertTrue(isAllowedGithubUpdateUrl(release, release.releasePageUrl))
         listOf(
             "http://github.com/tophtab/nga-just-works/releases/download/6.3.8/NGA-Just-Works-6.3.8.apk",

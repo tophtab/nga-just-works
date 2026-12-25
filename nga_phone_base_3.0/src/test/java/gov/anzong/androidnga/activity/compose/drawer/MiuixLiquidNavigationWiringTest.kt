@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
-import androidx.compose.ui.graphics.Color
 import gov.anzong.androidnga.appearance.stats.AppearanceStatisticsProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,8 +10,12 @@ class MiuixLiquidNavigationWiringTest {
         assertEquals(10, MIUIX_LIQUID_NAV_LABEL_SP)
         val light = liquidNavigationIndicatorColor(isDark = false)
         val dark = liquidNavigationIndicatorColor(isDark = true)
-        assertEquals(Color(0xFFE4E4E4), light)
-        assertEquals(Color(0xFF4A4A4A), dark)
+        for (tint in listOf(light, dark)) {
+            assertTrue("Selection must show the underlying glass", tint.alpha in 0.15f..0.32f)
+            assertEquals(tint.red, tint.green, 0.001f)
+            assertEquals(tint.red, tint.blue, 0.001f)
+        }
+        assertTrue("Dark surfaces need a lighter gray overlay", dark.red > light.red)
     }
 
     @Test fun liquidWinsOverOldStyleAndKeepsTheSameSelectedDestinationAsOs4() {

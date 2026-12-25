@@ -57,22 +57,35 @@ class BoardTabBlurSurfaceInstrumentedTest {
             assertTrue("A solid/empty/opaque track is not a live backdrop", delta(red, blue) > 24)
             onMain { fixture.stripes = true }
             val blurred = sample(fixture)
-            // 8dp red/blue stripes are narrower than the existing rc01 25dp blur radius.
-            // A tint-only surface still leaves one pure stripe (channel difference ~51).
+            // 8dp stripes are narrower than the segmented glass material’s blur radius.
             assertTrue("Sharp stripes remain: background is tinted but not blurred",
                 abs(PixelColor.red(blurred) - PixelColor.blue(blurred)) < 24)
             onMain {
-                val child = fixture.nodes().single {
-                    it.config.getOrNull(SemanticsProperties.Role) == Role.Tab &&
-                        it.config.getOrNull(SemanticsProperties.CollectionItemInfo)?.columnIndex == 1
-                }
+                val child = fixture.nodes().filter {
+                    it.config.getOrNull(SemanticsProperties.Role) == Role.Tab
+                }.single { node -> flatten(node).any { it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "子页" } }
                 assertTrue(child.config[SemanticsActions.OnClick].action!!.invoke())
                 assertEquals(listOf("fid=2"), fixture.calls)
             }
         }
     }
 
-    @Test fun unscopedSharedTabsKeepTheirOpaqueOriginalTrack() {
+    @Test fun twoLabelsShareTheWholeTrackAndKeepTheThreeDpInset() {
+        withFixture(scoped = true) { fixture ->
+            await { fixture.nodes().count { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab } == 2 }
+            onMain {
+                val cells = fixture.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+                val density = fixture.view.resources.displayMetrics.density
+                // 300dp host, 12dp gutters, 3dp inner padding, 8dp between labels.
+                cells.forEach {
+                    assertEquals(131f * density, it.size.width.toFloat(), 2f)
+                    assertEquals(34f * density, it.size.height.toFloat(), 2f)
+                }
+            }
+        }
+    }
+
+    @Test fun unscopedSharedTabsKeepTheirOpaqueTrack() {
         withFixture(scoped = false) { fixture ->
             val red = sample(fixture)
             onMain { fixture.color = Color.Blue }
@@ -138,7 +151,6 @@ class BoardTabBlurSurfaceInstrumentedTest {
                             selected = it
                         },
                         modifier = Modifier.align(Alignment.TopCenter).width(300.dp).testTag("board-blur-pixel-track"),
-                        backgroundBlurred = scoped,
                     )
                 }
             }
@@ -172,7 +184,7 @@ class BoardTabBlurSurfaceInstrumentedTest {
                 it.config.getOrNull(SemanticsProperties.TestTag) == "board-blur-pixel-track"
             }.boundsInRoot
             fixture.view.getLocationOnScreen(point)
-            // Empty end of the track, well outside the two tabs/selected indicator/corners.
+            // Empty padding after the second label, away from the selected pill and corners.
             point[0] += (bounds.left + bounds.width * 0.88f).toInt()
             point[1] += (bounds.top + bounds.height * 0.5f).toInt()
         }

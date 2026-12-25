@@ -20,8 +20,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -50,30 +49,6 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
             supportsBottomSearch = true,
             bottomBar = { selectedId, onSearch, onSelect ->
                 val selectedIndex = destinations.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-                val barHeight = maxOf(
-                    GlassNavigationBarDefaults.Height,
-                    44.dp + GlassNavigationBarDefaults.ContentPaddingVertical * 2,
-                )
-                val trailing: (@Composable () -> Unit)? = onSearch?.let { search ->
-                    {
-                        GlassIconButton(
-                            onClick = search,
-                            modifier = Modifier.testTag(if (liquid) "miuix_liquid_search" else "miuix_os4_search"),
-                            backdrop = backdrop,
-                            size = if (liquid) 64.dp else barHeight,
-                            material = GlassNavigationBarDefaults.material(),
-                            stroke = GlassNavigationBarDefaults.stroke(),
-                            shadow = GlassShadows.Float,
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Search,
-                                contentDescription = stringResource(R.string.search),
-                                tint = MiuixTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(GlassNavigationBarDefaults.IconSize),
-                            )
-                        }
-                    }
-                }
                 if (liquid) {
                     MiuixLiquidNavigationBar(
                         items = destinations.map {
@@ -85,10 +60,29 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
                         selectedIndex = selectedIndex,
                         onSelect = { index -> destinations.getOrNull(index)?.id?.let(onSelect) },
                         backdrop = backdrop,
-                        trailingAction = trailing,
+                        onSearch = onSearch,
                         modifier = Modifier.testTag("miuix_liquid_navigation"),
                     )
                 } else {
+                    val barHeight = maxOf(
+                        GlassNavigationBarDefaults.Height,
+                        44.dp + GlassNavigationBarDefaults.ContentPaddingVertical * 2,
+                    )
+                    val trailing: (@Composable () -> Unit)? = onSearch?.let { search ->
+                        {
+                            GlassIconButton(
+                                onClick = search,
+                                modifier = Modifier.testTag("miuix_os4_search"),
+                                backdrop = backdrop,
+                                size = barHeight,
+                                material = GlassNavigationBarDefaults.material(),
+                                stroke = GlassNavigationBarDefaults.stroke(),
+                                shadow = GlassShadows.Float,
+                            ) {
+                                MiuixHomeSearchIcon()
+                            }
+                        }
+                    }
                     Box(Modifier.fillMaxWidth()) {
                         GlassNavigationBar(
                             height = barHeight,
@@ -112,6 +106,17 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
             },
         )
     }
+}
+
+@RequiresApi(33)
+@Composable
+internal fun MiuixHomeSearchIcon() {
+    Icon(
+        imageVector = NgaSymbolIcons.Search,
+        contentDescription = stringResource(R.string.search),
+        tint = MiuixTheme.colorScheme.onBackground,
+        modifier = Modifier.size(GlassNavigationBarDefaults.IconSize),
+    )
 }
 
 @RequiresApi(33)

@@ -1,5 +1,7 @@
 package gov.anzong.androidnga.ui.settings
 
+import android.content.Intent
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -18,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
@@ -25,14 +28,51 @@ import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import sp.phone.common.Constants
+import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.SettingsSizeFragment
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class SizeSettingsViewportInstrumentedTest {
+    @Test fun classicToolbarHostAllowsDraggingTheEntireLastSlider() {
+        assumeTrue(onMain { ThemeManager.getInstance().getUiStyle() == Constants.UI_STYLE_CLASSIC })
+        val prefs = PreferenceUtils.getDefaultPreferences()
+        val key = PreferenceKey.KEY_WEBVIEW_TEXT_ZOOM
+        val previous = prefs.all[key] as? Int
+        val intent = Intent(instrumentation.targetContext, LauncherSubActivity::class.java)
+            .putExtra("fragment", SettingsSizeFragment::class.java.name)
+        try {
+            assertTrue(prefs.edit().putInt(key, 64).commit())
+            ActivityScenario.launch<LauncherSubActivity>(intent).use { scenario ->
+                lateinit var root: View
+                scenario.onActivity { root = it.findViewById(R.id.main_content) }
+                await("Size page composed") { nodes(root).any { it.tag() == "size_control_BODY" } }
+                val decor = onMain { root.rootView }
+                val area = onMain { Rect().also { assertTrue(root.getGlobalVisibleRect(it)) } }
+                // Compose alone cannot see the part clipped by the toolbar's CoordinatorLayout.
+                fun reachable() = onMain {
+                    val slider = lastSlider(root)
+                    val track = slider.boundsInWindow
+                    slider.fullyVisible() && track.top >= area.top && track.bottom <= area.bottom + 1f
+                }
+                for (i in 0 until 8) {
+                    if (reachable()) break
+                    swipeUp(decor, area.exactCenterX(), area.bottom - area.height() * .15f, area.height() * .7f)
+                }
+                assertTrue("Entire body slider must fit in the visible host", reachable())
+                val track = onMain { lastSlider(root).boundsInWindow }
+                swipe(decor, track.left + track.width * .64f, track.center.y, -track.width * .36f, 0f)
+                await("Body zoom persisted after dragging") { prefs.getInt(key, -1) in 20..35 }
+            }
+        } finally {
+            assertTrue(prefs.edit().apply { if (previous == null) remove(key) else putInt(key, previous) }.commit())
+        }
+    }
+
     @Test fun classicShortViewportReachesTheLastRow() =
         shortViewport(Constants.UI_STYLE_CLASSIC, heightDp = 220)
 
@@ -163,21 +203,24 @@ class SizeSettingsViewportInstrumentedTest {
     private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag)
     private fun dp(root: View, amount: Int) = (amount * root.resources.displayMetrics.density).roundToInt()
 
-    private fun swipeUp(target: View, x: Float, y: Float, distance: Float) {
+    private fun swipeUp(target: View, x: Float, y: Float, distance: Float) = swipe(target, x, y, 0f, -distance)
+
+    private fun swipe(target: View, x: Float, y: Float, dx: Float, dy: Float) {
         val down = SystemClock.uptimeMillis()
-        fun send(action: Int, at: Float) = onMain {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, at, 0).apply {
+        fun send(action: Int, fraction: Float) = onMain {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                x + dx * fraction, y + dy * fraction, 0).apply {
                 source = InputDevice.SOURCE_TOUCHSCREEN
             }
             try { target.dispatchTouchEvent(event) } finally { event.recycle() }
         }
-        send(MotionEvent.ACTION_DOWN, y)
+        send(MotionEvent.ACTION_DOWN, 0f)
         repeat(10) { step ->
             SystemClock.sleep(16)
-            send(MotionEvent.ACTION_MOVE, y - distance * (step + 1) / 10)
+            send(MotionEvent.ACTION_MOVE, (step + 1) / 10f)
         }
         SystemClock.sleep(110)
-        send(MotionEvent.ACTION_UP, y - distance)
+        send(MotionEvent.ACTION_UP, 1f)
         instrumentation.waitForIdleSync()
     }
 
