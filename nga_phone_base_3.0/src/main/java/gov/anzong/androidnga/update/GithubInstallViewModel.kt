@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import okio.ByteString.Companion.toByteString
 import java.io.File
 
 internal enum class InstallPhase {
@@ -131,22 +130,15 @@ internal class GithubInstallViewModel(
 }
 
 private const val RELEASE_ID = "com.github.tophtab.ngajustworks"
-// Debug has a separate applicationId and certificate. Trust only the public upstream release signer there.
-private const val UPSTREAM_CERT = "e944475ac92ee7ab99c1da790dc1bbda4332db1c3c332033f32693cc9b53993c"
 
 @Suppress("DEPRECATION")
 internal fun acceptsUpdate(context: Context, file: File, release: GithubRelease): Boolean {
     val pm = context.packageManager
-    val archive = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: return false
-    val signer = archive.signingInfo?.apkContentsSigners?.singleOrNull()?.toByteArray() ?: return false
+    // Android checks signing compatibility when the user confirms the update.
+    val archive = pm.getPackageArchiveInfo(file.path, 0) ?: return false
     val installed = pm.getPackageInfo(context.packageName, 0)
-    if (archive.packageName != RELEASE_ID || archive.versionName != release.version.tag ||
-        archive.longVersionCode <= installed.longVersionCode) return false
-    return if (context.packageName == RELEASE_ID) {
-        pm.hasSigningCertificate(RELEASE_ID, signer, PackageManager.CERT_INPUT_RAW_X509)
-    } else {
-        context.packageName == "$RELEASE_ID.debug" && signer.toByteString().sha256().hex() == UPSTREAM_CERT
-    }
+    return archive.packageName == RELEASE_ID && archive.versionName == release.version.tag &&
+        archive.longVersionCode > installed.longVersionCode
 }
 
 internal fun updateIntent(context: Context, file: File, allowed: Boolean): Intent {

@@ -35,7 +35,7 @@
     <string name="github_updater_handed_off">The update is ready. If you cancelled the installer, tap Install to reopen it.</string>
     <string name="github_updater_browser_download">Download failed. Please download directly using the system browser.</string>
     <string name="github_updater_download_error">Download failed. Check your connection and try again.</string>
-    <string name="github_updater_invalid_apk">The file is incomplete or its version or signature does not match. Installation stopped.</string>
+    <string name="github_updater_invalid_apk">The APK is incomplete or has the wrong package name or version. Installation stopped.</string>
     <string name="github_updater_storage_error">Could not save the update. Check available storage.</string>
     <string name="github_updater_launch_error">Could not open settings or the installer. Check install permissions and try again.</string>
 </resources>
