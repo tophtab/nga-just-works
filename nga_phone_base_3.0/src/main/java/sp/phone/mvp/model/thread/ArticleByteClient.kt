@@ -210,8 +210,40 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
                 (length * decoder.maxCharsPerByte()).toInt().coerceAtLeast(1) + 16,
             )
             val result = decoder.decode(input, output, true)
-            return result.isMalformed && input.position() > 0 &&
-                input.position() + result.length() == input.limit()
+            if (result.isMalformed) {
+                // OpenJDK reports the malformed sequence start in input.position(); Android's
+                // ICU decoder advances past it. Accept either convention only when the prefix
+                // before the malformed bytes decodes cleanly, so a middle error followed by
+                // valid bytes cannot masquerade as a truncated tail.
+                val beforeStart = input.position() > 0 &&
+                    input.position() + result.length() == input.limit() &&
+                    decodesCleanly(bytes, offset, input.position(), charset)
+                val beforeAdvanced = input.position() == input.limit() &&
+                    input.position() > result.length() &&
+                    decodesCleanly(bytes, offset, input.position() - result.length(), charset)
+                return beforeStart || beforeAdvanced
+            }
+            if (!result.isUnderflow) return false
+            // Android's ICU decoder reports an incomplete final multibyte sequence on flush().
+            return decoder.flush(output).isMalformed && output.position() > 0
+        }
+
+        private fun decodesCleanly(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+            charset: Charset,
+        ): Boolean {
+            if (length <= 0) return false
+            return try {
+                charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, offset, length))
+                true
+            } catch (_: CharacterCodingException) {
+                false
+            }
         }
 
         internal fun charset(contentType: String?): Charset {
