@@ -109,6 +109,9 @@ class ClassicCollapsibleTopBarState(
     private val enabledProvider: () -> Boolean,
     private val canSnapCollapsed: () -> Boolean,
     private val enterAlways: Boolean = true,
+    private val consumePreScroll: Boolean = false,
+    private val canCollapse: () -> Boolean = { true },
+    private val distanceToTopPx: () -> Float = { 0f },
     private val onScrollDelta: ((consumedY: Float, source: NestedScrollSource) -> Unit)? = null,
 ) {
     var offsetPx by mutableFloatStateOf(0f)
@@ -133,12 +136,62 @@ class ClassicCollapsibleTopBarState(
         }
     }
 
+    private fun applyOffsetDelta(deltaY: Float): Float {
+        val previous = offsetPx
+        val next = (previous + deltaY).coerceIn(-maxCollapsePx, 0f)
+        val applied = next - previous
+        if (applied != 0f) {
+            snapJob?.cancel()
+            offsetPx = next
+        }
+        return applied
+    }
+
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (!consumePreScroll || !enabledProvider() || maxCollapsePx <= 0f) return Offset.Zero
+            val dy = available.y
+            val applied = when {
+                dy < 0f && offsetPx > -maxCollapsePx && (offsetPx < 0f || canCollapse()) -> {
+                    applyOffsetDelta(dy)
+                }
+                dy > 0f && offsetPx < 0f -> {
+                    val expandableDy = if (enterAlways) {
+                        dy
+                    } else {
+                        (dy - distanceToTopPx().coerceAtLeast(0f)).coerceAtLeast(0f)
+                    }
+                    if (expandableDy > 0f) applyOffsetDelta(expandableDy) else 0f
+                }
+                else -> 0f
+            }
+            if (applied != 0f) {
+                onScrollDelta?.invoke(applied, source)
+                return Offset(0f, applied)
+            }
+            return Offset.Zero
+        }
+
         override fun onPostScroll(
             consumed: Offset,
             available: Offset,
             source: NestedScrollSource,
         ): Offset {
+            if (consumePreScroll) {
+                if (consumed.y != 0f) onScrollDelta?.invoke(consumed.y, source)
+                if (!enabledProvider() || maxCollapsePx <= 0f) return Offset.Zero
+                if (available.y > 0f && offsetPx < 0f) {
+                    val applied = applyOffsetDelta(available.y)
+                    if (applied != 0f) {
+                        onScrollDelta?.invoke(applied, source)
+                        return Offset(0f, applied)
+                    }
+                }
+                return Offset.Zero
+            }
             onScrollDelta?.invoke(consumed.y, source)
             if (!enabledProvider() || maxCollapsePx <= 0f) return Offset.Zero
             val expandFromConsumed = consumed.y > 0f && (enterAlways || !canSnapCollapsed())
@@ -179,19 +232,27 @@ fun rememberClassicCollapsibleTopBarState(
     enabled: Boolean,
     canSnapCollapsed: () -> Boolean = { true },
     enterAlways: Boolean = true,
+    consumePreScroll: Boolean = false,
+    canCollapse: () -> Boolean = { true },
+    distanceToTopPx: () -> Float = { 0f },
     onScrollDelta: ((consumedY: Float, source: NestedScrollSource) -> Unit)? = null,
 ): ClassicCollapsibleTopBarState {
     val scope = rememberCoroutineScope()
     val currentEnabled by rememberUpdatedState(enabled)
     val currentCanSnap by rememberUpdatedState(canSnapCollapsed)
+    val currentCanCollapse by rememberUpdatedState(canCollapse)
+    val currentDistanceToTop by rememberUpdatedState(distanceToTopPx)
     val currentOnScrollDelta by rememberUpdatedState(onScrollDelta)
-    return remember(maxCollapsePx, scope, enterAlways) {
+    return remember(maxCollapsePx, scope, enterAlways, consumePreScroll) {
         ClassicCollapsibleTopBarState(
             maxCollapsePx = maxCollapsePx,
             scope = scope,
             enabledProvider = { currentEnabled },
             canSnapCollapsed = { currentCanSnap() },
             enterAlways = enterAlways,
+            consumePreScroll = consumePreScroll,
+            canCollapse = { currentCanCollapse() },
+            distanceToTopPx = { currentDistanceToTop() },
             onScrollDelta = { consumedY, source -> currentOnScrollDelta?.invoke(consumedY, source) },
         )
     }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -66,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -76,8 +76,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -274,7 +272,6 @@ fun ArticleReaderScreen(
                     miuixPage = page,
                     showAttachments = showAttachments,
                     useSolidBg = useSolidBg,
-                    classicTopInset = 0.dp,
                     pageListStates = null,
                     pagerState = pagerState,
                     modifier = Modifier.fillMaxSize().nestedScroll(fabScrollConnection),
@@ -299,27 +296,26 @@ fun ArticleReaderScreen(
             )
             val topBarHeightPx = with(LocalDensity.current) { ClassicDimens.toolbarHeight.toPx() }
             val allowCollapse = !uiState.isSingleReplyMode
-            val classicTopInset = ClassicDimens.toolbarHeight +
-                if (!uiState.isSingleReplyMode) ClassicDimens.tabBarHeight else 0.dp
             val pageListStates = remember { mutableMapOf<Int, LazyListState>() }
             val currentPageState by rememberUpdatedState(uiState.currentPage)
+            val currentPageBody by rememberUpdatedState(uiState.pages[uiState.currentPage])
             val topBarState = rememberClassicCollapsibleTopBarState(
                 maxCollapsePx = topBarHeightPx,
                 enabled = allowCollapse,
-                canSnapCollapsed = {
-                    val activeList = pageListStates[currentPageState]
-                    activeList == null ||
-                        activeList.firstVisibleItemIndex > 0 ||
-                        activeList.firstVisibleItemScrollOffset >= topBarHeightPx
-                },
                 enterAlways = expressive,
+                consumePreScroll = true,
+                canCollapse = {
+                    val hasFloors = (currentPageBody as? ArticlePageState.Content)?.floors?.isNotEmpty() == true
+                    hasFloors && pageListStates[currentPageState].canCollapseTopBar(topBarHeightPx)
+                },
+                distanceToTopPx = { pageListStates[currentPageState].distanceToTopPx() },
                 onScrollDelta = { consumedY, source ->
                     if (hideFabOnScroll && source == NestedScrollSource.UserInput) {
                         if (consumedY < -6f) fabVisible = false else if (consumedY > 6f) fabVisible = true
                     }
                 },
             )
-            LaunchedEffect(uiState.currentPage, allowCollapse) { topBarState.reset() }
+            LaunchedEffect(allowCollapse) { if (!allowCollapse) topBarState.reset() }
             val pageTabTitles = remember(pageNumbers) { pageNumbers.map(Int::toString) }
 
             Scaffold(
@@ -373,61 +369,72 @@ fun ArticleReaderScreen(
                             .background(colors.primaryDark)
                             .statusBarsPadding(),
                     )
-                    Box(
+                    Layout(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .clipToBounds(),
-                    ) {
-                        ArticleReaderPagerContent(
-                            uiState = uiState,
-                            tokens = tokens,
-                            currentUserId = currentUserId,
-                            scrollToTopTrigger = scrollToTopTrigger,
-                            callbacks = callbacks,
-                            miuixPage = null,
-                            showAttachments = showAttachments,
-                            useSolidBg = useSolidBg,
-                            classicTopInset = classicTopInset,
-                            pageListStates = pageListStates,
-                            pagerState = pagerState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .nestedScroll(topBarState.nestedScrollConnection),
-                        )
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset { IntOffset(0, topBarState.offsetPx.roundToInt()) },
-                            color = colors.toolbarBackground,
-                            shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
-                                if (!uiState.isSingleReplyMode) {
-                                    ClassicTabBar(
-                                        tabs = pageTabTitles,
-                                        selectedIndex = selectedIndex,
-                                        onSelectTab = { index ->
-                                            val pageNum = pageNumbers.getOrElse(index) { index + 1 }
-                                            if (index == selectedIndex) {
-                                                topBarState.animateExpand()
-                                                scrollToTopTrigger++
-                                            } else {
-                                                callbacks.onPageSelected(pageNum)
-                                            }
-                                        },
-                                        onSelectedTabLongPressRepeat = {
-                                            callbacks.onRefreshPage(uiState.currentPage)
-                                        },
-                                        shadowElevation = 0.dp,
-                                        pagerPositionProvider = {
-                                            pagerState.currentPage + pagerState.currentPageOffsetFraction
-                                        },
-                                        compactPagination = true,
-                                    )
+                        content = {
+                            ArticleReaderPagerContent(
+                                uiState = uiState,
+                                tokens = tokens,
+                                currentUserId = currentUserId,
+                                scrollToTopTrigger = scrollToTopTrigger,
+                                callbacks = callbacks,
+                                miuixPage = null,
+                                showAttachments = showAttachments,
+                                useSolidBg = useSolidBg,
+                                pageListStates = pageListStates,
+                                pagerState = pagerState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(topBarState.nestedScrollConnection),
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = colors.toolbarBackground,
+                                shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
+                                    if (!uiState.isSingleReplyMode) {
+                                        ClassicTabBar(
+                                            tabs = pageTabTitles,
+                                            selectedIndex = selectedIndex,
+                                            onSelectTab = { index ->
+                                                val pageNum = pageNumbers.getOrElse(index) { index + 1 }
+                                                if (index == selectedIndex) {
+                                                    topBarState.animateExpand()
+                                                    scrollToTopTrigger++
+                                                } else {
+                                                    callbacks.onPageSelected(pageNum)
+                                                }
+                                            },
+                                            onSelectedTabLongPressRepeat = {
+                                                callbacks.onRefreshPage(uiState.currentPage)
+                                            },
+                                            shadowElevation = 0.dp,
+                                            pagerPositionProvider = {
+                                                pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                            },
+                                            compactPagination = true,
+                                        )
+                                    }
                                 }
                             }
+                        },
+                    ) { measurables, constraints ->
+                        val headerPlaceable = measurables[1].measure(constraints.copy(minHeight = 0))
+                        val collapsiblePx = if (allowCollapse) topBarHeightPx.roundToInt() else 0
+                        val pinnedHeaderHeightPx = (headerPlaceable.height - collapsiblePx).coerceAtLeast(0)
+                        val contentHeight = (constraints.maxHeight - pinnedHeaderHeightPx).coerceAtLeast(0)
+                        val contentPlaceable = measurables[0].measure(
+                            constraints.copy(minHeight = contentHeight, maxHeight = contentHeight),
+                        )
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            val offsetY = topBarState.offsetPx.roundToInt()
+                            contentPlaceable.placeRelative(0, headerPlaceable.height + offsetY)
+                            headerPlaceable.placeRelative(0, offsetY)
                         }
                     }
                 }
@@ -446,7 +453,6 @@ private fun ArticleReaderPagerContent(
     miuixPage: MiuixPageContent?,
     showAttachments: Boolean,
     useSolidBg: Boolean,
-    classicTopInset: Dp,
     pageListStates: MutableMap<Int, LazyListState>?,
     pagerState: PagerState,
     modifier: Modifier = Modifier,
@@ -499,7 +505,6 @@ private fun ArticleReaderPagerContent(
             miuixPage = miuixPage,
             showAttachments = showAttachments,
             useSolidBg = useSolidBg,
-            classicTopInset = classicTopInset,
             pageListStates = pageListStates,
         )
     }
@@ -527,7 +532,6 @@ private fun ArticleReaderPageBody(
     miuixPage: MiuixPageContent?,
     showAttachments: Boolean,
     useSolidBg: Boolean,
-    classicTopInset: Dp,
     pageListStates: MutableMap<Int, LazyListState>?,
 ) {
     val cacheWindow = remember { LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp) }
@@ -574,10 +578,7 @@ private fun ArticleReaderPageBody(
                     tipText = tip,
                 )
             } else {
-                ClassicLoadingView(
-                    modifier = Modifier.padding(top = classicTopInset),
-                    tipText = tip,
-                )
+                ClassicLoadingView(tipText = tip)
             }
         }
 
@@ -617,14 +618,13 @@ private fun ArticleReaderPageBody(
                     }
                 }
             } else {
-                val listPadding = PaddingValues(top = classicTopInset)
+                val listPadding = PaddingValues(0.dp)
                 if (isCacheMode) {
                     errorList(Modifier.fillMaxSize(), listPadding)
                 } else {
                     ClassicPullRefreshBox(
                         isRefreshing = false,
                         onRefresh = { callbacks.onRefreshPage(pageNumber) },
-                        indicatorTopPadding = classicTopInset,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         errorList(Modifier.fillMaxSize(), listPadding)
@@ -699,14 +699,13 @@ private fun ArticleReaderPageBody(
                     }
                 }
             } else {
-                val listPadding = PaddingValues(top = classicTopInset, bottom = bottomClearance)
+                val listPadding = PaddingValues(bottom = bottomClearance)
                 if (isCacheMode) {
                     listContent(Modifier.fillMaxSize(), listPadding)
                 } else {
                     ClassicPullRefreshBox(
                         isRefreshing = pageState.isRefreshing,
                         onRefresh = { callbacks.onRefreshPage(pageNumber) },
-                        indicatorTopPadding = classicTopInset,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         listContent(Modifier.fillMaxSize(), listPadding)
@@ -794,6 +793,20 @@ private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> U
             MiuixIcon(NgaSymbolIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
         }
     }
+}
+
+private fun LazyListState?.canCollapseTopBar(topBarHeightPx: Float): Boolean {
+    if (this == null) return false
+    if (canScrollForward || canScrollBackward) return true
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return false
+    return last.offset + last.size + info.afterContentPadding > info.viewportSize.height - topBarHeightPx
+}
+
+private fun LazyListState?.distanceToTopPx(): Float = when {
+    this == null -> 0f
+    firstVisibleItemIndex > 0 -> Float.POSITIVE_INFINITY
+    else -> firstVisibleItemScrollOffset.toFloat()
 }
 
 private fun createFabVisibilityScrollConnection(
