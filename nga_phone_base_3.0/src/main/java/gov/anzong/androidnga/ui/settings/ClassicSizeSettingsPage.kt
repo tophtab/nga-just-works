@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,14 +65,14 @@ import gov.anzong.androidnga.ui.miuix.MiuixSizeItem
 import gov.anzong.androidnga.ui.miuix.MiuixSizeOption
 import gov.anzong.androidnga.ui.miuix.PreviewEmoticon
 import gov.anzong.androidnga.ui.miuix.SizeSample
-import gov.anzong.androidnga.ui.miuix.SizeSettingsSplitLayout
+import gov.anzong.androidnga.ui.miuix.SizeSettingsLayout
 import gov.anzong.androidnga.ui.miuix.formatSizeValue
 import kotlin.math.roundToInt
 import com.justwen.androidnga.module.message.R as MessageR
 
 /**
- * Classic size settings page: pinned Classic-styled topic/post preview above flat
- * `ClassicIndicatorSeekBar` controls separated by 1dp dividers.
+ * Classic uses one scrollable page for the live preview and size controls.
+ * Expressive keeps its own cards and pins the preview when the viewport has room.
  */
 fun classicSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View =
     ComposeView(activity).apply {
@@ -88,9 +90,9 @@ private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
     val expressive = isExpressiveComposition
     val draft = remember(items) { MiuixSizeDraft(items) }
 
-    SizeSettingsSplitLayout(
+    SizeSettingsLayout(
         draft = draft,
-        scrollControlsFromPreview = !expressive,
+        singleScroll = !expressive,
         modifier = Modifier
             .fillMaxSize()
             .background(colors.windowBackground),
@@ -130,11 +132,28 @@ private fun ClassicSizeSettingsScreen(items: List<MiuixSizeItem>) {
                                         vertical = 12.dp,
                                     ),
                             ) {
-                                Text(
-                                    text = item.title,
-                                    style = ClassicTextStyles.itemTitle,
-                                    color = colors.textPrimary,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        style = ClassicTextStyles.itemTitle,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { draft.reset(item.option) },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.btn_ic_refresh),
+                                            contentDescription = stringResource(R.string.miuix_size_reset, item.title),
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.height(6.dp))
                                 ClassicIndicatorSeekBar(
                                     value = currentVal,
@@ -178,7 +197,8 @@ private fun ClassicSizePreview(
     val topicTitleFontSize = with(density) { sample.titleSp.dp.toSp() }
     val topicMetaFontSize = with(density) { 12.dp.toSp() }
     val floorMetaFontSize = with(density) { 14.dp.toSp() }
-    fun Modifier.anchor(option: MiuixSizeOption) = bringIntoViewRequester(anchors.getValue(option))
+    fun Modifier.anchor(option: MiuixSizeOption) =
+        anchors[option]?.let { bringIntoViewRequester(it) } ?: this
 
     Column(
         modifier = Modifier

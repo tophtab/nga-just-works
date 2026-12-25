@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +52,7 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost as activityIsMiuixHost
 import gov.anzong.androidnga.R
@@ -226,13 +226,7 @@ private fun InputSheet(
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().testTag("miuix_input_surface")) {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
-                Text(
-                    title,
-                    modifier = Modifier.semantics { heading() },
-                    style = MiuixTheme.textStyles.title4,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
+                MiuixDialogTitle(title, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()).testTag("miuix_input_body")) { body() }

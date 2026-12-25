@@ -8,7 +8,7 @@ internal const val MIUIX_HOME_NAV_KEY = "key_miuix_home_nav"
 internal const val MIUIX_BOTTOM_BAR_STYLE_KEY = "key_miuix_bottom_bar_style"
 internal const val LEGACY_HOME_ORDER_KEY = "key_home_board_order"
 internal val MIUIX_HOME_NAV_IDS = listOf("bookmark", "all", "profile")
-internal val MIUIX_BOTTOM_BAR_STYLES = listOf("classic", "floating", "os4")
+internal val MIUIX_BOTTOM_BAR_STYLES = listOf("classic", "floating", "os4", "liquid")
 
 internal data class MiuixHomeNavigationConfig(val style: String = "classic")
 
@@ -23,7 +23,7 @@ internal object MiuixHomeNavigationPolicy {
     fun style(value: String?): String = value?.takeIf { it in MIUIX_BOTTOM_BAR_STYLES } ?: "classic"
 
     fun platformStyle(value: String, sdk: Int): String =
-        if (value == "os4" && sdk < 33) "floating" else style(value)
+        if ((value == "os4" || value == "liquid") && sdk < 33) "floating" else style(value)
 
     fun resolveStyle(current: String?, previous: String?): String =
         if (current != null) style(current) else load(previous, null).style

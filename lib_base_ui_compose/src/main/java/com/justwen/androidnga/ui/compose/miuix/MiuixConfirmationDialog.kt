@@ -34,9 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -104,9 +102,7 @@ fun MiuixConfirmationDialog(
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("miuix_confirmation_scroll").verticalScroll(rememberScrollState())) {
                     if (!displayed.title.isNullOrBlank()) {
-                        Text(displayed.title, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                            .semantics { heading() }, style = MiuixTheme.textStyles.title4,
-                            fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        MiuixDialogTitle(displayed.title, modifier = Modifier.padding(bottom = 12.dp))
                     }
                     Text(displayed.message, style = MiuixTheme.textStyles.body1,
                         color = if (emphasizeMessage) MiuixTheme.colorScheme.onSurface
@@ -255,7 +251,13 @@ private class MiuixConfirmationWindow(
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
-        container = FrameLayout(context)
+        // The window recomposer starts its lookup at this content root, above ComposeView.
+        container = FrameLayout(context).apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner as? ViewModelStoreOwner ?: activity)
+            setViewTreeSavedStateRegistryOwner(owner as? SavedStateRegistryOwner ?: activity)
+            setViewTreeNavigationEventDispatcherOwner(activity)
+        }
         setContentView(container)
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -309,11 +311,6 @@ private class MiuixConfirmationWindow(
         if (host != null || !state.show || !::container.isInitialized) return
         host = ComposeView(context).apply {
             isSaveEnabled = false
-            setViewTreeLifecycleOwner(owner)
-            // A native Dialog window does not inherit the Activity decor's other tree owners.
-            setViewTreeViewModelStoreOwner(owner as? ViewModelStoreOwner ?: activity)
-            setViewTreeSavedStateRegistryOwner(owner as? SavedStateRegistryOwner ?: activity)
-            setViewTreeNavigationEventDispatcherOwner(activity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 NgaMiuixTheme {

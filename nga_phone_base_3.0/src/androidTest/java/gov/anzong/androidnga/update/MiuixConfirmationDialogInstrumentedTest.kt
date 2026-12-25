@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import androidx.activity.ComponentDialog
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewRootForTest
@@ -14,6 +15,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -44,6 +47,16 @@ class MiuixConfirmationDialogInstrumentedTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
     @Before fun installCommonDialogFactory() { MiuixConfirmationDialogs.install() }
+
+    @Test fun confirmationTitleUsesCenteredTextLayout() = withDialog { _ ->
+        onMain {
+            val title = nodes().single { text(it) == "本地确认" }
+            val layouts = mutableListOf<TextLayoutResult>()
+            val getLayout = requireNotNull(title.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)
+            assertTrue(getLayout.invoke(layouts))
+            assertEquals(TextAlign.Center, layouts.single().layoutInput.style.textAlign)
+        }
+    }
 
     @Test fun longBodyScrollsWhilePositiveIsReachableAndSingleUse() = withDialog(longBody = true) { f ->
         assertSettledGeometry()
@@ -134,22 +147,54 @@ class MiuixConfirmationDialogInstrumentedTest {
         }
     }
 
-    @Test fun classicHostStillUsesItsOriginalAppCompatAlertDialog() {
+    @Test fun directSettingsConfirmationCancelsAndReopensBeforeActingOnce() {
+        ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
+            val requests = AtomicInteger()
+            val owner = androidx.fragment.app.Fragment(android.R.layout.simple_list_item_1)
+            scenario.onActivity { it.supportFragmentManager.beginTransaction().add(android.R.id.content, owner).commitNow() }
+            fun open() {
+                scenario.onActivity {
+                    assertTrue(MiuixConfirmationDialogs.show(
+                        owner, owner.viewLifecycleOwner, "清除缓存？", "本地测试", "清除", "取消",
+                        { _, _ -> requests.incrementAndGet() }, null,
+                    ))
+                }
+                await { hasSurface() }
+            }
+            open()
+            assertEquals(0, requests.get())
+            click("取消")
+            await { !hasSurface() }
+            assertEquals(0, requests.get())
+            open()
+            onMain { val action = clickAction("清除"); action.invoke(); action.invoke() }
+            await { !hasSurface() }
+            assertEquals(1, requests.get())
+        }
+    }
+
+    @Test fun classicHostUsesItsComposeDialogAndDispatchesOnlyCancel() {
         onMain { appearance.setRendered(false) }
         ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
             val negative = AtomicInteger()
+            val positive = AtomicInteger()
+            lateinit var cancelText: String
             scenario.onActivity { activity ->
+                cancelText = activity.getString(android.R.string.cancel)
                 val dialog = AlertDialogFragment.create("经典确认", "本地经典确认正文")
+                dialog.setPositiveClickListener { _, _ -> positive.incrementAndGet() }
                 dialog.setNegativeClickListener { _, which ->
                     assertEquals(DialogInterface.BUTTON_NEGATIVE, which)
                     negative.incrementAndGet()
                 }
                 dialog.showNow(activity.supportFragmentManager, "classic-confirmation")
-                assertTrue(dialog.requireDialog() is AlertDialog)
-                (dialog.requireDialog() as AlertDialog).getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+                assertTrue(dialog.requireDialog() is ComponentDialog)
             }
-            await { negative.get() == 1 }
-            assertFalse(hasSurface())
+            await { nodes().any { text(it) == cancelText } }
+            onMain { assertFalse(hasSurface()) }
+            click(cancelText)
+            await { negative.get() == 1 && nodes().none { text(it) == "经典确认" } }
+            assertEquals(0, positive.get())
         }
     }
 
@@ -242,9 +287,9 @@ class MiuixConfirmationDialogInstrumentedTest {
     private fun tagged(node: SemanticsNode, tag: String) = node.config.getOrNull(SemanticsProperties.TestTag) == tag
     private fun hasSurface() = nodes().any { tagged(it, SURFACE) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
-    private fun clickAction(label: String): () -> Boolean = requireNotNull(nodes().first {
-        text(it) == label && it.config.getOrNull(SemanticsActions.OnClick) != null
-    }.config.getOrNull(SemanticsActions.OnClick)?.action)
+    private fun clickAction(label: String): () -> Boolean =
+        generateSequence(nodes().first { text(it) == label }) { it.parent }
+            .mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()
     private fun click(label: String) = onMain { assertTrue(clickAction(label).invoke()) }
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
     private fun await(predicate: () -> Boolean) {

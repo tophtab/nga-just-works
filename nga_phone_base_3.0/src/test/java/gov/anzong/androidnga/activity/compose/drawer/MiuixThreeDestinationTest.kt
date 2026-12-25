@@ -50,7 +50,7 @@ class MiuixThreeDestinationTest {
     }
 
     @Test fun selectionUsesTheSameStableIdsForEveryStyleAndAfterSourceReload() {
-        for (style in listOf("classic", "floating", "os4")) {
+        for (style in listOf("classic", "floating", "os4", "liquid")) {
             val config = MiuixHomeNavigationConfig(style)
             for (id in destinations) assertEquals(id, MiuixHomeNavigationPolicy.selected(config, id))
             for (removedId in listOf(null, "wow", "games", "")) {

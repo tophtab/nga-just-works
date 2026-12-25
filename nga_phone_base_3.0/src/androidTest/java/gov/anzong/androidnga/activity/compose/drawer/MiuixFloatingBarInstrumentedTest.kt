@@ -132,6 +132,9 @@ class MiuixFloatingBarInstrumentedTest {
                 scenario.onActivity { style.value = "os4" }
                 awaitFrames(scenario)
                 assertEquals("OS4 and its old-API floating fallback remain overlays", root!!.height.toFloat(), body.bottom, 1f)
+                scenario.onActivity { style.value = "liquid" }
+                awaitFrames(scenario)
+                assertEquals("Liquid Glass uses the same overlay viewport", root!!.height.toFloat(), body.bottom, 1f)
                 scenario.onActivity { style.value = "floating" }
                 awaitFrames(scenario)
                 assertOverlayPixels(root!!, bar, body, 0xFF179D70.toInt(), "returned floating night=$night")

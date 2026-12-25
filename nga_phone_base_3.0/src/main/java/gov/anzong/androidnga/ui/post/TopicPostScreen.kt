@@ -105,21 +105,15 @@ import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
-import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Send
-import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
 fun TopicPostScreen(
@@ -139,6 +133,7 @@ fun TopicPostScreen(
     onSelectAccount: (Int) -> Unit,
     onPickImage: () -> Unit,
     onInsertAttachment: (PostAttachmentItem) -> Unit,
+    accountAction: @Composable () -> Unit = {},
 ) {
     val screenTitle = remember(state.action) { resolvePostScreenTitle(state.action) }
     val currentAccount = state.accounts.getOrNull(state.selectedAccountIndex) ?: state.accounts.firstOrNull()
@@ -157,7 +152,6 @@ fun TopicPostScreen(
             MiuixTopicPostScreen(
                 screenTitle = screenTitle,
                 state = state,
-                currentAccount = currentAccount,
                 localPreviews = localPreviews,
                 onBack = onBack,
                 onSubmit = onSubmit,
@@ -170,8 +164,7 @@ fun TopicPostScreen(
                 onToggleAnonymous = onToggleAnonymous,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
-                onOpenAccountPicker = onOpenAccountPicker,
-                onSelectAccount = onSelectAccount,
+                accountAction = accountAction,
                 onPickImage = onPickImage,
                 onInsertAttachment = onInsertAttachment,
             )
@@ -427,7 +420,6 @@ private fun hideEditorIme(target: InlineMediaEditText?) {
 private fun MiuixTopicPostScreen(
     screenTitle: String,
     state: TopicPostUiState,
-    currentAccount: PostAccountItem?,
     localPreviews: Map<String, String>,
     onBack: () -> Unit,
     onSubmit: () -> Unit,
@@ -440,8 +432,7 @@ private fun MiuixTopicPostScreen(
     onToggleAnonymous: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
-    onOpenAccountPicker: () -> Unit,
-    onSelectAccount: (Int) -> Unit,
+    accountAction: @Composable () -> Unit,
     onPickImage: () -> Unit,
     onInsertAttachment: (PostAttachmentItem) -> Unit,
 ) {
@@ -451,8 +442,6 @@ private fun MiuixTopicPostScreen(
     val titleFocusRequester = remember { FocusRequester() }
     var editTextRef by remember { mutableStateOf<InlineMediaEditText?>(null) }
     var titleFocused by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
-    var showAccountPicker by rememberSaveable { mutableStateOf(false) }
     val bodyHint = stringResource(R.string.miuix_post_editor_body_hint)
     val titleHint = stringResource(R.string.miuix_post_editor_title_hint)
 
@@ -487,40 +476,7 @@ private fun MiuixTopicPostScreen(
                     }
                 }
             }
-            if (state.accounts.size > 1) {
-                Box {
-                    MiuixIconButton(onClick = { showOverflowMenu = true }, minWidth = 44.dp, minHeight = 44.dp) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_miuix_more),
-                            contentDescription = "更多选项",
-                            tint = scheme.onBackground,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    WindowListPopup(
-                        show = showOverflowMenu,
-                        popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
-                        alignment = PopupPositionProvider.Align.TopEnd,
-                        onDismissRequest = { showOverflowMenu = false },
-                    ) {
-                        val dismiss = LocalDismissState.current
-                        val accountLabel = stringResource(R.string.miuix_switch_account)
-                        ListPopupColumn {
-                            DropdownImpl(
-                                text = accountLabel,
-                                optionSize = 1,
-                                isSelected = false,
-                                index = 0,
-                                onSelectedIndexChange = {
-                                    dismiss?.invoke()
-                                    onOpenAccountPicker()
-                                    showAccountPicker = true
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            accountAction()
         },
     ) { page ->
         BoxWithConstraints(
@@ -754,14 +710,6 @@ private fun MiuixTopicPostScreen(
         }
     }
 
-    PostAccountPickerDialog(
-        show = showAccountPicker,
-        accounts = state.accounts,
-        selectedIndex = state.selectedAccountIndex,
-        isMiuixStyle = true,
-        onSelect = { showAccountPicker = false; onSelectAccount(it) },
-        onDismiss = { showAccountPicker = false },
-    )
 }
 
 @Composable

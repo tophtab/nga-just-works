@@ -52,7 +52,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +67,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -398,14 +398,10 @@ fun PostAccountPickerDialog(
             onDismissRequest = onDismiss,
         ) {
             Column(Modifier.fillMaxWidth()) {
-                MiuixText(
+                MiuixDialogTitle(
                     text = stringResource(R.string.miuix_switch_account),
-                    style = MiuixTheme.textStyles.title4,
                     fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .padding(bottom = 12.dp)
-                        .semantics { heading() },
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
                 if (accounts.isEmpty()) {
                     MiuixText("暂无可用账号", color = colors.secondaryText, fontSize = 14.sp)

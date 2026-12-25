@@ -46,7 +46,7 @@ const stats = (total = 0, classic = 0, miuix = 0, expressive = 0) => {
   const buckets = keys => [...keys.map(key => ({ key, count: 0 })), { key: null, count: total }];
   const fixed = {
     versions: [{ key: null, count: total }],
-    bottom_bar: buckets(['classic', 'floating', 'os4', 'not_applicable']),
+    bottom_bar: buckets(['classic', 'floating', 'os4', 'liquid', 'not_applicable']),
     tablet_mode: buckets(['phone', 'tablet']), tablet_split: buckets(['enabled', 'disabled', 'not_applicable']),
     home_layout: buckets(['fill', 'compact', 'not_applicable']),
     predictive_back: buckets(['enabled', 'disabled']), auto_clear_cache: buckets(['0', '50', '100', '200']),
@@ -56,7 +56,9 @@ const stats = (total = 0, classic = 0, miuix = 0, expressive = 0) => {
   const dates = Array.from({ length: 30 }, (_, index) => new Date(Date.parse(asOf) + 8 * 3600000 - (29 - index) * 86400000).toISOString().slice(0, 10));
   return { window_days: 30, as_of: asOf, total, classic, expressive, miuix, ...fixed,
     daily_new_install_window_days: 30, daily_new_installs: dates.map(date => ({ date, count: 0 })),
-    time_zone: 'Asia/Shanghai', history_days: 30, daily: dates.map(date => ({ date, observed: false })) };
+    time_zone: 'Asia/Shanghai', history_days: 30, daily: dates.map(date => ({ date, observed: false })),
+    daily_new_profiles: dates.map(date => ({ date, observed: true, total: 0, classic: 0, expressive: 0, miuix: 0,
+      appearance_unknown: 0, ...Object.fromEntries(Object.entries(fixed).map(([name, entries]) => [name, entries.map(({key}) => ({key, count: 0}))])) })) };
 };
 const cells = (page, name) => page.element(name + '-rows').children.map(row => row.children.map(cell => cell.textContent));
 
@@ -104,13 +106,49 @@ test('dashboard also fails closed when required bindings are absent', async t =>
   assert.equal((await worker.fetch(new Request(BASE + '/admin'), env, accessContext())).status, 503);
 });
 
-test('dashboard exposes 12 independent chart cards with independent window and display controls', async t => {
+test('every metric has independent cohort, date window and display controls', async t => {
   const { html } = await dashboard(t);
-  const names = ['total','new_installs','appearance','versions','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates'];
+  const names = ['total','appearance','versions','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates'];
+  assert.equal([...html.matchAll(/<canvas\s/g)].length, names.length);
   for (const name of names) {
-    for (const suffix of ['chart','days-7','days-30','chart-bar','chart-line']) assert.ok(html.includes('id="' + name + '-' + suffix + '"'), name + '-' + suffix);
+    for (const suffix of ['chart','days-7','days-30','chart-bar','chart-line','cohort-new','cohort-stock']) assert.ok(html.includes('id="' + name + '-' + suffix + '"'), name + '-' + suffix);
     assert.match(html, new RegExp('id="' + name + '-chart"[^>]*aria-label="[^"]+按天统计"'));
   }
+});
+
+function setNewDay(data, index, count) {
+  data.daily_new_installs[index].count = count;
+  const row = data.daily_new_profiles[index];
+  row.total = row.appearance_unknown = count;
+  for (const value of Object.values(row)) {
+    if (Array.isArray(value)) value.find(bucket => bucket.key === null).count = count;
+  }
+}
+
+test('appearance table keeps counts and shares aligned and shows unknown first reports only for new installs', async t => {
+  const { html } = await dashboard(t);
+  const table = html.match(/<table aria-label="外观">([\s\S]*?)<\/table>/)?.[1];
+  assert.ok(table, 'appearance summary uses the shared responsive table');
+  assert.match(table, /<th scope="col">安装数<\/th><th scope="col">占比<\/th>/);
+  const labels = [...table.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map(match => match[1]);
+  assert.deepEqual(labels, ['经典', 'Expressive', 'Miuix', '未知']);
+  const data = stats(2, 0, 0, 2);
+  setNewDay(data, 28, 1);
+  setNewDay(data, 10, 1);
+  const page = runPage(html, async () => Response.json(data));
+  await page.settle();
+  const unknown = page.element('appearance-unknown');
+  assert.equal(unknown.hidden, true);
+  assert.equal(page.element('expressive-percent').textContent, '100.0%');
+  page.element('appearance-cohort-new').listeners.click();
+  assert.equal(unknown.hidden, false);
+  assert.equal(page.element('appearance_unknown-count').textContent, '1');
+  assert.equal(page.element('appearance_unknown-percent').textContent, '100.0%');
+  page.element('appearance-days-30').listeners.click();
+  assert.equal(page.element('appearance_unknown-count').textContent, '2');
+  page.element('appearance-cohort-stock').listeners.click();
+  assert.equal(unknown.hidden, true);
+  assert.equal(page.element('expressive-count').textContent, '2');
 });
 
 test('chart controls remain independent and retain each real daily selection after refresh', async t => {
@@ -118,39 +156,84 @@ test('chart controls remain independent and retain each real daily selection aft
   let data = stats(2, 1, 0, 1);
   data.daily = data.daily.map(day => ({ ...day, observed: true, total: 2, classic: 1, expressive: 1, miuix: 0,
     ...Object.fromEntries(['versions','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates'].map(name => [name, data[name]])) }));
-  data.daily_new_installs[28].count = 1;
-  data.daily_new_installs[29].count = 1;
+  setNewDay(data, 28, 1);
+  setNewDay(data, 29, 1);
   const page = runPage(html, async () => Response.json(data));
   await page.settle();
 
   const click = async id => page.element(id).listeners.click();
-  await click('new_installs-days-30');
-  await click('new_installs-chart-line');
+  await click('total-cohort-new');
+  await click('total-days-30');
+  await click('total-chart-line');
   await click('appearance-days-30');
   await click('appearance-chart-line');
-  assert.equal(page.element('new_installs-days-30').attributes['aria-pressed'], 'true');
-  assert.equal(page.element('new_installs-chart-line').attributes['aria-pressed'], 'true');
+  assert.equal(page.element('total-days-30').attributes['aria-pressed'], 'true');
+  assert.equal(page.element('total-chart-line').attributes['aria-pressed'], 'true');
   assert.equal(page.element('appearance-days-30').attributes['aria-pressed'], 'true');
   assert.equal(page.element('appearance-chart-line').attributes['aria-pressed'], 'true');
-  assert.equal(page.element('total-days-7').attributes['aria-pressed'], 'true');
-  assert.equal(page.element('total-chart-bar').attributes['aria-pressed'], 'true');
+  assert.equal(page.element('versions-days-7').attributes['aria-pressed'], 'true');
+  assert.equal(page.element('versions-chart-bar').attributes['aria-pressed'], 'true');
   assert.equal(page.element('new_installs-count').textContent, '1');
-  assert.match(page.element('new_installs-readout').textContent, /2027-01-15.*1/);
+  assert.match(page.element('total-readout').textContent, /2027-01-15.*1/);
 
-  page.element('new_installs-chart').listeners.keydown({ key: 'ArrowLeft', preventDefault() {} });
-  const selected = page.element('new_installs-readout').textContent;
+  page.element('total-chart').listeners.keydown({ key: 'ArrowLeft', preventDefault() {} });
+  const selected = page.element('total-readout').textContent;
   assert.match(selected, /2027-01-14.*1/);
   data = structuredClone(data);
-  data.daily_new_installs[28].count = 2;
-  data.daily_new_installs[29].count = 0;
+  setNewDay(data, 28, 2);
+  setNewDay(data, 29, 0);
   await click('refresh');
   await page.settle();
-  assert.equal(page.element('new_installs-readout').textContent, '2027-01-14 · 新增安装（首次上报） 2');
+  assert.equal(page.element('total-readout').textContent, '2027-01-14 · 新增安装（首次上报） 2');
   assert.equal(page.element('new_installs-count').textContent, '0');
-  assert.equal(page.element('new_installs-days-30').attributes['aria-pressed'], 'true');
-  assert.equal(page.element('new_installs-chart-line').attributes['aria-pressed'], 'true');
+  assert.equal(page.element('total-days-30').attributes['aria-pressed'], 'true');
+  assert.equal(page.element('total-chart-line').attributes['aria-pressed'], 'true');
   assert.equal(page.element('appearance-days-30').attributes['aria-pressed'], 'true');
   assert.equal(page.element('appearance-chart-line').attributes['aria-pressed'], 'true');
+});
+
+test('installation totals share a chart, and device metrics reuse one visible group panel', async t => {
+  const { html, env } = await dashboard(t);
+  await worker.fetch(post('/v1/appearance', report()), env, {});
+  const page = runPage(html, url => worker.fetch(new Request(BASE + url), env, accessContext()));
+  await page.settle();
+  assert.ok(!html.includes('id="new_installs-chart"'));
+  assert.match(page.element('total-readout').textContent, /活跃安装 1/);
+  await page.element('total-cohort-new').listeners.click();
+  assert.match(page.element('total-readout').textContent, /新增安装（首次上报） 1/);
+  assert.equal(page.element('total').textContent, '1');
+  await page.element('tablet_mode-cohort-new').listeners.click();
+  const change = value => page.element('device-metric').listeners.change({currentTarget: {value}});
+  change('home_layout');
+  assert.equal(page.element('tablet_mode-panel').hidden, true);
+  assert.equal(page.element('home_layout-panel').hidden, false);
+  assert.equal(page.element('home_layout-cohort-stock').attributes['aria-pressed'], 'true');
+  change('tablet_mode');
+  assert.equal(page.element('tablet_mode-panel').hidden, false);
+  assert.equal(page.element('tablet_mode-cohort-new').attributes['aria-pressed'], 'true');
+});
+
+test('a metric switches its table and daily chart to first-report values while other metrics keep their view', async t => {
+  const { html, env } = await dashboard(t);
+  const first = { version: '7.1.0', bottom_bar: 'liquid', tablet_mode: 'phone',
+    tablet_split: 'not_applicable', home_layout: 'not_applicable' };
+  const current = { ...first, version: '7.2.0', bottom_bar: 'os4' };
+  for (const [sequence, details] of [[1, first], [2, current]]) {
+    assert.equal((await worker.fetch(post('/v1/appearance', { ...report(sequence, 'miuix'), details }), env, {})).status, 204);
+  }
+  const page = runPage(html, url => worker.fetch(new Request(BASE + url), env, accessContext()));
+  await page.settle();
+  assert.match(page.element('versions-readout').textContent, /7\.2\.0 1/);
+  await page.element('versions-cohort-new').listeners.click();
+  assert.equal(page.element('versions-cohort-new').attributes['aria-pressed'], 'true');
+  assert.match(page.element('versions-readout').textContent, /7\.1\.0 1/);
+  assert.doesNotMatch(page.element('versions-readout').textContent, /7\.2\.0/);
+  assert.deepEqual(cells(page, 'versions')[0], ['7.1.0', '1', '100.0%']);
+  assert.equal(page.element('appearance-cohort-stock').attributes['aria-pressed'], 'true');
+  await page.element('refresh').listeners.click();
+  assert.equal(page.element('versions-cohort-new').attributes['aria-pressed'], 'true');
+  assert.match(page.element('versions-readout').textContent, /7\.1\.0 1/);
+  assert.equal(page.fetchCalls.length, 2);
 });
 
 test('page controller fetches only same-origin stats with no cache and renders empty percentages as zero', async t => {

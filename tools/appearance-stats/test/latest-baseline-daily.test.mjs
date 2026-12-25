@@ -29,7 +29,7 @@ test('current Android nine-field profile supports all three appearances and pres
     assert.equal(data[name].find(row => row.key === key).count, 3);
   }
   const html = await (await worker.fetch(new Request(BASE + '/admin'), env, accessContext())).text();
-  for (const name of ['total','appearance','versions','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates','new_installs']) {
+  for (const name of ['total','appearance','versions','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates']) {
     for (const suffix of ['chart','days-7','days-30','chart-bar','chart-line']) assert.ok(html.includes('id="' + name + '-' + suffix + '"'), name + '-' + suffix);
   }
   assert.ok(html.includes('每日新增安装'));
@@ -100,7 +100,7 @@ test('daily aggregates reject truncated, duplicate, unsafe and out-of-window gro
   for (const transform of transformations) {
     env.DB = {...db,batch:async statements=>{
       const results=await actualBatch(statements);
-      results[1]={...results[1],results:transform(results[1].results)};
+      results[3]={...results[3],results:transform(results[3].results)};
       return results;
     }};
     const result=await requestStats(env,'?days=30');
@@ -122,4 +122,77 @@ test('new install calendar window and future times do not silently shift with de
   sqlite.prepare('UPDATE installations SET first_seen=? WHERE ui_style=?').run(now+1,'classic');
   data=await (await requestStats(env)).json();
   assert.ok(data.daily_new_installs.every(row=>row.count===0));
+});
+
+test('statistics expose truthful new and stock cohort distributions', async t => {
+  const { env, sqlite } = fixture(t);
+  const now = midnight('2027-02-10') + 60_000;
+  t.mock.method(Date, 'now', () => now);
+  const first = { ...profile, version: '7.0.0', predictive_back: 'enabled', auto_clear_cache: '50' };
+  const current = { ...profile, version: '7.0.1', predictive_back: 'disabled', auto_clear_cache: '200' };
+  assert.equal((await report(env, ID, 1, 'classic', first)).status, 204);
+  assert.equal((await report(env, ID, 2, 'expressive', current)).status, 204);
+  assert.equal((await report(env, OTHER_ID, 1, 'miuix', { ...current, version: '7.0.2', auto_clear_cache: '100', bottom_bar: 'os4' })).status, 204);
+  sqlite.prepare('UPDATE installations SET first_seen = 0 WHERE ui_style = ?').run('miuix');
+  const data = await (await requestStats(env)).json();
+  assert.equal(data.cohorts.new.total, 1);
+  assert.equal(data.cohorts.stock.total, 2);
+  assert.equal(data.cohorts.new.classic, 1);
+  assert.equal(data.cohorts.new.expressive, 0);
+  assert.equal(data.cohorts.stock.expressive, 1);
+  assert.equal(data.cohorts.stock.miuix, 1);
+  assert.equal(data.cohorts.new.versions.find(row => row.key === '7.0.0').count, 1);
+  assert.equal(data.cohorts.new.predictive_back.find(row => row.key === 'enabled').count, 1);
+  assert.equal(data.cohorts.stock.versions.find(row => row.key === '7.0.1').count, 1);
+  assert.equal(data.cohorts.stock.auto_clear_cache.find(row => row.key === '200').count, 1);
+});
+
+test('an active installation keeps stock but drops its first profile beyond the retained calendar window', async t => {
+  const { env, sqlite } = fixture(t);
+  let now = midnight('2027-03-01');
+  t.mock.method(Date, 'now', () => now);
+  assert.equal((await report(env, ID, 1, 'classic')).status, 204);
+  now = midnight('2027-03-30');
+  assert.equal((await report(env, ID, 2, 'expressive')).status, 204);
+  assert.equal((await (await requestStats(env, '?days=30')).json()).daily_new_profiles[0].classic, 1);
+  now = midnight('2027-03-31');
+  assert.equal((await report(env, ID, 3, 'expressive')).status, 204);
+  const data = await (await requestStats(env, '?days=30')).json();
+  assert.equal(data.cohorts.new.total, 0);
+  assert.equal(data.cohorts.stock.expressive, 1);
+  assert.equal(sqlite.prepare('SELECT first_profile FROM installations').get().first_profile, null);
+});
+
+test('new dimensions keep the first event and account for unknown legacy profiles on their actual Beijing day', async t => {
+  const { env, sqlite } = fixture(t);
+  const today = midnight('2027-03-03');
+  let now = today - 1;
+  t.mock.method(Date, 'now', () => now);
+  sqlite.prepare(`INSERT INTO installations (id_hash,appearance,sequence,last_seen,opted_out,first_seen)
+    VALUES (?, 'classic', 1, ?, 0, ?)`).run('f'.repeat(64), now, now);
+  assert.equal((await report(env, ID, 1, 'miuix', { ...profile, bottom_bar: 'liquid', version: '7.1.0' })).status, 204);
+  now = today;
+  assert.equal((await report(env, ID, 2, 'classic', { ...profile, version: '7.2.0' })).status, 204);
+  assert.equal((await worker.fetch(post('/v1/appearance', { installation_id: OTHER_ID, sequence: 1, appearance: 'expressive' }), env, {})).status, 204);
+  assert.equal((await report(env, OTHER_ID, 2, 'classic')).status, 204);
+
+  const response = await requestStats(env, '?days=7');
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.daily_new_installs.slice(-2), [{date:'2027-03-02',count:2}, {date:'2027-03-03',count:1}]);
+  assert.ok(Array.isArray(data.daily_new_profiles), 'Admin API must return the daily first-report distributions');
+  assert.deepEqual(data.daily_new_profiles.map(row => [row.date, row.total]), data.daily_new_installs.map(row => [row.date, row.count]));
+  const [yesterday, newest] = data.daily_new_profiles.slice(-2);
+  assert.deepEqual([yesterday.miuix, yesterday.appearance_unknown, newest.expressive], [1, 1, 1]);
+  assert.equal(yesterday.bottom_bar.find(bucket => bucket.key === 'liquid').count, 1);
+  assert.equal(newest.versions.find(bucket => bucket.key === null).count, 1);
+  assert.equal(data.cohorts.new.versions.find(bucket => bucket.key === null).count, 2);
+  assert.equal(data.cohorts.new.versions.some(bucket => bucket.key === '7.2.0'), false);
+  assert.deepEqual([data.cohorts.stock.classic, data.cohorts.stock.miuix], [3, 0]);
+
+  assert.equal((await worker.fetch(post('/v1/opt-out', { installation_id: ID, sequence: 3 }), env, {})).status, 204);
+  assert.equal((await report(env, ID, 4, 'miuix', { ...profile, bottom_bar: 'os4' })).status, 204);
+  const after = await (await requestStats(env, '?days=7')).json();
+  assert.deepEqual(after.daily_new_installs.slice(-2).map(row => row.count), [1, 1]);
+  assert.equal(after.cohorts.new.miuix, 0);
 });

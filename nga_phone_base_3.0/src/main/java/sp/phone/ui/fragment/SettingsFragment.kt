@@ -38,6 +38,8 @@ import java.util.function.Consumer
 class SettingsFragment : BasePreferenceFragment(),
     ImageDomainDialogFragment.OnImageDomainSavedListener {
 
+    override val enlargeMiuixMainTitle: Boolean = true
+
     private fun prefSwitch(
         key: String,
         title: String,
@@ -146,8 +148,8 @@ class SettingsFragment : BasePreferenceFragment(),
                             prefChoice(
                                 PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE,
                                 "底栏样式",
-                                listOf("常规底栏", "悬浮底栏", "OS4 底栏"),
-                                listOf("classic", "floating", "os4"),
+                                resources.getStringArray(R.array.miuix_bottom_bar_style_entries).toList(),
+                                resources.getStringArray(R.array.miuix_bottom_bar_style_values).toList(),
                                 MiuixHomeNavigationRepository.initialStyle(),
                             ),
                         )

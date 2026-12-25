@@ -18,6 +18,8 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
 
     protected abstract fun buildSections(): List<SettingsSection>
 
+    protected open val enlargeMiuixMainTitle: Boolean = false
+
     fun currentSections(): List<SettingsSection> = buildSections()
 
     fun findSettingItem(key: String): gov.anzong.androidnga.ui.settings.SettingsItem? =
@@ -29,7 +31,7 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
         savedInstanceState: Bundle?,
     ): View {
         if (isMiuixHost(activity)) {
-            val host = MiuixPreferenceHost(this, ::buildSections)
+            val host = MiuixPreferenceHost(this, ::buildSections, enlargeMiuixMainTitle)
             miuixHost = host
             return host.createView()
         }

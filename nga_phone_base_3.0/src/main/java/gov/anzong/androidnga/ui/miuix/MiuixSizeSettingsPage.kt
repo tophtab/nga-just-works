@@ -5,10 +5,9 @@ import android.graphics.BitmapFactory
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,11 +59,16 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -76,6 +80,7 @@ class MiuixSizeItem(
     val min: Int,
     val max: Int,
     val initial: Int,
+    val default: Int,
     val onCommit: (Int) -> Unit,
 )
 
@@ -119,11 +124,17 @@ internal class MiuixSizeDraft(items: List<MiuixSizeItem>) {
         byOption.getValue(option).onCommit(value(option).roundToInt())
     }
 
+    fun reset(option: MiuixSizeOption) {
+        val item = byOption.getValue(option)
+        change(option, item.default.toFloat())
+        finish(option)
+    }
+
     fun sample(density: Float): SizeSample = SizeSample(
         titleSp = value(MiuixSizeOption.TOPIC).roundToInt(),
         avatarDp = value(MiuixSizeOption.AVATAR).roundToInt() / density,
         emoticonDp = value(MiuixSizeOption.EMOTICON).roundToInt(),
-        bodySp = 24f * value(MiuixSizeOption.BODY).roundToInt() / 100f,
+        bodySp = bodyFontSizeFromZoom(value(MiuixSizeOption.BODY).roundToInt()),
     )
 }
 
@@ -142,7 +153,6 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
                         (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish()
                     },
                 ) { page ->
-                    val padding = miuixListPadding(page.padding, extraBottom = 24.dp)
                     SizeSettingsContent(
                         items = items,
                         visuals = SizeSettingsVisuals(
@@ -154,11 +164,9 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
                             onSurfaceMuted = colors.onSurfaceVariantSummary,
                             primary = colors.primary,
                         ),
-                        controlsScrollModifier = page.scrollModifier,
-                        modifier = Modifier.fillMaxSize().padding(
-                            top = padding.calculateTopPadding(),
-                            bottom = padding.calculateBottomPadding(),
-                        ),
+                        scrollModifier = page.scrollModifier,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = miuixListPadding(page.padding, extraBottom = 24.dp),
                         section = { title, content ->
                             SmallTitle(text = title)
                             MiuixGroupCard { content() }
@@ -178,43 +186,51 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
         }
     }
 
+private val MinimumSplitViewportHeight = 480.dp
+
 @Composable
-internal fun SizeSettingsSplitLayout(
+internal fun SizeSettingsLayout(
     draft: MiuixSizeDraft,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     previewMaxHeight: Dp = 324.dp,
     previewHeightFraction: Float = 0.52f,
-    controlsScrollModifier: Modifier = Modifier,
-    scrollControlsFromPreview: Boolean = false,
+    scrollModifier: Modifier = Modifier,
+    singleScroll: Boolean = false,
     between: @Composable () -> Unit = {},
     preview: @Composable (sample: SizeSample, anchors: Map<MiuixSizeOption, BringIntoViewRequester>) -> Unit,
     controls: @Composable () -> Unit,
 ) {
-    val previewScroll = rememberScrollState()
     val controlsScroll = rememberScrollState()
-    val anchors = remember { MiuixSizeOption.entries.associateWith { BringIntoViewRequester() } }
-    val target = draft.lastChanged
-
-    LaunchedEffect(target, draft.revision, previewScroll.maxValue, previewScroll.viewportSize) {
-        if (target != null && previewScroll.viewportSize > 0) {
-            anchors.getValue(target).bringIntoView()
-        }
-    }
-
     BoxWithConstraints(modifier) {
-        val previewHeight = minOf(previewMaxHeight, maxHeight * previewHeightFraction)
-        Column(Modifier.fillMaxSize()) {
-            // Let the preview consume its own overflow first. At either edge, pass the
-            // remaining drag/fling to the controls without moving the pinned preview.
-            val handoff = if (scrollControlsFromPreview) {
-                Modifier.scrollable(controlsScroll, Orientation.Vertical, reverseDirection = false)
-            } else Modifier
-            Column(Modifier.fillMaxWidth().height(previewHeight).then(handoff).verticalScroll(previewScroll)) {
-                preview(draft.sample(LocalDensity.current.density), anchors)
-            }
-            between()
-            Column(Modifier.fillMaxWidth().weight(1f).then(controlsScrollModifier).verticalScroll(controlsScroll)) {
+        val contentModifier = Modifier.fillMaxSize().padding(contentPadding)
+        // Decide using the host height, not the space left by the collapsing Miuix bar:
+        // collapsing the bar must not switch scroll owners mid-gesture.
+        if (singleScroll || maxHeight < MinimumSplitViewportHeight) {
+            Column(contentModifier.then(scrollModifier).verticalScroll(controlsScroll)) {
+                preview(draft.sample(LocalDensity.current.density), emptyMap())
+                between()
                 controls()
+            }
+        } else {
+            val previewScroll = rememberScrollState()
+            val anchors = remember { MiuixSizeOption.entries.associateWith { BringIntoViewRequester() } }
+            val target = draft.lastChanged
+            LaunchedEffect(target, draft.revision, previewScroll.maxValue, previewScroll.viewportSize) {
+                if (target != null && previewScroll.viewportSize > 0) {
+                    anchors.getValue(target).bringIntoView()
+                }
+            }
+            val availableHeight = maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()
+            val previewHeight = minOf(previewMaxHeight, availableHeight.coerceAtLeast(0.dp) * previewHeightFraction)
+            Column(contentModifier) {
+                Column(Modifier.fillMaxWidth().height(previewHeight).verticalScroll(previewScroll)) {
+                    preview(draft.sample(LocalDensity.current.density), anchors)
+                }
+                between()
+                Column(Modifier.fillMaxWidth().weight(1f).then(scrollModifier).verticalScroll(controlsScroll)) {
+                    controls()
+                }
             }
         }
     }
@@ -224,8 +240,9 @@ internal fun SizeSettingsSplitLayout(
 internal fun SizeSettingsContent(
     items: List<MiuixSizeItem>,
     visuals: SizeSettingsVisuals,
-    controlsScrollModifier: Modifier = Modifier,
     modifier: Modifier,
+    contentPadding: PaddingValues,
+    scrollModifier: Modifier,
     section: @Composable (title: String, content: @Composable () -> Unit) -> Unit,
     slider: @Composable (
         value: Float,
@@ -236,12 +253,13 @@ internal fun SizeSettingsContent(
     ) -> Unit,
 ) {
     val draft = remember(items) { MiuixSizeDraft(items) }
-    SizeSettingsSplitLayout(
+    SizeSettingsLayout(
         draft = draft,
         modifier = modifier,
+        contentPadding = contentPadding,
         previewMaxHeight = visuals.previewMaxHeight,
         previewHeightFraction = visuals.previewHeightFraction,
-        controlsScrollModifier = controlsScrollModifier,
+        scrollModifier = scrollModifier,
         between = { if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(visuals.sectionGap)) },
         preview = { sample, anchors -> SizePreview(sample, anchors, visuals, section) },
         controls = {
@@ -262,7 +280,8 @@ private fun SizePreview(
     visuals: SizeSettingsVisuals,
     section: @Composable (title: String, content: @Composable () -> Unit) -> Unit,
 ) {
-    fun Modifier.anchor(option: MiuixSizeOption) = bringIntoViewRequester(anchors.getValue(option))
+    fun Modifier.anchor(option: MiuixSizeOption) =
+        anchors[option]?.let { bringIntoViewRequester(it) } ?: this
     section(stringResource(R.string.miuix_size_topics)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
@@ -372,6 +391,18 @@ private fun SizeRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(item.title, style = visuals.bodyStyle, color = visuals.onSurface, modifier = Modifier.weight(1f))
             Text(formatSizeValue(item.option, value), style = visuals.valueStyle, color = visuals.primary)
+            IconButton(
+                onClick = { draft.reset(item.option) },
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Refresh,
+                    contentDescription = stringResource(R.string.miuix_size_reset, item.title),
+                    tint = visuals.onSurfaceMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         slider(
             value,

@@ -148,6 +148,20 @@ class AppearanceStatisticsTest {
     }
 
     @Test
+    fun fileStore_roundTripsMiuixLiquidBottomBarProfile() {
+        val folder = temporary.newFolder()
+        val liquid = AppearanceStatisticsProfile(
+            "7.0.0", "liquid", "tablet", "enabled", "fill",
+        )
+        val state = AppearanceStatisticsState(
+            ID, 1, true, "miuix", NOW, NOW, null, liquid, liquid,
+        )
+        val store = AppearanceStatisticsFileStore { folder }
+        store.write(state)
+        assertEquals(state, store.read())
+    }
+
+    @Test
     fun fileStore_v1v2MigrationBackupRecoveryAndCorruptionRejection() {
         // v1 disabled withdrawal migrates to v3 on foreground with same identity and sequence + 1.
         val v1Dir = temporary.newFolder()
@@ -200,6 +214,9 @@ class AppearanceStatisticsTest {
         val tablet = AppearanceStatisticsProfile.fromConfiguration("3.0.0", "miuix", "floating", true, true, "fill")
         assertEquals(TABLET, tablet)
         assertTrue(tablet.isValidFor("miuix"))
+        val liquid = AppearanceStatisticsProfile.fromConfiguration("3.0.0", "miuix", "liquid", true, true, "fill")
+        assertEquals("liquid", liquid.bottomBar)
+        assertTrue(liquid.isValidFor("miuix"))
 
         // Invalid versions & enums rejected.
         listOf(
@@ -232,7 +249,7 @@ class AppearanceStatisticsTest {
         val client = AppearanceStatisticsHttpTransport.newClient()
         listOf("classic", "miuix", "expressive").forEachIndexed { index, appearance ->
             val profile = AppearanceStatisticsProfile(
-                "7.0.0", if (appearance == "miuix") "floating" else NA,
+                "7.0.0", if (appearance == "miuix") "liquid" else NA,
                 "tablet", "enabled", "compact", "enabled", "200", "disabled", "enabled",
             )
             val request = AppearanceStatisticsHttpTransport.request(

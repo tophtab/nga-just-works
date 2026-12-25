@@ -22,12 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -72,9 +71,7 @@ internal fun MiuixAiSummarySheet(
             // Leave an accessible area above long results, within the inset-adjusted viewport.
             val outsideSpace = minOf(48.dp, maxHeight * 0.18f)
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight - outsideSpace)) {
-                Text(title, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() },
-                    style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface)
+                MiuixDialogTitle(title, modifier = Modifier.padding(bottom = 16.dp))
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("ai_summary_scroll").verticalScroll(rememberScrollState())) {
                     val result = state.result

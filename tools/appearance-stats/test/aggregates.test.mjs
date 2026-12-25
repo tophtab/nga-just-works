@@ -7,7 +7,7 @@ const names = ['versions', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_la
 const bucket = (key, count = 0) => ({ key, count });
 const defaults = {
   versions: [bucket(null)],
-  bottom_bar: ['classic', 'floating', 'os4', 'not_applicable', null].map(key => bucket(key)),
+  bottom_bar: ['classic', 'floating', 'os4', 'liquid', 'not_applicable', null].map(key => bucket(key)),
   tablet_mode: ['phone', 'tablet', null].map(key => bucket(key)),
   tablet_split: ['enabled', 'disabled', 'not_applicable', null].map(key => bucket(key)),
   home_layout: ['fill', 'compact', 'not_applicable', null].map(key => bucket(key)),
@@ -34,10 +34,15 @@ function fakeDB(result) {
     async batch(statements) { return statements.map((_, index) => index === 0 ? result : { success: true, results: [] }); } };
 }
 
-test('empty database returns all five complete zero distributions with a NULL unknown bucket', async t => {
+test('empty database returns all nine complete zero distributions in both views', async t => {
   const { env } = fixture(t); const data = await stats(env);
-  for (const name of names) assert.deepEqual(data[name], defaults[name]);
-  assert.deepEqual(Object.keys(data).sort(), ['window_days', 'as_of', 'total', 'classic', 'expressive', 'miuix', ...names, 'daily_new_install_window_days', 'daily_new_installs'].sort());
+  for (const name of names) {
+    assert.deepEqual(data[name], defaults[name]);
+    assert.deepEqual(data.cohorts.stock[name], defaults[name]);
+    assert.deepEqual(data.cohorts.new[name], defaults[name]);
+  }
+  assert.deepEqual(Object.keys(data).sort(), ['window_days', 'as_of', 'total', 'classic', 'expressive', 'miuix', ...names, 'cohorts', 'daily_new_install_window_days', 'daily_new_installs'].sort());
+  assert.equal(data.cohorts.new.appearance_unknown, 0);
   assert.equal(data.daily_new_install_window_days, 30);
   assert.equal(data.daily_new_installs.length, 30);
   assert.ok(data.daily_new_installs.every(row => Number.isSafeInteger(row.count) && row.count === 0));
@@ -54,7 +59,7 @@ test('mixed v1/v2 groups count unknown and not-applicable separately and preserv
   const data = await stats(env);
   assert.equal(data.total, 5); assert.equal(data.classic, 2); assert.equal(data.expressive, 0); assert.equal(data.miuix, 3); totals(data);
   assert.deepEqual(data.versions, [bucket('8.0', 2), bucket('__proto__', 1), bucket('unknown', 1), bucket(null, 1)]);
-  assert.deepEqual(data.bottom_bar, ['classic', 'floating', 'os4', 'not_applicable', null].map(key => bucket(key, 1)));
+  assert.deepEqual(data.bottom_bar, ['classic', 'floating', 'os4', 'liquid', 'not_applicable', null].map(key => bucket(key, key === 'liquid' ? 0 : 1)));
   assert.deepEqual(data.tablet_mode, [bucket('phone', 2), bucket('tablet', 2), bucket(null, 1)]);
   assert.deepEqual(data.tablet_split, [bucket('enabled', 1), bucket('disabled', 1), bucket('not_applicable', 2), bucket(null, 1)]);
   assert.deepEqual(data.home_layout, [bucket('fill', 1), bucket('compact', 1), bucket('not_applicable', 2), bucket(null, 1)]);
@@ -94,14 +99,18 @@ test('one transactional D1 batch supplies all ten current groups and new-install
   await worker.fetch(post('/v1/appearance', v2()), env, {});
   const data = await stats(env); assert.ok(data.versions);
   const reads = calls.filter(call => call.method !== 'run');
-  assert.equal(reads.length, 2); assert.ok(reads.every(read => read.method === 'all'));
-  assert.equal(batchCalls.length, 1); assert.equal(batchCalls[0].sql.length, 2);
+  assert.equal(reads.length, 3); assert.ok(reads.every(read => read.method === 'all'));
+  assert.equal(batchCalls.length, 1); assert.equal(batchCalls[0].count, 3);
   const summary = reads.find(read => /GROUP BY/i.test(read.sql));
   for (const key of ['appearance', 'ui_style', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates']) assert.ok(summary.sql.includes(key));
   assert.match(summary.sql, /GROUP BY/i); assert.match(summary.sql, /COUNT\s*\(/i);
   assert.ok(reads.every(read => !/id_hash|SELECT \*|LIMIT/i.test(read.sql)));
   assert.equal(summary.values.length, 1);
-  assert.match(reads.find(read => /first_seen/i.test(read.sql)).sql, /GROUP BY/i);
+  const [, firstProfiles, newInstalls] = reads;
+  assert.match(firstProfiles.sql, /GROUP BY day, first_profile/i);
+  assert.match(newInstalls.sql, /first_seen/i);
+  assert.match(newInstalls.sql, /GROUP BY day/i);
+  assert.deepEqual(firstProfiles.values, newInstalls.values);
 });
 
 test('a write after the transactional D1 batch cannot mix old summary with newer style groups', async t => {

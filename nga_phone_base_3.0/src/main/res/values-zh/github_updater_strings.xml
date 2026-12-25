@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Match Chinese before the English fallback in Android's preferred locale list. -->
+    <string name="github_updater_title">发现新版本 %1$s</string>
+    <string name="github_updater_cancel">取消</string>
+    <string name="github_updater_update">更新</string>
+</resources>

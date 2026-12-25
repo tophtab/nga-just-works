@@ -34,7 +34,10 @@ import kotlin.math.abs
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 33)
 class MiuixOs4GutterInstrumentedTest {
-    @Test fun glassCapsuleRetainsSymmetricOuterBreathingRoomAndThreeTouchTargets() {
+    @Test fun glassCapsuleRetainsSymmetricOuterBreathingRoomAndThreeTouchTargets() = checkGlassBar("os4")
+    @Test fun liquidCapsuleKeepsThreeDestinationsAndSeparateSearch() = checkGlassBar("liquid")
+
+    private fun checkGlassBar(style: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val selected = mutableStateOf("bookmark")
         var searches = 0
@@ -44,7 +47,7 @@ class MiuixOs4GutterInstrumentedTest {
                 host = ComposeView(activity).apply {
                     setContent {
                         NgaMiuixTheme {
-                            val navigation = miuixOs4HomeSurface()
+                            val navigation = miuixHomeNavigationSurface(style)
                             Scaffold(
                                 modifier = Modifier.fillMaxSize(),
                                 bottomBar = {
@@ -67,7 +70,7 @@ class MiuixOs4GutterInstrumentedTest {
             while (!ready && SystemClock.uptimeMillis() < deadline) {
                 instrumentation.runOnMainSync {
                     ready = nodes(requireNotNull(host)).any {
-                        it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_os4_navigation" && it.size.width > 0
+                        it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_${style}_navigation" && it.size.width > 0
                     }
                 }
                 if (!ready) SystemClock.sleep(20)
@@ -76,7 +79,7 @@ class MiuixOs4GutterInstrumentedTest {
             scenario.onActivity { activity ->
                 val root = requireNotNull(host)
                 val all = nodes(root)
-                val glass = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_os4_navigation" }
+                val glass = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_${style}_navigation" }
                 val location = IntArray(2)
                 root.getLocationOnScreen(location)
                 val origin = rootOrigin(glass, root)
@@ -90,15 +93,19 @@ class MiuixOs4GutterInstrumentedTest {
                 val safe = root.rootWindowInsets?.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout())
                 val left = rectangle.left - location[0] - (safe?.left ?: 0)
                 val right = location[0] + root.width - (safe?.right ?: 0) - rectangle.right
-                val gutter = 24f * density
-                assertTrue("Left outer gutter is outside the capsule, not item padding: $rectangle", left >= gutter - 2)
-                assertTrue("Right outer gutter is outside the capsule, not item padding: $rectangle", right >= gutter - 2)
-                assertTrue("Insets-adjusted outer gutters remain symmetric", abs(left - right) <= 2)
-                val search = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_os4_search" }
+                // OS4 tags the inset group. Liquid tags the full host and insets its children.
+                if (style == "os4") {
+                    val gutter = 24f * density
+                    assertTrue("Left outer gutter is outside the capsule, not item padding: $rectangle", left >= gutter - 2)
+                    assertTrue("Right outer gutter is outside the capsule, not item padding: $rectangle", right >= gutter - 2)
+                    assertTrue("Insets-adjusted outer gutters remain symmetric", abs(left - right) <= 2)
+                }
+                val search = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_${style}_search" }
                 assertEquals(search.size.width, search.size.height)
                 assertTrue(search.size.width >= 48 * density - 1)
                 assertTrue(glass.boundsInRoot.contains(search.boundsInRoot.center))
-                for (label in listOf("收藏板块", "全部板块", "个人资料")) {
+                val targets = MIUIX_HOME_NAV_IDS.map { id ->
+                    val label = miuixHomeCategoryTitle(id)
                     val action = all.firstOrNull {
                         it.config.getOrNull(SemanticsActions.OnClick) != null &&
                             (it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
@@ -109,10 +116,23 @@ class MiuixOs4GutterInstrumentedTest {
                     assertFalse("Search stays separate from tabs", node.boundsInRoot.overlaps(search.boundsInRoot))
                     assertTrue("44dp-wide touch target remains: $label", node.size.width >= 44 * density - 2)
                     assertTrue("44dp-high touch target remains: $label", node.size.height >= 44 * density - 2)
+                    node
+                }
+                if (style == "liquid") {
+                    // Test the clickable children, not the full-width backdrop host.
+                    val first = targets.first().boundsInRoot
+                    val last = targets.last().boundsInRoot
+                    assertTrue(first.left >= (safe?.left ?: 0) + 24 * density - 2)
+                    assertTrue(last.right < search.boundsInRoot.left)
+                    assertTrue(search.boundsInRoot.right <= root.width - (safe?.right ?: 0) - 24 * density + 2)
+                    assertEquals(true, targets.first().config.getOrNull(SemanticsProperties.Selected))
                 }
                 assertTrue(requireNotNull(search.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
                 assertEquals(1, searches)
                 assertEquals("bookmark", selected.value)
+                assertTrue(requireNotNull(targets.last().config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+                assertEquals("profile", selected.value)
+                assertEquals(1, searches)
             }
         }
     }

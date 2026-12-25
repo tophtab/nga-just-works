@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -19,16 +21,24 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
+import gov.anzong.androidnga.ui.post.TopicPostScreen
+import gov.anzong.androidnga.ui.post.TopicPostUiState
+import gov.anzong.androidnga.ui.post.TopicPostViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import sp.phone.common.User
+import sp.phone.param.PostParam
 import top.yukonga.miuix.kmp.basic.Scaffold
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -186,6 +196,59 @@ class MiuixProfileAccountMenuInstrumentedTest {
         }
     }
 
+    @Test fun newPostAndReplyRevealTheSameSelectedAccountAndLoginInOneTap() {
+        for (action in listOf(TopicPostViewModel.ACTION_NEW, PostParam.ACTION_REPLY)) {
+            val selected = AtomicInteger(-1)
+            val logins = AtomicInteger()
+            val users = accounts()
+            val initial = MenuState(users = users.take(1), onSwitch = selected::set, onLogin = { logins.incrementAndGet() })
+            withMenu(initial, postAction = action) { state, _, _ ->
+                openMenu()
+                onMain {
+                    assertNull("No intermediate overflow menu in the editor", node("更多选项"))
+                    assertSelected(label(users.first()), true)
+                    click(LOGIN)
+                }
+                await { node(LOGIN) == null }
+                assertEquals(1, logins.get())
+                assertEquals(-1, selected.get())
+
+                onMain { state.value = state.value.copy(users = users) }
+                openMenu()
+                await { node(label(users[1])) != null }
+                onMain { click(label(users[1])) }
+                await { node(LOGIN) == null }
+                assertEquals(1, selected.get())
+                onMain { state.value = state.value.copy(activeIndex = selected.get()) }
+                openMenu()
+                await { node(label(users[1])) != null }
+                onMain {
+                    assertSelected(label(users.first()), false)
+                    assertSelected(label(users[1]), true)
+                }
+            }
+        }
+    }
+
+    @Test fun stoppedHostRejectsRetainedPopupActionsAndDoesNotReopenOnStart() {
+        val calls = AtomicInteger()
+        val users = accounts()
+        val initial = MenuState(users = users, onSwitch = { calls.incrementAndGet() }, onLogin = { calls.incrementAndGet() })
+        withMenu(initial, postAction = null) { _, _, scenario ->
+            openMenu()
+            var retained: (() -> Boolean)? = null
+            onMain { retained = clickAction(label(users[1])) }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            onMain { requireNotNull(retained).invoke() }
+            assertEquals(0, calls.get())
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            await { node(SWITCH) != null && node(LOGIN) == null }
+            openMenu()
+            onMain { click(label(users[1])) }
+            assertEquals(1, calls.get())
+        }
+    }
+
     private data class MenuState(
         val users: List<User> = emptyList(),
         val activeIndex: Int = 0,
@@ -194,22 +257,43 @@ class MiuixProfileAccountMenuInstrumentedTest {
         val onLogin: () -> Unit = {},
     )
 
-    private fun withMenu(initial: MenuState, verify: (MutableState<MenuState>, ReaderFixtureActivity) -> Unit) {
+    private fun withMenu(initial: MenuState, verify: (MutableState<MenuState>, ReaderFixtureActivity) -> Unit) =
+        withMenu(initial, postAction = null) { state, activity, _ -> verify(state, activity) }
+
+    private fun withMenu(
+        initial: MenuState,
+        postAction: String?,
+        verify: (MutableState<MenuState>, ReaderFixtureActivity, ActivityScenario<ReaderFixtureActivity>) -> Unit,
+    ) {
         val state = mutableStateOf(initial)
+        val accounts = MutableStateFlow(UserManager.AccountState(initial.users, initial.activeIndex))
         ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
             var activity: ReaderFixtureActivity? = null
             scenario.onActivity { owner ->
                 activity = owner
                 val host = ComposeView(owner).apply {
                     setContent {
-                        NgaMiuixTheme {
-                            Scaffold { padding ->
-                                Row(Modifier.fillMaxWidth().padding(padding), horizontalArrangement = Arrangement.End) {
-                                    val current = state.value
-                                    MiuixProfileAccountMenu(users = current.users, activeIndex = current.activeIndex,
-                                        enabled = current.enabled, onSwitch = current.onSwitch, onLogin = current.onLogin)
+                        val current = state.value
+                        SideEffect { accounts.value = UserManager.AccountState(current.users, current.activeIndex) }
+                        val menu: @Composable () -> Unit = {
+                            MiuixAccountMenu(accountStates = accounts, enabled = current.enabled,
+                                onSwitch = { _, index -> current.onSwitch(index) }, onLogin = current.onLogin)
+                        }
+                        if (postAction == null) {
+                            NgaMiuixTheme {
+                                Scaffold { padding ->
+                                    Row(Modifier.fillMaxWidth().padding(padding), horizontalArrangement = Arrangement.End) { menu() }
                                 }
                             }
+                        } else {
+                            TopicPostScreen(
+                                state = TopicPostUiState(action = postAction, isMiuixStyle = true,
+                                    title = "draft title", body = TextFieldValue("draft body")),
+                                onBack = {}, onSubmit = {}, onTitleChange = {}, onBodyChange = {},
+                                onTransformBody = {}, onInsertSnippet = {}, onSelectCategory = {}, onRetryCategories = {},
+                                onToggleAnonymous = {}, onTogglePanel = {}, onClosePanel = {}, onSelectAccount = {},
+                                onPickImage = {}, onInsertAttachment = {}, accountAction = menu,
+                            )
                         }
                     }
                 }
@@ -217,7 +301,7 @@ class MiuixProfileAccountMenuInstrumentedTest {
                 owner.setContentView(host)
             }
             await { nodes().any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f } }
-            verify(state, requireNotNull(activity))
+            verify(state, requireNotNull(activity), scenario)
         }
     }
 
@@ -228,7 +312,7 @@ class MiuixProfileAccountMenuInstrumentedTest {
     }
 
     private fun accounts() = listOf(User("1001", "测试甲"), User("1002", "测试乙"))
-    private fun label(user: User) = "切换到${accountLabel(user)}"
+    private fun label(user: User) = "切换到 ${accountLabel(user)}"
     private fun SemanticsNode.hasLabel(label: String) =
         config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
             config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)
@@ -236,12 +320,16 @@ class MiuixProfileAccountMenuInstrumentedTest {
     private fun ancestors(node: SemanticsNode): Sequence<SemanticsNode> = generateSequence(node) { it.parent }
 
     private fun click(label: String) {
+        assertTrue(clickAction(label).invoke())
+    }
+
+    private fun clickAction(label: String): () -> Boolean {
         val owner = ancestors(requireNotNull(node(label)) { "Missing menu control: $label" }).firstOrNull {
             it.config.getOrNull(SemanticsActions.OnClick) != null
         }
         assertNotNull("Real clickable semantics owner: $label", owner)
         assertFalse(requireNotNull(owner).config.contains(SemanticsProperties.Disabled))
-        assertTrue(requireNotNull(owner.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+        return requireNotNull(owner.config.getOrNull(SemanticsActions.OnClick)?.action)
     }
 
     private fun assertSelected(label: String, selected: Boolean) {

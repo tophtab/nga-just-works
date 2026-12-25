@@ -76,6 +76,7 @@ abstract class ComposePreferenceHost(
 internal class MiuixPreferenceHost(
     fragment: Fragment,
     buildSections: () -> List<SettingsSection>,
+    private val enlargeTitle: Boolean,
 ) : ComposePreferenceHost(fragment, buildSections) {
 
     private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
@@ -99,6 +100,7 @@ internal class MiuixPreferenceHost(
             val menu = rememberHostOptionsMenu(activity)
             MiuixPage(
                 title = chrome?.title.orEmpty(),
+                enlargeTitle = enlargeTitle,
                 onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
                 navIcon = MiuixNavIcon.Back,
                 actions = { MiuixHostMenuActions(activity, menu) },

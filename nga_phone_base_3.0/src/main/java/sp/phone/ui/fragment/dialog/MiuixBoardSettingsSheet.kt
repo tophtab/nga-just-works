@@ -20,14 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -80,10 +78,7 @@ internal fun MiuixBoardSettingsSheet(
     ) {
         BoxWithConstraints {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
-                Text(stringResource(title), modifier = Modifier.fillMaxWidth()
-                    .padding(bottom = 16.dp).semantics { heading() },
-                    style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface)
+                MiuixDialogTitle(stringResource(title), modifier = Modifier.padding(bottom = 16.dp))
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("board_settings_form_scroll").verticalScroll(rememberScrollState())) {
                     when (actionKey) {
