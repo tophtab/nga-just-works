@@ -20,6 +20,7 @@ __pycache__/
 
 # ---- Local scratch / generated artifacts ----
 artifacts/
+/docs/
 
 # ---- Machine-local config ----
 local.properties
