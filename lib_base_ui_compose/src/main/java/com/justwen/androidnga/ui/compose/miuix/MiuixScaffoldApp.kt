@@ -15,8 +15,6 @@ import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -58,7 +56,7 @@ fun MiuixScaffoldApp(
 fun MiuixAddButton(onClick: () -> Unit, contentDescription: String = "Add") {
     FloatingActionButton(onClick = onClick) {
         Icon(
-            imageVector = MiuixIcons.Add,
+            imageVector = NgaSymbolIcons.Add,
             contentDescription = contentDescription,
             tint = MiuixTheme.colorScheme.onPrimary,
         )

@@ -34,8 +34,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -63,7 +62,7 @@ class MiuixProfileCompactContentInstrumentedTest {
         for ((dark, fontScale) in listOf(false to 1f, true to 2f)) {
             val calls = List(titles.size) { AtomicInteger() }
             val entries = titles.mapIndexed { index, title ->
-                MiuixDrawerEntry(title = title, icon = MiuixIcons.Info, onClick = { calls[index].incrementAndGet() })
+                MiuixDrawerEntry(title = title, icon = NgaSymbolIcons.Info, onClick = { calls[index].incrementAndGet() })
             }
             val shown = mutableStateOf(entries)
             withFixture(dark, fontScale, content = { MiuixMyProfileActionGrid(entries = shown.value) }) { root, density ->

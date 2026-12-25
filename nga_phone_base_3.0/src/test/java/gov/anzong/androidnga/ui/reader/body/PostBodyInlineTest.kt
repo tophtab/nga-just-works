@@ -8,9 +8,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
+import gov.anzong.androidnga.core.ast.AttachmentItem
+import gov.anzong.androidnga.core.ast.CommentItem
 import gov.anzong.androidnga.core.ast.InlineStyle
 import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.core.ast.PostBlock
+import gov.anzong.androidnga.core.ast.PostDocument
 import gov.anzong.androidnga.core.ast.PostInline
 import gov.anzong.androidnga.core.ast.QuoteHeader
 import gov.anzong.androidnga.core.ast.TableCell
@@ -294,6 +297,20 @@ class PostBodyInlineTest {
                 shouldUseHyperOsWebViewBodyFont(input.first, input.second, input.third),
             )
         }
+    }
+
+    @Test fun nativeVideoGuardIncludesNestedPlayersCommentsSignaturesAndAttachments() {
+        val video = PostBlock.VideoLink("https://example.invalid/media.mp4")
+        val nested = PostBlock.Collapse(null, listOf(PostBlock.Quote(null, listOf(video))))
+        val table = PostBlock.Table(listOf(TableRow(listOf(TableCell(listOf(nested))))))
+        val plain = PostDocument(listOf(PostBlock.VideoLink("https://example.invalid/watch")))
+        assertFalse(plain.canHostNativeVideo())
+        assertTrue(PostDocument(listOf(table)).canHostNativeVideo())
+        assertTrue(plain.copy(comments = listOf(CommentItem("a", "1", null, "", listOf(nested)))).canHostNativeVideo())
+        assertTrue(plain.copy(signature = listOf(nested)).canHostNativeVideo())
+        val attachment = AttachmentItem("file.MOV", "a", "a", isImage = false)
+        assertTrue(plain.copy(attachments = listOf(attachment)).canHostNativeVideo())
+        assertFalse(plain.copy(attachments = listOf(attachment.copy(name = "file.mp3"))).canHostNativeVideo())
     }
 
     @Test

@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Baseline bridge: no API33 renderer types leak into ordinary page signatures. */
-class MiuixChromeSurface(
+open class MiuixChromeSurface(
     val contentModifier: Modifier,
     val topBarModifier: Modifier,
     val topBarColor: Color,
@@ -18,9 +18,10 @@ class MiuixChromeSurface(
 
 @Composable
 fun rememberMiuixChromeSurface(captureContent: Boolean = true): MiuixChromeSurface {
-    return if (Build.VERSION.SDK_INT >= 33) {
-        rememberMiuixChromeSurfaceApi33(captureContent = captureContent)
+    return if (Build.VERSION.SDK_INT >= 33 && captureContent) {
+        rememberMiuixChromeSurfaceApi33(rememberMiuixChromeBackdropApi33())
     } else {
+        // Native renderers (including WebView) must stay out of the recorded layer.
         val surface = MiuixTheme.colorScheme.surface
         remember(surface) {
             MiuixChromeSurface(Modifier.background(surface), Modifier.background(surface), surface)

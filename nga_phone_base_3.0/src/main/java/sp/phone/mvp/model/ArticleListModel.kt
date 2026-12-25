@@ -15,6 +15,8 @@ import sp.phone.mvp.model.thread.ArticleCacheReplay
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleCacheWrite
 import sp.phone.mvp.model.thread.ArticleErrors
+import sp.phone.mvp.model.thread.ArticleFailure
+import sp.phone.mvp.model.thread.ArticleFailureKind
 import sp.phone.mvp.model.thread.ArticleOperation
 import sp.phone.mvp.model.thread.ArticleQuery
 import sp.phone.mvp.model.thread.ArticleSource
@@ -49,7 +51,12 @@ open class ArticleListModel(
             val parsed = if (operation.source == ArticleSource.APP_API) {
                 appParser(raw, operation.key.query, operation.page)
             } else {
-                normalParser(raw, operation.key.query, operation.page)
+                try {
+                    normalParser(raw, operation.key.query, operation.page)
+                } catch (failure: ArticleFailure) {
+                    if (failure.kind != ArticleFailureKind.FORMAT) throw failure
+                    throw ArticleErrors.damagedPayload(raw, operation, failure)
+                }
             }
             parsed.pagingInfo = parsed.pagingInfo?.withRequest(operation.key.owner, operation.key.generation)
             parsed

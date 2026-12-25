@@ -11,6 +11,8 @@ import android.widget.Toast
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import com.justwen.androidnga.base.router.ServiceRegistry
+import com.justwen.androidnga.base.service.api.IThemeManagerService
 import gov.anzong.androidnga.common.R
 
 /**
@@ -22,45 +24,20 @@ object ToastUtils {
     private const val COLOR_WARNING = 0xFFFFA900.toInt()
     private const val COLOR_DEFAULT_BG = 0xFF353A3E.toInt()
 
-    /**
-     * Replaces the classic toasts while it returns true (the Miuix appearance). Set by the
-     * application, since this module sits below the UI modules that know the appearance.
-     */
-    fun interface Override {
-        /** @return true if the message was shown, false to fall back to the classic toast */
-        fun show(text: String?): Boolean
-    }
-
-    @Volatile
-    private var sOverride: Override? = null
-
-    fun setOverride(override: Override?) {
-        sOverride = override
-    }
-
-    /** Shows the message with the override on the main thread; false if there is none. */
-    private fun overridden(text: String?): Boolean {
-        val override = sOverride ?: return false
-        if (!ThreadUtils.isMainThread()) {
-            ThreadUtils.runOnMainThread {
-                if (!override.show(text)) {
-                    Toast.makeText(ContextUtils.getContext(), text ?: "", Toast.LENGTH_SHORT).show()
-                }
-            }
-            return true
-        }
-        return override.show(text)
-    }
-
     private fun showStyledToast(
         text: String?,
         @ColorInt backgroundColor: Int,
         @DrawableRes iconRes: Int = 0,
     ) {
-        if (overridden(text)) {
-            return
-        }
+        val onMainThread = ThreadUtils.isMainThread()
         val action = Runnable {
+            // Read the rendered appearance on the UI thread, not a pending saved preference.
+            val miuix = ServiceRegistry.getOrNull<IThemeManagerService>()?.isMiuixStyle() == true
+            // The previous override also used the system fallback for non-Miuix worker calls.
+            if (miuix || !onMainThread) {
+                if (!miuix || text != null) show(text)
+                return@Runnable
+            }
             val context = ContextUtils.getContext()
             val density = context.resources.displayMetrics.density
             fun dp(value: Int): Int = (value * density + 0.5f).toInt()
@@ -102,7 +79,7 @@ object ToastUtils {
                 show()
             }
         }
-        if (ThreadUtils.isMainThread()) {
+        if (onMainThread) {
             action.run()
         } else {
             ThreadUtils.runOnMainThread(action)
@@ -127,11 +104,15 @@ object ToastUtils {
     }
 
     fun show(text: String?) {
-        if (overridden(text)) {
-            return
-        }
+        show(text, Toast.LENGTH_SHORT)
+    }
+
+    fun show(text: String?, duration: Int) {
         ThreadUtils.runOnMainThread {
-            Toast.makeText(ContextUtils.getContext(), text ?: "", Toast.LENGTH_SHORT).show()
+            if (text == null && ServiceRegistry.getOrNull<IThemeManagerService>()?.isMiuixStyle() == true) {
+                return@runOnMainThread
+            }
+            Toast.makeText(ContextUtils.getContext(), text ?: "", duration).show()
         }
     }
 

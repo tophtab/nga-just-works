@@ -111,8 +111,7 @@ import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionBu
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Send
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -472,7 +471,7 @@ private fun MiuixTopicPostScreen(
                     }
                 } else {
                     MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
-                        MiuixIcon(MiuixIcons.Send, "发送", tint = scheme.onBackground)
+                        MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
                     }
                 }
             }
@@ -731,7 +730,7 @@ private fun MiuixPostSendFab(
             )
         } else {
             MiuixIcon(
-                imageVector = MiuixIcons.Send,
+                imageVector = NgaSymbolIcons.Send,
                 contentDescription = "发送",
                 tint = scheme.onPrimary,
             )

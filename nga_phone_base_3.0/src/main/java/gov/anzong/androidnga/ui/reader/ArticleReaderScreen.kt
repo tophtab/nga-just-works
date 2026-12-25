@@ -12,6 +12,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -114,23 +115,26 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
-import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.miuix.MiuixReaderPageTabs
 import gov.anzong.androidnga.ui.miuix.ReaderPaginationSelection
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
+import gov.anzong.androidnga.ui.reader.body.canHostNativeVideo
 import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.view.rememberLoadingTip
 import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults as MiuixFabDefaults
+import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFab
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Edit
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -175,6 +179,7 @@ fun ArticleReaderScreen(
     val pageNumbers = uiState.resolvedPageNumbers
     val pageCount = pageNumbers.size.coerceAtLeast(1)
     val selectedIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
+    val pagerState = rememberPagerState(selectedIndex) { pageCount }
     var scrollToTopTrigger by remember { mutableIntStateOf(0) }
     var fabVisible by remember { mutableStateOf(true) }
     var hideFabOnScroll by remember { mutableStateOf(PhoneConfiguration.getInstance().isHidePostReplyOnScroll()) }
@@ -199,7 +204,7 @@ fun ArticleReaderScreen(
     val fabScrollConnection = remember(hideFabOnScroll) {
         createFabVisibilityScrollConnection(hideFabOnScroll) { fabVisible = it }
     }
-    LaunchedEffect(uiState.currentPage) { fabVisible = true }
+    LaunchedEffect(uiState.currentPage, uiState.quoteReturnAnchors) { fabVisible = true }
 
     if (uiState.isMiuixStyle) {
         NgaMiuixTheme {
@@ -210,34 +215,52 @@ fun ArticleReaderScreen(
                 emoticonSizeDp = uiState.emoticonSizePx,
                 avatarSizePx = uiState.avatarSizePx,
             )
+            val showPageTabs = !uiState.isSingleReplyMode && pageCount > 1
+            // Pager neighbours share the recorded body during a swipe. Never capture a native
+            // player. ForumWebFragment runs in the separate, non-recording MiuixViewShell.
+            val blurPages = showPageTabs && remember(uiState.pages) {
+                uiState.pages.values.none { page ->
+                    page is ArticlePageState.Content && page.floors.any { it.document.canHostNativeVideo() }
+                }
+            }
             val pageLabels = remember(pageNumbers) { pageNumbers.map(Int::toString) }
-            var pagination by remember { mutableStateOf(ReaderPaginationSelection()) }
-            LaunchedEffect(pageLabels) { pagination = pagination.withPages(pageLabels) }
-            LaunchedEffect(selectedIndex) { pagination = pagination.syncSelected(selectedIndex) }
+            var pagination by remember(uiState.tid) {
+                mutableStateOf(ReaderPaginationSelection(pages = pageLabels, selected = selectedIndex))
+            }
+            LaunchedEffect(uiState.tid, pageLabels, selectedIndex) {
+                pagination = pagination.followReader(pageLabels, selectedIndex)
+            }
 
             MiuixPage(
                 title = uiState.title, modifier = modifier, largeTitle = false,
                 navIcon = MiuixNavIcon.Back, onNavigationClick = callbacks.onBack,
                 actions = { MiuixHostMenuActions(activity, menu) },
-                onTitleClick = callbacks.onTitleClick, captureContentForBlur = false,
+                onTitleClick = callbacks.onTitleClick, captureContentForBlur = blurPages,
                 topBarExtra = {
-                    if (!uiState.isSingleReplyMode && pageCount > 1) {
+                    if (showPageTabs) {
                         MiuixReaderPageTabs(
                             selection = pagination,
+                            pagerState = pagerState,
                             onTabSelected = { index ->
                                 if (index in 0 until pageCount) {
                                     if (index == selectedIndex) scrollToTopTrigger++
                                     else { pagination = pagination.selectFromUser(index); callbacks.onPageSelected(pageNumbers[index]) }
                                 }
                             },
-                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
                         )
                     }
                 },
                 floatingActionButton = {
                     if (!uiState.isCacheMode && !uiState.isSingleReplyMode) {
                         MiuixSlidingFabVisibility(fabVisible) {
-                            MiuixReaderReplyFab(callbacks.onReplyTopic) { callbacks.onRefreshPage(uiState.currentPage) }
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+                                if (uiState.canReturnFromQuote) {
+                                    MiuixFab(onClick = callbacks.onReturnFromQuote) {
+                                        MiuixIcon(NgaSymbolIcons.Back, stringResource(R.string.reader_return_from_quote), tint = MiuixTheme.colorScheme.onPrimary)
+                                    }
+                                }
+                                MiuixReaderReplyFab(callbacks.onReplyTopic) { callbacks.onRefreshPage(uiState.currentPage) }
+                            }
                         }
                     }
                 },
@@ -253,6 +276,7 @@ fun ArticleReaderScreen(
                     useSolidBg = useSolidBg,
                     classicTopInset = 0.dp,
                     pageListStates = null,
+                    pagerState = pagerState,
                     modifier = Modifier.fillMaxSize().nestedScroll(fabScrollConnection),
                 )
             }
@@ -297,8 +321,6 @@ fun ArticleReaderScreen(
             )
             LaunchedEffect(uiState.currentPage, allowCollapse) { topBarState.reset() }
             val pageTabTitles = remember(pageNumbers) { pageNumbers.map(Int::toString) }
-            val pageCount = pageNumbers.size.coerceAtLeast(1)
-            val pagerState = rememberPagerState(selectedIndex.coerceIn(0, pageCount - 1)) { pageCount }
 
             Scaffold(
                 modifier = modifier,
@@ -312,16 +334,28 @@ fun ArticleReaderScreen(
                             exit = fadeOut() + scaleOut(),
                             modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                         ) {
-                            ClassicFab(
-                                onClick = callbacks.onReplyTopic,
-                                onLongPressRepeat = { callbacks.onRefreshPage(uiState.currentPage) },
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.btn_ic_create),
-                                    contentDescription = "回复",
-                                    tint = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
-                                    modifier = Modifier.size(24.dp),
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+                                if (uiState.canReturnFromQuote) {
+                                    ClassicFab(onClick = callbacks.onReturnFromQuote) {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.ArrowBack,
+                                            stringResource(R.string.reader_return_from_quote),
+                                            tint = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+                                ClassicFab(
+                                    onClick = callbacks.onReplyTopic,
+                                    onLongPressRepeat = { callbacks.onRefreshPage(uiState.currentPage) },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.btn_ic_create),
+                                        contentDescription = "回复",
+                                        tint = if (expressive) MaterialTheme.colorScheme.onPrimary else Color.White,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -356,7 +390,7 @@ fun ArticleReaderScreen(
                             useSolidBg = useSolidBg,
                             classicTopInset = classicTopInset,
                             pageListStates = pageListStates,
-                            externalPagerState = pagerState,
+                            pagerState = pagerState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .nestedScroll(topBarState.nestedScrollConnection),
@@ -414,17 +448,15 @@ private fun ArticleReaderPagerContent(
     useSolidBg: Boolean,
     classicTopInset: Dp,
     pageListStates: MutableMap<Int, LazyListState>?,
-    externalPagerState: PagerState? = null,
+    pagerState: PagerState,
     modifier: Modifier = Modifier,
 ) {
     val pageNumbers = uiState.resolvedPageNumbers
     val pageCount = pageNumbers.size.coerceAtLeast(1)
-    val pagerState = externalPagerState
-        ?: rememberPagerState(pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)) { pageCount }
 
     LaunchedEffect(uiState.currentPage, pageNumbers) {
         val targetIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
-        if (pagerState.currentPage != targetIndex) {
+        if (pagerState.currentPage != targetIndex || (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f)) {
             if (abs(pagerState.currentPage - targetIndex) <= 2) pagerState.animateScrollToPage(targetIndex)
             else pagerState.scrollToPage(targetIndex)
         }
@@ -445,13 +477,14 @@ private fun ArticleReaderPagerContent(
     }
 
     val isSinglePidMode = uiState.requestParam.pid != 0
-    HorizontalPager(pagerState, modifier = modifier, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
+    HorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
         val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
         ArticleReaderPageBody(
             pageNumber = pageNum,
             isActivePage = pageNum == uiState.currentPage,
             pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
             pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
+            hasQuoteReturn = uiState.canReturnFromQuote,
             showImages = uiState.showImages,
             showAvatars = uiState.showAvatars,
             showSignatures = uiState.showSignatures,
@@ -479,6 +512,7 @@ private fun ArticleReaderPageBody(
     isActivePage: Boolean,
     pageState: ArticlePageState,
     pendingAnchor: ArticleScrollAnchor?,
+    hasQuoteReturn: Boolean,
     showImages: Boolean,
     showAvatars: Boolean,
     showSignatures: Boolean,
@@ -505,9 +539,9 @@ private fun ArticleReaderPageBody(
     val isActiveState by rememberUpdatedState(isActivePage)
     LaunchedEffect(scrollToTopTrigger) { if (scrollToTopTrigger > 0 && isActiveState) listState.animateScrollToItem(0) }
 
-    LaunchedEffect(pendingAnchor, pageState) {
+    LaunchedEffect(pendingAnchor, pageState, isActivePage) {
         val anchor = pendingAnchor ?: return@LaunchedEffect
-        if (anchor.page != pageNumber || pageState !is ArticlePageState.Content) return@LaunchedEffect
+        if (!isActivePage || anchor.page != pageNumber || pageState !is ArticlePageState.Content) return@LaunchedEffect
         val targetIndex = when {
             anchor.pid > 0 -> pageState.floors.indexOfFirst { it.pid == anchor.pid }
             anchor.floor != null -> pageState.floors.indexOfFirst {
@@ -516,11 +550,19 @@ private fun ArticleReaderPageBody(
             else -> -1
         }
         if (targetIndex >= 0) {
-            listState.animateScrollToItem(targetIndex)
+            try {
+                coroutineScope { listState.animateScrollToItem(targetIndex) }
+            } catch (cancelled: CancellationException) {
+                // A user drag cancels the scroll, not this effect. On disposal or a data
+                // change let the replacement effect handle the anchor instead.
+                ensureActive()
+                callbacks.onAnchorResolved?.invoke(anchor.token, false)
+                throw cancelled
+            }
         } else {
             ToastUtils.info("未找到目标回复或楼层，阅读位置未能保留")
         }
-        callbacks.onAnchorConsumed(anchor.token)
+        callbacks.onAnchorResolved?.invoke(anchor.token, targetIndex >= 0) ?: callbacks.onAnchorConsumed(anchor.token)
     }
 
     when (pageState) {
@@ -592,7 +634,7 @@ private fun ArticleReaderPageBody(
         }
 
         is ArticlePageState.Content -> {
-            val bottomClearance = if (isCacheMode || isSingleReplyMode) 16.dp else 80.dp
+            val bottomClearance = if (isCacheMode || isSingleReplyMode) 16.dp else if (hasQuoteReturn) 160.dp else 80.dp
             val listContent: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
                 LazyColumn(state = listState, modifier = listModifier, contentPadding = padding) {
                     if (pageState.floors.isEmpty()) {
@@ -749,7 +791,7 @@ private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> U
         shadowElevation = MiuixFabDefaults.ShadowElevation,
     ) {
         Box(Modifier.defaultMinSize(MiuixFabDefaults.MinWidth, MiuixFabDefaults.MinHeight), contentAlignment = Alignment.Center) {
-            MiuixIcon(MiuixIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
+            MiuixIcon(NgaSymbolIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
         }
     }
 }

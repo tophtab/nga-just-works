@@ -273,7 +273,7 @@ private fun MiuixTopicListPage(
         pendingDelete = null
         currentBoardSelection?.invoke(selected.ownerToken, selected.key)
     }
-    val indicatorFinished by rememberUpdatedState<(Int, Any?) -> Unit> { index, token ->
+    val indicatorReady by rememberUpdatedState<(Int, Any?) -> Unit> { index, token ->
         val indicator = token as? BoardSubTabsPagerState.Indicator ?: return@rememberUpdatedState
         if (indicator.selectedIndex == index) commitSelected(boardPolicy.indicatorSettled(indicator))
     }
@@ -343,8 +343,7 @@ private fun MiuixTopicListPage(
                         selectedKey = boardKeys.getOrNull(boardTicket?.target ?: pager.currentPage) ?: state.boardSelectedKey,
                         onSelect = { key -> tabScope?.let { boardPolicy.click(it, key) }?.let { moveBoard(it, animate = true) } },
                         animationToken = boardIndicator,
-                        onAnimationFinished = indicatorFinished,
-                        backgroundBlurred = true,
+                        onSelectionReady = indicatorReady,
                     )
                 }
             }

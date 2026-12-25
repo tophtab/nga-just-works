@@ -118,7 +118,8 @@ internal class BoardSubTabsPagerState {
         return completeIfSettled(ticket, index)
     }
 
-    /** Called by the actual top-bar animation owner after both animated bounds have finished. */
+    /** The scrollable row has settled its bounds, or the stock segmented control has accepted
+     * the target. Neither can navigate without the current pager ticket also settling. */
     fun indicatorSettled(indicator: Indicator): Selection? {
         val ticket = indicator.ticket
         if (!isCurrent(ticket) || indicator !== latestIndicator) return null

@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import android.content.SharedPreferences
+import androidx.annotation.Keep
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,10 +15,23 @@ internal object MiuixHomeNavigationRepository {
     )
     private val mutableConfig = MutableStateFlow(MiuixHomeNavigationConfig(readStyle()))
     val config = mutableConfig.asStateFlow()
+
+    // SharedPreferences holds listeners weakly. R8 must not discard this field after registration.
+    @field:Keep
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == MIUIX_BOTTOM_BAR_STYLE_KEY) mutableConfig.value = MiuixHomeNavigationConfig(readStyle())
+        if (key == MIUIX_BOTTOM_BAR_STYLE_KEY || key == null) refreshStyle()
     }
     init { preferences.registerOnSharedPreferenceChangeListener(listener) }
+
+    fun selectStyle(value: String) {
+        PreferenceUtils.putData(MIUIX_BOTTOM_BAR_STYLE_KEY, MiuixHomeNavigationPolicy.style(value))
+        // Publish to the mounted home even if preference notifications are delayed or absent.
+        refreshStyle()
+    }
+
+    private fun refreshStyle() {
+        mutableConfig.value = MiuixHomeNavigationConfig(readStyle())
+    }
 
     fun initialStyle(): String = readStyle()
 }

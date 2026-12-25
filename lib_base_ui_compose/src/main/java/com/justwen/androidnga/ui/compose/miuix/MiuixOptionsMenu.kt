@@ -57,8 +57,6 @@ import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.window.WindowListPopup
 import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
 import top.yukonga.miuix.kmp.window.WindowComponentFrame
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -312,7 +310,7 @@ fun MiuixOverflowMenu(
         holdDownState = holdDown,
     ) {
         Icon(
-            imageVector = MiuixIcons.More,
+            imageVector = NgaSymbolIcons.More,
             contentDescription = "更多选项",
             tint = MiuixTheme.colorScheme.onBackground,
         )

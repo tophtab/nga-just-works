@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,9 +14,11 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +65,8 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentOnAttachListener
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -121,7 +124,7 @@ class GithubUpdateViewModel(application: android.app.Application) : AndroidViewM
 private object GithubShownTagsProcess { val instance = GithubShownTags() }
 
 internal fun isAllowedGithubUpdateUrl(release: GithubRelease, candidate: String): Boolean =
-    candidate == release.apkUrl || candidate == release.releasePageUrl
+    candidate == release.releasePageUrl
 
 private class PreferenceSkippedTagStore(private val context: Context) : GithubSkippedTagStore {
     private val preferences get() = context.getSharedPreferences("github_updater", Context.MODE_PRIVATE)
@@ -277,6 +280,10 @@ class GithubUpdateSheetFragment : DialogFragment() {
     private var dismissedNotified = false
     private var miuixSheetState = GithubUpdateSheetState()
     private var release: GithubRelease? = null
+    private lateinit var install: GithubInstallViewModel
+    private val settingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (::install.isInitialized) install.returnedFromSettings(canInstall())
+    }
     private var dismissListener: (() -> Unit)? = null
     internal fun visibleTag(): String? = arguments?.getString(ARG_TAG)
     internal fun setOnDismissListener(listener: () -> Unit) { dismissListener = listener }
@@ -290,13 +297,75 @@ class GithubUpdateSheetFragment : DialogFragment() {
         if (presentation.usesMiuix) miuixSheetState = GithubUpdateSheetState(savedInstanceState?.getBoolean(STATE_PENDING_DISMISS, false) == true)
         val tag = requireArguments().getString(ARG_TAG) ?: return
         release = GithubReleaseParser.parse(requireArguments().getString(ARG_JSON).orEmpty())?.takeIf { it.version.tag == tag }
-        if (release == null) dismissAllowingStateLoss()
+        val current = release ?: return dismissAllowingStateLoss()
+        val factory = GithubInstallViewModel.factory(requireContext().applicationContext, current)
+        install = ViewModelProvider(this, factory)[GithubInstallViewModel::class.java]
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                install.ui.collect { state ->
+                    when (state.phase) {
+                        InstallPhase.READY -> if (canHandOff()) launchInstaller()
+                        InstallPhase.BROWSER_READY -> if (canHandOff()) launchBrowserDownload()
+                        else -> Unit
+                    }
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_MIUIX, presentation.usesMiuix)
         if (presentation.usesMiuix) outState.putBoolean(STATE_PENDING_DISMISS, miuixSheetState.pendingDismiss)
+    }
+
+    private fun canInstall() = try {
+        requireContext().packageManager.canRequestPackageInstalls()
+    } catch (_: SecurityException) {
+        false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Also recover when an OEM settings screen returns without delivering a result.
+        if (::install.isInitialized && install.ui.value.phase == InstallPhase.SETTINGS) {
+            install.returnedFromSettings(canInstall())
+        }
+    }
+
+    private fun canHandOff() = !dismissedNotified && !isRemoving && !isStateSaved &&
+        !miuixSheetState.pendingDismiss && activity?.isFinishing == false &&
+        (!presentation.showsDialog || dialog?.isShowing == true)
+
+    private fun launchBrowserDownload() {
+        val url = install.takeBrowserUrl() ?: return
+        Toast.makeText(requireContext(), R.string.github_updater_browser_download, Toast.LENGTH_LONG).show()
+        // Resolve generic HTTPS browsers, not the GitHub app's verified deep links. Keep the
+        // original asset as the data actually delivered to the browser, never a mirror/redirect.
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE).apply {
+            selector = Intent(Intent.ACTION_VIEW, "https://".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        if (launchExternal(intent)) {
+            markDismissed()
+            dismiss()
+        }
+    }
+
+    private fun launchInstaller() {
+        val allowed = canInstall()
+        val file = install.takeReady(allowed) ?: return
+        try {
+            val intent = updateIntent(requireContext(), file, allowed)
+            if (allowed) startActivity(intent) else settingsLauncher.launch(intent)
+        } catch (e: RuntimeException) {
+            if (e !is ActivityNotFoundException && e !is SecurityException && e !is IllegalArgumentException) throw e
+            install.launchFailed()
+        }
+    }
+
+    override fun onCancel(dialog: DialogInterface) {
+        if (::install.isInitialized) install.close()
+        super.onCancel(dialog)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -311,10 +380,11 @@ class GithubUpdateSheetFragment : DialogFragment() {
                     ClassicGithubUpdateDialogContent(
                         release = current,
                         publishedDate = publishedDate,
-                        onUpdate = { open(current.apkUrl) { dismiss() } },
+                        transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
+                        onUpdate = install::start,
                         onOpenReleasePage = { open(current.releasePageUrl) { dismiss() } },
                         onSkip = { if (skipRelease(current)) { markDismissed(); dismiss() } },
-                        onCancel = { markDismissed(); dismiss() },
+                        onCancel = { install.close(); markDismissed(); dismiss() },
                     )
                 }
             }
@@ -344,6 +414,9 @@ class GithubUpdateSheetFragment : DialogFragment() {
                         release = current,
                         state = miuixSheetState,
                         publishedDate = DateFormat.getMediumDateFormat(context).format(Date.from(current.publishedAt)),
+                        transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
+                        onUpdate = install::start,
+                        onCancelDownload = install::close,
                         onOpen = ::openExternal,
                         onSkip = { skipRelease(current) },
                         onDismissFinished = ::finishMiuixDismiss,
@@ -384,8 +457,12 @@ class GithubUpdateSheetFragment : DialogFragment() {
 
     private fun openExternal(url: String): Boolean {
         if (release?.let { isAllowedGithubUpdateUrl(it, url) } != true) return false
+        return launchExternal(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+    }
+
+    private fun launchExternal(intent: Intent): Boolean {
         return try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         } catch (e: Exception) {
             if (e !is ActivityNotFoundException && e !is SecurityException) throw e
@@ -429,6 +506,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
 private fun ClassicGithubUpdateDialogContent(
     release: GithubRelease,
     publishedDate: String,
+    transfer: InstallUi,
     onUpdate: () -> Unit,
     onOpenReleasePage: () -> Unit,
     onSkip: () -> Unit,
@@ -449,7 +527,7 @@ private fun ClassicGithubUpdateDialogContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
-            Box {
+            if (transfer.phase == InstallPhase.NOTES) Box {
                 IconButton(onClick = { moreExpanded = true }, modifier = Modifier.size(ClassicDimens.touchTargetSize)) {
                     Icon(
                         painterResource(R.drawable.ic_github_updater_more),
@@ -473,47 +551,10 @@ private fun ClassicGithubUpdateDialogContent(
                 }
             }
         }
-        Spacer(Modifier.height(ClassicDimens.spaceSM))
-        Text(
-            stringResource(R.string.github_updater_date, publishedDate),
-            style = ClassicTextStyles.meta,
-            color = colors.textSecondary,
-        )
-        Spacer(Modifier.height(ClassicDimens.spaceXL))
-        Text(
-            text = stringResource(R.string.github_updater_notes_heading),
-            style = ClassicTextStyles.bodyBold,
-            color = colors.textPrimary,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(ClassicDimens.spaceSM))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            lines.forEach { line ->
-                when (line.kind) {
-                    GithubReleaseNoteKind.HEADING -> Text(
-                        text = line.text,
-                        style = ClassicTextStyles.bodyBold.copy(fontSize = 15.5.sp),
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(top = 6.dp, bottom = ClassicDimens.spaceXS).semantics { heading() },
-                    )
-                    GithubReleaseNoteKind.BULLET -> Row(Modifier.fillMaxWidth().padding(vertical = ClassicDimens.spaceXXS)) {
-                        Text("•", style = ClassicTextStyles.subtitle, color = colors.textPrimary)
-                        Spacer(Modifier.width(ClassicDimens.spaceSM))
-                        Text(line.text, style = ClassicTextStyles.subtitle, color = colors.textPrimary)
-                    }
-                    GithubReleaseNoteKind.TEXT -> Text(
-                        line.text,
-                        style = ClassicTextStyles.subtitle,
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(vertical = ClassicDimens.spaceXXS),
-                    )
-                }
-            }
+        if (transfer.phase != InstallPhase.NOTES) {
+            GithubDownloadContent(transfer, miuix = false, modifier = Modifier.weight(1f, fill = false))
+        } else {
+            ClassicUpdateNotes(publishedDate, lines)
         }
         ClassicDivider(Modifier.padding(vertical = 14.dp))
         Row(
@@ -524,13 +565,64 @@ private fun ClassicGithubUpdateDialogContent(
                 onClick = onCancel,
                 modifier = Modifier.weight(1f).height(ClassicDimens.bottomSheetActionHeight),
             ) {
-                Text(stringResource(R.string.github_updater_cancel), style = ClassicTextStyles.body)
+                Text(stringResource(transfer.dismissLabel), style = ClassicTextStyles.body)
             }
             ClassicPrimaryButton(
                 onClick = onUpdate,
+                enabled = !transfer.phase.busy,
                 modifier = Modifier.weight(1f).height(ClassicDimens.bottomSheetActionHeight),
             ) {
-                Text(stringResource(R.string.github_updater_update), style = ClassicTextStyles.bodyMedium)
+                Text(stringResource(transfer.confirmLabel), style = ClassicTextStyles.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ClassicUpdateNotes(
+    publishedDate: String,
+    lines: List<GithubReleaseNoteLine>,
+) {
+    val colors = LocalClassicColors.current
+    Spacer(Modifier.height(ClassicDimens.spaceSM))
+    Text(
+        stringResource(R.string.github_updater_date, publishedDate),
+        style = ClassicTextStyles.meta,
+        color = colors.textSecondary,
+    )
+    Spacer(Modifier.height(ClassicDimens.spaceXL))
+    Text(
+        text = stringResource(R.string.github_updater_notes_heading),
+        style = ClassicTextStyles.bodyBold,
+        color = colors.textPrimary,
+        modifier = Modifier.semantics { heading() },
+    )
+    Spacer(Modifier.height(ClassicDimens.spaceSM))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .weight(1f, fill = false)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        lines.forEach { line ->
+            when (line.kind) {
+                GithubReleaseNoteKind.HEADING -> Text(
+                    text = line.text,
+                    style = ClassicTextStyles.bodyBold.copy(fontSize = 15.5.sp),
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(top = 6.dp, bottom = ClassicDimens.spaceXS).semantics { heading() },
+                )
+                GithubReleaseNoteKind.BULLET -> Row(Modifier.fillMaxWidth().padding(vertical = ClassicDimens.spaceXXS)) {
+                    Text("•", style = ClassicTextStyles.subtitle, color = colors.textPrimary)
+                    Spacer(Modifier.width(ClassicDimens.spaceSM))
+                    Text(line.text, style = ClassicTextStyles.subtitle, color = colors.textPrimary)
+                }
+                GithubReleaseNoteKind.TEXT -> Text(
+                    line.text,
+                    style = ClassicTextStyles.subtitle,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(vertical = ClassicDimens.spaceXXS),
+                )
             }
         }
     }

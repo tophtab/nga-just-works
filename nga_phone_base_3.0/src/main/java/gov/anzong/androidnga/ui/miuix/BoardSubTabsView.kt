@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicTabItem
-import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
 import sp.phone.ui.fragment.BoardSubTabs
@@ -35,9 +34,7 @@ internal fun BoardSubTabsBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     animationToken: Any? = null,
-    onAnimationFinished: ((Int, Any?) -> Unit)? = null,
-    /** The topic page already supplies a sampled background behind its entire topBarExtra. */
-    backgroundBlurred: Boolean = false,
+    onSelectionReady: ((Int, Any?) -> Unit)? = null,
 ) {
     if (tabs.size <= 1) return
     val selectedIndex = tabs.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
@@ -53,20 +50,15 @@ internal fun BoardSubTabsBar(
 
     if (isMiuixComposition) {
         val titles = remember(tabs) { tabs.map { it.title } }
-        val row: @Composable () -> Unit = {
-            SharedMiuixTabRow(
-                titles = titles,
-                keys = tabs.map { it.key },
-                selectedIndex = selectedIndex,
-                onSelect = { index -> tabs.getOrNull(index)?.key?.let(select) },
-                modifier = modifier.fillMaxWidth(),
-                animationToken = animationToken,
-                onAnimationFinished = onAnimationFinished,
-            )
-        }
-        // The Miuix page background lies behind its topBarExtra. Clear only the small track;
-        // the shared row paints the sampled background in a foreground-free sibling.
-        if (backgroundBlurred) BoardTabBlurSurface(content = row) else row()
+        SharedMiuixTabRow(
+            titles = titles,
+            keys = remember(tabs) { tabs.map { it.key } },
+            selectedIndex = selectedIndex,
+            onSelect = { index -> tabs.getOrNull(index)?.key?.let(select) },
+            modifier = modifier.fillMaxWidth(),
+            animationToken = animationToken,
+            onSelectionReady = onSelectionReady,
+        )
     } else {
         val colorScheme = MaterialTheme.colorScheme
         PrimaryScrollableTabRow(

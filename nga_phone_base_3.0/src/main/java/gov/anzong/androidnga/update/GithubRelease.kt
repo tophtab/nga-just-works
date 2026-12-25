@@ -15,8 +15,11 @@ class GithubRelease internal constructor(
     val releaseTag: String,
     val releasePageUrl: String,
     val apkUrl: String,
+    val apkSize: Long? = null,
+    val apkDigest: String? = null,
 ) {
     companion object {
+        const val MAX_APK_BYTES = 256L * 1024 * 1024
         const val MAIN_REPOSITORY = "https://github.com/tophtab/nga-just-works"
         const val LATEST_ENDPOINT = "https://api.github.com/repos/tophtab/nga-just-works/releases/latest"
     }
@@ -56,7 +59,16 @@ object GithubReleaseParser {
             // encoded paths, traversal, or an asset belonging to a different release.
             if (pageUrl != "${GithubRelease.MAIN_REPOSITORY}/releases/tag/$tag") return null
             if (downloadUrl != "${GithubRelease.MAIN_REPOSITORY}/releases/download/$tag/${apk["name"]}") return null
-            GithubRelease(version, publishedAt, notes, tag, pageUrl, downloadUrl)
+            val size = when (val raw = apk["size"]) {
+                null -> null
+                is Int -> raw.toLong()
+                is Long -> raw
+                else -> return null
+            }
+            if (size != null && size !in 1..GithubRelease.MAX_APK_BYTES) return null
+            val digest = apk["digest"]
+            if (digest != null && (digest !is String || !Regex("sha256:[0-9a-f]{64}").matches(digest))) return null
+            GithubRelease(version, publishedAt, notes, tag, pageUrl, downloadUrl, size, digest as String?)
         } catch (_: DateTimeParseException) {
             null
         } catch (_: RuntimeException) {

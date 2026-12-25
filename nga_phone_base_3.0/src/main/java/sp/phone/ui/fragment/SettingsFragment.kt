@@ -9,6 +9,7 @@ import android.webkit.WebSettings
 import androidx.activity.OnBackPressedCallback
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
+import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwent.androidnga.bu.UserManager
@@ -53,14 +54,6 @@ import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.AlertDialogFragment
 import sp.phone.ui.fragment.dialog.BoardSettingsActions
 import sp.phone.ui.fragment.dialog.ImageDomainDialogFragment
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Contacts
-import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Messages
-import top.yukonga.miuix.kmp.icon.extended.MindMap
-import top.yukonga.miuix.kmp.icon.extended.Theme
 import java.util.function.Consumer
 
 class SettingsFragment : BasePreferenceFragment(),
@@ -325,7 +318,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = CATEGORY_ACCOUNT,
                 title = "账号与提醒",
                 summary = accountSummary,
-                icon = MiuixIcons.Contacts,
+                icon = NgaMiuixIcons.Person,
                 groupIndex = 0,
                 keywords = listOf("账号", "登录", "签到", "通知", "提醒"),
                 sections = listOf(
@@ -354,7 +347,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = CATEGORY_APPEARANCE,
                 title = "外观与显示",
                 summary = appearanceSummary,
-                icon = MiuixIcons.Theme,
+                icon = NgaMiuixIcons.Appearance,
                 groupIndex = 0,
                 keywords = listOf("外观", "主题", "样式", "夜间", "深色", "暗黑", "字体", "平板"),
                 sections = listOf(
@@ -363,7 +356,17 @@ class SettingsFragment : BasePreferenceFragment(),
                         items = buildList {
                             add(prefChoiceRes(PreferenceKey.KEY_UI_STYLE, R.string.setting_title_ui_style, R.array.ui_style, R.array.ui_style_value, "classic", keywords = listOf("风格", "界面", "经典", "Miuix", "Expressive", "Material")))
                             if (themeManager.isMiuixStyle) {
-                                add(prefChoice(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE, "底栏样式", resources.getStringArray(R.array.miuix_bottom_bar_style_entries).toList(), resources.getStringArray(R.array.miuix_bottom_bar_style_values).toList(), MiuixHomeNavigationRepository.initialStyle(), keywords = listOf("导航栏", "底部", "悬浮", "OS4", "Miuix", "液态玻璃", "Liquid Glass")))
+                                add(prefChoice(
+                                    PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE,
+                                    "底栏样式",
+                                    resources.getStringArray(R.array.miuix_bottom_bar_style_entries).toList(),
+                                    resources.getStringArray(R.array.miuix_bottom_bar_style_values).toList(),
+                                    MiuixHomeNavigationRepository.initialStyle(),
+                                    keywords = listOf("导航栏", "底部", "悬浮", "OS4", "Miuix", "液态玻璃", "Liquid Glass"),
+                                ) { value ->
+                                    MiuixHomeNavigationRepository.selectStyle(value)
+                                    refreshRows()
+                                })
                             } else if (themeManager.isExpressiveStyle()) {
                                 val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                                 val dynamicColorEnabled = PreferenceUtils.getData(PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR, false)
@@ -407,7 +410,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = CATEGORY_BOARD,
                 title = "版面与屏蔽",
                 summary = boardSummary,
-                icon = MiuixIcons.Filter,
+                icon = NgaMiuixIcons.Filters,
                 groupIndex = 0,
                 keywords = listOf("版面", "板块", "黑名单", "屏蔽", "过滤", "关键词"),
                 sections = buildList {
@@ -453,7 +456,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = CATEGORY_READING,
                 title = "看帖与回帖",
                 summary = readingSummary,
-                icon = MiuixIcons.Messages,
+                icon = NgaMiuixIcons.Reply,
                 groupIndex = 0,
                 keywords = listOf("看帖", "阅读", "回帖", "发帖", "签名", "附件", "表情", "浏览器"),
                 sections = listOf(
@@ -484,7 +487,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = CATEGORY_NETWORK,
                 title = "网络与存储",
                 summary = networkSummary,
-                icon = MiuixIcons.Link,
+                icon = NgaMiuixIcons.Network,
                 groupIndex = 1,
                 keywords = listOf("网络", "域名", "缓存", "存储", "图片", "流量", "UA", "兼容"),
                 sections = listOf(
@@ -521,7 +524,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = AI_SETTINGS_KEY,
                 title = getString(R.string.ai_settings_title),
                 summary = cachedAiModel ?: "未配置",
-                icon = MiuixIcons.MindMap,
+                icon = NgaMiuixIcons.Sparkles,
                 groupIndex = 1,
                 keywords = listOf("AI", "模型", "接口", "提示词", "API", "Key", "Endpoint", "总结", "画像", "摘要"),
                 onOpen = { openFragment(LauncherSubActivity::class.java, AI_SETTINGS_FRAGMENT_CLASS) },
@@ -530,7 +533,7 @@ class SettingsFragment : BasePreferenceFragment(),
                 id = CATEGORY_ABOUT,
                 title = "关于与更新",
                 summary = aboutSummary,
-                icon = MiuixIcons.Info,
+                icon = NgaMiuixIcons.Info,
                 groupIndex = 2,
                 keywords = listOf("关于", "更新", "版本", "升级", "GitHub", "日志", "开源"),
                 sections = listOf(

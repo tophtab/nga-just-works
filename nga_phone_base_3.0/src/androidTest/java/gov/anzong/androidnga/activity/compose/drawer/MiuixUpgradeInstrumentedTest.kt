@@ -22,6 +22,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import sp.phone.theme.ThemeManager
+import sp.phone.ui.fragment.SettingsFragment
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -62,6 +63,26 @@ class MiuixUpgradeInstrumentedTest {
             }
         } finally {
             instrumentation.runOnMainSync { model.boardLiveData.value = original }
+        }
+    }
+
+    @Test fun returningDuringSettingsSlideKeepsTheLatestCategoryAndDoesNotFinishTheHost() {
+        org.junit.Assume.assumeTrue(ThemeManager.getInstance().isMiuixStyle)
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            fun settings(activity: SettingsActivity) =
+                activity.supportFragmentManager.fragments.filterIsInstance<SettingsFragment>().single()
+            scenario.onActivity { settings(it).openCategory(SettingsFragment.CATEGORY_APPEARANCE) }
+            awaitFrames(scenario)
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            awaitFrames(scenario)
+            scenario.onActivity { settings(it).openCategory(SettingsFragment.CATEGORY_READING) }
+            awaitFrames(scenario)
+            scenario.onActivity { activity ->
+                assertEquals(SettingsFragment.CATEGORY_READING, settings(activity).activeCategoryId())
+                activity.onBackPressedDispatcher.onBackPressed()
+                assertNull(settings(activity).activeCategoryId())
+                assertFalse(activity.isFinishing)
+            }
         }
     }
 

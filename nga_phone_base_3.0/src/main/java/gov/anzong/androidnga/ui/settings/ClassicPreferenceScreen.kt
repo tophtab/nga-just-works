@@ -487,31 +487,13 @@ private fun ClassicClickableRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            if (expressive) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-            } else {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(modifier = Modifier.width(ClassicDimens.spaceLG))
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (expressive) MaterialTheme.colorScheme.primary else colors.accent,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(if (expressive) 14.dp else ClassicDimens.spaceLG))
         }
         ClassicRowText(title = title, summary = summary, modifier = Modifier.weight(1f))
         if (trailing != null) {

@@ -85,6 +85,31 @@ class ArticleErrorsTest {
         assertEquals(null, unknown.httpStatus)
     }
 
+    @Test fun onlyStandaloneLoginNoticesAllowRetry() {
+        for (text in listOf("未登录", "请先登录", "登录失效", " 登录状态已失效，请重新登录。 ")) {
+            val failure = capture { ArticleErrors.json("""{"msg":"$text"}""") }
+            assertEquals(ArticleFailureKind.AUTH, failure.kind)
+            assertEquals(true, failure.allowsAccountRetry())
+        }
+    }
+
+    @Test fun ambiguousLoginAndAccessMessagesDoNotTriggerAlternateReads() {
+        for (raw in listOf(
+            """{"msg":"权限不足，请先登录"}""",
+            """{"msg":"请重新登录并完成安全验证"}""",
+            """{"msg":"请等待审核","error":{"0":"未登录"}}""",
+            """{"msg":"未登录，请输入验证码"}""",
+            """{"msg":"未登录","__MESSAGE":{"1":"验证码"}}""",
+            """{"msg":"未登录","error":{"0":"请求频繁"}}""",
+            """{"msg":"未登录","data":{"__MESSAGE":{"1":"无权限"}}}""",
+        )) {
+            val failure = capture { ArticleErrors.json(raw) }
+            assertFalse(failure.allowsAccountRetry())
+            assertFalse(failure.allowsAppFallback())
+            assertFalse(failure.allowsBrowser())
+        }
+    }
+
     @Test fun arbitraryHtmlDoesNotProveDeletionChallengeOrHttpStatus() {
         val failure = capture { ArticleErrors.bodyText("<html>帖子已删除 HTTP 403 验证码</html>") }
         assertEquals("站点返回了网页内容，暂无法读取帖子", failure.message)

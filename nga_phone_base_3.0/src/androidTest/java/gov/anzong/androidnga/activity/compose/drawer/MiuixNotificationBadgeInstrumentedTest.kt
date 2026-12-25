@@ -19,8 +19,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -50,7 +49,7 @@ class MiuixNotificationBadgeInstrumentedTest {
                                     title = "通知角标 UI fixture",
                                     actions = {
                                         MiuixActions(listOf(
-                                            MiuixAction("搜索", icon = MiuixIcons.Search, alwaysShow = true) {},
+                                            MiuixAction("搜索", icon = NgaSymbolIcons.Search, alwaysShow = true) {},
                                             MiuixAction("最近被喷", icon = MiuixNotificationBell,
                                                 alwaysShow = true, badgeCount = count.intValue) { clicks.incrementAndGet() },
                                             MiuixAction("fixture overflow") {},

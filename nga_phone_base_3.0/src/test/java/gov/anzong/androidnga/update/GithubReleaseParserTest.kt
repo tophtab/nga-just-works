@@ -16,6 +16,24 @@ class GithubReleaseParserTest {
         assertEquals("2026-11-01T10:00:00Z", release.publishedAt.toString())
         assertEquals("测试发布说明\n- 保留纯文本 <b>not HTML</b>", release.notes)
     }
+    @Test fun preservesVerifiedAssetMetadataAcrossDialogRecreation() {
+        val hash = "sha256:" + "1a".repeat(32)
+        val release = requireNotNull(parse { assets(it)[0].apply { put("size", 12345678); put("digest", hash) } })
+        val saved = JSON.parseObject(GithubReleaseSavedJson.serialize(release))
+        assertEquals(12345678L, assets(saved).single().getLongValue("size"))
+        assertEquals(hash, assets(saved).single()["digest"])
+        assertNotNull(GithubReleaseParser.parse(saved.toJSONString()))
+    }
+
+    @Test fun refusesInvalidIntegrityMetadataRatherThanSilentlyDowngradingIt() {
+        for (invalid in listOf(0, -1, 12.5, 512_000_000, "12000")) {
+            assertNull(parse { assets(it)[0]["size"] = invalid })
+        }
+        for (invalid in listOf(1, "sha256:1234", "sha256:" + "xx".repeat(32))) {
+            assertNull(parse { assets(it)[0]["digest"] = invalid })
+        }
+    }
+
     @Test fun rejectsMissingWrongOrAmbiguousExactAsset() {
         listOf("NGA-Just-Works.apk", "NGA-Just-Works-6.3.7.apk", "nga-just-works-6.3.8.apk", "NGA-Just-Works-6.3.8.apk.zip").forEach { name ->
             assertNull(parse { assets(it)[0].put("name", name) })

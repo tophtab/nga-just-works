@@ -27,6 +27,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.classicColorsFor
 import com.justwen.androidnga.ui.compose.expressive.expressiveColorsFor
+import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ThemeUtils
 import sp.phone.theme.ThemeManager
@@ -152,6 +153,13 @@ class SettingsActivity : BaseActivity() {
     override fun setTitle(titleId: Int) {
         super.setTitle(titleId)
         classicTitle = getText(titleId).toString()
+    }
+
+    override fun finish() {
+        super.finish()
+        // API 34+ keeps BaseActivity's persistent CLOSE override. Older Android
+        // needs the one-shot close only after the Fragment declines local back.
+        if (isMiuixStyle) MiuixTransitions.applyClose(this)
     }
 
     override fun isMiuixPage(): Boolean = isMiuixStyle

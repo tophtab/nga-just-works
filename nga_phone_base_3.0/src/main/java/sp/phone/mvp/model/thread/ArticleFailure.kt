@@ -7,17 +7,19 @@ import com.alibaba.fastjson2.JSONObject
 enum class ArticleFailureKind { FORMAT, CONTENT, EMPTY, AUTH, ACCESS, RATE_LIMIT, BUSINESS, NETWORK, PROTOCOL, CANCELLED, STALE, CACHE }
 
 /** Display evidence is deliberately separate from recovery policy; no raw site body is retained. */
-enum class ArticleFailureReason { HTML, VALIDATION, DELETED, MISSING, NO_PERMISSION }
+enum class ArticleFailureReason { HTML, VALIDATION, DELETED, MISSING, NO_PERMISSION, UNREADABLE_JSON }
 
 class ArticleFailure(
     val kind: ArticleFailureKind,
     val httpStatus: Int? = null,
     val reason: ArticleFailureReason? = null,
+    private val confirmedThread: Boolean = false,
 ) : RuntimeException(displayMessage(kind, httpStatus, reason)) {
-    fun allowsAppFallback() = kind == ArticleFailureKind.FORMAT
+    fun allowsAppFallback() = kind == ArticleFailureKind.FORMAT ||
+        (kind == ArticleFailureKind.PROTOCOL && httpStatus == null && reason == ArticleFailureReason.UNREADABLE_JSON)
     fun allowsBrowser() = kind == ArticleFailureKind.FORMAT || kind == ArticleFailureKind.CONTENT || kind == ArticleFailureKind.PROTOCOL
-    fun allowsCookieRetry() =
-        kind == ArticleFailureKind.AUTH || kind == ArticleFailureKind.ACCESS || kind == ArticleFailureKind.RATE_LIMIT
+    // Never rotate identities in response to a permission boundary, validation or throttling.
+    fun allowsAccountRetry() = kind == ArticleFailureKind.AUTH || (confirmedThread && allowsAppFallback())
 }
 
 private fun displayMessage(kind: ArticleFailureKind, status: Int?, reason: ArticleFailureReason?): String {
@@ -29,6 +31,7 @@ private fun displayMessage(kind: ArticleFailureKind, status: Int?, reason: Artic
         else -> "帖子请求失败（HTTP $status）"
     }
     if (reason != null) return when (reason) {
+        ArticleFailureReason.UNREADABLE_JSON -> "帖子响应不完整或编码异常"
         ArticleFailureReason.HTML -> "站点返回了网页内容，暂无法读取帖子"
         ArticleFailureReason.VALIDATION -> "站点要求访问验证，请稍后手动重试"
         ArticleFailureReason.DELETED -> "帖子已被删除"
@@ -76,37 +79,74 @@ object ArticleErrors {
         return text
     }
 
+    private fun objectOrNull(text: String) = try { JSON.parse(text) as? JSONObject }
+        catch (_: RuntimeException) { null }
+
     fun json(raw: String): JSONObject {
-        val text = bodyText(raw)
-        val root = try { JSON.parse(text) as? JSONObject }
-            catch (_: RuntimeException) { null } ?: throw ArticleFailure(ArticleFailureKind.FORMAT)
+        val root = objectOrNull(bodyText(raw)) ?: throw ArticleFailure(ArticleFailureKind.FORMAT)
         inspect(root)
         return root
     }
 
-    fun inspect(root: JSONObject) {
-        val message = root["msg"] as? String
-        knownMessage(message)?.let { throw ArticleFailure(it, reason = knownReason(message)) }
-        val data = root["data"] as? JSONObject
-        val siteMessage = data?.get("__MESSAGE")
-        if (siteMessage != null) {
-            val text = (siteMessage as? JSONObject)?.get("1") as? String
-            throw ArticleFailure(knownMessage(text) ?: ArticleFailureKind.BUSINESS, reason = knownReason(text))
+    /** Only an identifiable read.php thread can justify a different account. Never render or retain
+     * the damaged input: only the ASCII envelope, request coordinates and row shape are evidence. */
+    internal fun damagedPayload(raw: String, operation: ArticleOperation, failure: ArticleFailure): ArticleFailure {
+        val text = raw.trimStart().removePrefix("\uFEFF").trimStart().removePrefix("/*\$js\$*/").trimStart()
+        if (!text.startsWith('{')) return failure
+        val root = objectOrNull(text) ?: return failure
+        root.forEachNotice { _, _ -> return ArticleFailure(ArticleFailureKind.BUSINESS) }
+        val query = operation.key.query
+        if (operation.source != ArticleSource.READ_PHP || query.tid <= 0) return failure
+        val data = root["data"] as? JSONObject ?: return failure
+        val thread = data["__T"] as? JSONObject ?: return failure
+        val row = (data["__R"] as? JSONObject)?.get("0") as? JSONObject ?: return failure
+        val pid = row.integer("pid") ?: return failure
+        if (thread.integer("tid") != query.tid || row.integer("tid") != query.tid || row["content"] !is String ||
+            pid < 0 || (query.pid != 0 && pid != query.pid) ||
+            (query.authorId != 0 && row.integer("authorid") != query.authorId)) return failure
+        return ArticleFailure(failure.kind, reason = failure.reason, confirmedThread = true)
+    }
+
+    // Only envelope fields are notices. Never interpret a post quoting a site message as an error.
+    private inline fun JSONObject.forEachNotice(visit: (String?, Boolean) -> Unit) {
+        this["msg"]?.let { visit(it as? String, false) }
+        this["__MESSAGE"]?.let { visit((it as? JSONObject)?.text("1") ?: it as? String, true) }
+        (this["data"] as? JSONObject)?.get("__MESSAGE")?.let {
+            visit((it as? JSONObject)?.text("1") ?: it as? String, true)
         }
-        val error = root["error"]
+        val error = this["error"]
         if (error != null && error != false && error != "") {
-            val text = (error as? JSONObject)?.get("0") as? String ?: error as? String
-            throw ArticleFailure(knownMessage(text) ?: ArticleFailureKind.BUSINESS, reason = knownReason(text))
+            visit((error as? JSONObject)?.text("0") ?: error as? String, true)
         }
+    }
+
+    fun inspect(root: JSONObject) {
+        // A login hint must not win over an access stop in another field of the same response.
+        var expired = false
+        var unknownNotice = false
+        root.forEachNotice { text, required ->
+            val kind = knownMessage(text) ?: if (required) ArticleFailureKind.BUSINESS else {
+                // An unrelated msg is harmless on a normal page, but cannot corroborate a login error.
+                unknownNotice = true
+                return@forEachNotice
+            }
+            if (kind != ArticleFailureKind.AUTH) throw ArticleFailure(kind, reason = knownReason(text))
+            expired = true
+        }
+        if (expired) throw ArticleFailure(if (unknownNotice) ArticleFailureKind.BUSINESS else ArticleFailureKind.AUTH)
     }
 
     private fun knownMessage(message: String?): ArticleFailureKind? {
         if (message == null) return null
         return when {
-            listOf("未登录", "请先登录", "重新登录", "登录失效").any(message::contains) -> ArticleFailureKind.AUTH
-            listOf("验证码", "访问验证", "访问受限", "访问限制", "验证访问").any(message::contains) -> ArticleFailureKind.ACCESS
+            listOf("验证码", "访问验证", "访问受限", "访问限制", "验证访问", "安全验证", "人机验证").any(message::contains) -> ArticleFailureKind.ACCESS
             listOf("过于频繁", "频率限制", "请求频繁").any(message::contains) -> ArticleFailureKind.RATE_LIMIT
-            listOf("无此页", "无此主题", "主题不存在", "帖子不存在", "没有权限", "无权限", "主题已删除", "主题已被删除", "帖子已删除", "帖子已被删除").any(message::contains) -> ArticleFailureKind.BUSINESS
+            listOf("无此页", "无此主题", "主题不存在", "帖子不存在", "没有权限", "无权限", "权限不足", "主题已删除", "主题已被删除", "帖子已删除", "帖子已被删除").any(message::contains) -> ArticleFailureKind.BUSINESS
+            message.trim().trimEnd('。', '.').trimEnd() in listOf(
+                "未登录", "请先登录", "重新登录", "请重新登录", "登录失效", "登录已失效", "登录状态失效", "登录状态已失效",
+                "登录失效，请重新登录", "登录已失效，请重新登录", "登录状态失效，请重新登录", "登录状态已失效，请重新登录",
+            ) -> ArticleFailureKind.AUTH
+            listOf("未登录", "请先登录", "重新登录", "登录失效", "登录已失效", "登录状态失效", "登录状态已失效").any(message::contains) -> ArticleFailureKind.BUSINESS
             else -> null
         }
     }
@@ -116,9 +156,9 @@ object ArticleErrors {
         if (message == null) return null
         if (knownMessage(message) in listOf(ArticleFailureKind.AUTH, ArticleFailureKind.RATE_LIMIT)) return null
         return when {
-            listOf("验证码", "访问验证", "验证访问").any(message::contains) -> ArticleFailureReason.VALIDATION
+            listOf("验证码", "访问验证", "验证访问", "安全验证", "人机验证").any(message::contains) -> ArticleFailureReason.VALIDATION
             listOf("主题已删除", "主题已被删除", "帖子已删除", "帖子已被删除").any(message::contains) -> ArticleFailureReason.DELETED
-            listOf("没有权限", "无权限").any(message::contains) -> ArticleFailureReason.NO_PERMISSION
+            listOf("没有权限", "无权限", "权限不足").any(message::contains) -> ArticleFailureReason.NO_PERMISSION
             listOf("无此页", "无此主题", "主题不存在", "帖子不存在").any(message::contains) -> ArticleFailureReason.MISSING
             else -> null
         }

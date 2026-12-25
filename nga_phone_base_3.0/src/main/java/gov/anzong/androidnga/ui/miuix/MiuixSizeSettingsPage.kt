@@ -67,8 +67,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -397,7 +396,7 @@ private fun SizeRow(
                 minHeight = 48.dp,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Refresh,
+                    imageVector = NgaSymbolIcons.Refresh,
                     contentDescription = stringResource(R.string.miuix_size_reset, item.title),
                     tint = visuals.onSurfaceMuted,
                     modifier = Modifier.size(20.dp),

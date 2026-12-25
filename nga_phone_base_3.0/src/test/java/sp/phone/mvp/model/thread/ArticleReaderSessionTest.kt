@@ -127,12 +127,8 @@ class ArticleReaderSessionTest {
         for (kind in ArticleFailureKind.entries) {
             val policy = ArticleAttemptPolicy()
             assertEquals(kind == ArticleFailureKind.FORMAT, policy.tryApp(ArticleFailure(kind), true, true))
-            val cookiePolicy = ArticleAttemptPolicy()
-            assertEquals(
-                kind == ArticleFailureKind.AUTH || kind == ArticleFailureKind.ACCESS ||
-                    kind == ArticleFailureKind.RATE_LIMIT,
-                cookiePolicy.tryCookie(ArticleFailure(kind), true, true),
-            )
+            // Bare FORMAT has no proof the damaged response was a thread, not a site message.
+            assertEquals(kind == ArticleFailureKind.AUTH, ArticleFailure(kind).allowsAccountRetry())
         }
         val policy = ArticleAttemptPolicy()
         val format = ArticleFailure(ArticleFailureKind.FORMAT)
@@ -141,23 +137,30 @@ class ArticleReaderSessionTest {
         assertTrue(policy.tryApp(format, true, true))
         assertFalse(policy.tryApp(format, true, true))
         val auth = ArticleFailure(ArticleFailureKind.AUTH)
-        assertFalse(policy.tryCookie(auth, false, true))
-        assertFalse(policy.tryCookie(auth, true, false))
-        assertTrue(policy.tryCookie(auth, true, true))
-        assertFalse(policy.tryCookie(auth, true, true))
+        val accounts = listOf("1", "2", "2", "3", "4").map { ArticleAccount.from(true, it, "fixture") }
+        assertNull(policy.nextAccount(auth, "1", true, true) { accounts })
+        val ordinary = ArticleAttemptPolicy()
+        assertNull(ordinary.nextAccount(auth, "1", false, true) { error("prefetch") })
+        assertNull(ordinary.nextAccount(auth, "1", true, false) { error("stale") })
+        assertNull(ordinary.nextAccount(auth, "guest", true, true) { error("guest") })
+        assertEquals("2", ordinary.nextAccount(auth, "1", true, true) { accounts }?.owner)
+        assertEquals("3", ordinary.nextAccount(auth, "1", true, true) { accounts }?.owner)
+        assertEquals("4", ordinary.nextAccount(auth, "1", true, true) { error("do not reload the snapshot") }?.owner)
+        assertNull(ordinary.nextAccount(auth, "1", true, true) { error("snapshot exhausted") })
         assertFalse(policy.tryAlignment(13, false, true))
         assertFalse(policy.tryAlignment(null, true, true))
         assertTrue(policy.tryAlignment(13, true, true))
         assertFalse(policy.tryAlignment(25, true, true))
     }
 
-    @Test fun legacyAccountRetryCountsBeforeAdvancingAndRejectsEmptyOrRepeatedCookie() {
-        var advances = 0
-        for (count in listOf(0, 1)) assertNull(ArticleAttemptPolicy.retryCookie(count, "first") { advances++; "second" })
-        assertEquals(0, advances)
-        for (next in listOf(null, "", " ", "first")) assertNull(ArticleAttemptPolicy.retryCookie(2, "first") { next })
-        assertEquals("second", ArticleAttemptPolicy.retryCookie(2, "first") { advances++; "second" })
-        assertEquals(1, advances)
+    @Test fun savedAccountsWrapFromActiveAndSkipMissingInvalidAndDuplicateEntries() {
+        val users = listOf("1", "2", "4", "5", "3", "2", "3").map {
+            sp.phone.common.User().apply { userId = it; cid = when (it) { "4" -> null; "5" -> "bad;"; else -> "valid" } }
+        }
+        val snapshot = com.justwent.androidnga.bu.UserManager.AccountState(users, activeIndex = 1)
+        assertEquals(listOf("3", "1"), ArticleAccounts.alternatives(snapshot).map { it.owner })
+        assertEquals("2", snapshot.activeUser?.userId)
+        assertTrue(ArticleAccounts.alternatives(snapshot.copy(activeIndex = -1)).isEmpty())
     }
 
     @Test fun showAllUsesResolvedIdentityClearsFiltersAndQuoteHintKeepsOrdinaryConvention() {

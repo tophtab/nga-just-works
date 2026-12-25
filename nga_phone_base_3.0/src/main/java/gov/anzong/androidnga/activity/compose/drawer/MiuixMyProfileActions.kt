@@ -17,15 +17,7 @@ import sp.phone.param.ParamKey
 import sp.phone.ui.profile.ProfileActionOrder
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
 import sp.phone.util.FunctionUtils
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Community
-import top.yukonga.miuix.kmp.icon.extended.Contacts
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.MindMap
-import top.yukonga.miuix.kmp.icon.extended.Reply
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileActionFence.Action
 
 /** Android routes only. Neither the pure state nor a saved menu closure owns an Activity. */
@@ -108,15 +100,15 @@ internal class MiuixMyProfileActions(
                 Action.SIGNATURE -> "更改签名"
             }
             val icon = when (action) {
-                Action.AI -> MiuixIcons.MindMap
-                Action.MESSAGE -> MiuixIcons.Contacts
-                Action.REFRESH -> MiuixIcons.Refresh
-                Action.TOPICS -> MiuixIcons.Community
-                Action.REPLIES -> MiuixIcons.Reply
-                Action.AVATAR -> MiuixIcons.Contacts
-                Action.BROWSER -> MiuixIcons.Link
-                Action.COPY -> MiuixIcons.Copy
-                else -> MiuixIcons.Info
+                Action.AI -> NgaSymbolIcons.MindMap
+                Action.MESSAGE -> NgaSymbolIcons.Contacts
+                Action.REFRESH -> NgaSymbolIcons.Refresh
+                Action.TOPICS -> NgaSymbolIcons.Community
+                Action.REPLIES -> NgaSymbolIcons.Reply
+                Action.AVATAR -> NgaSymbolIcons.Contacts
+                Action.BROWSER -> NgaSymbolIcons.Link
+                Action.COPY -> NgaSymbolIcons.Copy
+                else -> NgaSymbolIcons.Info
             }
             MiuixDrawerEntry(title = title, icon = icon, onClick = fence.guard(lease, action, banned) {
                 dispatch(lease, action, it)

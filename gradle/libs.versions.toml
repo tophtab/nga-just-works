@@ -1,6 +1,6 @@
 [versions]
 gradle = "9.5.2"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 fastjson2 = "2.0.59.android8"
 coroutines = "1.10.2"

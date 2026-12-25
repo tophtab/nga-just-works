@@ -261,11 +261,16 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         onLinkClick = ::handleLinkClick,
         onImageClick = ::openImageViewer,
         onQuoteJump = ::handleQuoteJump,
+        onFloorQuoteJump = { source, pid, tid ->
+            if (!readerViewModel.jumpFromQuote(source, pid, tid)) handleQuoteJump(pid, tid)
+        },
+        onReturnFromQuote = { readerViewModel.returnFromQuote() },
         onVoteSubmit = { _, _ -> openInAppBrowser() },
         onAttachmentClick = ::handleAttachmentClick,
         onAudioClick = { url, _ -> openExternalUrl(url) },
         onVideoClick = { url, _ -> openExternalUrl(url) },
         onAnchorConsumed = { readerViewModel.consumePendingAnchor(it) },
+        onAnchorResolved = readerViewModel::completePendingAnchor,
     )
 
     private fun openFloorAiSummary(floor: ArticleFloorItem) {

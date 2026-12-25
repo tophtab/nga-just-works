@@ -1,6 +1,9 @@
 package com.justwen.androidnga.ui.compose.widget
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,11 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.CollectionInfo
-import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.collectionInfo
-import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -47,8 +45,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
-import com.justwen.androidnga.ui.compose.miuix.boardTabTrackColor
-import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurBackground
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -79,8 +75,7 @@ internal fun rememberMiuixTabColors(): MiuixTabColors? {
     val colors = MiuixTheme.colorScheme
     val body = MiuixTheme.textStyles.body1
     return MiuixTabColors(
-        // Scoped board tabs clear only the track; non-board tabs keep the original surface.
-        track = boardTabTrackColor(colors.surface),
+        track = colors.surface,
         selectedBackground = colors.surfaceContainer,
         selectedContent = colors.onBackground,
         unselectedContent = colors.onSurfaceVariantSummary,
@@ -102,6 +97,7 @@ internal fun MiuixReorderableTabRow(
     modifier: Modifier = Modifier,
     animationToken: Any? = null,
     onAnimationFinished: ((Int, Any?) -> Unit)? = null,
+    segmented: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -123,13 +119,13 @@ internal fun MiuixReorderableTabRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding)
-            .height(MiuixTabTrackHeight)
-            .squircleClip(tabs.cornerRadius)
-            .background(tabs.track)
+            .then(
+                if (segmented) Modifier.height(BoardSegmentHeight)
+                else Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding)
+                    .height(MiuixTabTrackHeight).squircleClip(tabs.cornerRadius).background(tabs.track),
+            )
             .onSizeChanged { viewport = it.width },
     ) {
-        BoardTabBlurBackground(Modifier.matchParentSize())
         Box(Modifier.fillMaxHeight().horizontalScroll(scroll)) {
             if (target != null && width > 0) {
                 Box(
@@ -137,12 +133,13 @@ internal fun MiuixReorderableTabRow(
                         .offset { IntOffset(left, 0) }
                         .width(with(density) { width.toDp() })
                         .fillMaxHeight()
-                        .squircleClip(tabs.cornerRadius)
+                        .then(if (segmented) Modifier.clip(CircleShape) else Modifier.squircleClip(tabs.cornerRadius))
                         .background(tabs.selectedBackground),
                 )
             }
             Row(
                 modifier = Modifier.fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(if (segmented) BoardSegmentGap else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CompositionLocalProvider(LocalMiuixTabBounds provides bounds) {
@@ -156,46 +153,6 @@ internal fun MiuixReorderableTabRow(
 /** Receives each tab's position inside [MiuixReorderableTabRow]. */
 internal val LocalMiuixTabBounds = staticCompositionLocalOf<MutableMap<Int, Pair<Int, Int>>?> { null }
 
-/** Non-reorder consumers use exactly the same track, items and defaults as all-boards. */
-@Composable
-fun SharedMiuixTabRow(
-    titles: List<String>,
-    keys: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    animationToken: Any? = null,
-    onAnimationFinished: ((Int, Any?) -> Unit)? = null,
-) {
-    if (titles.isEmpty() || titles.size != keys.size || selectedIndex !in titles.indices) return
-    val colors = rememberMiuixTabColors() ?: return
-    MiuixReorderableTabRow(
-        selectedTabIndex = selectedIndex,
-        tabs = colors,
-        modifier = modifier.semantics { collectionInfo = CollectionInfo(1, titles.size) },
-        animationToken = animationToken,
-        onAnimationFinished = onAnimationFinished,
-    ) {
-        titles.forEachIndexed { index, title ->
-            key(keys[index]) {
-                MiuixTab(
-                    title = title,
-                    selected = index == selectedIndex,
-                    dragging = false,
-                    tabs = colors,
-                    onClick = { onSelect(index) },
-                    modifier = Modifier.semantics {
-                        role = Role.Tab
-                        selected = index == selectedIndex
-                        collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
-                    },
-                    index = index,
-                )
-            }
-        }
-    }
-}
-
 /** One Miuix tab: centred label, bold when selected; the block behind it is drawn by the row. */
 @Composable
 internal fun MiuixTab(
@@ -206,6 +163,7 @@ internal fun MiuixTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     index: Int,
+    segmented: Boolean = false,
 ) {
     val bounds = LocalMiuixTabBounds.current
     Box(
@@ -215,7 +173,7 @@ internal fun MiuixTab(
             .onPlaced { coordinates ->
                 bounds?.set(index, coordinates.positionInParent().x.toInt() to coordinates.size.width)
             }
-            .squircleClip(tabs.cornerRadius)
+            .then(if (segmented) Modifier.clip(CircleShape) else Modifier.squircleClip(tabs.cornerRadius))
             .then(if (dragging) Modifier.background(tabs.selectedBackground) else Modifier)
             .semantics { role = Role.Tab; this.selected = selected }
             .clickable(onClick = onClick)

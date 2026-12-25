@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import android.content.Intent
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -43,6 +44,12 @@ class NavigationSettingsPlacementTest {
                         ),
                         hubSections.flatMap { it.items }.map { it.key },
                     )
+                    for (item in hubSections.flatMap { it.items }) {
+                        val paths = requireNotNull(item.icon).root
+                        assertTrue("${item.title} needs an outline icon", paths.size > 0 && paths.all {
+                            it is VectorPath && it.fill == null && it.stroke != null
+                        })
+                    }
                     assertNull("Laboratory entry must be removed", settings.findSettingItem("pref_lab_settings"))
 
                     val appearanceSections = settings.findCategorySections(SettingsFragment.CATEGORY_APPEARANCE)

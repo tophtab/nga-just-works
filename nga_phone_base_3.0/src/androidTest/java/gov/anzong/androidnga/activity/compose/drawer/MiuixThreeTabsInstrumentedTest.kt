@@ -58,7 +58,12 @@ class MiuixThreeTabsInstrumentedTest {
                     assertEquals("floating", style.selectedValue)
                     assertEquals(listOf("classic", "floating", "os4", "liquid"), style.values)
                     assertNull(fragment.findSettingItem(MIUIX_HOME_NAV_KEY))
-                    style.onValueSelected("os4")
+                    // Check the same call stack, before any queued listener, resume, or recreation.
+                    for (next in listOf("liquid", "classic", "floating", "os4")) {
+                        style.onValueSelected(next)
+                        assertEquals(next, MiuixHomeNavigationRepository.config.value.style)
+                        assertEquals(next, preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null))
+                    }
                 }
                 instrumentation.waitForIdleSync()
                 assertEquals("os4", preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null))

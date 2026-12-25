@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import sp.phone.common.Constants
 import sp.phone.http.bean.ThreadData
 import sp.phone.mvp.model.convert.ArticleConvertFactory
+import sp.phone.mvp.model.thread.ArticleAccount
 import sp.phone.mvp.model.thread.ArticleAnchor
 import sp.phone.mvp.model.thread.ArticleAttemptPolicy
 import sp.phone.mvp.model.thread.ArticleErrors
@@ -70,7 +71,10 @@ class ArticleReaderViewModel(
 
     private var generation = 0L
     private var anchorToken = 0L
+    private var pendingQuoteJump: PendingQuoteJump? = null
+    private data class PendingQuoteJump(val token: Long, val origin: ArticleScrollAnchor?, val returning: Boolean)
     private var readerSession: ArticleReaderSession? = null
+    private var readerPaused = false
     private val pageJobs = mutableMapOf<Int, Job>()
     private val enrichmentJobs = mutableMapOf<String, Job>()
     private val locationOwner: AuthorLocationOwner = locationClient.openOwner()
@@ -145,6 +149,7 @@ class ArticleReaderViewModel(
         isSingleReplyMode: Boolean,
     ) {
         snapshot.readerGeneration = ++generation
+        pendingQuoteJump = null
         voteStore.setAccountOwner(environment.currentOwner() ?: environment.accountFingerprint())
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
         cancelAllPageJobs()
@@ -178,6 +183,7 @@ class ArticleReaderViewModel(
     }
 
     fun onReaderResumed() {
+        readerPaused = false
         locationOwner.synchronizeSession()
         locationOwner.setForeground(true)
         locationPages.values.forEach { it.replay() }
@@ -193,17 +199,23 @@ class ArticleReaderViewModel(
     }
 
     fun onReaderPaused() {
+        readerPaused = true
         locationOwner.setForeground(false)
     }
 
     fun selectPage(page: Int, forceRefresh: Boolean = false) {
         if (page < 1) return
         val expectedGeneration = generation
+        // A manual page change disposes the list effect before it can resolve its quote.
+        // Retire just that operation; a cancelled return can still be retried.
+        val interrupted = pendingQuoteJump?.takeIf { _uiState.value.pendingAnchor?.page != page }
+        if (interrupted != null) pendingQuoteJump = null
         readerSession?.select(page)
         _uiState.update { state ->
             state.copy(
                 requestParam = cloneParam(state.requestParam).apply { this.page = page; readerGeneration = expectedGeneration },
                 currentPage = page,
+                pendingAnchor = state.pendingAnchor?.takeUnless { it.token == interrupted?.token },
             )
         }
         val currentState = _uiState.value
@@ -246,6 +258,7 @@ class ArticleReaderViewModel(
     }
 
     fun updateParam(newParam: ArticleListParam) {
+        pendingQuoteJump = null
         val snapshot = cloneParam(newParam).apply { page = page.coerceAtLeast(1); readerGeneration = ++generation }
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
         cancelAllPageJobs()
@@ -257,6 +270,7 @@ class ArticleReaderViewModel(
                 pageNumbers = emptyList(), totalPages = 1, currentPage = snapshot.page, pages = emptyMap(),
                 isCacheMode = snapshot.loadCache, isCached = snapshot.loadCache, isAuthorOnly = snapshot.authorId != 0,
                 targetPid = snapshot.pid, highlightPid = snapshot.pid,
+                pendingAnchor = null, quoteReturnAnchors = emptyList(),
                 tid = if (snapshot.tid > 0) snapshot.tid else state.tid,
             )
         }
@@ -369,28 +383,89 @@ class ArticleReaderViewModel(
     }
 
     fun jumpToAnchor(page: Int, pid: Int = 0, floor: Int? = null, forceRefresh: Boolean = false) {
+        pendingQuoteJump = null
+        _uiState.update { it.copy(quoteReturnAnchors = emptyList()) }
         val targetPage = page.coerceAtLeast(1)
         val anchor = ArticleScrollAnchor(targetPage, pid = pid, floor = floor, token = ++anchorToken)
+        navigateToAnchor(anchor, forceRefresh)
+    }
+
+    /** Only a real body event and an already-known, same-topic target can create return history. */
+    fun jumpFromQuote(source: ArticleFloorItem, pid: String?, tid: String?): Boolean {
+        val state = _uiState.value
+        val activeTid = state.tid.takeIf { it > 0 } ?: state.requestParam.tid
+        val targetPid = if (pid.isNullOrBlank()) 0 else pid.trim().toIntOrNull() ?: return false
+        val targetTid = if (tid.isNullOrBlank()) 0 else tid.trim().toIntOrNull() ?: return false
+        if (state.isCacheMode || state.isSingleReplyMode || activeTid <= 0 || source.tid != activeTid ||
+            targetPid < 0 || targetTid < 0 || (targetPid == 0 && targetTid == 0) ||
+            (targetTid > 0 && targetTid != activeTid)) return false
+        val current = state.pages[state.currentPage] as? ArticlePageState.Content ?: return false
+        if (current.floors.none { it === source } ||
+            (source.pid <= 0 && !ArticleRowPresentation.hasFloor(source.row))) return false
+        val target = state.pages.entries.sortedBy { if (it.key == state.currentPage) 0 else it.key }.firstOrNull { (_, page) ->
+            page is ArticlePageState.Content && page.floors.any {
+                it.tid == activeTid && if (targetPid > 0) it.pid == targetPid
+                else ArticleRowPresentation.hasFloor(it.row) && it.lou == 0
+            }
+        } ?: return false // Preserve the existing external/single-post lookup path.
+        val anchor = ArticleScrollAnchor(target.key, pid = targetPid, floor = 0.takeIf { targetPid == 0 }, token = ++anchorToken)
+        val sameFloor = if (targetPid > 0) source.pid == targetPid else source.lou == 0 && ArticleRowPresentation.hasFloor(source.row)
+        val origin = if (sameFloor) null else ArticleScrollAnchor(state.currentPage, source.pid, source.lou.takeIf { source.pid <= 0 })
+        pendingQuoteJump = PendingQuoteJump(anchor.token, origin, returning = false)
+        navigateToAnchor(anchor)
+        return true
+    }
+
+    fun returnFromQuote() {
+        val state = _uiState.value
+        if (!state.canReturnFromQuote) return
+        val anchor = state.quoteReturnAnchors.last().copy(token = ++anchorToken)
+        pendingQuoteJump = PendingQuoteJump(anchor.token, origin = null, returning = true)
+        navigateToAnchor(anchor)
+    }
+
+    private fun navigateToAnchor(anchor: ArticleScrollAnchor, forceRefresh: Boolean = false) {
         _uiState.update {
             it.copy(
-                targetPid = if (pid > 0) pid else it.targetPid,
-                highlightPid = if (pid > 0) pid else it.highlightPid,
+                targetPid = anchor.pid,
+                highlightPid = anchor.pid,
                 pendingAnchor = anchor,
             )
         }
-        selectPage(targetPage, forceRefresh = forceRefresh)
+        selectPage(anchor.page, forceRefresh = forceRefresh)
     }
 
-    fun consumePendingAnchor(token: Long) {
+    fun consumePendingAnchor(token: Long) = completePendingAnchor(token, reached = true)
+
+    fun completePendingAnchor(token: Long, reached: Boolean) {
+        val pending = _uiState.value.pendingAnchor ?: return
+        if (pending.token != token) return
+        val quote = pendingQuoteJump?.takeIf { it.token == token }
+        pendingQuoteJump = null
         _uiState.update { state ->
-            if (state.pendingAnchor?.token == token) state.copy(pendingAnchor = null) else state
+            if (state.pendingAnchor?.token != token) return@update state
+            val onTargetPage = state.currentPage == pending.page
+            val content = state.pages[pending.page] as? ArticlePageState.Content
+            val targetExists = content?.floors?.any {
+                if (pending.pid > 0) it.pid == pending.pid
+                else pending.floor != null && ArticleRowPresentation.hasFloor(it.row) && it.lou == pending.floor
+            } == true
+            val history = when {
+                quote == null -> state.quoteReturnAnchors
+                !onTargetPage -> state.quoteReturnAnchors
+                // A drag cancelling the animation is retryable. A removed floor is not.
+                quote.returning && (reached || !targetExists) -> state.quoteReturnAnchors.dropLast(1)
+                reached && targetExists && quote.origin != null -> state.quoteReturnAnchors + quote.origin
+                else -> state.quoteReturnAnchors
+            }
+            state.copy(pendingAnchor = null, quoteReturnAnchors = history)
         }
     }
 
     fun cacheThread() {
         val state = _uiState.value
         val paramSnapshot = cloneParam(state.requestParam).apply { page = state.currentPage; readerGeneration = generation }
-        if (!ArticlePageCache.isCacheableContext(paramSnapshot)) {
+        if (state.currentPage in unverifiedReplyContextPages || !ArticlePageCache.isCacheableContext(paramSnapshot)) {
             _events.tryEmit(ArticleReaderEvent.ShowMessage("当前页面不支持缓存"))
             return
         }
@@ -644,7 +719,7 @@ class ArticleReaderViewModel(
                     is ScopedLoadOutcome.Failure -> {
                         if (isPrefetch || !isScopedCurrent(key, fingerprint)) return@launch
                         val message = outcome.failure.message?.takeIf { it.isNotBlank() } ?: "加载失败"
-                        handlePageLoadFailure(page, message, allowWebViewFallback = outcome.failure.allowsBrowser())
+                        handlePageLoadFailure(page, message, allowWebViewFallback = outcome.allowBrowser)
                     }
                     is ScopedLoadOutcome.Success -> {
                         if (!isScopedCurrent(key, fingerprint)) return@launch
@@ -655,6 +730,10 @@ class ArticleReaderViewModel(
                             buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode, data.pagingInfo?.effectivePage ?: page)
                         }
                         if (!isScopedCurrent(key, fingerprint)) return@launch
+                        if (outcome.alternate != null && !hasAlternate(outcome.alternate)) {
+                            handlePageLoadFailure(page, "备用账号已变更，请重新加载", allowWebViewFallback = false)
+                            return@launch
+                        }
                         if (anchor != null && outcome.layoutChanged && !isPrefetch) {
                             data.pagingInfo?.effectivePage?.let { effective ->
                                 session.setAnchor(ArticleAnchor(key.generation, effective, anchor.pid, anchor.floor))
@@ -663,8 +742,13 @@ class ArticleReaderViewModel(
                         val adoption = session.adopt(key, data, foreground = !isPrefetch)
                         if (adoption == 0) return@launch
                         val paging = data.pagingInfo ?: return@launch
-                        if (outcome.alternateCookie) unverifiedReplyContextPages.add(paging.effectivePage)
-                        else unverifiedReplyContextPages.remove(paging.effectivePage)
+                        if (outcome.alternate != null) {
+                            // This is display-only data. Never persist it under the selected owner.
+                            data.rawData = null
+                            unverifiedReplyContextPages.add(paging.effectivePage)
+                        } else {
+                            unverifiedReplyContextPages.remove(paging.effectivePage)
+                        }
                         val sessionState = session.state()
                         if (adoption == 2) {
                             session.takeHandoff(sessionState.generation, paging.effectivePage)
@@ -724,6 +808,8 @@ class ArticleReaderViewModel(
         job.start()
     }
 
+    private fun hasAlternate(account: ArticleAccount) = environment.retryAccounts().any { it.sameCredentials(account) }
+
     private suspend fun executeScopedLoad(
         initialOperation: ArticleOperation,
         isPrefetch: Boolean,
@@ -733,44 +819,79 @@ class ArticleReaderViewModel(
         val policy = ArticleAttemptPolicy()
         var currentOp = initialOperation
         var alignmentFallback: ThreadData? = null
-        var cookieRetried = false
+        var appCandidate: ArticleFailure? = null
+        var primaryAllowsApp = false
+        var ambiguousRead = false
+        var appAfterAlternates = false
         while (true) {
+            val alternate = currentOp.account.takeUnless { it.owner == initialOperation.account.owner }
+            if (alternate != null && !hasAlternate(alternate)) {
+                return ScopedLoadOutcome.Failure(ArticleFailure(ArticleFailureKind.STALE))
+            }
             val result = withContext(ioDispatcher) { repository.loadScopedPage(currentOp) }
             if (!isScopedCurrent(currentOp.key, fingerprint)) return ScopedLoadOutcome.Stale
+            val foreground = !readerPaused && !isPrefetch && _uiState.value.currentPage == initialOperation.key.page
+            if (alternate != null && !hasAlternate(alternate)) {
+                return ScopedLoadOutcome.Failure(ArticleFailure(ArticleFailureKind.STALE))
+            }
+            val allAlternatesUnreadable = appAfterAlternates && policy.allAlternatesUnreadable
             val data = result.getOrNull()
             if (data != null) {
-                val paging = data.pagingInfo ?: return ScopedLoadOutcome.Failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                val paging = data.pagingInfo ?: return ScopedLoadOutcome.Failure(
+                    ArticleFailure(ArticleFailureKind.FORMAT), allowBrowser = allAlternatesUnreadable || !ambiguousRead,
+                )
                 val layoutChanged = paging.source != currentOp.key.source ||
                     paging.pageSize != currentOp.key.pageSize ||
                     paging.effectivePage != currentOp.key.page
                 val candidate = if (layoutChanged) ArticleNavigation.alignmentPage(anchor, data) else null
-                if (currentOp.source == ArticleSource.APP_API &&
-                    policy.tryAlignment(candidate, foreground = !isPrefetch, current = true)
+                // After trying alternates, use the primary App response as-is, exactly once.
+                if (currentOp.source == ArticleSource.APP_API && !appAfterAlternates &&
+                    policy.tryAlignment(candidate, foreground, current = true)
                 ) {
                     alignmentFallback = data
                     currentOp = currentOp.forPage(candidate!!)
                     continue
                 }
-                return ScopedLoadOutcome.Success(data, layoutChanged, cookieRetried)
+                return ScopedLoadOutcome.Success(data, layoutChanged, alternate)
             }
             val failure = ArticleErrors.failure(result.exceptionOrNull() ?: IllegalStateException())
-            if (currentOp.source == ArticleSource.READ_PHP &&
-                policy.tryApp(failure, foreground = !isPrefetch, current = true)
-            ) {
-                currentOp = currentOp.forSource(ArticleSource.APP_API)
+            // An optional alignment request must never discard an already valid native page.
+            if (alignmentFallback != null) {
+                return ScopedLoadOutcome.Success(alignmentFallback, layoutChanged = true, alternate = alternate)
+            }
+            if (!foreground) return ScopedLoadOutcome.Failure(failure, allowBrowser = false)
+            if (currentOp.source == ArticleSource.APP_API) {
+                // Do not restart account selection or turn a permission/validation stop into a WebView.
+                val allowBrowser = when {
+                    allAlternatesUnreadable -> failure.allowsBrowser() || failure.kind == ArticleFailureKind.EMPTY ||
+                        failure.kind == ArticleFailureKind.NETWORK
+                    ambiguousRead -> false
+                    else -> failure.allowsBrowser()
+                }
+                return ScopedLoadOutcome.Failure(failure, allowBrowser)
+            }
+            if (failure.allowsAppFallback()) {
+                if (appCandidate == null) appCandidate = failure
+                if (alternate == null) primaryAllowsApp = true
+                if (!failure.allowsAccountRetry()) ambiguousRead = true
+            }
+            val next = policy.nextAccount(
+                failure, initialOperation.account.owner, foreground, current = true, candidates = environment::retryAccounts,
+            )
+            if (next != null) {
+                currentOp = initialOperation.forAccount(next)
                 continue
             }
-            if (policy.tryCookie(failure, foreground = !isPrefetch, current = true)) {
-                environment.retryCookie(currentOp.account.cookieHeader())?.let { cookie ->
-                    currentOp = currentOp.withRetryCookie(cookie)
-                    cookieRetried = true
-                    continue
-                }
+            val resumePrimary = alternate != null && primaryAllowsApp &&
+                (failure.kind == ArticleFailureKind.EMPTY || failure.kind == ArticleFailureKind.NETWORK)
+            if (appCandidate != null && (failure.allowsAppFallback() || failure.kind == ArticleFailureKind.AUTH || resumePrimary) &&
+                policy.tryApp(appCandidate, foreground, current = true)
+            ) {
+                appAfterAlternates = alternate != null
+                currentOp = initialOperation.forSource(ArticleSource.APP_API)
+                continue
             }
-            if (alignmentFallback != null && !isPrefetch) {
-                return ScopedLoadOutcome.Success(alignmentFallback, layoutChanged = true, alternateCookie = cookieRetried)
-            }
-            return ScopedLoadOutcome.Failure(failure)
+            return ScopedLoadOutcome.Failure(failure, allowBrowser = !ambiguousRead && failure.allowsBrowser())
         }
     }
 
@@ -806,6 +927,7 @@ class ArticleReaderViewModel(
     }
 
     private fun resetForEnvironmentChange(session: ArticleReaderSession) {
+        pendingQuoteJump = null
         cancelAllPageJobs()
         val sessionState = session.state()
         generation = sessionState.generation
@@ -818,12 +940,17 @@ class ArticleReaderViewModel(
                 totalPages = 1,
                 currentPage = sessionState.currentPage,
                 pages = emptyMap(),
+                pendingAnchor = null, quoteReturnAnchors = emptyList(),
             )
         }
         selectPage(sessionState.currentPage, forceRefresh = false)
     }
 
     private fun handlePageLoadFailure(page: Int, message: String, allowWebViewFallback: Boolean) {
+        if (_uiState.value.pendingAnchor?.page == page) {
+            pendingQuoteJump = null
+            _uiState.update { it.copy(pendingAnchor = null) }
+        }
         _uiState.update { state ->
             val existing = state.pages[page]
             val next = if (existing is ArticlePageState.Content) {
@@ -833,8 +960,12 @@ class ArticleReaderViewModel(
             }
             state.copy(pages = state.pages + (page to next))
         }
+        if (readerPaused || page != _uiState.value.currentPage) return
         _events.tryEmit(ArticleReaderEvent.ShowMessage(message))
-        if (allowWebViewFallback) maybeEmitWebViewFallback(page)
+        // A failed refresh already has readable content. Opening the browser would finish it.
+        if (allowWebViewFallback && _uiState.value.pages[page] !is ArticlePageState.Content) {
+            maybeEmitWebViewFallback(page)
+        }
     }
 
     private fun markPageLoading(page: Int, isPrefetch: Boolean, forceRefresh: Boolean) {
@@ -932,7 +1063,9 @@ class ArticleReaderViewModel(
 
         val rcKey = "rc:$page"
         enrichmentJobs.remove(rcKey)?.cancel()
-        val loadedPages = state.pages.values.filterIsInstance<ArticlePageState.Content>().map { it.pageData }
+        val loadedPages = state.pages.values.filterIsInstance<ArticlePageState.Content>()
+            .filter { it.page == page || it.page !in unverifiedReplyContextPages }
+            .map { it.pageData }
         val isCache = state.isCacheMode
         val isUnverified = page in unverifiedReplyContextPages
         val showImages = state.showImages
@@ -1107,9 +1240,12 @@ class ArticleReaderViewModel(
         data class Success(
             val data: ThreadData,
             val layoutChanged: Boolean,
-            val alternateCookie: Boolean = false,
+            val alternate: ArticleAccount? = null,
         ) : ScopedLoadOutcome
-        data class Failure(val failure: ArticleFailure) : ScopedLoadOutcome
+        data class Failure(
+            val failure: ArticleFailure,
+            val allowBrowser: Boolean = failure.allowsBrowser(),
+        ) : ScopedLoadOutcome
     }
 
     companion object {

@@ -15,39 +15,27 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @RequiresApi(33)
 @Composable
-internal fun rememberMiuixChromeSurfaceApi33(captureContent: Boolean = true): MiuixChromeSurface =
-    rememberMiuixChromeSurfaceApi33(rememberMiuixChromeBackdropApi33(captureContent))
-
-@RequiresApi(33)
-@Composable
-fun rememberMiuixChromeBackdropApi33(captureContent: Boolean = true): LayerBackdrop {
-    val surface = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop(onDraw = {
-        // Also covers empty lists and padding; sampling is never transparent or white.
-        drawRect(surface)
-        // Native WebView hardware functors cannot safely be replayed a second
-        // time into another GraphicsLayer. A native host still supplies the
-        // opaque page surface, without recording its embedded renderer again.
-        if (captureContent) drawContent()
-    })
-}
+fun rememberMiuixChromeBackdropApi33(): LayerBackdrop =
+    rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 
 /** OS4 can reuse this same opaque body recording for its glass navigation bar. */
 @RequiresApi(33)
 @Composable
 fun rememberMiuixChromeSurfaceApi33(backdrop: LayerBackdrop): MiuixChromeSurface {
     val surface = MiuixTheme.colorScheme.surface
-    return remember(backdrop, surface) {
-        MiuixChromeSurface(
-            contentModifier = Modifier.layerBackdrop(backdrop),
-            topBarModifier = Modifier.drawBackdrop(
-                backdrop = backdrop,
-                shape = { RectangleShape },
-                effects = { blur(25f * density) },
-                onDrawBehind = { drawRect(surface) },
-                onDrawSurface = { drawRect(surface.copy(alpha = 0.8f)) },
-            ),
-            topBarColor = Color.Transparent,
-        )
-    }
+    return remember(backdrop, surface) { RecordedChromeSurface(backdrop, surface) }
 }
+
+/** A board header samples the same body as the app bar, never a recording of the bar itself. */
+@RequiresApi(33)
+internal class RecordedChromeSurface(val backdrop: LayerBackdrop, surface: Color) : MiuixChromeSurface(
+    contentModifier = Modifier.layerBackdrop(backdrop),
+    topBarModifier = Modifier.drawBackdrop(
+        backdrop = backdrop,
+        shape = { RectangleShape },
+        effects = { blur(25f * density) },
+        onDrawBehind = { drawRect(surface) },
+        onDrawSurface = { drawRect(surface.copy(alpha = 0.8f)) },
+    ),
+    topBarColor = Color.Transparent,
+)

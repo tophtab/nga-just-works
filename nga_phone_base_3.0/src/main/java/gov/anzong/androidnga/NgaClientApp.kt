@@ -12,9 +12,7 @@ import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.cloud.CloudServerManager
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuIcons
-import com.justwen.androidnga.ui.compose.miuix.MiuixToast
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
-import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwent.androidnga.bu.AccountStartupObserver
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
@@ -25,7 +23,6 @@ import gov.anzong.androidnga.base.logger.Logger
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThreadUtils
-import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.db.AppDatabase
@@ -71,16 +68,6 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         )
         // Tablet two-pane layout (Activity Embedding); registered before the first activity starts.
         StartupTiming.stage("split") { TabletSplit.apply(this) }
-        // Miuix appearance: every ToastUtils message (info/success/error/warn/show) as a Miuix toast.
-        ToastUtils.setOverride { text ->
-            if (!NgaUiStyle.isMiuix()) {
-                return@setOverride false
-            }
-            if (text != null) {
-                MiuixToast.show(this, text, false)
-            }
-            true
-        }
         StartupTiming.stage("checkin") { checkIn() }
         super.onCreate()
 

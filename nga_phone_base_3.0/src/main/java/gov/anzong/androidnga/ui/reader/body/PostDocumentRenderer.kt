@@ -1619,6 +1619,24 @@ private fun MediaCardView(badge: String, title: String, subtitle: String, onClic
 private val AUDIO_EXTENSIONS = setOf("mp3", "wav", "aac", "ogg", "m4a", "flac")
 private val VIDEO_EXTENSIONS = setOf("mp4", "webm", "mkv", "mov")
 
+/** A nested or collapsed player may attach a TextureView without changing the page model. */
+internal fun PostDocument.canHostNativeVideo(): Boolean {
+    fun containsVideo(nodes: List<PostBlock>): Boolean = nodes.any { block ->
+        when (block) {
+            is PostBlock.VideoLink -> isPlayableDirectVideoUrl(block.url)
+            is PostBlock.Align -> containsVideo(block.children)
+            is PostBlock.Quote -> containsVideo(block.children)
+            is PostBlock.Notice -> containsVideo(block.children)
+            is PostBlock.Collapse -> containsVideo(block.children)
+            is PostBlock.ListBlock -> block.items.any(::containsVideo)
+            is PostBlock.Table -> block.rows.any { row -> row.cells.any { containsVideo(it.children) } }
+            else -> false
+        }
+    }
+    return containsVideo(blocks) || containsVideo(signature) || comments.any { containsVideo(it.blocks) } ||
+        attachments.any { !it.isImage && it.name.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS }
+}
+
 @Composable
 private fun AttachmentSection(attachments: List<AttachmentItem>) {
     val env = LocalPostBodyEnv.current

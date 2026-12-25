@@ -59,7 +59,8 @@ class MiuixNativeCaptureInstrumentedTest {
                 SystemClock.sleep(100)
                 instrumentation.waitForIdleSync()
                 val drawn = calls.get() - before
-                assertEquals("Native content must not be replayed; ordinary Compose keeps its capture. enabled=$enabled", if (enabled) 2 else 1, drawn)
+                // rc06 draws the recorded layer instead of invoking the body twice.
+                assertEquals("A body must draw once with or without capture. enabled=$enabled", 1, drawn)
                 deltas += drawn
             }
             println("NGA_NATIVE_CAPTURE_DRAW_COUNTS=$deltas")

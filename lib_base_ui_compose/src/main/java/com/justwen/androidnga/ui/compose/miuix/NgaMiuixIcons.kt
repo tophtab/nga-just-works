@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Application-owned outline icons for affordances the Miuix 0.8.8 icon set does not include.
+ * Application-owned outline icons shared by settings and the Miuix UI.
  * Drawn with HyperOS proportions (24dp box, 1.7dp rounded strokes) so they sit next to
  * `MiuixIcons` without looking foreign. Tinted by the caller like every Miuix icon.
  */
@@ -43,6 +43,62 @@ object NgaMiuixIcons {
             lineTo(4.5f, 7.5f)
             curveTo(4.5f, 6.4f, 5.4f, 5.5f, 6.5f, 5.5f)
             close()
+        }
+    }
+
+    val Appearance: ImageVector by lazy {
+        strokeIcon("NgaAppearance") {
+            moveTo(8.5f, 4f)
+            curveTo(9.5f, 7.8f, 14.5f, 7.8f, 15.5f, 4f)
+            lineTo(18f, 4.8f); lineTo(21.5f, 9.5f); lineTo(18.5f, 12f)
+            lineTo(17f, 10.5f); lineTo(17f, 19f); quadTo(17f, 20f, 16f, 20f)
+            lineTo(8f, 20f); quadTo(7f, 20f, 7f, 19f); lineTo(7f, 10.5f)
+            lineTo(5.5f, 12f); lineTo(2.5f, 9.5f); lineTo(6f, 4.8f); close()
+        }
+    }
+
+    val Filters: ImageVector by lazy {
+        strokeIcon("NgaFilters") {
+            for ((x, y) in listOf(9f to 8f, 15f to 16f)) {
+                moveTo(3.5f, y); lineTo(x - 2.5f, y)
+                arcTo(2.5f, 2.5f, 0f, false, true, x + 2.5f, y)
+                arcTo(2.5f, 2.5f, 0f, false, true, x - 2.5f, y)
+                moveTo(x + 2.5f, y); lineTo(20.5f, y)
+            }
+        }
+    }
+
+    val Network: ImageVector by lazy {
+        strokeIcon("NgaNetwork") {
+            moveTo(3.5f, 12f)
+            arcTo(8.5f, 8.5f, 0f, false, true, 20.5f, 12f)
+            arcTo(8.5f, 8.5f, 0f, false, true, 3.5f, 12f)
+            lineTo(20.5f, 12f)
+            moveTo(12f, 3.5f)
+            curveTo(7.5f, 7.5f, 7.5f, 16.5f, 12f, 20.5f)
+            curveTo(16.5f, 16.5f, 16.5f, 7.5f, 12f, 3.5f)
+        }
+    }
+
+    val Sparkles: ImageVector by lazy {
+        strokeIcon("NgaSparkles") {
+            moveTo(10f, 6f)
+            quadTo(11.5f, 12.5f, 17f, 13.5f)
+            quadTo(11.5f, 14.5f, 10f, 21f)
+            quadTo(8.5f, 14.5f, 3f, 13.5f)
+            quadTo(8.5f, 12.5f, 10f, 6f)
+            moveTo(18f, 3f); lineTo(18f, 9f)
+            moveTo(15f, 6f); lineTo(21f, 6f)
+        }
+    }
+
+    val Info: ImageVector by lazy {
+        strokeIcon("NgaInfo") {
+            moveTo(3.5f, 12f)
+            arcTo(8.5f, 8.5f, 0f, false, true, 20.5f, 12f)
+            arcTo(8.5f, 8.5f, 0f, false, true, 3.5f, 12f)
+            moveTo(12f, 8f); lineTo(12f, 8.2f)
+            moveTo(12f, 11.5f); lineTo(12f, 16f)
         }
     }
 

@@ -112,26 +112,39 @@ class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGenerat
 class ArticleAttemptPolicy {
     private var appAttempted = false
     private var alignmentAttempted = false
-    private var cookieAttempted = false
+    private var alternates: Iterator<ArticleAccount>? = null
+    private var tried = 0
+    var allAlternatesUnreadable = false
+        private set
+
     fun tryApp(failure: ArticleFailure, foreground: Boolean, current: Boolean): Boolean {
         if (appAttempted || !failure.allowsAppFallback() || !foreground || !current) return false
         appAttempted = true
         return true
     }
-    fun tryCookie(failure: ArticleFailure, foreground: Boolean, current: Boolean): Boolean {
-        if (cookieAttempted || !failure.allowsCookieRetry() || !foreground || !current) return false
-        cookieAttempted = true
-        return true
+    fun nextAccount(
+        failure: ArticleFailure,
+        activeOwner: String,
+        foreground: Boolean,
+        current: Boolean,
+        candidates: () -> List<ArticleAccount>,
+    ): ArticleAccount? {
+        if (appAttempted || !foreground || !current || activeOwner == "guest") return null
+        // Only a confirmed thread or an unambiguous login error can start the alternate chain.
+        // Unknown data may continue an existing chain but never start one on its own.
+        val unreadable = tried > 0 && failure.allowsAppFallback()
+        allAlternatesUnreadable = unreadable && (tried == 1 || allAlternatesUnreadable)
+        if (!unreadable && !failure.allowsAccountRetry()) return null
+        // Bound the whole request to the original switcher snapshot, even if accounts are added.
+        val remaining = alternates ?: candidates().filter { it.owner != "guest" && it.owner != activeOwner }
+            .distinctBy { it.owner }.iterator().also { alternates = it }
+        if (!remaining.hasNext()) return null
+        tried++
+        return remaining.next()
     }
     fun tryAlignment(candidate: Int?, foreground: Boolean, current: Boolean): Boolean {
         if (alignmentAttempted || candidate == null || !foreground || !current) return false
         alignmentAttempted = true
         return true
-    }
-    companion object {
-        fun retryCookie(accountCount: Int, original: String?, next: java.util.function.Supplier<String?>): String? {
-            if (accountCount < 2) return null
-            return next.get()?.takeIf { it.isNotBlank() && it != original }
-        }
     }
 }

@@ -148,9 +148,10 @@ fun ForumBoardView(
     } else null
 
     val renderTabs: @Composable () -> Unit = {
+        val bookmarkSize by forumBoardViewModel.bookmarkSizeLiveData.collectAsState()
         TabLayoutWithPager(
             tabs = boards.map { it.name },
-            initialPage = if (forumBoardViewModel.bookmarkSizeLiveData.value > 0) 0 else 1,
+            initialPage = if (bookmarkSize > 0) 0 else 1,
             userScrollEnabled = pagerUserScrollEnabled && !favoriteReorderActive && !tabReorderActive,
             pagerModifier = pagerModifier.then(boardSurface?.contentModifier ?: Modifier),
             onPagerInteractionChanged = onPagerInteractionChanged,
