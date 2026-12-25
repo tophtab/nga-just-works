@@ -18,7 +18,7 @@ import live_verify as LIVE
 
 DIMS = {
     'versions': [],
-    'bottom_bar': ['classic', 'floating', 'os4', 'not_applicable'],
+    'bottom_bar': ['classic', 'floating', 'os4', 'liquid', 'not_applicable'],
     'tablet_mode': ['phone', 'tablet'],
     'tablet_split': ['enabled', 'disabled', 'not_applicable'],
     'home_layout': ['fill', 'compact', 'not_applicable'],
@@ -63,12 +63,17 @@ class SQLiteAPI:
             payload['details'] = copy.deepcopy(details)
         self.posts.append(payload)
         profile = details if not self.ignore_details and appearance is not None else None
+        keys = tuple(LIVE.DETAIL_FIELDS.values())
+        values = [profile.get(key) if profile else None for key in keys]
+        snapshot = json.dumps([appearance, *values]) if appearance else None
+        liquid = values[1] == 'liquid'
+        if liquid:
+            values[1] = None
         self.connection.execute(self.sql['UPSERT_SQL'], (
             HASHES[which], 'classic' if appearance == 'expressive' else appearance, sequence, self.now, 1 if appearance is None else 0,
-            *(profile.get(key) if profile else None for key in
-              ['version','bottom_bar','tablet_mode','tablet_split','home_layout','predictive_back','auto_clear_cache','board_tabs','auto_check_updates']),
-            json.dumps({'2027-01-15':[appearance,*([None]*9)]}) if appearance else '{}',
-            appearance, self.now if appearance else 0, '2026-12-17', '2027-01-15',
+            *values, '{"2027-01-15":' + snapshot + '}' if snapshot else '{}',
+            appearance, self.now if appearance else 0, 'liquid' if liquid else None, snapshot,
+            1797436800000, '2026-12-17', '2027-01-15',
         ))
 
     def statistics(self):

@@ -21,6 +21,11 @@ class MiuixHomeNavigationTest {
         assertEquals("classic", MiuixHomeNavigationPolicy.resolveStyle("damaged", """{"style":"floating"}"""))
         assertEquals("floating", MiuixHomeNavigationPolicy.resolveStyle(null, """{"style":"floating"}"""))
     }
+    @Test fun liquidStyleIsSelectableAndFallsBackToFloatingBelowApi33() {
+        assertEquals("liquid", MiuixHomeNavigationPolicy.style("liquid"))
+        assertEquals("liquid", MiuixHomeNavigationPolicy.platformStyle("liquid", 33))
+        assertEquals("floating", MiuixHomeNavigationPolicy.platformStyle("liquid", 32))
+    }
     @Test fun railUsesUnreservedParentWidthAndStableTabletIdentity() {
         assertTrue(MiuixHomeNavigationPolicy.rail(true, 800f, 240f))
         assertTrue(MiuixHomeNavigationPolicy.rail(true, 600f, 240f))

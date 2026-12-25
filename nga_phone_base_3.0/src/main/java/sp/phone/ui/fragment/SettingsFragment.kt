@@ -66,6 +66,8 @@ import java.util.function.Consumer
 class SettingsFragment : BasePreferenceFragment(),
     ImageDomainDialogFragment.OnImageDomainSavedListener {
 
+    override val enlargeMiuixMainTitle: Boolean = true
+
     private var activeCategoryId: String? = null
     private var searchQuery: String = ""
     private var clearFocusTrigger: Int = 0
@@ -361,7 +363,7 @@ class SettingsFragment : BasePreferenceFragment(),
                         items = buildList {
                             add(prefChoiceRes(PreferenceKey.KEY_UI_STYLE, R.string.setting_title_ui_style, R.array.ui_style, R.array.ui_style_value, "classic", keywords = listOf("风格", "界面", "经典", "Miuix", "Expressive", "Material")))
                             if (themeManager.isMiuixStyle) {
-                                add(prefChoice(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE, "底栏样式", listOf("常规底栏", "悬浮底栏", "OS4 底栏"), listOf("classic", "floating", "os4"), MiuixHomeNavigationRepository.initialStyle(), keywords = listOf("导航栏", "底部", "悬浮", "OS4", "Miuix")))
+                                add(prefChoice(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE, "底栏样式", resources.getStringArray(R.array.miuix_bottom_bar_style_entries).toList(), resources.getStringArray(R.array.miuix_bottom_bar_style_values).toList(), MiuixHomeNavigationRepository.initialStyle(), keywords = listOf("导航栏", "底部", "悬浮", "OS4", "Miuix", "液态玻璃", "Liquid Glass")))
                             } else if (themeManager.isExpressiveStyle()) {
                                 val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                                 val dynamicColorEnabled = PreferenceUtils.getData(PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR, false)

@@ -88,6 +88,7 @@ abstract class ComposePreferenceHost(
 internal class MiuixPreferenceHost(
     fragment: Fragment,
     buildSections: () -> List<SettingsSection>,
+    private val enlargeTitle: Boolean,
     buildSearchBar: () -> SettingsSearchBarState? = { null },
     currentPageKey: () -> String = { "default" },
 ) : ComposePreferenceHost(fragment, buildSections, buildSearchBar, currentPageKey) {
@@ -118,6 +119,7 @@ internal class MiuixPreferenceHost(
             key(pageKey) {
                 MiuixPage(
                     title = chrome?.title.orEmpty(),
+                    enlargeTitle = enlargeTitle,
                     onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
                     navIcon = MiuixNavIcon.Back,
                     actions = { MiuixHostMenuActions(activity, menu) },

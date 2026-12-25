@@ -20,6 +20,8 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
 
     protected abstract fun buildSections(): List<SettingsSection>
 
+    protected open val enlargeMiuixMainTitle: Boolean = false
+
     protected open fun buildSearchBar(): SettingsSearchBarState? = null
 
     protected open fun currentPageKey(): String = "default"
@@ -35,7 +37,13 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
         savedInstanceState: Bundle?,
     ): View {
         if (isMiuixHost(activity)) {
-            val host = MiuixPreferenceHost(this, ::buildSections, ::buildSearchBar, ::currentPageKey)
+            val host = MiuixPreferenceHost(
+                this,
+                ::buildSections,
+                enlargeMiuixMainTitle,
+                ::buildSearchBar,
+                ::currentPageKey,
+            )
             miuixHost = host
             return host.createView()
         }

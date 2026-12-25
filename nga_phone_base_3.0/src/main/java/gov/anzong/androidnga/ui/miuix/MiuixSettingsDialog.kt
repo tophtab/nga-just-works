@@ -48,7 +48,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogWindowProvider
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.RadioButton
@@ -117,12 +117,10 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
         BoxWithConstraints {
             val availableWidth = maxWidth
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
-                Text(
+                MiuixDialogTitle(
                     text = request.title,
-                    style = MiuixTheme.textStyles.title4,
+                    modifier = Modifier.padding(bottom = 16.dp),
                     fontWeight = if (request.inlineInput) FontWeight.Bold else null,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 16.dp).semantics { heading() },
                 )
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("settings_dialog_scroll").verticalScroll(rememberScrollState())) {

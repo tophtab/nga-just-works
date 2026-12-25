@@ -7,7 +7,7 @@ import org.junit.Test
 class MiuixSizePreviewTest {
     private val saved = mutableListOf<Pair<MiuixSizeOption, Int>>()
     private fun item(slot: MiuixSizeOption, max: Int, initial: Int) =
-        MiuixSizeItem(slot, slot.name, 1, max, initial) { saved.add(slot to it) }
+        MiuixSizeItem(slot, slot.name, 1, max, initial, default = initial) { saved.add(slot to it) }
 
     private val items = listOf(
         item(MiuixSizeOption.TOPIC, 25, 20), item(MiuixSizeOption.AVATAR, 140, 100),

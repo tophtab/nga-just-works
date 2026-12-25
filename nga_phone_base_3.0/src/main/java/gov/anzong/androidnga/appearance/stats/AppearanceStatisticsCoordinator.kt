@@ -29,7 +29,7 @@ internal data class AppearanceStatisticsProfile(
 
     fun isValidFor(appearance: String?): Boolean = isValid() && when (appearance) {
         "classic", "expressive" -> bottomBar == NOT_APPLICABLE
-        "miuix" -> bottomBar in setOf("classic", "floating", "os4")
+        "miuix" -> bottomBar in setOf("classic", "floating", "os4", "liquid")
         else -> false
     }
 
@@ -39,7 +39,7 @@ internal data class AppearanceStatisticsProfile(
         private val BOOL_VALUES = setOf("enabled", "disabled")
         private val CLEAR_VALUES = setOf("0", "50", "100", "200")
         private val VERSION = Regex("[A-Za-z0-9._+-]{1,64}")
-        private val BOTTOM_BARS = setOf("classic", "floating", "os4", NOT_APPLICABLE)
+        private val BOTTOM_BARS = setOf("classic", "floating", "os4", "liquid", NOT_APPLICABLE)
 
         /** bottomBar is already platform-resolved; rail and current split visibility are irrelevant. */
         fun fromConfiguration(version: String, appearance: String, bottomBar: String, tablet: Boolean,

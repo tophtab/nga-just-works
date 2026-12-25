@@ -10,7 +10,7 @@ test('migration is repeatable and enforces real SQLite single-row state constrai
   const { sqlite } = fixture(t);
   assert.doesNotThrow(() => sqlite.exec(migration));
   const columns = sqlite.prepare('PRAGMA table_info(installations)').all();
-  assert.deepEqual(columns.map(row => row.name), ['id_hash', 'appearance', 'sequence', 'last_seen', 'opted_out', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates', 'daily_history', 'ui_style', 'first_seen']);
+  assert.deepEqual(columns.map(row => row.name), ['id_hash', 'appearance', 'sequence', 'last_seen', 'opted_out', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates', 'daily_history', 'ui_style', 'first_seen', 'first_profile', 'navigation_style']);
   assert.equal(columns.find(row => row.name === 'id_hash').pk, 1);
   const insert = sqlite.prepare('INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out) VALUES (?, ?, ?, ?, ?)');
   const hash = 'a'.repeat(64);
@@ -41,10 +41,17 @@ test('migration is repeatable and enforces real SQLite single-row state constrai
   assert.ok(sqlite.prepare('PRAGMA index_list(installations)').all().some(row => row.name === 'installations_last_seen'));
   const old = sqlite.prepare('SELECT * FROM installations WHERE id_hash = ?').get('a'.repeat(64));
   assert.equal(old.first_seen, 0);
+  assert.equal(old.first_profile, null);
+  assert.equal(old.navigation_style, null);
   assert.equal(old.ui_style, null);
   assert.equal(old.appearance, 'classic');
   assert.throws(() => sqlite.prepare("UPDATE installations SET ui_style = 'unknown'").run(), /CHECK/);
   assert.throws(() => sqlite.prepare('UPDATE installations SET first_seen = -1').run(), /CHECK/);
+  assert.throws(() => sqlite.prepare("UPDATE installations SET bottom_bar_style = 'liquid'").run(), /CHECK/);
+  assert.throws(() => sqlite.prepare("UPDATE installations SET navigation_style = 'unknown'").run(), /CHECK/);
+  for (const profile of ['{', '{}', '[null]', JSON.stringify(Array(10).fill(null))]) {
+    assert.throws(() => sqlite.prepare('UPDATE installations SET first_profile = ?').run(profile), /CHECK/);
+  }
 });
 
 test('SQL injection strings never reach D1; valid values only enter prepared bind arguments', async t => {
@@ -71,14 +78,19 @@ test('SQL injection strings never reach D1; valid values only enter prepared bin
     assert.ok(!call.sql.includes(ID) && !call.sql.includes(OTHER_ID));
     assert.ok(!call.values.includes(ID) && !call.values.includes(OTHER_ID));
     if (call.method === 'run' && /^INSERT/i.test(call.sql.trim())) {
-      assert.equal((call.sql.match(/\?/g) ?? []).length, 19);
-      assert.equal(call.values.length, 19);
+      assert.equal((call.sql.match(/\?/g) ?? []).length, 22);
+      assert.equal(call.values.length, 22);
       assert.deepEqual(call.values.slice(5, 14), [null, null, null, null, null, null, null, null, null]);
       const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
       const expectedHistory = call.values[4] ? '{}' : JSON.stringify({ [today]: ['classic', null, null, null, null, null, null, null, null, null] });
       assert.equal(call.values[14], expectedHistory);
       assert.ok(call.values[15] === null || call.values[15] === 'classic');
-      assert.ok(Number.isSafeInteger(call.values[16]));
+      assert.equal(call.values[16], call.values[4] ? 0 : now);
+      assert.equal(call.values[17], null);
+      assert.deepEqual(call.values[18] === null ? null : JSON.parse(call.values[18]),
+        call.values[4] ? null : ['classic', ...Array(9).fill(null)]);
+      const oldestDay = new Date(now - 29 * 86400000 + 8 * 3600000).toISOString().slice(0, 10);
+      assert.deepEqual(call.values.slice(19), [Date.parse(oldestDay + 'T00:00:00+08:00'), oldestDay, today]);
       assert.match(call.values[0], /^[0-9a-f]{64}$/);
     } else if (call.method === 'run' && /^DELETE FROM installations/i.test(call.sql)) {
       assert.match(call.sql, /^DELETE FROM installations WHERE last_seen < \?/);
@@ -86,7 +98,8 @@ test('SQL injection strings never reach D1; valid values only enter prepared bin
     } else if (call.method === 'run') {
       assert.match(call.sql, /UPDATE installations SET daily_history/i);
       const oldestDay = new Date(now - 29 * 86400000 + 8 * 3600000).toISOString().slice(0, 10);
-      assert.deepEqual(call.values, [oldestDay, oldestDay]);
+      const midnight = Date.parse(oldestDay + 'T00:00:00+08:00');
+      assert.deepEqual(call.values, [oldestDay, midnight, oldestDay, midnight]);
     }
   }
 });

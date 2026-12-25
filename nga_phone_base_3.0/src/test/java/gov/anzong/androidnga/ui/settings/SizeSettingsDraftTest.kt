@@ -3,9 +3,11 @@ package gov.anzong.androidnga.ui.settings
 import gov.anzong.androidnga.ui.miuix.MiuixSizeDraft
 import gov.anzong.androidnga.ui.miuix.MiuixSizeItem
 import gov.anzong.androidnga.ui.miuix.MiuixSizeOption
+import gov.anzong.androidnga.ui.miuix.SizeSample
 import gov.anzong.androidnga.ui.miuix.formatSizeValue
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import sp.phone.common.Constants
 
 class SizeSettingsDraftTest {
 
@@ -23,13 +25,43 @@ class SizeSettingsDraftTest {
     }
 
     @Test
+    fun sizeDraft_resetRestoresOnlySelectedDefaultAndCommitsIt() {
+        val options = MiuixSizeOption.entries
+        val initial = listOf(18, 84, 90, 75)
+        val resetValues = listOf(Constants.TOPIC_TITLE_SIZE_DEFAULT, Constants.AVATAR_SIZE_DEFAULT,
+            Constants.EMOTICON_SIZE_DEFAULT, Constants.WEBVIEW_DEFAULT_TEXT_ZOOM)
+        val committed = mutableListOf<Pair<MiuixSizeOption, Int>>()
+        val items = options.mapIndexed { index, option ->
+            MiuixSizeItem(option, option.name, 1, 200, initial[index], resetValues[index]) {
+                committed += option to it
+            }
+        }
+
+        options.forEachIndexed { index, option ->
+            val draft = MiuixSizeDraft(items)
+            committed.clear()
+            draft.reset(option)
+
+            val expected = initial.mapIndexed { i, value -> if (i == index) resetValues[i] else value }
+            assertEquals(expected, options.map { draft.value(it).toInt() })
+            assertEquals(listOf(option to resetValues[index]), committed)
+            assertEquals(option, draft.lastChanged)
+            assertEquals(
+                SizeSample(expected[0], expected[1] / 2f, expected[2],
+                    24f * expected[3] / 100f),
+                draft.sample(2f),
+            )
+        }
+    }
+
+    @Test
     fun sizeDraft_clampsBoundsComputesSampleAndCommitsRoundedValues() {
         val committed = LinkedHashMap<MiuixSizeOption, Int>()
         val items = listOf(
-            MiuixSizeItem(MiuixSizeOption.TOPIC, "主题标题", 14, 26, 99) { committed[MiuixSizeOption.TOPIC] = it },
-            MiuixSizeItem(MiuixSizeOption.AVATAR, "头像", 40, 120, 60) { committed[MiuixSizeOption.AVATAR] = it },
-            MiuixSizeItem(MiuixSizeOption.EMOTICON, "表情", 24, 96, 48) { committed[MiuixSizeOption.EMOTICON] = it },
-            MiuixSizeItem(MiuixSizeOption.BODY, "正文", 1, 100, 75) { committed[MiuixSizeOption.BODY] = it },
+            MiuixSizeItem(MiuixSizeOption.TOPIC, "主题标题", 14, 26, 99, default = Constants.TOPIC_TITLE_SIZE_DEFAULT) { committed[MiuixSizeOption.TOPIC] = it },
+            MiuixSizeItem(MiuixSizeOption.AVATAR, "头像", 40, 120, 60, default = Constants.AVATAR_SIZE_DEFAULT) { committed[MiuixSizeOption.AVATAR] = it },
+            MiuixSizeItem(MiuixSizeOption.EMOTICON, "表情", 24, 96, 48, default = Constants.EMOTICON_SIZE_DEFAULT) { committed[MiuixSizeOption.EMOTICON] = it },
+            MiuixSizeItem(MiuixSizeOption.BODY, "正文", 1, 100, 75, default = Constants.WEBVIEW_DEFAULT_TEXT_ZOOM) { committed[MiuixSizeOption.BODY] = it },
         )
 
         val draft = MiuixSizeDraft(items)

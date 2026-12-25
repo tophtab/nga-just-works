@@ -77,7 +77,7 @@ def stats(base, auth):
 
 DIMENSION_VALUES = {
     'versions': None,
-    'bottom_bar': {'classic', 'floating', 'os4', 'not_applicable'},
+    'bottom_bar': {'classic', 'floating', 'os4', 'liquid', 'not_applicable'},
     'tablet_mode': {'phone', 'tablet'},
     'tablet_split': {'enabled', 'disabled', 'not_applicable'},
     'home_layout': {'fill', 'compact', 'not_applicable'},

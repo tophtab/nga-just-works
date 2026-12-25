@@ -64,7 +64,7 @@ class MiuixChromeBlurInstrumentedTest {
                 }
                 activity.setContentView(view)
             }
-            for (value in listOf("classic", "floating", "os4")) {
+            for (value in listOf("classic", "floating", "os4", "liquid")) {
                 scenario.onActivity { style.value = value; reversed.value = false }
                 awaitFrames(scenario)
                 val origin = IntArray(2)

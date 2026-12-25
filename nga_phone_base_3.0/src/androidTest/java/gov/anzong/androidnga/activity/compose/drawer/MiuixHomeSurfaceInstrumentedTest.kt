@@ -46,7 +46,7 @@ class MiuixHomeSurfaceInstrumentedTest {
                 }
                 activity.setContentView(compose)
             }
-            for (value in listOf("classic", "floating", "os4")) {
+            for (value in listOf("classic", "floating", "os4", "liquid")) {
                 scenario.onActivity { style.value = value }
                 awaitFrames(scenario)
                 val point = IntArray(2)

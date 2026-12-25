@@ -35,12 +35,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -241,9 +239,7 @@ private fun MiuixLegacyDialogSheet(
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("remaining_dialog_scroll").verticalScroll(rememberScrollState())) {
                     title?.takeIf(String::isNotBlank)?.let {
-                        Text(it, Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() },
-                            style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onSurface)
+                        MiuixDialogTitle(it, modifier = Modifier.padding(bottom = 16.dp))
                     }
                     message?.takeIf(String::isNotBlank)?.let { Text(it, color = MiuixTheme.colorScheme.onSurface) }
                     content?.let { body ->

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 export function localD1() {
   const sqlite = new DatabaseSync(':memory:');
-  for (const name of ['0001_appearance.sql', '0002_dimensions.sql', '0003_daily_history.sql', '0004_expressive_new_installs.sql']) {
+  for (const name of ['0001_appearance.sql', '0002_dimensions.sql', '0003_daily_history.sql', '0004_expressive_new_installs.sql', '0005_first_profile.sql', '0006_navigation_style.sql']) {
     sqlite.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'));
   }
   const calls = [];

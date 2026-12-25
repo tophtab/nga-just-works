@@ -44,15 +44,36 @@ class MiuixThreeTabsInstrumentedTest {
                     org.junit.Assume.assumeTrue(sp.phone.theme.ThemeManager.getInstance().isMiuixStyle)
                     val fragment = activity.supportFragmentManager.fragments
                         .filterIsInstance<sp.phone.ui.fragment.SettingsFragment>().single()
+                    val categories = fragment.currentCategories()
+                    val owners = categories.flatMap { category ->
+                        category.sections.flatMap { it.items }.filter { it.key == MIUIX_BOTTOM_BAR_STYLE_KEY }
+                            .map { category.id }
+                    }
+                    assertEquals(listOf(sp.phone.ui.fragment.SettingsFragment.CATEGORY_APPEARANCE), owners)
+                    for (query in listOf("液态玻璃", "Liquid")) {
+                        val results = gov.anzong.androidnga.ui.settings.searchSettingsCategories(categories, query)
+                        assertEquals(listOf(MIUIX_BOTTOM_BAR_STYLE_KEY), results.flatMap { it.items }.map { it.key })
+                    }
                     val style = requireNotNull(fragment.findSettingItem(MIUIX_BOTTOM_BAR_STYLE_KEY) as? gov.anzong.androidnga.ui.settings.SettingsItem.Choice)
                     assertEquals("floating", style.selectedValue)
-                    assertEquals(listOf("classic", "floating", "os4"), style.values)
+                    assertEquals(listOf("classic", "floating", "os4", "liquid"), style.values)
                     assertNull(fragment.findSettingItem(MIUIX_HOME_NAV_KEY))
                     style.onValueSelected("os4")
                 }
                 instrumentation.waitForIdleSync()
                 assertEquals("os4", preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null))
                 assertEquals("os4", MiuixHomeNavigationRepository.config.value.style)
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.fragments
+                        .filterIsInstance<sp.phone.ui.fragment.SettingsFragment>().single()
+                    val choice = fragment.findSettingItem(MIUIX_BOTTOM_BAR_STYLE_KEY)
+                        as gov.anzong.androidnga.ui.settings.SettingsItem.Choice
+                    choice.onValueSelected("liquid")
+                }
+                instrumentation.waitForIdleSync()
+                assertEquals("liquid", preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null))
+                assertEquals("liquid", MiuixHomeNavigationRepository.config.value.style)
+                assertEquals("liquid", MiuixHomeNavigationRepository.initialStyle())
                 assertEquals(classicBefore, preferences.getString(LEGACY_HOME_ORDER_KEY, null))
             }
         } finally {

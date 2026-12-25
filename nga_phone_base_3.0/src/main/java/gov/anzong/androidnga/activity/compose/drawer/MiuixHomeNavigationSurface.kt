@@ -20,6 +20,7 @@ internal class MiuixHomeNavigationSurface(
 @Composable
 internal fun miuixHomeNavigationSurface(style: String): MiuixHomeNavigationSurface {
     if (style == "os4" && Build.VERSION.SDK_INT >= 33) return miuixOs4HomeSurface()
+    if (style == "liquid" && Build.VERSION.SDK_INT >= 33) return miuixLiquidHomeSurface()
     val supportedStyle = MiuixHomeNavigationPolicy.platformStyle(style, Build.VERSION.SDK_INT)
     val chrome = rememberMiuixChromeSurface()
     return remember(supportedStyle, chrome) {

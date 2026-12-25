@@ -18,7 +18,7 @@ test('valid appearance persists one HMAC-only row in real SQLite', async t => {
   assert.equal(await response.text(), '');
   const rows = sqlite.prepare('SELECT * FROM installations').all();
   assert.equal(rows.length, 1);
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['appearance', 'auto_check_updates', 'auto_clear_cache', 'board_tabs', 'bottom_bar_style', 'daily_history', 'first_seen', 'home_layout', 'id_hash', 'last_seen', 'opted_out', 'predictive_back', 'sequence', 'tablet_mode', 'tablet_split', 'ui_style', 'version_name']);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['appearance', 'auto_check_updates', 'auto_clear_cache', 'board_tabs', 'bottom_bar_style', 'daily_history', 'first_profile', 'first_seen', 'home_layout', 'id_hash', 'last_seen', 'navigation_style', 'opted_out', 'predictive_back', 'sequence', 'tablet_mode', 'tablet_split', 'ui_style', 'version_name']);
   assert.equal(rows[0].id_hash, createHmac('sha256', TEST_SALT).update(ID).digest('hex'));
   assert.equal(rows[0].appearance, 'classic');
   assert.equal(rows[0].sequence, 1);
@@ -137,13 +137,24 @@ function unknownStats(now, total, classic, miuix, expressive = 0, newToday = 0) 
   const unknown = { key: null, count: total };
   const buckets = keys => [...keys.map(key => ({ key, count: 0 })), { ...unknown }];
   const dates = Array.from({ length: 30 }, (_, index) => new Date(now + 8 * 3600000 - (29 - index) * 86400000).toISOString().slice(0, 10));
-  return { window_days: 30, as_of: new Date(now).toISOString(), total, classic, expressive, miuix,
-    versions: [{ ...unknown }], bottom_bar: buckets(['classic', 'floating', 'os4', 'not_applicable']),
+  const distributions = {
+    versions: [{ ...unknown }], bottom_bar: buckets(['classic', 'floating', 'os4', 'liquid', 'not_applicable']),
     tablet_mode: buckets(['phone', 'tablet']), tablet_split: buckets(['enabled', 'disabled', 'not_applicable']),
     home_layout: buckets(['fill', 'compact', 'not_applicable']),
     predictive_back: buckets(['enabled', 'disabled']), auto_clear_cache: buckets(['0', '50', '100', '200']),
     board_tabs: buckets(['enabled', 'disabled']), auto_check_updates: buckets(['enabled', 'disabled']),
+  };
+  return { window_days: 30, as_of: new Date(now).toISOString(), total, classic, expressive, miuix, ...distributions,
     daily_new_install_window_days: 30, daily_new_installs: dates.map((date, index) => ({ date, count: index === dates.length - 1 ? newToday : 0 })) };
+}
+
+async function legacyStats(env) {
+  const { cohorts, ...data } = await stats(env);
+  const { window_days, as_of, daily_new_install_window_days, daily_new_installs, ...stock } = data;
+  assert.deepEqual(cohorts.stock, stock);
+  assert.ok(Number.isSafeInteger(cohorts.new.total));
+  assert.equal(cohorts.new.total, daily_new_installs.reduce((sum, day) => sum + day.count, 0));
+  return data;
 }
 
 async function stats(env, ctx = accessContext()) {
@@ -176,20 +187,23 @@ test('authenticated stats aggregate unique switches and return exactly counts wi
   const { env, calls, batchCalls } = fixture(t);
   const now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
-  assert.deepEqual(await stats(env), unknownStats(now, 0, 0, 0));
+  assert.deepEqual(await legacyStats(env), unknownStats(now, 0, 0, 0));
   await worker.fetch(post('/v1/appearance', report(1)), env, {});
-  assert.deepEqual(await stats(env), unknownStats(now, 1, 1, 0, 0, 1));
+  assert.deepEqual(await legacyStats(env), unknownStats(now, 1, 1, 0, 0, 1));
   await worker.fetch(post('/v1/appearance', report(2, 'miuix')), env, {});
   await worker.fetch(post('/v1/appearance', report(1, 'classic', OTHER_ID)), env, {});
-  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1, 0, 2));
+  assert.deepEqual(await legacyStats(env), unknownStats(now, 2, 1, 1, 0, 2));
   const reads = calls.filter(call => call.method === 'all');
-  assert.equal(reads.length, 6);
+  assert.equal(reads.length, 9);
   assert.equal(batchCalls.length, 3);
-  assert.ok(batchCalls.every(batch => batch.count === 2));
+  assert.ok(batchCalls.every(batch => batch.count === 3));
   for (let index = 0; index < batchCalls.length; index++) {
     const summary = reads.find(call => call.sql === batchCalls[index].sql[0]);
-    const newInstalls = reads.find(call => call.sql === batchCalls[index].sql[1]);
-    assert.ok(summary && newInstalls);
+    const firstProfiles = reads.find(call => call.sql === batchCalls[index].sql[1]);
+    const newInstalls = reads.find(call => call.sql === batchCalls[index].sql[2]);
+    assert.ok(summary && firstProfiles && newInstalls);
+    assert.match(firstProfiles.sql, /GROUP BY day, first_profile/i);
+    assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(firstProfiles.sql));
     assert.match(summary.sql, /GROUP BY/i);
     assert.match(summary.sql, /COUNT\s*\(/i);
     assert.match(summary.sql, /COALESCE\(ui_style, appearance\)/i);
@@ -251,7 +265,7 @@ test('re-opt-in uses the same HMAC row with higher sequence and late opt-out can
   assert.equal((await stats(env)).total, 0);
   assert.equal((await worker.fetch(post('/v1/appearance', report(3, 'miuix')), env, {})).status, 204);
   assert.equal((await worker.fetch(post('/v1/opt-out', { installation_id: ID, sequence: 2 }), env, {})).status, 204);
-  assert.deepEqual(await stats(env), unknownStats(now, 1, 0, 1));
+  assert.deepEqual(await legacyStats(env), unknownStats(now, 1, 0, 1));
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 1);
   const row = sqlite.prepare('SELECT * FROM installations').get();
   assert.equal(row.opted_out, 0);
@@ -290,7 +304,7 @@ test('stats exclude expired server last_seen even before cron; exact 30-day boun
   insert.run('b'.repeat(64), 'miuix', 1, cutoff, 0);
   insert.run('c'.repeat(64), 'classic', 1, now, 0);
   insert.run('d'.repeat(64), null, 1, now, 1);
-  assert.deepEqual(await stats(env), unknownStats(now, 2, 1, 1, 0, 0));
+  assert.deepEqual(await legacyStats(env), unknownStats(now, 2, 1, 1, 0, 0));
   // Expired physical rows are pruned on this first dashboard read, even though
   // the aggregate independently enforces the strict 30-day cutoff.
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 3);

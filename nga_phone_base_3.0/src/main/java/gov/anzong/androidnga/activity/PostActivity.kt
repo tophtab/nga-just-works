@@ -24,7 +24,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
+import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.compose.drawer.MiuixAccountMenu
 import gov.anzong.androidnga.activity.post.PostAccountChoiceSession
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.post.PostAccountItem
@@ -33,9 +35,11 @@ import gov.anzong.androidnga.ui.post.TopicPostScreen
 import gov.anzong.androidnga.ui.post.TopicPostViewModel
 import kotlinx.coroutines.launch
 import sp.phone.common.PhoneConfiguration
+import sp.phone.common.User
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
+import sp.phone.util.ActivityUtils
 import java.util.function.IntConsumer
 
 class PostActivity : BaseActivity() {
@@ -44,6 +48,7 @@ class PostActivity : BaseActivity() {
 
     private var accountChoiceSession: PostAccountChoiceSession? = null
     private var accountSnapshot: List<PostAccountItem> = emptyList()
+    private var miuixPostAccountState: UserManager.AccountState? = null
     private var preImeBackInvokedCallback: OnBackInvokedCallback? = null
     private var preImeBackCallbackRegistered: Boolean = false
 
@@ -71,7 +76,11 @@ class PostActivity : BaseActivity() {
         setTitle(getTitleResId(action))
         viewModel = ViewModelProvider(this)[TopicPostViewModel::class.java]
 
-        val (accounts, selectedAccountIndex) = loadAccounts()
+        val miuixAccounts = if (isMiuixPage()) UserManager.accountState.value else null
+        miuixPostAccountState = miuixAccounts
+        val (accounts, selectedAccountIndex) = miuixAccounts?.let {
+            it.users.toPostAccountItems() to it.activeIndex
+        } ?: loadAccounts()
         accountSnapshot = accounts
         val floatingSendButton = PhoneConfiguration.getInstance().isFloatingPostSendButton()
         viewModel.initialize(
@@ -86,6 +95,13 @@ class PostActivity : BaseActivity() {
         viewModel.setFloatingSendButton(floatingSendButton)
 
         observeEvents()
+        if (miuixAccounts != null) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    UserManager.accountState.collect { syncMiuixPostAccounts(it) }
+                }
+            }
+        }
 
         val composeView = ComposeView(this).apply {
             setContent {
@@ -111,6 +127,14 @@ class PostActivity : BaseActivity() {
                     onPickImage = { pickImageLauncher.launch(IMAGE_MIME_TYPE) },
                     onInsertAttachment = { attachment ->
                         viewModel.insertSnippet(TopicPostViewModel.formatImageTag(attachment.url))
+                    },
+                    accountAction = {
+                        MiuixAccountMenu(
+                            accountStates = UserManager.accountState,
+                            enabled = !uiState.isSending && !uiState.isUploading,
+                            onSwitch = ::selectMiuixAccount,
+                            onLogin = ::loginFromPost,
+                        )
                     },
                 )
             }
@@ -255,10 +279,41 @@ class PostActivity : BaseActivity() {
         )
     }
 
-    private fun loadAccounts(): Pair<List<PostAccountItem>, Int> {
-        val manager = UserManagerImpl.getInstance()
-        val users = manager.userList
-        val items = users.mapIndexed { index, user ->
+    private fun selectMiuixAccount(snapshot: UserManager.AccountState, index: Int) {
+        if (!canUseMiuixPostAccountMenu() || snapshot !== UserManager.accountState.value ||
+            index !in snapshot.users.indices || index == snapshot.activeIndex
+        ) return
+        UserManagerImpl.getInstance().setActiveUser(index)
+        syncMiuixPostAccounts(UserManager.accountState.value)
+    }
+
+    private fun loginFromPost() {
+        if (canUseMiuixPostAccountMenu()) ActivityUtils.startLoginActivity(this)
+    }
+
+    private fun canUseMiuixPostAccountMenu(): Boolean {
+        val state = viewModel.uiState.value
+        return lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing && !isDestroyed &&
+            !state.isSending && !state.isUploading
+    }
+
+    private fun syncMiuixPostAccounts(snapshot: UserManager.AccountState) {
+        if (snapshot !== UserManager.accountState.value) return
+        val previous = miuixPostAccountState
+        val state = viewModel.uiState.value
+        val accounts = snapshot.users.toPostAccountItems()
+        if (snapshot === previous && state.accounts == accounts && state.selectedAccountIndex == snapshot.activeIndex) return
+        miuixPostAccountState = snapshot
+        viewModel.updateAccounts(accounts, snapshot.activeIndex)
+        val previousUid = state.accounts.getOrNull(state.selectedAccountIndex)?.userId
+        // Re-prepare for a changed posting identity (including re-login), without reinitializing the draft.
+        if (previousUid != snapshot.activeUser?.userId || previous?.activeUser?.cid != snapshot.activeUser?.cid) {
+            viewModel.preparePost()
+        }
+    }
+
+    private fun List<User>.toPostAccountItems(): List<PostAccountItem> =
+        mapIndexed { index, user ->
             PostAccountItem(
                 index = index,
                 userId = user.userId,
@@ -266,6 +321,10 @@ class PostActivity : BaseActivity() {
                 avatarUrl = user.avatarUrl,
             )
         }
+
+    private fun loadAccounts(): Pair<List<PostAccountItem>, Int> {
+        val manager = UserManagerImpl.getInstance()
+        val items = manager.userList.toPostAccountItems()
         val selectedIndex = if (items.isEmpty()) 0 else manager.activeUserIndex.coerceIn(0, items.lastIndex)
         return items to selectedIndex
     }

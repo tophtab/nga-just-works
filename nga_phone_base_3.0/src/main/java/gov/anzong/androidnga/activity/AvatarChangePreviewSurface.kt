@@ -42,15 +42,14 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
@@ -238,10 +237,7 @@ private fun AvatarChangePreviewSheet(image: Bitmap, show: Boolean, busyMessage: 
     ) {
         BoxWithConstraints {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
-                Text(stringResource(R.string.avatar_change_title),
-                    modifier = Modifier.fillMaxWidth().semantics { heading() },
-                    style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface)
+                MiuixDialogTitle(stringResource(R.string.avatar_change_title))
                 Spacer(Modifier.height(16.dp))
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .testTag("avatar_change_preview_scroll").verticalScroll(rememberScrollState())) {

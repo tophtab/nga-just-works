@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.DpSize
@@ -37,6 +36,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
@@ -166,11 +166,9 @@ internal fun MiuixUserManagerPage(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        Text(
+                        MiuixDialogTitle(
                             text = stringResource(R.string.miuix_account_delete_title),
-                            modifier = Modifier.semantics { heading() },
-                            style = MiuixTheme.textStyles.title4,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            fontWeight = null,
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(

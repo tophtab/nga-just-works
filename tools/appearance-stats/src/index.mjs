@@ -2,8 +2,9 @@ const UPSERT_SQL = `
   INSERT INTO installations (
     id_hash, appearance, sequence, last_seen, opted_out,
     version_name, bottom_bar_style, tablet_mode, tablet_split, home_layout,
-    predictive_back, auto_clear_cache, board_tabs, auto_check_updates, daily_history, ui_style, first_seen
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    predictive_back, auto_clear_cache, board_tabs, auto_check_updates, daily_history,
+    ui_style, first_seen, navigation_style, first_profile
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id_hash) DO UPDATE SET
     appearance = excluded.appearance,
     sequence = excluded.sequence,
@@ -19,7 +20,10 @@ const UPSERT_SQL = `
     board_tabs = excluded.board_tabs,
     auto_check_updates = excluded.auto_check_updates,
     ui_style = excluded.ui_style,
+    navigation_style = excluded.navigation_style,
     first_seen = CASE WHEN excluded.opted_out = 1 THEN 0 ELSE installations.first_seen END,
+    first_profile = CASE WHEN excluded.opted_out = 1 OR installations.first_seen < ? THEN NULL
+      ELSE installations.first_profile END,
     daily_history = CASE WHEN excluded.opted_out = 1 THEN '{}'
       ELSE json_patch(COALESCE((SELECT json_group_object(key, json(value))
         FROM json_each(COALESCE(installations.daily_history, '{}')) WHERE key BETWEEN ? AND ?), '{}'),
@@ -31,13 +35,29 @@ const WINDOW_DAYS = 30;
 const DAY_MS = 86_400_000;
 const WINDOW_MS = WINDOW_DAYS * DAY_MS;
 const STATS_SQL = `
-  SELECT COALESCE(ui_style, appearance) AS appearance, version_name, bottom_bar_style, tablet_mode, tablet_split, home_layout,
+  SELECT COALESCE(ui_style, appearance) AS appearance, version_name,
+    COALESCE(bottom_bar_style, navigation_style) AS bottom_bar_style,
+    tablet_mode, tablet_split, home_layout,
     predictive_back, auto_clear_cache, board_tabs, auto_check_updates,
     COUNT(*) AS count, SUM(COUNT(*)) OVER () AS total, COUNT(*) OVER () AS groups
   FROM installations
   WHERE opted_out = 0 AND last_seen >= ?
-  GROUP BY COALESCE(ui_style, appearance), version_name, bottom_bar_style, tablet_mode, tablet_split, home_layout,
+  GROUP BY COALESCE(ui_style, appearance), version_name,
+    COALESCE(bottom_bar_style, navigation_style), tablet_mode, tablet_split, home_layout,
     predictive_back, auto_clear_cache, board_tabs, auto_check_updates
+`;
+
+const FIRST_PROFILE_SQL = `
+  WITH first_reports AS (
+    SELECT date(first_seen / 1000, 'unixepoch', '+8 hours') AS day, first_profile
+    FROM installations
+    WHERE opted_out = 0 AND last_seen >= ? AND first_seen > 0 AND first_seen BETWEEN ? AND ?
+  )
+  SELECT day, first_profile, COUNT(*) AS count,
+    SUM(COUNT(*)) OVER (PARTITION BY day) AS total,
+    COUNT(*) OVER (PARTITION BY day) AS groups, COUNT(*) OVER () AS all_groups
+  FROM first_reports
+  GROUP BY day, first_profile
 `;
 
 // Extract before grouping so the current installation columns cannot shadow historical values.
@@ -147,16 +167,18 @@ async function useBudget(limiter, key) {
   if (result?.success !== true) throw new RequestError(503);
 }
 
-function validCounts(counts) {
-  return counts && ['total', 'classic', 'expressive', 'miuix'].every(name => Number.isSafeInteger(counts[name]) && counts[name] >= 0)
-    && counts.total === counts.classic + counts.expressive + counts.miuix;
+function validCounts(counts, unknownAppearance = false) {
+  const keys = ['classic', 'expressive', 'miuix'];
+  if (unknownAppearance) keys.push('appearance_unknown');
+  return counts && ['total', ...keys].every(name => Number.isSafeInteger(counts[name]) && counts[name] >= 0)
+    && counts.total === keys.reduce((sum, key) => sum + counts[key], 0);
 }
 
 const BASE_DETAIL_KEYS = ['version', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout'];
 const DAILY_KEYS = ['predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates'];
 const DETAIL_KEYS = [...BASE_DETAIL_KEYS, ...DAILY_KEYS];
 const DIMENSION_VALUES = {
-  bottom_bar: ['classic', 'floating', 'os4', 'not_applicable'],
+  bottom_bar: ['classic', 'floating', 'os4', 'liquid', 'not_applicable'],
   tablet_mode: ['phone', 'tablet'],
   tablet_split: ['enabled', 'disabled', 'not_applicable'],
   home_layout: ['fill', 'compact', 'not_applicable'],
@@ -179,7 +201,7 @@ function validDetails(details, appearance) {
       || !validVersion(details.version)
       || !keys.slice(1).every(key => DIMENSION_VALUES[key].includes(details[key]))) return false;
   if (appearance !== 'miuix' ? details.bottom_bar !== 'not_applicable'
-    : !['classic', 'floating', 'os4'].includes(details.bottom_bar)) return false;
+    : !['classic', 'floating', 'os4', 'liquid'].includes(details.bottom_bar)) return false;
   return details.tablet_mode === 'phone'
     ? details.tablet_split === 'not_applicable' && details.home_layout === 'not_applicable'
     : ['enabled', 'disabled'].includes(details.tablet_split) && ['fill', 'compact'].includes(details.home_layout);
@@ -191,17 +213,19 @@ const DIMENSION_COLUMNS = {
   auto_clear_cache: 'auto_clear_cache', board_tabs: 'board_tabs', auto_check_updates: 'auto_check_updates',
 };
 
-function aggregateStats(result) {
+function aggregateStats(result, includeUnknownAppearance = false) {
   if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
   const rows = result.results;
   const counts = { total: 0, classic: 0, expressive: 0, miuix: 0 };
+  if (includeUnknownAppearance) counts.appearance_unknown = 0;
   const dimensions = new Map(Object.keys(DIMENSION_COLUMNS).map(name => [name,
     new Map([...(DIMENSION_VALUES[name] ?? []).map(key => [key, 0]), [null, 0]]),
   ]));
   const seen = new Set();
   const declaredTotal = rows[0]?.total ?? 0;
   for (const row of rows) {
-    if (!row || !['classic', 'expressive', 'miuix'].includes(row.appearance)
+    if (!row || (!['classic', 'expressive', 'miuix'].includes(row.appearance)
+          && !(includeUnknownAppearance && row.appearance === null))
         || !Number.isSafeInteger(row.count) || row.count <= 0
         || !Number.isSafeInteger(row.total) || row.total <= 0 || row.total !== declaredTotal
         || !Number.isSafeInteger(row.groups) || row.groups <= 0 || row.groups !== rows.length) throw new RequestError(503);
@@ -215,8 +239,8 @@ function aggregateStats(result) {
     if (seen.has(groupKey)) throw new RequestError(503);
     seen.add(groupKey);
     counts.total += row.count;
-    counts[row.appearance] += row.count;
-    if (!validCounts(counts)) throw new RequestError(503);
+    counts[row.appearance ?? 'appearance_unknown'] += row.count;
+    if (!Number.isSafeInteger(counts.total)) throw new RequestError(503);
     for (const [name, column] of Object.entries(DIMENSION_COLUMNS)) {
       const buckets = dimensions.get(name);
       const key = row[column];
@@ -225,7 +249,7 @@ function aggregateStats(result) {
   }
   // The window totals/counts are from this same SQL snapshot. Missing groups,
   // provider truncation or unsafe sums fail closed, never return a top-N sample.
-  if (counts.total !== declaredTotal) throw new RequestError(503);
+  if (counts.total !== declaredTotal || !validCounts(counts, includeUnknownAppearance)) throw new RequestError(503);
   for (const [name, buckets] of dimensions) {
     let sum = 0;
     for (const count of buckets.values()) {
@@ -246,6 +270,10 @@ function beijingDay(epoch) {
   return new Date(epoch + 8 * 3600000).toISOString().slice(0, 10);
 }
 
+function beijingMidnight(day) {
+  return Date.parse(day + 'T00:00:00+08:00');
+}
+
 function dailyAggregate(result, dates) {
   if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
   const groups = new Map(dates.map(date => [date, []]));
@@ -260,6 +288,42 @@ function dailyAggregate(result, dates) {
     if (!rows.length) return { date, observed: false };
     return { date, observed: true, ...aggregateStats({ success: true, results: rows }) };
   });
+}
+
+function firstProfileAggregate(result, installDays) {
+  if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
+  const groups = new Map(installDays.map(({date}) => [date, []]));
+  for (const row of result.results) {
+    if (!row || !groups.has(row.day) || row.all_groups !== result.results.length) throw new RequestError(503);
+    const profile = row.first_profile === null ? Array(10).fill(null) : JSON.parse(row.first_profile);
+    if (!Array.isArray(profile) || profile.length !== 10 || (row.first_profile !== null && profile[0] === null)) {
+      throw new RequestError(503);
+    }
+    const columns = Object.fromEntries(Object.values(DIMENSION_COLUMNS).map((column, index) => [column, profile[index + 1]]));
+    groups.get(row.day).push({ ...columns, appearance: profile[0], count: row.count, total: row.total, groups: row.groups });
+  }
+  return installDays.map(({date, count}) => {
+    const summary = aggregateStats({ success: true, results: groups.get(date) }, true);
+    if (summary.total !== count) throw new RequestError(503);
+    return { date, observed: true, ...summary };
+  });
+}
+
+function combineFirstProfiles(rows, names) {
+  const summary = {};
+  for (const key of ['total', 'classic', 'expressive', 'miuix', 'appearance_unknown']) {
+    summary[key] = rows.reduce((sum, row) => sum + row[key], 0);
+  }
+  for (const name of names) {
+    const buckets = new Map();
+    for (const row of rows) for (const {key, count} of row[name]) {
+      buckets.set(key, (buckets.get(key) ?? 0) + count);
+    }
+    const entries = [...buckets];
+    if (name === 'versions') entries.sort(([a], [b]) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1);
+    summary[name] = entries.map(([key, count]) => ({ key, count }));
+  }
+  return summary;
 }
 
 async function readEvent(request, optedOut) {
@@ -327,6 +391,12 @@ async function readEvent(request, optedOut) {
   return event;
 }
 
+const APPEARANCE_LABELS = {classic: '经典', expressive: 'Expressive', miuix: 'Miuix', appearance_unknown: '未知'};
+const DASHBOARD_GROUPS = {
+  device: {title: '设备与布局', metrics: ['tablet_mode', 'tablet_split', 'home_layout']},
+  preferences: {title: '功能设置', metrics: ['predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates']},
+};
+
 const DASHBOARD_SCRIPT = String.raw`
 (() => {
   const byId = id => document.getElementById(id);
@@ -334,13 +404,15 @@ const DASHBOARD_SCRIPT = String.raw`
   const status = byId('status');
   const counts = new Intl.NumberFormat('zh-CN');
   const validVersion = ${validVersion.toString()};
+  const validCounts = ${validCounts.toString()};
+  const combineFirstProfiles = ${combineFirstProfiles.toString()};
   const dimensionValues = ${JSON.stringify(DIMENSION_VALUES)};
   const dimensionNames = ['versions', ...Object.keys(dimensionValues)];
   const toggle = {enabled: '开启', disabled: '关闭'};
   const dimensionLabels = {
     predictive_back: toggle, board_tabs: {enabled: '显示', disabled: '隐藏'}, auto_check_updates: toggle,
     auto_clear_cache: {'0':'不清除', '50':'50 MB', '100':'100 MB', '200':'200 MB'},
-    bottom_bar: { classic: '常规', floating: '悬浮', os4: 'OS4', not_applicable: '不适用（非 Miuix 外观）' },
+    bottom_bar: { classic: '常规', floating: '悬浮', os4: 'OS4', liquid: '液态玻璃', not_applicable: '不适用（非 Miuix 外观）' },
     tablet_mode: { phone: '手机', tablet: '平板' },
     tablet_split: { enabled: '启用', disabled: '关闭', not_applicable: '不适用（手机模式）' },
     home_layout: { fill: '铺满', compact: '紧凑', not_applicable: '不适用（手机模式）' },
@@ -352,6 +424,15 @@ const DASHBOARD_SCRIPT = String.raw`
   });
   let loading = false;
   let hasResult = false;
+  let statsData = null;
+  const chartNames = ['total', 'appearance', ...dimensionNames];
+  const metricGroups = ${JSON.stringify(DASHBOARD_GROUPS)};
+  const visibleMetrics = new Set(chartNames);
+  for (const {metrics} of Object.values(metricGroups)) {
+    for (const name of metrics.slice(1)) visibleMetrics.delete(name);
+  }
+  const appearanceLabels = ${JSON.stringify(APPEARANCE_LABELS)};
+  let newSummaries;
   function validDistribution(entries, allowed, total) {
     if (!Array.isArray(entries) || entries.length === 0) return false;
     let sum = 0;
@@ -384,50 +465,58 @@ const DASHBOARD_SCRIPT = String.raw`
     }
     return fragment;
   }
+  function renderAppearance(data, isNew) {
+    const unknown = byId('appearance-unknown');
+    unknown.hidden = !isNew;
+    for (const name of Object.keys(appearanceLabels)) {
+      const value = data[name] ?? 0;
+      byId(name + '-count').textContent = counts.format(value);
+      byId(name + '-percent').textContent = percent.format(data.total === 0 ? 0 : value / data.total);
+    }
+  }
+  function validCohort(summary, isNew = false) {
+    return validCounts(summary, isNew)
+      && dimensionNames.every(name => validDistribution(summary[name], dimensionValues[name] ?? null, summary.total));
+  }
   function validStats(data) {
-    if (!data || data.window_days !== 30
-        || !['total', 'classic', 'expressive', 'miuix'].every(key => Number.isSafeInteger(data[key]) && data[key] >= 0)
-        || data.total !== data.classic + data.expressive + data.miuix
+    if (!data || data.window_days !== 30 || !validCohort(data)
         || typeof data.as_of !== 'string'
         || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.as_of)) return false;
     const parsed = new Date(data.as_of);
-    return Number.isFinite(parsed.getTime()) && parsed.toISOString() === data.as_of
-      && dimensionNames.every(name => validDistribution(data[name], dimensionValues[name] ?? null, data.total));
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString() === data.as_of;
   }
-  const chartNames = ['total', 'new_installs', 'appearance', ...dimensionNames];
-  let daily = [];
-  let newInstalls = [];
   function validHistory(data) {
     if (data.time_zone !== 'Asia/Shanghai' || data.history_days !== 30
         || data.daily_new_install_window_days !== 30
-        || !Array.isArray(data.daily_new_installs) || data.daily_new_installs.length !== 30
-        || !Array.isArray(data.daily) || data.daily.length !== 30) return false;
+        || ![data.daily_new_installs, data.daily_new_profiles, data.daily].every(rows => Array.isArray(rows) && rows.length === 30)) return false;
     let newTotal = 0;
-    for (const [index, row] of data.daily_new_installs.entries()) {
-      const expected = new Date(Date.parse(data.as_of) + 8 * 3600000 - (29 - index) * 86400000).toISOString().slice(0, 10);
-      if (!row || Object.keys(row).length !== 2 || row.date !== expected
+    const last = Date.parse(data.as_of) + 8 * 3600000;
+    for (const [i, row] of data.daily_new_installs.entries()) {
+      const date = new Date(last - (29 - i) * 86400000).toISOString().slice(0, 10);
+      if (!row || Object.keys(row).length !== 2 || row.date !== date
           || !Number.isSafeInteger(row.count) || row.count < 0) return false;
       newTotal += row.count;
       if (!Number.isSafeInteger(newTotal) || newTotal > data.total) return false;
+      const fresh = data.daily_new_profiles[i];
+      if (fresh?.date !== date || fresh.observed !== true || fresh.total !== row.count || !validCohort(fresh, true)) return false;
+      const stock = data.daily[i];
+      if (stock?.date !== date) return false;
+      if (stock.observed === false) {
+        if (Object.keys(stock).length !== 2) return false;
+      } else if (stock.observed !== true || stock.total <= 0 || stock.total > data.total || !validCohort(stock)) return false;
     }
-    const last = Date.parse(data.as_of) + 8 * 3600000;
-    return data.daily.every((row, i) => {
-      const date = new Date(last - (29 - i) * 86400000).toISOString().slice(0, 10);
-      if (!row || row.date !== date) return false;
-      if (row.observed === false) return Object.keys(row).length === 2;
-      return row.observed === true && row.total > 0 && row.total <= data.total
-        && ['total','classic','expressive','miuix'].every(key => Number.isSafeInteger(row[key]) && row[key] >= 0)
-        && row.classic + row.expressive + row.miuix === row.total
-        && dimensionNames.every(name => validDistribution(row[name], dimensionValues[name] ?? null, row.total));
-    });
+    return true;
   }
 
-  function seriesFor(name, rows) {
-    if (name === 'new_installs') return [{ label: '新增安装（首次上报）', points: rows.map(row => row.total) }];
-    if (name === 'total') return [{ label: '活跃安装', points: rows.map(row => row.observed ? row.total : null) }];
-    if (name === 'appearance') return ['classic','expressive','miuix'].map(key => ({
-      label: {classic:'经典',expressive:'Expressive',miuix:'Miuix'}[key], points: rows.map(row => row.observed ? row[key] : null),
-    }));
+  function seriesFor(name, rows, isNew) {
+    if (name === 'total') return [{
+      label: isNew ? '新增安装（首次上报）' : '活跃安装',
+      points: rows.map(row => row.observed ? row.total : null),
+    }];
+    if (name === 'appearance') return Object.entries(appearanceLabels)
+      .filter(([key]) => isNew || key !== 'appearance_unknown').map(([key, label]) => ({
+        label, points: rows.map(row => row.observed ? row[key] : null), unknown: key === 'appearance_unknown',
+      }));
     const values = rows.map(row => row.observed ? new Map(row[name].map(b => [b.key, b.count])) : null);
     const keys = name === 'versions'
       ? [...new Set(values.flatMap(map => map ? [...map.keys()] : []))].filter(k => k !== null).sort()
@@ -535,6 +624,8 @@ const DASHBOARD_SCRIPT = String.raw`
     const range = byId(name + '-range');
     let days = 7;
     let kind = 'bar';
+    let cohort = 'stock';
+    let renderedSummary;
     let chosenDate = null;
     let bounds;
     let rows = [];
@@ -543,16 +634,26 @@ const DASHBOARD_SCRIPT = String.raw`
     function render() {
       for (const n of [7, 30]) byId(name + '-days-' + n).setAttribute('aria-pressed', String(n === days));
       for (const mode of ['bar', 'line']) byId(name + '-chart-' + mode).setAttribute('aria-pressed', String(mode === kind));
-      const source = name === 'new_installs' ? newInstalls : daily;
-      if (!source.length) return;
-      rows = source.slice(-days);
+      for (const mode of ['stock', 'new']) byId(name + '-cohort-' + mode).setAttribute('aria-pressed', String(mode === cohort));
+      if (!statsData) return;
+      const isNew = cohort === 'new';
+      const summary = isNew ? newSummaries[days] : statsData;
+      if (renderedSummary !== summary) {
+        if (name === 'appearance') renderAppearance(summary, isNew);
+        else if (name !== 'total') byId(name + '-rows').replaceChildren(distributionFragment(name, summary[name], summary.total));
+        renderedSummary = summary;
+      }
+      if (!visibleMetrics.has(name)) return;
+      byId(name + '-basis').textContent = isNew
+        ? '近 ' + days + ' 天新增 · 首次上报配置' : '近 30 天存量 · 最新上报配置';
+      rows = (isNew ? statsData.daily_new_profiles : statsData.daily).slice(-days);
       selected = rows.findIndex(row => row.date === chosenDate);
       if (selected < 0) {
         selected = rows.length - 1;
         chosenDate = null;
       }
       range.textContent = rows[0].date + ' 至 ' + rows.at(-1).date;
-      bounds = drawChart(name, rows, seriesFor(name, rows), kind, selected);
+      bounds = drawChart(name, rows, seriesFor(name, rows, isNew), kind, selected);
     }
 
     function selectDay(index) {
@@ -573,6 +674,11 @@ const DASHBOARD_SCRIPT = String.raw`
       kind = mode;
       render();
     });
+    for (const mode of ['stock', 'new']) byId(name + '-cohort-' + mode).addEventListener('click', () => {
+      if (cohort === mode) return;
+      cohort = mode;
+      render();
+    });
     canvas.addEventListener('pointerdown', event => {
       if (!bounds) return;
       const pixel = event.clientX - canvas.getBoundingClientRect().left;
@@ -587,9 +693,20 @@ const DASHBOARD_SCRIPT = String.raw`
     render();
     return render;
   }
-  const chartRenderers = chartNames.map(createChart);
+  const chartRenderers = new Map(chartNames.map(name => [name, createChart(name)]));
   function renderCharts() {
-    for (const render of chartRenderers) render();
+    for (const render of chartRenderers.values()) render();
+  }
+  for (const [group, {metrics}] of Object.entries(metricGroups)) {
+    byId(group + '-metric').addEventListener('change', ({currentTarget: {value}}) => {
+      if (!metrics.includes(value)) return;
+      for (const name of metrics) {
+        byId(name + '-panel').hidden = name !== value;
+        if (name === value) visibleMetrics.add(name);
+        else visibleMetrics.delete(name);
+      }
+      chartRenderers.get(value)();
+    });
   }
   globalThis.addEventListener?.('resize', renderCharts);
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', renderCharts);
@@ -607,18 +724,12 @@ const DASHBOARD_SCRIPT = String.raw`
       if (!response.ok) throw new Error('Unavailable');
       const data = await response.json();
       if (!validStats(data) || !validHistory(data)) throw new Error('Invalid statistics');
-      const distributions = dimensionNames.map(name => [name, distributionFragment(name, data[name], data.total)]);
+      newSummaries = Object.fromEntries([7, 30].map(days => [days, combineFirstProfiles(data.daily_new_profiles.slice(-days), dimensionNames)]));
+      statsData = data;
       byId('total').textContent = counts.format(data.total);
-      for (const name of ['classic', 'expressive', 'miuix']) {
-        byId(name + '-count').textContent = counts.format(data[name]);
-        byId(name + '-percent').textContent = percent.format(data.total === 0 ? 0 : data[name] / data.total);
-      }
+      byId('new_installs-count').textContent = counts.format(data.daily_new_installs.at(-1).count);
       byId('as-of').textContent = time.format(new Date(data.as_of));
       byId('as-of').setAttribute('datetime', data.as_of);
-      for (const [name, fragment] of distributions) byId(name + '-rows').replaceChildren(fragment);
-      daily = data.daily;
-      newInstalls = data.daily_new_installs.map(row => ({date:row.date, observed:true, total:row.count}));
-      byId('new_installs-count').textContent = counts.format(newInstalls.at(-1).total);
       renderCharts();
       hasResult = true;
       status.textContent = data.total === 0 ? '暂无有效上报。' : '已更新。';
@@ -642,7 +753,7 @@ function dashboardResponse() {
   // HTML contains only fixed dimension labels and a server-generated nonce.
   // Version names arrive through JSON and are rendered exclusively as text.
   const chartLabels = {
-    total: '活跃安装总数', new_installs: '每日新增安装', appearance: '外观', versions: '应用版本', bottom_bar: '底栏样式',
+    total: '安装趋势', appearance: '外观', versions: '应用版本', bottom_bar: '底栏样式',
     tablet_mode: '平板模式', tablet_split: '平板分栏', home_layout: '首页布局',
     predictive_back: '预测返回手势', auto_clear_cache: '自动清除缓存',
     board_tabs: '板块栏显示', auto_check_updates: '自动检查更新',
@@ -650,8 +761,14 @@ function dashboardResponse() {
   const chart = name => `
     <div class="chart-card">
       <div class="chart-head">
-        <div class="chart-caption"><strong>每日趋势</strong><span id="${name}-range" class="range"></span></div>
+        <div class="chart-caption"><strong>每日趋势</strong><span id="${name}-range" class="range"></span>
+          <span id="${name}-basis" class="range"></span></div>
         <div class="controls">
+          <div class="switch-row" role="group" aria-label="${chartLabels[name]}统计口径">
+            <span>口径</span>
+            <button id="${name}-cohort-stock" type="button" aria-controls="${name}-chart" aria-pressed="true">存量</button>
+            <button id="${name}-cohort-new" type="button" aria-controls="${name}-chart" aria-pressed="false">新增</button>
+          </div>
           <div class="switch-row" role="group" aria-label="${chartLabels[name]}时间范围">
             <span>时间</span>
             <button id="${name}-days-7" type="button" aria-controls="${name}-chart" aria-label="七天内" aria-pressed="true">七天</button>
@@ -668,6 +785,18 @@ function dashboardResponse() {
       <canvas id="${name}-chart" role="slider" tabindex="0" aria-valuemin="1" aria-label="${chartLabels[name]}按天统计" aria-describedby="${name}-readout"></canvas>
       <p id="${name}-readout" class="readout">暂无数据</p>
     </div>`;
+  const metricBody = name => {
+    const rows = name === 'appearance'
+      ? Object.entries(APPEARANCE_LABELS).map(([key, label]) => `
+        <tr${key === 'appearance_unknown' ? ' id="appearance-unknown" hidden' : ''}>
+          <th scope="row">${label}</th><td id="${key}-count">—</td><td id="${key}-percent">—</td>
+        </tr>`).join('')
+      : '<tr><td colspan="3">正在加载…</td></tr>';
+    return `<table aria-label="${chartLabels[name]}">
+      <thead><tr><th scope="col">选项</th><th scope="col">安装数</th><th scope="col">占比</th></tr></thead>
+      <tbody id="${name}-rows">${rows}</tbody>
+    </table>${chart(name)}`;
+  };
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   const html = `<!doctype html>
 <html lang="zh-CN">
@@ -690,26 +819,19 @@ button:disabled{opacity:.6;cursor:wait}
 button:focus-visible,a:focus-visible{outline:3px solid #59adff;outline-offset:4px}
 .metric{min-width:0;padding:22px 24px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
 .total,.appearance{margin-bottom:16px}
-.total-summary,.detail{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.total-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h2{margin:0;font-size:17px;font-weight:650}
 .number{display:block;font-size:46px;font-weight:700;letter-spacing:-1px;line-height:1.2;margin-top:8px;font-variant-numeric:tabular-nums}
 .badge{font-size:13px;border:1px solid var(--line);border-radius:30px;padding:8px 13px;white-space:nowrap;color:var(--muted)}
-.grid,.appearance-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.appearance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
-.appearance-summary{margin-top:16px;gap:0}
-.appearance-item{padding:0 16px;border-right:1px solid var(--line)}
-.appearance-item:first-child{padding-left:0}
-.appearance-item:last-child{padding-right:0;border-right:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 h3{font-size:14px;font-weight:600;color:var(--muted);margin:0 0 6px}
-.detail{font-variant-numeric:tabular-nums;align-items:baseline}
-.count{font-size:30px;font-weight:650;letter-spacing:-.5px}
-.share{font-size:19px;font-weight:600;color:var(--accent)}
-.labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:5px}
-.dimension:first-child{grid-column:1/-1}
-.dimension h2{margin-bottom:12px}
+.appearance h2,.dimension h2{margin-bottom:12px}
+.metric-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted);margin-bottom:12px}
+.metric-selection select{font:inherit;font-weight:550;min-height:44px;max-width:80%;padding:6px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:inherit}
+.metric-selection select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums}
-th,td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
-th:first-child{width:50%;text-align:left;overflow-wrap:anywhere}
+th,td{padding:10px 6px;overflow-wrap:anywhere;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child{width:50%;text-align:left}
 thead th{color:var(--muted);font-size:12px;font-weight:500}
 tbody th{font-weight:500}
 tbody td:last-child{color:var(--accent)}
@@ -737,7 +859,7 @@ footer p{margin:6px 0}
 .readout{min-height:20px;margin:5px 0 0;color:var(--accent);font-size:12px;line-height:1.8;font-variant-numeric:tabular-nums}
 a{color:var(--accent);text-underline-offset:3px}
 @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:520px){body{padding:26px 14px}header{align-items:flex-start;gap:10px;margin-bottom:20px}h1{font-size:25px}.metric{padding:18px 15px}.number{font-size:40px}.badge{padding:6px 9px;font-size:12px}button{padding:11px 13px}.subtitle{font-size:13px}.switch-row button{min-height:40px}.appearance-item:first-child{padding-right:12px}.appearance-item:last-child{padding-left:12px}.detail{gap:6px}.count{font-size:24px}.share{font-size:15px}}
+@media(max-width:520px){body{padding:26px 14px}header{align-items:flex-start;gap:10px;margin-bottom:20px}h1{font-size:25px}.metric{padding:18px 15px}.number{font-size:40px}.badge{padding:6px 9px;font-size:12px}button{padding:11px 13px}.subtitle{font-size:13px}.switch-row button{min-height:44px}th:first-child{width:44%}th,td{padding-inline:4px}}
 @media(prefers-color-scheme:dark){:root{background:#11181e;color:#e9eff4;--surface:#1b252d;--line:#34414b;--muted:#a8b7c3;--accent:#78d9b9;--track:#273640;--on-accent:#10241d}}
 </style>
 </head>
@@ -748,38 +870,30 @@ a{color:var(--accent);text-underline-offset:3px}
 <button id="refresh" type="button" aria-busy="false">刷新统计</button>
 </header>
 <section class="metric total" data-metric="total" aria-labelledby="total-label">
+  <h2 id="total-label">安装概览</h2>
   <div class="total-summary">
-    <div><h2 id="total-label">有效安装总数</h2><strong id="total" class="number">—</strong></div>
-    <span class="badge">30 天滚动窗口</span>
+    <div><h3>活跃安装存量 · 近 30 天</h3><strong id="total" class="number">—</strong></div>
+    <div><h3>每日新增安装 · 今天</h3><strong id="new_installs-count" class="number">—</strong></div>
   </div>
   ${chart('total')}
 </section>
-<section class="metric total" data-metric="new_installs" aria-labelledby="new_installs-label">
-  <div class="total-summary"><div><h2 id="new_installs-label">每日新增安装</h2>
-    <strong id="new_installs-count" class="number">—</strong></div><span class="badge">今日 · 北京时间</span></div>
-  <p class="subtitle">按服务端首次成功上报统计；升级、重试、切换外观不会重复新增。仅本功能上线后的记录可观测。</p>
-  ${chart('new_installs')}
-</section>
 <section class="metric appearance" data-metric="appearance" aria-labelledby="appearance-label">
   <h2 id="appearance-label">外观</h2>
-  <div class="appearance-summary">
-    ${[['classic', '经典'], ['expressive', 'Expressive'], ['miuix', 'Miuix']].map(([key, label]) => `
-    <div class="appearance-item">
-      <h3 id="${key}-label">${label}</h3>
-      <div class="detail"><span id="${key}-count" class="count">—</span><span id="${key}-percent" class="share">—</span></div>
-      <div class="labels"><span>安装数</span><span>占比</span></div>
-    </div>`).join('')}
-  </div>
-  ${chart('appearance')}
+  ${metricBody('appearance')}
 </section>
 <div class="grid dimensions">
-${Object.entries(chartLabels).filter(([name]) => name !== 'total' && name !== 'appearance' && name !== 'new_installs').map(([name, title]) => `
-<section class="metric dimension" data-metric="${name}" aria-labelledby="${name}-label">
-  <h2 id="${name}-label">${title}</h2>
-  <table><thead><tr><th scope="col">选项</th><th scope="col">安装数</th><th scope="col">占比</th></tr></thead>
-    <tbody id="${name}-rows"><tr><td colspan="3">正在加载…</td></tr></tbody>
-  </table>
-  ${chart(name)}
+${['versions', 'bottom_bar'].map(name => `<section class="metric dimension" data-metric="${name}" aria-labelledby="${name}-label">
+  <h2 id="${name}-label">${chartLabels[name]}</h2>
+  ${metricBody(name)}
+</section>`).join('')}
+${Object.entries(DASHBOARD_GROUPS).map(([group, {title, metrics}]) => `<section class="metric dimension" aria-labelledby="${group}-label">
+  <h2 id="${group}-label">${title}</h2>
+  <label class="metric-selection" for="${group}-metric">指标
+    <select id="${group}-metric" aria-controls="${metrics.map(name => name + '-panel').join(' ')}">
+      ${metrics.map(name => `<option value="${name}">${chartLabels[name]}</option>`).join('')}
+    </select>
+  </label>
+  ${metrics.map((name, i) => `<div id="${name}-panel"${i ? ' hidden' : ''}>${metricBody(name)}</div>`).join('')}
 </section>`).join('')}
 </div>
 <footer>
@@ -805,13 +919,14 @@ ${Object.entries(chartLabels).filter(([name]) => name !== 'total' && name !== 'a
 // No Cron Trigger. Retain the rolling summary while removing expired calendar entries
 // even from installations that have stopped sending reports. Only touch stale rows.
 const TRIM_HISTORY_SQL = `
-  UPDATE installations SET daily_history = (
+  UPDATE installations SET daily_history = CASE WHEN daily_history IS NOT NULL THEN (
     SELECT json_group_object(h.key, json(h.value)) FROM json_each(installations.daily_history) AS h
     WHERE h.key >= ?
-  )
-  WHERE daily_history IS NOT NULL AND EXISTS (
+  ) END,
+  first_profile = CASE WHEN first_seen < ? THEN NULL ELSE first_profile END
+  WHERE (daily_history IS NOT NULL AND EXISTS (
     SELECT 1 FROM json_each(installations.daily_history) AS h WHERE h.key < ?
-  )
+  )) OR (first_profile IS NOT NULL AND first_seen < ?)
 `;
 
 async function pruneExpired(env, now) {
@@ -819,7 +934,8 @@ async function pruneExpired(env, now) {
     .bind(now - WINDOW_MS).run();
   if (result?.success !== true) throw new RequestError(503);
   const firstDay = beijingDay(now - (WINDOW_DAYS - 1) * DAY_MS);
-  const trimmed = await env.DB.prepare(TRIM_HISTORY_SQL).bind(firstDay, firstDay).run();
+  const midnight = beijingMidnight(firstDay);
+  const trimmed = await env.DB.prepare(TRIM_HISTORY_SQL).bind(firstDay, midnight, firstDay, midnight).run();
   if (trimmed?.success !== true) throw new RequestError(503);
 }
 
@@ -845,18 +961,24 @@ export default {
           const summary = env.DB.prepare(STATS_SQL).bind(now - WINDOW_MS);
           const days = params.length ? Number(params[0]) : WINDOW_DAYS;
           const dates = Array.from({ length: days }, (_, i) => beijingDay(now - (days - 1 - i) * DAY_MS));
-          const firstDay = Date.parse(dates[0] + 'T00:00:00+08:00');
+          const firstDay = beijingMidnight(dates[0]);
+          const firstProfiles = env.DB.prepare(FIRST_PROFILE_SQL).bind(now - WINDOW_MS, firstDay, now);
           const newInstalls = env.DB.prepare(NEW_INSTALL_STATS_SQL).bind(now - WINDOW_MS, firstDay, now);
-          const statements = [summary, newInstalls];
+          const statements = [summary, firstProfiles, newInstalls];
           if (params.length) statements.push(env.DB.prepare(DAILY_STATS_SQL).bind(now - WINDOW_MS, dates[0], dates.at(-1)));
           const results = await env.DB.batch(statements);
           if (!Array.isArray(results) || results.length !== statements.length) throw new RequestError(503);
-          const counts = aggregateStats(results[0]);
-          const base = { window_days: WINDOW_DAYS, as_of: new Date(now).toISOString(), ...counts,
-            daily_new_install_window_days: days, daily_new_installs: newInstallAggregate(results[1], dates, counts.total) };
+          const stock = aggregateStats(results[0]);
+          const newDays = newInstallAggregate(results[2], dates, stock.total);
+          const newProfiles = firstProfileAggregate(results[1], newDays);
+          const base = {
+            window_days: WINDOW_DAYS, as_of: new Date(now).toISOString(), ...stock,
+            cohorts: { stock, new: combineFirstProfiles(newProfiles, Object.keys(DIMENSION_COLUMNS)) },
+            daily_new_install_window_days: days, daily_new_installs: newDays,
+          };
           if (!params.length) return jsonResponse(base);
           return jsonResponse({ ...base, time_zone: 'Asia/Shanghai',
-            history_days: days, daily: dailyAggregate(results[2], dates) });
+            history_days: days, daily: dailyAggregate(results[3], dates), daily_new_profiles: newProfiles });
         }
         return errorResponse(404);
       }
@@ -882,12 +1004,17 @@ export default {
       // including values absent after a client downgrade. Never merge partial objects.
       const now = Date.now();
       const day = beijingDay(now);
+      const oldestDay = beijingDay(now - (WINDOW_DAYS - 1) * DAY_MS);
       const appearance = optedOut ? null : event.appearance;
       const values = DETAIL_KEYS.map(key => event.details?.[key] ?? null);
-      const history = optedOut ? '{}' : JSON.stringify({ [day]: [appearance, ...values] });
+      const profile = [appearance, ...values];
+      const history = optedOut ? '{}' : JSON.stringify({ [day]: profile });
+      const liquid = values[1] === 'liquid';
+      if (liquid) values[1] = null; // The original checked column does not know this style.
       const result = await env.DB.prepare(UPSERT_SQL)
-        .bind(idHash, appearance === 'expressive' ? 'classic' : appearance, event.sequence, now, Number(optedOut), ...values,
-          history, appearance, optedOut ? 0 : now, beijingDay(now - (WINDOW_DAYS - 1) * DAY_MS), day).run();
+        .bind(idHash, appearance === 'expressive' ? 'classic' : appearance, event.sequence, now, Number(optedOut),
+          ...values, history, appearance, optedOut ? 0 : now, liquid ? 'liquid' : null,
+          optedOut ? null : JSON.stringify(profile), beijingMidnight(oldestDay), oldestDay, day).run();
       if (result?.success !== true) throw new RequestError(503);
       return response(null, 204);
     } catch (error) {

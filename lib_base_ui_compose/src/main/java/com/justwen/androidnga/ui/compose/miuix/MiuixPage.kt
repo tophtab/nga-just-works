@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.FabPosition
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -41,6 +42,7 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** Navigation affordance shown at the start of a Miuix top app bar. */
@@ -73,6 +75,8 @@ fun MiuixPage(
     title: String,
     modifier: Modifier = Modifier,
     largeTitle: Boolean = true,
+    /** Increase only this page's expanded/collapsed app-bar title roles by 2sp. */
+    enlargeTitle: Boolean = false,
     navIcon: MiuixNavIcon = MiuixNavIcon.Back,
     onNavigationClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -88,6 +92,10 @@ fun MiuixPage(
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val chrome = rememberMiuixChromeSurface(captureContent = captureContentForBlur)
+    val baseTitleStyles = MiuixTheme.textStyles
+    val titleStyles = remember(enlargeTitle, baseTitleStyles) {
+        if (enlargeTitle) mainSettingsTitleTextStyles(baseTitleStyles) else baseTitleStyles
+    }
     Scaffold(
         modifier = modifier,
         containerColor = MiuixTheme.colorScheme.surface,
@@ -103,27 +111,31 @@ fun MiuixPage(
                 // initial pass without consuming them; navigation and action buttons keep theirs.
                 val titleTap = if (onTitleClick == null) Modifier else Modifier.titleTap(onTitleClick)
                 if (largeTitle) {
-                    TopAppBar(
-                        title = title,
-                        color = chrome.topBarColor,
-                        modifier = titleTap,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = navigation,
-                        actions = actions,
-                        navigationIconPadding = MiuixCardHorizontalMargin,
-                        actionIconPadding = MiuixCardHorizontalMargin,
-                    )
+                    MiuixTheme(textStyles = titleStyles) {
+                        TopAppBar(
+                            title = title,
+                            color = chrome.topBarColor,
+                            modifier = titleTap,
+                            scrollBehavior = scrollBehavior,
+                            navigationIcon = navigation,
+                            actions = actions,
+                            navigationIconPadding = MiuixCardHorizontalMargin,
+                            actionIconPadding = MiuixCardHorizontalMargin,
+                        )
+                    }
                 } else {
-                    SmallTopAppBar(
-                        title = title,
-                        color = chrome.topBarColor,
-                        modifier = titleTap,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = navigation,
-                        actions = actions,
-                        navigationIconPadding = MiuixCardHorizontalMargin,
-                        actionIconPadding = MiuixCardHorizontalMargin,
-                    )
+                    MiuixTheme(textStyles = titleStyles) {
+                        SmallTopAppBar(
+                            title = title,
+                            color = chrome.topBarColor,
+                            modifier = titleTap,
+                            scrollBehavior = scrollBehavior,
+                            navigationIcon = navigation,
+                            actions = actions,
+                            navigationIconPadding = MiuixCardHorizontalMargin,
+                            actionIconPadding = MiuixCardHorizontalMargin,
+                        )
+                    }
                 }
                 topBarExtra?.invoke()
               }
@@ -148,6 +160,11 @@ fun MiuixPage(
         }
     }
 }
+
+internal fun mainSettingsTitleTextStyles(base: TextStyles): TextStyles = base.copy(
+    title1 = base.title1.copy(fontSize = (base.title1.fontSize.value + 2f).sp),
+    title3 = base.title3.copy(fontSize = (base.title3.fontSize.value + 2f).sp),
+)
 
 /**
  * Reports a tap on the top bar that no child button consumed (title or empty bar area), the

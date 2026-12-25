@@ -43,6 +43,7 @@ class SettingsSizeFragment : BaseFragment(), MiuixFragment {
             min = Constants.TOPIC_TITLE_SIZE_MIN,
             max = Constants.TOPIC_TITLE_SIZE_MAX,
             initial = configuration.topicTitleSize.toInt(),
+            default = Constants.TOPIC_TITLE_SIZE_DEFAULT,
             onCommit = { value -> configuration.setTopicTitleSize(value) },
         ),
         MiuixSizeItem(
@@ -51,6 +52,7 @@ class SettingsSizeFragment : BaseFragment(), MiuixFragment {
             min = Constants.AVATAR_SIZE_MIN,
             max = Constants.AVATAR_SIZE_MAX,
             initial = configuration.avatarSize,
+            default = Constants.AVATAR_SIZE_DEFAULT,
             onCommit = { value -> configuration.setAvatarSize(value) },
         ),
         MiuixSizeItem(
@@ -59,6 +61,7 @@ class SettingsSizeFragment : BaseFragment(), MiuixFragment {
             min = Constants.EMOTICON_SIZE_MIN,
             max = Constants.EMOTICON_SIZE_MAX,
             initial = configuration.emoticonSize,
+            default = Constants.EMOTICON_SIZE_DEFAULT,
             onCommit = { value -> configuration.setEmoticonSize(value) },
         ),
         MiuixSizeItem(
@@ -67,6 +70,7 @@ class SettingsSizeFragment : BaseFragment(), MiuixFragment {
             min = 1,
             max = 100,
             initial = configuration.webViewTextZoom,
+            default = Constants.WEBVIEW_DEFAULT_TEXT_ZOOM,
             onCommit = { value -> configuration.setWebViewTextZoom(value) },
         ),
     )
