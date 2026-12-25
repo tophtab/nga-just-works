@@ -24,8 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -126,7 +129,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         }
         MiuixHomeScreen(
             title = activity.title.toString(),
-            menu = getOptionMenuData(includeSettings = false),
+            menu = getMiuixOptionMenuData(),
             forumBoardViewModel = forumBoardViewModel,
             entries = listOf(
                 MiuixDrawerEntry("设置", MiuixIcons.Info) { viewModel.startSettingsPage(activity) },
@@ -137,41 +140,31 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         )
     }
 
-    private fun getTopAppBarData(navigationIconAction: (() -> Unit)? = null): TopAppBarData {
-        val topAppBarData = TopAppBarData(title = activity?.title.toString())
-        topAppBarData.navigationIconAction = navigationIconAction
-        topAppBarData.navigationIcon = TopAppBarNavigationIcon.Menu
-        topAppBarData.optionMenuData = getOptionMenuData()
-        topAppBarData.actionEndPadding = 4.dp
-        return topAppBarData
-    }
-
-    private fun getOptionMenuData(includeSettings: Boolean = true): List<OptionMenuData> {
-        val result = arrayListOf(
-            OptionMenuData(title = "搜索用户", action = {
-                viewModel.startSearchActivity(requireActivity())
-            }, type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW, icon = R.drawable.btn_ic_search),
-            OptionMenuData(title = "我的主题", action = {
-                viewModel.startPostPage(requireContext(), false)
-            }),
-            OptionMenuData(title = "我的回复", action = {
-                viewModel.startPostPage(requireContext(), true)
-            }),
-            OptionMenuData(title = "我的缓存", action = {
-                viewModel.startCacheTopicPage(requireContext())
-            }),
-            OptionMenuData(title = "短消息", action = {
-                viewModel.startMessagePage(requireContext())
-            }),
-            OptionMenuData(title = "收藏夹", action = {
-                viewModel.startFavoriteTopicPage(requireContext())
-            }),
+    private fun getTopAppBarData(navigationIconAction: (() -> Unit)? = null): TopAppBarData =
+        buildClassicHomeTopAppBarData(
+            title = activity?.title.toString(),
+            navigationIconAction = navigationIconAction,
+            optionMenuData = getClassicOptionMenuData(),
         )
-        if (includeSettings) result.add(OptionMenuData(title = "设置", action = {
-                viewModel.startSettingsPage(requireActivity())
-            }))
-        return result
-    }
+
+    private fun getClassicOptionMenuData(): List<OptionMenuData> = buildClassicTopAppBarMenus(
+        addBoardTitle = getString(R.string.board_tools_add_title),
+        readUrlTitle = getString(R.string.board_tools_url_title),
+        clearFavoritesTitle = getString(R.string.board_tools_clear_title),
+        onSearch = { viewModel.startSearchActivity(requireActivity()) },
+        onAddBoard = { viewModel.showAddBoardDialog(this@NavigationDrawerFragment) },
+        onReadUrl = { viewModel.forwardWithUrl(this@NavigationDrawerFragment) },
+        onClearFavorites = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) },
+    )
+
+    private fun getMiuixOptionMenuData(): List<OptionMenuData> = buildMiuixHomeOptionMenus(
+        onSearch = { viewModel.startSearchActivity(requireActivity()) },
+        onTopics = { viewModel.startPostPage(requireContext(), false) },
+        onReplies = { viewModel.startPostPage(requireContext(), true) },
+        onCache = { viewModel.startCacheTopicPage(requireContext()) },
+        onMessages = { viewModel.startMessagePage(requireContext()) },
+        onFavorites = { viewModel.startFavoriteTopicPage(requireContext()) },
+    )
 
     @Composable
     fun UserAvatarView(user: User? = null, userCount: Int = 0) {
@@ -220,7 +213,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 subMsg = "当前：${user?.nickName}(${user?.userId})"
             } else {
                 msg = "未登录"
-                subMsg = "点击下面的登录账号登录"
+                subMsg = "点击登录账号"
             }
             Text(
                 text = msg,
@@ -276,18 +269,32 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                 }
             }
 
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                IconButton(
+                    modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                    onClick = { viewModel.startLoginPage(requireActivity()) },
+                ) {
+                    Icon(
+                        modifier = Modifier.size(if (expressive) 22.dp else 24.dp),
+                        painter = painterResource(R.drawable.ic_login),
+                        tint = headerContentColor,
+                        contentDescription = "登录账号",
+                    )
+                }
+            }
+
             if (userCount > 1) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
                     IconButton(
                         modifier = Modifier
-                            .padding(end = 16.dp),
+                            .padding(end = if (expressive) 4.dp else 16.dp),
                         onClick = {
                             UserManager.toggleUser(true)
                         }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_action_next_item),
                             tint = headerContentColor,
-                            contentDescription = ""
+                            contentDescription = "切换账号"
                         )
                     }
                 }
@@ -417,36 +424,52 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                     ) {
                         UserHeaderView(isPersistent = isPersistent)
                         if (!expressive) ClassicDivider()
-                        NavigationItem(label = "论坛功能")
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            NavigationItem(label = "论坛功能")
+                            val replyCount by sp.phone.common.NotificationController.getInstance()
+                                .unreadReplyCount.collectAsState()
+                            val primaryItems = buildClassicDrawerPrimaryItems(
+                                unreadReplyCount = replyCount,
+                                onTopics = { viewModel.startPostPage(requireContext(), false) },
+                                onReplies = { viewModel.startPostPage(requireContext(), true) },
+                                onFavorites = { viewModel.startFavoriteTopicPage(requireContext()) },
+                                onCache = { viewModel.startCacheTopicPage(requireContext()) },
+                                onMessages = { viewModel.startMessagePage(requireContext()) },
+                                onNotifications = { viewModel.startNotificationActivity(requireActivity()) },
+                            )
+                            primaryItems.forEach { item ->
+                                NavigationItem(
+                                    label = item.label,
+                                    iconId = item.iconId,
+                                    onClick = item.action,
+                                    extra = item.extra,
+                                )
+                            }
+                        }
+                        if (expressive) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        } else {
+                            ClassicDivider()
+                        }
+                        val footerItem = buildClassicDrawerFooterItem {
+                            viewModel.startSettingsPage(requireActivity())
+                        }
                         NavigationItem(
-                            label = "登录账号",
-                            iconId = R.drawable.ic_login,
-                            onClick = {
-                                viewModel.startLoginPage(requireActivity())
-                            })
-                        NavigationItem(
-                            label = "添加版面ID",
-                            iconId = R.drawable.ic_action_add_to_queue,
-                            onClick = { viewModel.showAddBoardDialog(this@NavigationDrawerFragment) })
-                        NavigationItem(
-                            label = "由URL读取",
-                            iconId = R.drawable.ic_action_forward,
-                            onClick = { viewModel.forwardWithUrl(this@NavigationDrawerFragment) })
-                        NavigationItem(
-                            label = "清理收藏板块",
-                            iconId = R.drawable.ic_action_warning,
-                            onClick = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) })
-
-                        val replyCount by sp.phone.common.NotificationController.getInstance()
-                            .unreadReplyCount.collectAsState()
-                        val extra = if (replyCount > 0) replyCount.toString() else null
-                        NavigationItem(
-                            label = "最近被喷",
-                            iconId = R.drawable.ic_action_gun,
-                            onClick = { viewModel.startNotificationActivity(requireActivity()) },
-                            extra = extra
+                            label = footerItem.label,
+                            iconId = footerItem.iconId,
+                            onClick = footerItem.action,
                         )
-                        Spacer(modifier = Modifier.weight(1f))
+                        if (expressive) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
                     }
 
                 }
@@ -518,3 +541,91 @@ internal fun ClassicUserHeaderFrame(
         content()
     }
 }
+
+internal data class HomeDrawerMenuItem(
+    val label: String,
+    val iconId: Int,
+    val action: () -> Unit,
+    val extra: String? = null,
+)
+
+internal fun buildClassicDrawerPrimaryItems(
+    unreadReplyCount: Int,
+    onTopics: () -> Unit,
+    onReplies: () -> Unit,
+    onFavorites: () -> Unit,
+    onCache: () -> Unit,
+    onMessages: () -> Unit,
+    onNotifications: () -> Unit,
+): List<HomeDrawerMenuItem> = listOf(
+    HomeDrawerMenuItem("我的主题", R.drawable.ic_drawer_topics, onTopics),
+    HomeDrawerMenuItem("我的回复", R.drawable.ic_drawer_replies, onReplies),
+    HomeDrawerMenuItem("我的收藏", R.drawable.ic_drawer_favorites, onFavorites),
+    HomeDrawerMenuItem("我的缓存", R.drawable.ic_drawer_cache, onCache),
+    HomeDrawerMenuItem("短消息", R.drawable.ic_drawer_messages, onMessages),
+    HomeDrawerMenuItem(
+        label = "最近被喷",
+        iconId = R.drawable.ic_action_gun,
+        action = onNotifications,
+        extra = unreadReplyCount.takeIf { it > 0 }?.toString(),
+    ),
+)
+
+internal fun buildClassicDrawerFooterItem(
+    onSettings: () -> Unit,
+): HomeDrawerMenuItem = HomeDrawerMenuItem(
+    label = "设置",
+    iconId = R.drawable.ic_drawer_settings,
+    action = onSettings,
+)
+
+internal fun buildClassicHomeTopAppBarData(
+    title: String,
+    navigationIconAction: (() -> Unit)? = null,
+    optionMenuData: List<OptionMenuData>,
+): TopAppBarData = TopAppBarData(title = title).apply {
+    this.navigationIconAction = navigationIconAction
+    this.navigationIcon = TopAppBarNavigationIcon.Menu
+    this.optionMenuData = optionMenuData
+}
+
+internal fun buildClassicTopAppBarMenus(
+    addBoardTitle: String = "添加版面 ID",
+    readUrlTitle: String = "由 URL 读取",
+    clearFavoritesTitle: String = "清理收藏板块",
+    onSearch: () -> Unit,
+    onAddBoard: () -> Unit,
+    onReadUrl: () -> Unit,
+    onClearFavorites: () -> Unit,
+): List<OptionMenuData> = listOf(
+    OptionMenuData(
+        title = "搜索用户",
+        action = onSearch,
+        type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
+        icon = R.drawable.btn_ic_search,
+    ),
+    OptionMenuData(title = addBoardTitle, action = onAddBoard),
+    OptionMenuData(title = readUrlTitle, action = onReadUrl),
+    OptionMenuData(title = clearFavoritesTitle, action = onClearFavorites),
+)
+
+internal fun buildMiuixHomeOptionMenus(
+    onSearch: () -> Unit,
+    onTopics: () -> Unit,
+    onReplies: () -> Unit,
+    onCache: () -> Unit,
+    onMessages: () -> Unit,
+    onFavorites: () -> Unit,
+): List<OptionMenuData> = listOf(
+    OptionMenuData(
+        title = "搜索用户",
+        action = onSearch,
+        type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
+        icon = R.drawable.btn_ic_search,
+    ),
+    OptionMenuData(title = "我的主题", action = onTopics),
+    OptionMenuData(title = "我的回复", action = onReplies),
+    OptionMenuData(title = "我的缓存", action = onCache),
+    OptionMenuData(title = "短消息", action = onMessages),
+    OptionMenuData(title = "收藏夹", action = onFavorites),
+)
