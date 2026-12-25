@@ -21,7 +21,6 @@ import gov.anzong.androidnga.gallery.ImageZoomActivity
 import sp.phone.param.ArticleListParam
 import sp.phone.param.ParamKey
 import sp.phone.ui.fragment.SettingsAiFragment
-import sp.phone.ui.fragment.SettingsLabFragment
 import sp.phone.ui.fragment.SettingsSizeFragment
 
 /**
@@ -147,11 +146,6 @@ object NgaRouteDispatcher {
         NgaRoute.SettingsAi -> ResolvedRouteTarget.ActivityTarget(
             activityClassName = LauncherSubActivity::class.java.name,
             fragmentClassName = SettingsAiFragment::class.java.name,
-        )
-
-        NgaRoute.SettingsLab -> ResolvedRouteTarget.ActivityTarget(
-            activityClassName = LauncherSubActivity::class.java.name,
-            fragmentClassName = SettingsLabFragment::class.java.name,
         )
 
         is NgaRoute.Search -> ResolvedRouteTarget.RouterTarget(

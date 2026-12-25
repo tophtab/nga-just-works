@@ -9,6 +9,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import gov.anzong.androidnga.ui.miuix.MiuixPreferenceHost
 import gov.anzong.androidnga.ui.settings.ClassicPreferenceHost
+import gov.anzong.androidnga.ui.settings.SettingsItem
+import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 
 abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
@@ -20,9 +22,13 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
 
     protected open val enlargeMiuixMainTitle: Boolean = false
 
+    protected open fun buildSearchBar(): SettingsSearchBarState? = null
+
+    protected open fun currentPageKey(): String = "default"
+
     fun currentSections(): List<SettingsSection> = buildSections()
 
-    fun findSettingItem(key: String): gov.anzong.androidnga.ui.settings.SettingsItem? =
+    open fun findSettingItem(key: String): SettingsItem? =
         buildSections().asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.key == key }
 
     override fun onCreateView(
@@ -31,11 +37,17 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
         savedInstanceState: Bundle?,
     ): View {
         if (isMiuixHost(activity)) {
-            val host = MiuixPreferenceHost(this, ::buildSections, enlargeMiuixMainTitle)
+            val host = MiuixPreferenceHost(
+                this,
+                ::buildSections,
+                enlargeMiuixMainTitle,
+                ::buildSearchBar,
+                ::currentPageKey,
+            )
             miuixHost = host
             return host.createView()
         }
-        val host = ClassicPreferenceHost(this, ::buildSections)
+        val host = ClassicPreferenceHost(this, ::buildSections, ::buildSearchBar, ::currentPageKey)
         classicHost = host
         return host.createView()
     }

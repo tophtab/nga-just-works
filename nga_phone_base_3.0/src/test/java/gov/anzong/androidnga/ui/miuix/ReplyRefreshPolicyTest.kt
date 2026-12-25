@@ -22,7 +22,7 @@ class ReplyRefreshPolicyTest {
 
     @Test fun replyRejectsEveryOldPageAndHandoffWhileKeepingSelectionAndEnvironment() {
         val reader = ArticleReaderSession(query, 4)
-        reader.ensureEnvironment("account", false, null, "https://example.invalid", 4)
+        reader.ensureEnvironment("account", null, "https://example.invalid", 4)
         val oldKeys = (1..12).map(reader::key)
         assertEquals(2, reader.adopt(reader.key(4), page(reader.state().generation, 4), true))
         val before = reader.state()

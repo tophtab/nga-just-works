@@ -1,16 +1,12 @@
 package sp.phone.mvp.model
 
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.ForumUtils
-import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sp.phone.http.bean.ThreadData
-import sp.phone.mvp.model.convert.ArticleConvertFactory
-import sp.phone.mvp.model.convert.ErrorConvertFactory
 import sp.phone.mvp.model.thread.AppArticleParser
 import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.mvp.model.thread.ArticleByteClient
@@ -31,9 +27,6 @@ import java.io.IOException
  */
 open class ArticleListModel(
     private val byteClient: ArticleByteClient = ArticleByteClient(),
-    private val getStringWithHeaders: suspend (String, Map<String, String>) -> String = { url, headers ->
-        RetrofitHelper.getInstance().serviceKt.getString(url, headers)
-    },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val normalParser: (String, ArticleQuery, Int) -> ThreadData = { raw, query, page ->
         NormalArticleParser().parse(raw, query, page)
@@ -62,32 +55,6 @@ open class ArticleListModel(
             parsed
         }.recoverCatching { error ->
             throw ArticleErrors.failure(error)
-        }
-    }
-
-    open fun getUrl(param: ArticleListParam): String = buildString {
-        append(getAvailableDomain())
-        append("/read.php?&page=").append(param.page)
-        append("&__output=8&noprefix&v2")
-        if (param.tid != 0) append("&tid=").append(param.tid)
-        if (param.pid != 0) append("&pid=").append(param.pid)
-        if (param.authorId != 0) append("&authorid=").append(param.authorId)
-    }
-
-    suspend fun loadPage(
-        param: ArticleListParam,
-        header: Map<String, String> = emptyMap(),
-    ): Result<ThreadData> = withContext(ioDispatcher) {
-        suspendRunCatching {
-            val raw = getStringWithHeaders(getUrl(param), header)
-            val start = System.currentTimeMillis()
-            val parsed = ArticleConvertFactory.getArticleInfo(raw)
-            NLog.e(TAG, "time = ${System.currentTimeMillis() - start}")
-            parsed ?: throw ErrorConvertFactory.getErrorMessage(raw)?.let(::Exception)
-                ?: ServerException("NGA后台抽风了，请尝试右上角菜单中的使用内置浏览器打开")
-        }.recoverCatching { error ->
-            val msg = ArticleErrors.legacyMessage(error, ErrorConvertFactory.getErrorMessage(error))
-            throw if (!msg.isNullOrBlank() && error.message != msg) IllegalStateException(msg, error) else error
         }
     }
 
@@ -127,11 +94,5 @@ open class ArticleListModel(
         }.recoverCatching {
             throw IllegalStateException("读取缓存失败！", it)
         }
-    }
-
-    class ServerException(message: String) : Exception(message)
-
-    companion object {
-        private val TAG = ArticleListModel::class.java.simpleName
     }
 }

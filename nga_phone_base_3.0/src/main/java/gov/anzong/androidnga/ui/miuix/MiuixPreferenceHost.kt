@@ -5,6 +5,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +21,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.ui.settings.SettingsItem
+import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
@@ -31,6 +33,8 @@ import java.util.WeakHashMap
 abstract class ComposePreferenceHost(
     protected val fragment: Fragment,
     private val buildSections: () -> List<SettingsSection>,
+    private val buildSearchBar: () -> SettingsSearchBarState? = { null },
+    private val currentPageKey: () -> String = { "default" },
 ) {
 
     private var revision by mutableIntStateOf(0)
@@ -42,7 +46,11 @@ abstract class ComposePreferenceHost(
     }
 
     @Composable
-    protected abstract fun Content(sections: List<SettingsSection>)
+    protected abstract fun Content(
+        sections: List<SettingsSection>,
+        searchBar: SettingsSearchBarState?,
+        pageKey: String,
+    )
 
     fun createView(): View {
         val context = fragment.requireContext()
@@ -53,7 +61,11 @@ abstract class ComposePreferenceHost(
             setContent {
                 @Suppress("UNUSED_VARIABLE")
                 val observed = revision
-                Content(sections = buildSections())
+                Content(
+                    sections = buildSections(),
+                    searchBar = buildSearchBar(),
+                    pageKey = currentPageKey(),
+                )
             }
         }
     }
@@ -77,7 +89,9 @@ internal class MiuixPreferenceHost(
     fragment: Fragment,
     buildSections: () -> List<SettingsSection>,
     private val enlargeTitle: Boolean,
-) : ComposePreferenceHost(fragment, buildSections) {
+    buildSearchBar: () -> SettingsSearchBarState? = { null },
+    currentPageKey: () -> String = { "default" },
+) : ComposePreferenceHost(fragment, buildSections, buildSearchBar, currentPageKey) {
 
     private var dialogRequest by mutableStateOf<MiuixSettingsDialogSpec?>(null)
     private var secureWindow: Window? = null
@@ -93,23 +107,34 @@ internal class MiuixPreferenceHost(
     }
 
     @Composable
-    override fun Content(sections: List<SettingsSection>) {
+    override fun Content(
+        sections: List<SettingsSection>,
+        searchBar: SettingsSearchBarState?,
+        pageKey: String,
+    ) {
         NgaMiuixTheme {
             val activity = fragment.activity
             val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
             val menu = rememberHostOptionsMenu(activity)
-            MiuixPage(
-                title = chrome?.title.orEmpty(),
-                enlargeTitle = enlargeTitle,
-                onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
-                navIcon = MiuixNavIcon.Back,
-                actions = { MiuixHostMenuActions(activity, menu) },
-            ) { page ->
-                MiuixPreferenceScreen(
-                    sections = sections,
-                    page = page,
-                    onEditText = ::openTextDialog,
-                )
+            key(pageKey) {
+                MiuixPage(
+                    title = chrome?.title.orEmpty(),
+                    enlargeTitle = enlargeTitle,
+                    onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
+                    navIcon = MiuixNavIcon.Back,
+                    actions = { MiuixHostMenuActions(activity, menu) },
+                    topBarExtra = searchBar?.let { bar ->
+                        { MiuixSettingsSearchBar(searchBar = bar) }
+                    },
+                ) { page ->
+                    MiuixPreferenceScreen(
+                        sections = sections,
+                        page = page,
+                        searchBar = searchBar,
+                        pageKey = pageKey,
+                        onEditText = ::openTextDialog,
+                    )
+                }
             }
             dialogRequest?.let { request ->
                 MiuixSettingsDialog(request) { finishSettingsDialog(request) }

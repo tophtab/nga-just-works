@@ -27,7 +27,6 @@ import sp.phone.util.StringUtils
 import java.util.concurrent.ConcurrentHashMap
 
 interface ArticleReaderEnvironment {
-    fun isCompatEnabled(): Boolean
     fun isWebViewFallbackEnabled(): Boolean = true
     fun accountFingerprint(): String
     fun captureAccount(): ArticleAccount
@@ -40,11 +39,6 @@ interface ArticleReaderEnvironment {
 }
 
 object DefaultArticleReaderEnvironment : ArticleReaderEnvironment {
-    override fun isCompatEnabled(): Boolean = PreferenceUtils.getData(
-        ContextUtils.getString(gov.anzong.androidnga.common.R.string.pref_show_with_app_api),
-        false,
-    )
-
     override fun isWebViewFallbackEnabled(): Boolean = PreferenceUtils.getData(
         ContextUtils.getString(gov.anzong.androidnga.common.R.string.pref_show_with_webview),
         true,
@@ -79,13 +73,7 @@ data class VoteOutcome(val message: String, val delta: Int)
 
 interface ArticlePageRepository {
     fun origin(): String = "https://bbs.nga.cn"
-    suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData>
-    suspend fun loadPage(
-        param: ArticleListParam,
-        page: Int,
-        forceRefresh: Boolean,
-        headers: Map<String, String>,
-    ): Result<ThreadData> = loadPage(param, page, forceRefresh)
+    suspend fun loadCachedPage(param: ArticleListParam, page: Int): Result<ThreadData>
     suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
         Result.failure(UnsupportedOperationException("Scoped page loading is not configured"))
 
@@ -111,22 +99,12 @@ class DefaultArticlePageRepository(
 
     override fun origin(): String = articleListModel.getOrigin()
 
-    override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean): Result<ThreadData> =
-        loadPage(param, page, forceRefresh, emptyMap())
-
-    override suspend fun loadPage(
-        param: ArticleListParam,
-        page: Int,
-        forceRefresh: Boolean,
-        headers: Map<String, String>,
-    ): Result<ThreadData> {
-        val pageParam = (param.clone() as ArticleListParam).apply { this.page = page.coerceAtLeast(1) }
-        val result = if (pageParam.loadCache) {
-            articleListModel.loadCachePage(pageParam)
-        } else {
-            articleListModel.loadPage(pageParam, headers)
+    override suspend fun loadCachedPage(param: ArticleListParam, page: Int): Result<ThreadData> {
+        val pageParam = (param.clone() as ArticleListParam).apply {
+            this.page = page.coerceAtLeast(1)
+            loadCache = true
         }
-        return result.onSuccess { if (pageParam.tid > 0) loadedPages[pageParam.tid to pageParam.page] = it }
+        return articleListModel.loadCachePage(pageParam)
     }
 
     override suspend fun loadCachedReplyParents(
@@ -235,7 +213,7 @@ class DefaultArticlePageRepository(
         if (!ArticlePageCache.isCacheableContext(pageParam)) return Result.failure(IllegalArgumentException("当前页面不支持缓存"))
         val data = pageData
             ?: loadedPages[pageParam.tid to pageParam.page]
-            ?: loadPage(pageParam, pageParam.page, forceRefresh = false).getOrElse { return Result.failure(it) }
+            ?: return Result.failure(IllegalStateException("页面数据不完整，无法缓存"))
         val cacheParam = ArticlePageCache.prepare(pageParam, data)
             ?: return Result.failure(IllegalStateException("页面数据不完整，无法缓存"))
         return articleListModel.cachePage(cacheParam, data)

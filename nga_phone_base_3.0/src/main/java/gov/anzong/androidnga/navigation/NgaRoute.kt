@@ -77,9 +77,6 @@ sealed interface NgaRoute {
     data object SettingsAi : NgaRoute
 
     @Serializable
-    data object SettingsLab : NgaRoute
-
-    @Serializable
     data class Search(
         val fid: Int = 0,
         val boardName: String = "",
@@ -158,7 +155,6 @@ fun NgaRoute.toAppRouterPath(): String = when (this) {
     NgaRoute.Settings -> "/activity/settings"
     NgaRoute.SettingsSize -> "/activity/settings/size"
     NgaRoute.SettingsAi -> "/activity/settings/ai"
-    NgaRoute.SettingsLab -> "/activity/settings/lab"
     is NgaRoute.Search -> ARouterConstants.ACTIVITY_SEARCH
     NgaRoute.FilterWords -> "/activity/filter_words"
     NgaRoute.RecentNotifications -> ARouterConstants.ACTIVITY_NOTIFICATION

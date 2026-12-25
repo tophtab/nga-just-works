@@ -102,13 +102,4 @@ class ArticleErrorsTest {
         assertEquals(raw, data.rawData)
     }
 
-    @Test fun legacyHttpPresentationRetainsUnrecognizedExceptionsAndTheirPolicyIdentity() {
-        val response = retrofit2.Response.error<String>(403, okhttp3.ResponseBody.create(null, "ignored"))
-        val http = retrofit2.HttpException(response)
-        assertEquals("无法访问帖子（HTTP 403）", ArticleErrors.legacyMessage(http, http.message))
-        val generic = sp.phone.mvp.model.ArticleListModel.ServerException("existing parser message")
-        assertEquals("existing parser message", ArticleErrors.legacyMessage(generic, generic.message))
-        assertEquals("existing structured message", ArticleErrors.legacyMessage(Exception(), "existing structured message"))
-    }
-
 }

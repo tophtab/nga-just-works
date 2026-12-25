@@ -1,5 +1,7 @@
 package gov.anzong.androidnga.ui.miuix
 
+import com.justwen.androidnga.ui.compose.expressive.READER_PAGINATION_VISIBLE_SLOTS
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** Immutable presentation target. It never navigates the reader or writes on animation completion. */
@@ -40,15 +42,22 @@ internal class ReaderPaginationMotionTarget(initialIndex: Int) {
     }
 }
 
-/** Equivalent to rc01's private calculateTabWidth; keep its minimum and viewport fill. */
-internal fun readerTabWidth(count: Int, available: Int, min: Float, max: Float, spacing: Float): Int {
-    if (count == 0) return min.roundToInt()
-    val gaps = (count - 1) * spacing
+/**
+ * Resolves Miuix reader page tab pixel width to keep the same 5-page viewport proportion as
+ * Classic and Expressive:
+ * - 1..5 pages distribute evenly across [available] (accounting for [spacing] between tabs);
+ * - >5 pages size each slot so 5 pages plus 4 gaps fit cleanly within [available].
+ */
+internal fun readerTabWidth(
+    count: Int,
+    available: Int,
+    spacing: Float,
+    fallback: Float = 64f,
+): Int {
+    if (count <= 0 || available <= 0) return fallback.roundToInt().coerceAtLeast(1)
+    val visibleSlots = count.coerceAtMost(READER_PAGINATION_VISIBLE_SLOTS)
+    val gaps = (visibleSlots - 1) * spacing
     val contentWidth = available - gaps
-    val ideal = if (contentWidth <= 0f) min else contentWidth / count
-    return when {
-        ideal < min -> min
-        ideal > max && max * count + gaps >= available -> max
-        else -> ideal
-    }.roundToInt()
+    if (contentWidth <= 0f) return fallback.roundToInt().coerceAtLeast(1)
+    return floor(contentWidth / visibleSlots).toInt().coerceAtLeast(1)
 }

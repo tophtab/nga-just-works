@@ -44,6 +44,16 @@ class MiuixThreeTabsInstrumentedTest {
                     org.junit.Assume.assumeTrue(sp.phone.theme.ThemeManager.getInstance().isMiuixStyle)
                     val fragment = activity.supportFragmentManager.fragments
                         .filterIsInstance<sp.phone.ui.fragment.SettingsFragment>().single()
+                    val categories = fragment.currentCategories()
+                    val owners = categories.flatMap { category ->
+                        category.sections.flatMap { it.items }.filter { it.key == MIUIX_BOTTOM_BAR_STYLE_KEY }
+                            .map { category.id }
+                    }
+                    assertEquals(listOf(sp.phone.ui.fragment.SettingsFragment.CATEGORY_APPEARANCE), owners)
+                    for (query in listOf("液态玻璃", "Liquid")) {
+                        val results = gov.anzong.androidnga.ui.settings.searchSettingsCategories(categories, query)
+                        assertEquals(listOf(MIUIX_BOTTOM_BAR_STYLE_KEY), results.flatMap { it.items }.map { it.key })
+                    }
                     val style = requireNotNull(fragment.findSettingItem(MIUIX_BOTTOM_BAR_STYLE_KEY) as? gov.anzong.androidnga.ui.settings.SettingsItem.Choice)
                     assertEquals("floating", style.selectedValue)
                     assertEquals(listOf("classic", "floating", "os4", "liquid"), style.values)
@@ -72,21 +82,18 @@ class MiuixThreeTabsInstrumentedTest {
         }
     }
 
-    @Test fun nightModePreferencesAreAdjacentAndBarStyleFollowsAppearance() {
+    @Test fun darkModeChoiceAndBarStyleLiveInAppearanceCategory() {
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val fragment = activity.supportFragmentManager.fragments
                     .filterIsInstance<sp.phone.ui.fragment.SettingsFragment>().single()
-                val sections = fragment.currentSections()
+                val sections = fragment.findCategorySections(sp.phone.ui.fragment.SettingsFragment.CATEGORY_APPEARANCE)
                 val appearanceSection = requireNotNull(sections.firstOrNull { section ->
-                    section.items.any { it.key == gov.anzong.androidnga.common.PreferenceKey.NIGHT_MODE }
+                    section.items.any { it.key == gov.anzong.androidnga.common.PreferenceKey.KEY_DARK_MODE_OPTION }
                 })
                 val visibleKeys = appearanceSection.items.map { it.key }
-                assertEquals(
-                    "System following and night mode must be adjacent",
-                    visibleKeys.indexOf(gov.anzong.androidnga.common.PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM) + 1,
-                    visibleKeys.indexOf(gov.anzong.androidnga.common.PreferenceKey.NIGHT_MODE),
-                )
+                assertFalse(gov.anzong.androidnga.common.PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM in visibleKeys)
+                assertFalse(gov.anzong.androidnga.common.PreferenceKey.NIGHT_MODE in visibleKeys)
                 if (MIUIX_BOTTOM_BAR_STYLE_KEY in visibleKeys) {
                     assertEquals(
                         "Bar style must immediately follow Appearance",

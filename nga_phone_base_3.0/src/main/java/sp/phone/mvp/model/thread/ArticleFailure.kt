@@ -16,6 +16,8 @@ class ArticleFailure(
 ) : RuntimeException(displayMessage(kind, httpStatus, reason)) {
     fun allowsAppFallback() = kind == ArticleFailureKind.FORMAT
     fun allowsBrowser() = kind == ArticleFailureKind.FORMAT || kind == ArticleFailureKind.CONTENT || kind == ArticleFailureKind.PROTOCOL
+    fun allowsCookieRetry() =
+        kind == ArticleFailureKind.AUTH || kind == ArticleFailureKind.ACCESS || kind == ArticleFailureKind.RATE_LIMIT
 }
 
 private fun displayMessage(kind: ArticleFailureKind, status: Int?, reason: ArticleFailureReason?): String {
@@ -63,12 +65,6 @@ object ArticleErrors {
             else -> ArticleFailureKind.PROTOCOL
         }
         return ArticleFailure(kind, httpStatus = status)
-    }
-
-    /** Keep the legacy throwable (and therefore its retry/browser decisions) intact. */
-    fun legacyMessage(error: Throwable, original: String?): String? {
-        return if (error is retrofit2.HttpException) httpFailure(error.code())?.message ?: original
-        else original
     }
 
     /** Strip only a leading Unicode BOM/outer whitespace; callers retain the original response. */

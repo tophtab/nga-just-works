@@ -30,7 +30,8 @@ class MiuixLiquidNavigationWiringTest {
             val resolved = MiuixHomeNavigationPolicy.platformStyle("liquid", sdk)
             for (appearance in listOf("miuix", "classic", "expressive")) {
                 val profile = AppearanceStatisticsProfile.fromConfiguration(
-                    "7.0.4", appearance, resolved, tablet = false, splitEnabled = false, homeLayout = "fill",
+                    gov.anzong.androidnga.BuildConfig.VERSION_NAME, appearance, resolved,
+                    tablet = false, splitEnabled = false, homeLayout = "fill",
                 )
                 assertTrue(profile.isValidFor(appearance))
                 assertEquals(if (appearance == "miuix") expected else AppearanceStatisticsProfile.NOT_APPLICABLE,

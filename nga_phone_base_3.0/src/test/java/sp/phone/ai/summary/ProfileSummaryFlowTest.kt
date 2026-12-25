@@ -45,6 +45,7 @@ class ProfileSummaryFlowTest {
         assertEquals("就\uD83D\uDC8A了", SummaryText.plain("就&amp;#128138;了", 100))
         listOf(
             "红利&amp;#128138;和&#128138;与&amp;#x1f48a;" to "红利\uD83D\uDC8A和\uD83D\uDC8A与\uD83D\uDC8A",
+            "&amp;#55357;&amp;#56389;与&#55357;&#56389;" to "\uD83D\uDC45与\uD83D\uDC45",
             "x&sup2;&frac12;&apos;&amp;lt;&amp;#60;" to "x²½'&lt;&#60;",
         ).forEach { (raw, expected) ->
             assertEquals(expected, StringHelper.unescapeHTML(raw))

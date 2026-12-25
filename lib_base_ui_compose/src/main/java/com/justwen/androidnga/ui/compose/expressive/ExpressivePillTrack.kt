@@ -67,7 +67,7 @@ import kotlin.math.roundToInt
 private val TrackHorizontalMargin = 12.dp
 private val TrackTopMargin = 2.dp
 private val TrackEdgeFadeWidth = 24.dp
-private const val PaginationVisibleSlots = 5
+const val READER_PAGINATION_VISIBLE_SLOTS = 5
 
 internal data class PillTrackRange(val left: Float, val width: Float)
 
@@ -130,21 +130,21 @@ internal fun expressiveInterpolatedPillRange(
 }
 
 /**
- * Resolves numeric pagination geometry inside the inner pill track width to align with Classic's
- * 5-page bar proportion:
- * - 1..5 pages distribute evenly across the full capsule track;
- * - >5 pages keep each slot at `innerWidth / 5` so 5 pages equal the full capsule track width.
+ * Resolves numeric pagination geometry so Classic and Expressive keep the same 5-page viewport
+ * proportion:
+ * - 1..5 pages distribute evenly across the full track width;
+ * - >5 pages keep each slot at `innerWidth / 5` so 5 pages equal the full track width.
  */
 internal fun resolveExpressivePaginationLayout(
     count: Int,
     innerWidthDp: Float,
 ): ExpressivePaginationLayout {
     val safeCount = count.coerceAtLeast(1)
-    if (safeCount <= PaginationVisibleSlots) {
+    if (safeCount <= READER_PAGINATION_VISIBLE_SLOTS) {
         val slot = if (innerWidthDp > 0f) innerWidthDp / safeCount else 64f
         return ExpressivePaginationLayout(ExpressivePaginationMode.FIXED_EQUAL, slot)
     }
-    val scrollSlot = if (innerWidthDp > 0f) innerWidthDp / PaginationVisibleSlots else 64f
+    val scrollSlot = if (innerWidthDp > 0f) innerWidthDp / READER_PAGINATION_VISIBLE_SLOTS else 64f
     return ExpressivePaginationLayout(
         mode = ExpressivePaginationMode.SCROLLABLE,
         slotWidthDp = scrollSlot,

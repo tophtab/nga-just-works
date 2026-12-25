@@ -109,7 +109,6 @@ class NgaRouteContractTest {
             NgaRoute.Settings,
             NgaRoute.SettingsSize,
             NgaRoute.SettingsAi,
-            NgaRoute.SettingsLab,
             NgaRoute.Search(),
             NgaRoute.FilterWords,
             NgaRoute.RecentNotifications,

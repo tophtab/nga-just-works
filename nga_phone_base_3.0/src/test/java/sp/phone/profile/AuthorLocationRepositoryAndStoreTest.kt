@@ -23,6 +23,8 @@ import org.junit.rules.TemporaryFolder
 import sp.phone.http.bean.ThreadData
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.thread.ArticleAccount
+import sp.phone.mvp.model.thread.ArticleOperation
+import sp.phone.mvp.model.thread.ArticlePagingInfo
 import sp.phone.param.ArticleListParam
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -180,17 +182,22 @@ class AuthorLocationRepositoryAndStoreTest {
                 tid = 1; pid = uid; lou = 0; author = "u$uid"; authorid = uid; content = "hi"
             })
         }
+        fun ThreadData.withScopedPaging(op: ArticleOperation) = apply {
+            pagingInfo = ArticlePagingInfo.normal(op.key.query, op.page, this)
+                .withRequest(op.key.owner, op.key.generation)
+        }
         val repo = object : ArticlePageRepository {
-            override suspend fun loadPage(param: ArticleListParam, page: Int, forceRefresh: Boolean) =
-                Result.success(pageData(if (page == 1) 101 else 202))
+            override suspend fun loadCachedPage(param: ArticleListParam, page: Int) =
+                Result.success(pageData(101))
+            override suspend fun loadScopedPage(operation: ArticleOperation) =
+                Result.success(pageData(if (operation.page == 1) 101 else 202).withScopedPaging(operation))
             override suspend fun addBookmark(tid: Int, pid: Int) = Result.success("ok")
             override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean) = Result.success(VoteOutcome("ok", 1))
             override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?) = Result.success(Unit)
         }
         val env = object : ArticleReaderEnvironment {
-            override fun isCompatEnabled() = false
             override fun accountFingerprint() = "7"
-            override fun captureAccount(): ArticleAccount = error("unused in legacy mode")
+            override fun captureAccount(): ArticleAccount = ArticleAccount.from(true, "7", "cid")
             override fun currentOwner() = "7"
             override fun userAgent() = "FixtureUA"
         }

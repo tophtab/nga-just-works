@@ -79,8 +79,12 @@ internal fun MiuixReaderPageTabs(
             val density = LocalDensity.current
             val spacing = 9.dp
             val widthPx = with(density) {
-                readerTabWidth(selection.pages.size, constraints.maxWidth,
-                    TabRowDefaults.TabRowMinWidth.toPx(), TabRowDefaults.TabRowMaxWidth.toPx(), spacing.toPx())
+                readerTabWidth(
+                    count = selection.pages.size,
+                    available = constraints.maxWidth,
+                    spacing = spacing.roundToPx().toFloat(),
+                    fallback = TabRowDefaults.TabRowMinWidth.toPx(),
+                )
             }
             val width = with(density) { widthPx.toDp() }
             LaunchedEffect(selected, constraints.maxWidth, widthPx) {
