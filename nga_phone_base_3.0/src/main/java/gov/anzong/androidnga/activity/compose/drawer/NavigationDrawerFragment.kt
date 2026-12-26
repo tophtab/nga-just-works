@@ -126,16 +126,24 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             withFrameNanos { }
             DrawerAvatarLoader.loadMissing()
         }
+        val menu = remember(activity, viewModel) { getMiuixOptionMenuData() }
+        val drawerEntries = remember(activity, viewModel) {
+            listOf(MiuixDrawerEntry("设置", NgaSymbolIcons.Info) { viewModel.startSettingsPage(activity) })
+        }
+        val onNotifications: () -> Unit = remember(activity, viewModel) {
+            { viewModel.startNotificationActivity(activity) }
+        }
+        val onLogin: () -> Unit = remember(activity, viewModel) {
+            { viewModel.startLoginPage(activity) }
+        }
         MiuixHomeScreen(
             title = activity.title.toString(),
-            menu = getMiuixOptionMenuData(),
+            menu = menu,
             forumBoardViewModel = forumBoardViewModel,
-            entries = listOf(
-                MiuixDrawerEntry("设置", NgaSymbolIcons.Info) { viewModel.startSettingsPage(activity) },
-            ),
-            onNotifications = { viewModel.startNotificationActivity(activity) },
+            entries = drawerEntries,
+            onNotifications = onNotifications,
             notificationCount = notificationCount,
-            onLogin = { viewModel.startLoginPage(activity) },
+            onLogin = onLogin,
         )
     }
 
