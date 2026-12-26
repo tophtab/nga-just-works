@@ -251,7 +251,7 @@ private fun MiuixTopicListPage(
         pendingDelete = PendingTopicRemoval(row, state.removalTitle, message, state.removalActionText)
     }
 
-    val boardKeys = state.boardTabs.map { it.key }
+    val boardKeys = remember(state.boardOwnerToken, state.boardTabs) { state.boardTabs.map { it.key } }
     val boardOwner = state.boardOwnerToken
     val boardSelected = state.boardSelectedKey
     val boardPolicy = remember { BoardSubTabsPagerState() }

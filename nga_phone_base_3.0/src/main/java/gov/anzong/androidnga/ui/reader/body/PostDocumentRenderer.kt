@@ -674,7 +674,7 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
             )
         }
         if (author != null) {
-            MiuixMetaChip("发表者", tokens, nested, metaSize)
+            MiuixMetaChip("发布者", tokens, nested, metaSize)
             BasicText(
                 text = author,
                 style = tokens.bodyTextStyle(

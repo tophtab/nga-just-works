@@ -174,17 +174,21 @@ fun RowScope.MiuixHostMenuActions(
     maxActions: Int = 2,
     extraActions: List<MiuixAction> = emptyList(),
 ) {
-    val promoted = entries.filter {
-        it.asAction && (it.icon != null || iconFor(it.item) != null || MiuixMenuIcons.forItem(it.item.itemId) != null)
-    }.take(maxActions)
-    val overflow = entries.filterNot { it in promoted }
-    val actions = extraActions.map { it.toHostAction() } + promoted.map { entry ->
-        HostAction(entry.title, iconFor(entry.item), MiuixMenuIcons.forItem(entry.item.itemId), entry.icon, true, entry.enabled) {
-            activity?.performHostMenuItem(entry.item)
-        }
-    } + overflow.map { entry ->
-        HostAction(entry.title, iconFor(entry.item), MiuixMenuIcons.forItem(entry.item.itemId), entry.icon, false, entry.enabled) {
-            activity?.performHostMenuItem(entry.item)
+    val promoted = remember(entries, iconFor, maxActions) {
+        entries.filter {
+            it.asAction && (it.icon != null || iconFor(it.item) != null || MiuixMenuIcons.forItem(it.item.itemId) != null)
+        }.take(maxActions)
+    }
+    val overflow = remember(entries, promoted) { entries.filterNot { it in promoted } }
+    val actions = remember(activity, iconFor, extraActions, promoted, overflow) {
+        extraActions.map { it.toHostAction() } + promoted.map { entry ->
+            HostAction(entry.title, iconFor(entry.item), MiuixMenuIcons.forItem(entry.item.itemId), entry.icon, true, entry.enabled) {
+                activity?.performHostMenuItem(entry.item)
+            }
+        } + overflow.map { entry ->
+            HostAction(entry.title, iconFor(entry.item), MiuixMenuIcons.forItem(entry.item.itemId), entry.icon, false, entry.enabled) {
+                activity?.performHostMenuItem(entry.item)
+            }
         }
     }
     // Space the painted circles, including overflow, without moving the end gutter or the anchors.
@@ -198,8 +202,13 @@ fun RowScope.MiuixHostMenuActions(
 
 /** Renders plain [MiuixAction]s with the same icon/overflow split as host menus. */
 @Composable
-fun RowScope.MiuixActions(actions: List<MiuixAction>, fitAllItems: Boolean = false) {
-    MiuixActionRow(actions.map { it.toHostAction() }, fitAllItems)
+fun RowScope.MiuixActions(
+    actions: List<MiuixAction>,
+    fitAllItems: Boolean = false,
+    showOverflowIcons: Boolean = true,
+) {
+    val hostActions = remember(actions) { actions.map { it.toHostAction() } }
+    MiuixActionRow(hostActions, fitAllItems, showOverflowIcons)
 }
 
 private fun MiuixAction.toHostAction() =
@@ -219,9 +228,15 @@ private class HostAction(
 }
 
 @Composable
-private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Boolean = false) {
-    val icons = actions.filter { it.asIcon && it.hasIcon }
-    val overflow = actions.filterNot { it in icons }
+private fun RowScope.MiuixActionRow(
+    actions: List<HostAction>,
+    fitAllItems: Boolean = false,
+    showOverflowIcons: Boolean = true,
+) {
+    val icons = remember(actions) { actions.filter { it.asIcon && it.hasIcon } }
+    val overflow = remember(actions) { actions.filterNot { it in icons } }
+    val overflowTitles = remember(overflow) { overflow.map { it.title } }
+    val overflowEnabled = remember(overflow) { overflow.map { it.enabled } }
     icons.forEach { action ->
         key(action.title) {
             // One fixed hit box regardless of count. Badge is a sibling, never inside the
@@ -257,12 +272,14 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Bool
     }
     if (overflow.isNotEmpty()) {
         MiuixOverflowMenu(
-            items = overflow.map { it.title },
+            items = overflowTitles,
             itemIcon = { index ->
-                val item = overflow[index]
-                item.vector ?: item.iconRes?.takeIf { fitAllItems }?.let { ImageVector.vectorResource(it) }
+                if (!showOverflowIcons) null else {
+                    val item = overflow[index]
+                    item.vector ?: item.iconRes?.takeIf { fitAllItems }?.let { ImageVector.vectorResource(it) }
+                }
             },
-            enabled = overflow.map { it.enabled },
+            enabled = overflowEnabled,
             fitAllItems = fitAllItems,
             onItemClick = { index -> overflow[index].onClick() },
         )
