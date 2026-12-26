@@ -1,13 +1,18 @@
 package sp.phone.mvp.model.thread
 
+import com.justwen.androidnga.base.network.retrofit.NgaCdnCookieStore
 import com.justwen.androidnga.base.network.retrofit.converter.NgaGbkDecoder
 import gov.anzong.androidnga.common.util.suspendRunCatching
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -24,42 +29,83 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Scoped thread page transport (read.php + app_api.php). No shared interceptors or Cookie lookup. */
-class ArticleByteClient(private val calls: Call.Factory = newClient()) {
-
-    suspend fun read(operation: ArticleOperation): String = suspendCancellableCoroutine { cont ->
-        if (!cont.isActive) return@suspendCancellableCoroutine
-        val call = suspendRunCatching { calls.newCall(request(operation)) }.getOrElse { error ->
-            if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
-            return@suspendCancellableCoroutine
-        }
-        cont.invokeOnCancellation { call.cancel() }
-        suspendRunCatching {
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(e))
+/** Scoped thread page transport (read.php + app_api.php). No shared account interceptors or Cookie lookup. */
+class ArticleByteClient(
+    private val calls: Call.Factory = newClient(),
+    private val cdnCookies: NgaCdnCookieStore = NgaCdnCookieStore.shared,
+) {
+    suspend fun read(operation: ArticleOperation): String {
+        var attempts = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            when (val outcome = attempt(operation)) {
+                is Attempt.Decoded -> return outcome.text
+                is Attempt.Retryable -> {
+                    if (attempts + 1 >= MAX_ATTEMPTS) throw outcome.failure
                 }
+            }
+            attempts++
+        }
+    }
 
-                override fun onResponse(call: Call, response: Response) {
-                    val decoded = suspendRunCatching {
-                        response.use { res ->
-                            ArticleErrors.classifyHttp(res.code)
-                            decode(res, operation)
-                        }
+    private suspend fun attempt(operation: ArticleOperation): Attempt {
+        val origin = validateOrigin(operation.origin)
+        val host = URI(origin).host!!
+        val request = request(operation, cdnCookies.cookieHeader(host))
+        return suspendCancellableCoroutine { cont ->
+            if (!cont.isActive) return@suspendCancellableCoroutine
+            val call = suspendRunCatching { calls.newCall(request) }.getOrElse { error ->
+                if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
+                return@suspendCancellableCoroutine
+            }
+            cont.invokeOnCancellation { call.cancel() }
+            suspendRunCatching {
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(e))
                     }
-                    if (!cont.isActive) return
-                    decoded.onSuccess(cont::resume)
-                        .onFailure { cont.resumeWithException(ArticleErrors.failure(it)) }
-                }
-            })
-        }.onFailure { error ->
-            if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val outcome = suspendRunCatching {
+                            response.use { res ->
+                                val refreshed = cdnCookies.updateFrom(
+                                    res.request.url.host,
+                                    res.headers.values("Set-Cookie"),
+                                )
+                                if (res.code == 302 && refreshed && isSelfRedirect(res.request.url, res.header("Location"))) {
+                                    return@suspendRunCatching Attempt.Retryable(
+                                        ArticleFailure(ArticleFailureKind.ACCESS, httpStatus = 302),
+                                    )
+                                }
+                                ArticleErrors.classifyHttp(res.code)
+                                Attempt.Decoded(decode(res, operation))
+                            }
+                        }
+                        if (!cont.isActive) return
+                        outcome.onSuccess(cont::resume)
+                            .onFailure { cont.resumeWithException(ArticleErrors.failure(it)) }
+                    }
+                })
+            }.onFailure { error ->
+                if (cont.isActive) cont.resumeWithException(ArticleErrors.failure(error))
+            }
         }
+    }
+
+    private sealed interface Attempt {
+        data class Decoded(val text: String) : Attempt
+        data class Retryable(val failure: ArticleFailure) : Attempt
+    }
+
+    private fun isSelfRedirect(url: HttpUrl, location: String?): Boolean {
+        val target = location?.toHttpUrlOrNull() ?: return false
+        return target.scheme == url.scheme && target.host == url.host && target.port == url.port &&
+            target.encodedPath == url.encodedPath && target.encodedQuery == url.encodedQuery
     }
 
     companion object {
         const val MAX_BODY_BYTES = 4 * 1024 * 1024
-        private val hosts = setOf("bbs.nga.cn", "bbs.ngacn.cc", "nga.178.com", "nga.donews.com", "ngabbs.com")
+        private const val MAX_ATTEMPTS = 3
         private val allowedCharsets = setOf("UTF-8", "UTF8", "GBK", "GB2312", "GB18030")
 
         fun newClient(): OkHttpClient = OkHttpClient.Builder()
@@ -78,7 +124,7 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
                 throw ArticleFailure(ArticleFailureKind.PROTOCOL)
             }
             val host = uri.host?.lowercase(Locale.ROOT)
-            if (uri.scheme != "https" || host !in hosts ||
+            if (uri.scheme != "https" || host == null || !NgaCdnCookieStore.isNgaHost(host) ||
                 uri.rawUserInfo != null || uri.port !in listOf(-1, 443) || uri.rawQuery != null ||
                 uri.rawFragment != null || uri.rawPath !in listOf("", "/") || uri.rawAuthority?.contains('%') == true
             ) {
@@ -87,12 +133,13 @@ class ArticleByteClient(private val calls: Call.Factory = newClient()) {
             return "https://$host"
         }
 
-        fun request(operation: ArticleOperation): Request {
+        fun request(operation: ArticleOperation, cdnCookie: String? = null): Request {
             val origin = validateOrigin(operation.origin)
             val query = operation.key.query
             if (!query.isValid() || operation.page <= 0) throw ArticleFailure(ArticleFailureKind.CONTENT)
+            val cookie = NgaCdnCookieStore.mergeCookieHeader(operation.account.cookieHeader(), cdnCookie).orEmpty()
             val builder = Request.Builder()
-                .header("Cookie", operation.account.cookieHeader())
+                .header("Cookie", cookie)
                 .header("User-Agent", operation.userAgent)
                 .header("X-User-Agent", "Nga_Official")
             if (operation.source == ArticleSource.APP_API) {

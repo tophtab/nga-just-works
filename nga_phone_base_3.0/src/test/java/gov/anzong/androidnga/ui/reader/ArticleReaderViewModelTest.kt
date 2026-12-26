@@ -49,12 +49,14 @@ class ArticleReaderViewModelTest {
         repo: ArticlePageRepository,
         vmScope: CoroutineScope,
         env: ArticleReaderEnvironment = FakeArticleReaderEnvironment(),
+        source: ArticleSource = ArticleSource.APP_API,
     ) = ArticleReaderViewModel(
         repository = repo,
         environment = env,
         externalScope = vmScope,
         ioDispatcher = Dispatchers.Unconfined,
         defaultDispatcher = Dispatchers.Unconfined,
+        defaultSource = source,
     )
 
     private fun sampleThreadData(
@@ -321,18 +323,14 @@ class ArticleReaderViewModelTest {
     }
 
     @Test
-    fun formatErrorFallsBackToAppApiAndKeepsLayoutAcrossPagingRefreshAndCache() = runVmTest { vmScope ->
+    fun appApiPrimaryPrefetchesLayoutAndKeepsCacheAcrossPagingAndRefresh() = runVmTest { vmScope ->
         val ops = mutableListOf<ArticleOperation>()
         var cachedParam: ArticleListParam? = null
         var cachedData: ThreadData? = null
         val repo = FakeArticlePageRepository(
             onLoadScopedPage = { op ->
                 ops.add(op)
-                if (op.source == ArticleSource.READ_PHP) {
-                    Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
-                } else {
-                    Result.success(appApiThreadData(op.key.query, op.page, perPage = 10, totalPages = 6, generation = op.key.generation))
-                }
+                Result.success(appApiThreadData(op.key.query, op.page, perPage = 10, totalPages = 6, generation = op.key.generation))
             },
             onCacheThread = { param, data ->
                 cachedParam = param
@@ -350,24 +348,27 @@ class ArticleReaderViewModelTest {
             vm.initialize(ArticleListParam().apply { tid = 39215028; page = 1 })
             drain()
 
-            assertEquals(listOf(ArticleSource.READ_PHP to 1, ArticleSource.APP_API to 1), ops.map { it.source to it.page })
+            assertEquals(
+                listOf(ArticleSource.APP_API to 1, ArticleSource.APP_API to 2, ArticleSource.APP_API to 3),
+                ops.map { it.source to it.page },
+            )
             assertEquals(6, vm.uiState.value.totalPages)
             assertEquals(1, vm.uiState.value.currentPage)
-            assertEquals(listOf("已使用兼容模式显示"), messages)
-            assertFalse("APP_API must not auto-prefetch page 2", vm.uiState.value.pages.containsKey(2))
+            assertTrue(messages.isEmpty())
+            assertTrue(vm.uiState.value.pages.containsKey(2))
 
-            // Next page & refresh stay on APP_API without re-calling read.php or repeating compat notice.
+            // Next page reuses prefetched content; explicit refresh re-reads the page on APP_API.
             vm.selectPage(2)
             drain()
             vm.refreshCurrentPage()
             drain()
             assertEquals(
-                listOf(ArticleSource.READ_PHP to 1, ArticleSource.APP_API to 1, ArticleSource.APP_API to 2, ArticleSource.APP_API to 2),
+                listOf(ArticleSource.APP_API to 1, ArticleSource.APP_API to 2,
+                    ArticleSource.APP_API to 3, ArticleSource.APP_API to 4, ArticleSource.APP_API to 2),
                 ops.map { it.source to it.page },
             )
-            assertEquals(listOf("已使用兼容模式显示"), messages)
+            assertTrue(messages.isEmpty())
 
-            // Cache preserves APP_API layout metadata.
             vm.cacheThread()
             drain()
             val prepared = ArticlePageCache.prepare(cachedParam, cachedData)
@@ -380,8 +381,8 @@ class ArticleReaderViewModelTest {
     }
 
     @Test
-    fun formatFallbackShowsIncompleteNoticeRespectsNonFormatErrorsAndAlignsOnPageGt1() = runVmTest { vmScope ->
-        // 1. Non-FORMAT errors must NOT fall back to APP_API.
+    fun appApiFallbackHonoursFailurePolicyAndReadPhpHidesIncompleteNotice() = runVmTest { vmScope ->
+        // 1. Permission, network and business stops do not switch sources.
         listOf(ArticleFailureKind.ACCESS, ArticleFailureKind.NETWORK, ArticleFailureKind.BUSINESS).forEach { kind ->
             val ops = mutableListOf<ArticleOperation>()
             val repo = FakeArticlePageRepository(
@@ -390,34 +391,37 @@ class ArticleReaderViewModelTest {
             val vm = createVm(repo, vmScope, FakeArticleReaderEnvironment())
             vm.initialize(ArticleListParam().apply { tid = 39215028; page = 1 })
             drain()
-            assertEquals(listOf(ArticleSource.READ_PHP), ops.map { it.source })
+            assertEquals(listOf(ArticleSource.APP_API), ops.map { it.source })
             assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Error)
         }
 
-        // 2. Page > 1 aligns from 20/page (page 2 -> floor 20) to 10/page (page 3 -> floor 20) and reports incomplete content.
+        // 2. APP_API format failure switches to read.php; incomplete read data is still reported.
         val ops = mutableListOf<ArticleOperation>()
         val repo = FakeArticlePageRepository(
             onLoadScopedPage = { op ->
                 ops.add(op)
-                if (op.source == ArticleSource.READ_PHP) Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
-                else Result.success(appApiThreadData(op.key.query, op.page, perPage = 10, totalPages = 6, complete = false, generation = op.key.generation))
+                if (op.source == ArticleSource.APP_API) {
+                    Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
+                } else {
+                    Result.success(sampleThreadData(totalRows = 20, pageSize = 20).asScopedPage(op).apply {
+                        isContentComplete = false
+                    })
+                }
             },
         )
-        val env = FakeArticleReaderEnvironment()
-        val vm = createVm(repo, vmScope, env)
+        val vm = createVm(repo, vmScope, FakeArticleReaderEnvironment())
         val messages = mutableListOf<String>()
         val collector = launch(Dispatchers.Unconfined) {
             vm.events.collect { if (it is ArticleReaderEvent.ShowMessage) messages.add(it.message) }
         }
         try {
-            vm.initialize(ArticleListParam().apply { tid = 39215028; page = 2 })
+            vm.initialize(ArticleListParam().apply { tid = 39215028; page = 1 })
             drain()
             assertEquals(
-                listOf(ArticleSource.READ_PHP to 2, ArticleSource.APP_API to 2, ArticleSource.APP_API to 3),
+                listOf(ArticleSource.APP_API to 1, ArticleSource.READ_PHP to 1),
                 ops.map { it.source to it.page },
             )
-            assertEquals(3, vm.uiState.value.currentPage)
-            assertEquals(setOf(3), vm.uiState.value.pages.keys)
+            assertEquals(ArticleSource.READ_PHP, (vm.uiState.value.pages[1] as ArticlePageState.Content).pageData.pagingInfo?.source)
             assertEquals(listOf("部分内容暂无法完整显示"), messages)
         } finally {
             collector.cancel()
@@ -487,12 +491,12 @@ class ArticleReaderViewModelTest {
         val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
             ops += op
             when {
-                op.source == ArticleSource.APP_API -> Result.success(appApiThreadData(op.key.query, op.page))
+                op.source == ArticleSource.APP_API -> Result.success(appApiThreadData(op.key.query, op.page, totalPages = 2))
                 op.account.owner == "3" -> Result.failure(ArticleFailure(ArticleFailureKind.FORMAT))
                 else -> Result.failure(ArticleFailure(ArticleFailureKind.FORMAT, confirmedThread = true))
             }
         })
-        val vm = createVm(repo, scope, env)
+        val vm = createVm(repo, scope, env, source = ArticleSource.READ_PHP)
         vm.initialize(ArticleListParam().apply { tid = 10001; page = 2 }); drain()
         assertEquals(listOf("42", "2", "3", "42"), ops.map { it.account.owner })
         assertEquals(ArticleSource.APP_API, ops.last().source)

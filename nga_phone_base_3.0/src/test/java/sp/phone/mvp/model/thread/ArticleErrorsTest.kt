@@ -119,6 +119,21 @@ class ArticleErrorsTest {
         assertFalse(failure.allowsBrowser())
     }
 
+    @Test fun appApiBusinessNoticesWithHttp200BecomeVisibleFailures() {
+        val cases = listOf(
+            "此帖子被锁定" to "帖子已被锁定",
+            "帖子发布或回复时间超过限制" to "帖子发布或回复时间超过限制",
+            "找不到内容 或 没有更多页了" to "请求的帖子或页面不存在",
+        )
+        for ((siteText, message) in cases) {
+            val failure = capture { ArticleErrors.json("""{"code":44,"msg":"$siteText","result":[]}""") }
+            assertEquals(ArticleFailureKind.BUSINESS, failure.kind)
+            assertEquals(message, failure.message)
+            assertFalse(failure.allowsAppFallback())
+            assertFalse(failure.allowsBrowser())
+        }
+    }
+
     @Test fun ordinaryContentMentionsDoNotBecomeSiteErrors() {
         val source = "帖子已删除、HTTP 403、没有权限和验证码只是讨论内容"
         val raw = """{"currentPage":1,"perPage":20,"totalPage":1,"result":[{"tid":100001,"pid":50001,"lou":1,"content":"$source","author":{"uid":42,"username":"Synthetic"}}]}"""
