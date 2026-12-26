@@ -6,18 +6,24 @@ import sp.phone.http.bean.ThreadData
 data class ArticleReaderState(
     val query: ArticleQuery,
     val generation: Long = 1,
-    val source: ArticleSource = ArticleSource.READ_PHP,
+    val source: ArticleSource = ArticleSource.APP_API,
     val pageSize: Int? = 20,
     val owner: String? = null,
     val currentPage: Int = 1,
     val paging: ArticlePagingInfo? = null,
     val pendingAnchor: ArticleAnchor? = null,
 ) {
-    fun canPrefetch() = source == ArticleSource.READ_PHP && query.kind == ArticleQueryKind.FULL && paging?.totalPages != null
+    fun canPrefetch() = query.kind == ArticleQueryKind.FULL && paging?.totalPages != null
 }
 
-class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGeneration: Long = 1) {
-    private var state = ArticleReaderState(query, generation = initialGeneration, currentPage = initialPage.coerceAtLeast(1))
+class ArticleReaderSession(
+    query: ArticleQuery,
+    initialPage: Int,
+    initialGeneration: Long = 1,
+    private val initialSource: ArticleSource = ArticleSource.APP_API,
+) {
+    private var state = ArticleReaderState(query, generation = initialGeneration, currentPage = initialPage.coerceAtLeast(1),
+        source = initialSource)
     private var accountFingerprint: String? = null
     private var origin: String? = null
     private var handoff: ThreadData? = null
@@ -34,7 +40,7 @@ class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGenerat
         if (origin == null) origin = modelOrigin
         handoff = null
         state = ArticleReaderState(state.query, if (initial) state.generation else state.generation + 1,
-            owner = owner, currentPage = page.coerceAtLeast(1),
+            source = initialSource, owner = owner, currentPage = page.coerceAtLeast(1),
             pendingAnchor = if (initial) state.pendingAnchor else null)
         return !initial
     }
@@ -111,6 +117,7 @@ class ArticleReaderSession(query: ArticleQuery, initialPage: Int, initialGenerat
 /** The fallback and alignment budgets belong to one foreground request, never to a background job. */
 class ArticleAttemptPolicy {
     private var appAttempted = false
+    private var readAttempted = false
     private var alignmentAttempted = false
     private var alternates: Iterator<ArticleAccount>? = null
     private var tried = 0
@@ -120,6 +127,11 @@ class ArticleAttemptPolicy {
     fun tryApp(failure: ArticleFailure, foreground: Boolean, current: Boolean): Boolean {
         if (appAttempted || !failure.allowsAppFallback() || !foreground || !current) return false
         appAttempted = true
+        return true
+    }
+    fun tryRead(failure: ArticleFailure, foreground: Boolean, current: Boolean): Boolean {
+        if (readAttempted || !failure.allowsReadFallback() || !foreground || !current) return false
+        readAttempted = true
         return true
     }
     fun nextAccount(

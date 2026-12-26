@@ -11,6 +11,7 @@ import gov.anzong.androidnga.base.util.StringUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.common.util.ForumUtils
 import gov.anzong.androidnga.common.util.NLog
+import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
@@ -112,6 +113,7 @@ class RetrofitHelper private constructor() {
             Logger.d(request.toString())
             chain.proceed(request)
         }
+        builder.addNetworkInterceptor(cdnCookieInterceptor())
         return builder
     }
 
@@ -132,5 +134,25 @@ class RetrofitHelper private constructor() {
         }
 
         fun getInstance(): RetrofitHelper = SingleTonHolder.sInstance
+
+        internal fun cdnCookieInterceptor(store: NgaCdnCookieStore = NgaCdnCookieStore.shared): Interceptor =
+            Interceptor { chain ->
+                val request = chain.request()
+                val host = request.url().host()
+                val ngaHost = NgaCdnCookieStore.isNgaHost(host)
+                val challenge = if (ngaHost && request.method() == "GET" &&
+                    NgaCdnCookieStore.isChallengePath(request.url().encodedPath())
+                ) {
+                    store.cookieHeader(host)
+                } else null
+                val outgoing = if (challenge == null) request else request.newBuilder()
+                    .header("Cookie", NgaCdnCookieStore.mergeCookieHeader(request.header("Cookie"), challenge) ?: challenge)
+                    .build()
+                val response = chain.proceed(outgoing)
+                if (ngaHost) {
+                    store.updateFrom(host, response.headers().values("Set-Cookie"))
+                }
+                response
+            }
     }
 }

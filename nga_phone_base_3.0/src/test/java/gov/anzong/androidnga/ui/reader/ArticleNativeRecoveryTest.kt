@@ -77,7 +77,8 @@ class ArticleNativeRecoveryTest {
                 model.loadScopedPage(op)
             }, onCacheThread = { _, _ -> trace.writes++; Result.success(Unit) })
             val vm = ArticleReaderViewModel(repo, env, externalScope = scope,
-                ioDispatcher = Dispatchers.Unconfined, defaultDispatcher = Dispatchers.Unconfined)
+                ioDispatcher = Dispatchers.Unconfined, defaultDispatcher = Dispatchers.Unconfined,
+                defaultSource = ArticleSource.READ_PHP)
             scope.launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { trace.events += it } }
             vm.initialize(ArticleListParam().apply { tid = 10001 })
             withTimeout(5000) {

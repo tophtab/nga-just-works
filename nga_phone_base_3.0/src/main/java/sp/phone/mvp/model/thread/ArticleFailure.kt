@@ -7,7 +7,7 @@ import com.alibaba.fastjson2.JSONObject
 enum class ArticleFailureKind { FORMAT, CONTENT, EMPTY, AUTH, ACCESS, RATE_LIMIT, BUSINESS, NETWORK, PROTOCOL, CANCELLED, STALE, CACHE }
 
 /** Display evidence is deliberately separate from recovery policy; no raw site body is retained. */
-enum class ArticleFailureReason { HTML, VALIDATION, DELETED, MISSING, NO_PERMISSION, UNREADABLE_JSON }
+enum class ArticleFailureReason { HTML, VALIDATION, DELETED, MISSING, NO_PERMISSION, LOCKED, TIME_LIMIT, UNREADABLE_JSON }
 
 class ArticleFailure(
     val kind: ArticleFailureKind,
@@ -17,6 +17,8 @@ class ArticleFailure(
 ) : RuntimeException(displayMessage(kind, httpStatus, reason)) {
     fun allowsAppFallback() = kind == ArticleFailureKind.FORMAT ||
         (kind == ArticleFailureKind.PROTOCOL && httpStatus == null && reason == ArticleFailureReason.UNREADABLE_JSON)
+    fun allowsReadFallback() = kind == ArticleFailureKind.AUTH || kind == ArticleFailureKind.EMPTY ||
+        kind == ArticleFailureKind.PROTOCOL || allowsAppFallback()
     fun allowsBrowser() = kind == ArticleFailureKind.FORMAT || kind == ArticleFailureKind.CONTENT || kind == ArticleFailureKind.PROTOCOL
     // Never rotate identities in response to a permission boundary, validation or throttling.
     fun allowsAccountRetry() = kind == ArticleFailureKind.AUTH || (confirmedThread && allowsAppFallback())
@@ -37,6 +39,8 @@ private fun displayMessage(kind: ArticleFailureKind, status: Int?, reason: Artic
         ArticleFailureReason.DELETED -> "帖子已被删除"
         ArticleFailureReason.MISSING -> "请求的帖子或页面不存在"
         ArticleFailureReason.NO_PERMISSION -> "没有权限访问帖子"
+        ArticleFailureReason.LOCKED -> "帖子已被锁定"
+        ArticleFailureReason.TIME_LIMIT -> "帖子发布或回复时间超过限制"
     }
     return when (kind) {
         ArticleFailureKind.FORMAT -> "帖子数据格式暂不兼容"
@@ -141,7 +145,9 @@ object ArticleErrors {
         return when {
             listOf("验证码", "访问验证", "访问受限", "访问限制", "验证访问", "安全验证", "人机验证").any(message::contains) -> ArticleFailureKind.ACCESS
             listOf("过于频繁", "频率限制", "请求频繁").any(message::contains) -> ArticleFailureKind.RATE_LIMIT
-            listOf("无此页", "无此主题", "主题不存在", "帖子不存在", "没有权限", "无权限", "权限不足", "主题已删除", "主题已被删除", "帖子已删除", "帖子已被删除").any(message::contains) -> ArticleFailureKind.BUSINESS
+            listOf("无此页", "无此主题", "主题不存在", "帖子不存在", "找不到内容", "没有更多页了",
+                "没有权限", "无权限", "权限不足", "主题已删除", "主题已被删除", "帖子已删除", "帖子已被删除",
+                "此帖子被锁定", "时间超过限制").any(message::contains) -> ArticleFailureKind.BUSINESS
             message.trim().trimEnd('。', '.').trimEnd() in listOf(
                 "未登录", "请先登录", "重新登录", "请重新登录", "登录失效", "登录已失效", "登录状态失效", "登录状态已失效",
                 "登录失效，请重新登录", "登录已失效，请重新登录", "登录状态失效，请重新登录", "登录状态已失效，请重新登录",
@@ -159,7 +165,9 @@ object ArticleErrors {
             listOf("验证码", "访问验证", "验证访问", "安全验证", "人机验证").any(message::contains) -> ArticleFailureReason.VALIDATION
             listOf("主题已删除", "主题已被删除", "帖子已删除", "帖子已被删除").any(message::contains) -> ArticleFailureReason.DELETED
             listOf("没有权限", "无权限", "权限不足").any(message::contains) -> ArticleFailureReason.NO_PERMISSION
-            listOf("无此页", "无此主题", "主题不存在", "帖子不存在").any(message::contains) -> ArticleFailureReason.MISSING
+            listOf("此帖子被锁定").any(message::contains) -> ArticleFailureReason.LOCKED
+            listOf("时间超过限制").any(message::contains) -> ArticleFailureReason.TIME_LIMIT
+            listOf("无此页", "无此主题", "主题不存在", "帖子不存在", "找不到内容", "没有更多页了").any(message::contains) -> ArticleFailureReason.MISSING
             else -> null
         }
     }

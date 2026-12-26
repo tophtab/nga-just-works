@@ -36,7 +36,7 @@ class ArticleReaderSessionTest {
         assertEquals(ArticleSource.APP_API, session.state().source)
         assertEquals(13, session.state().currentPage)
         assertFalse(session.accepts(old))
-        assertFalse(session.state().canPrefetch())
+        assertTrue(session.state().canPrefetch())
         assertNull(session.takeHandoff(session.state().generation, 7))
         assertSame(aligned, session.takeHandoff(session.state().generation, 13))
         assertNull(session.takeHandoff(session.state().generation, 13))
@@ -51,7 +51,7 @@ class ArticleReaderSessionTest {
         val session = session()
         val old = session.key(7)
         assertEquals(0, session.adopt(old, page(ArticleSource.APP_API, 10, 7, 60), false))
-        assertEquals(ArticleSource.READ_PHP, session.state().source)
+        assertEquals(ArticleSource.APP_API, session.state().source)
         val normal = page(ArticleSource.READ_PHP, 20, 7, 120)
         assertEquals(2, session.adopt(old, normal, true))
         assertTrue(session.state().canPrefetch())
@@ -99,7 +99,7 @@ class ArticleReaderSessionTest {
         assertFalse(session.accepts(app))
         assertFalse(session.environmentMatches("first"))
         assertEquals("43", session.state().owner)
-        assertEquals(ArticleSource.READ_PHP, session.state().source)
+        assertEquals(ArticleSource.APP_API, session.state().source)
         assertEquals(20, session.state().pageSize)
         assertNull(session.state().pendingAnchor)
         assertNull(session.takeHandoff(session.state().generation, 7))
@@ -129,6 +129,13 @@ class ArticleReaderSessionTest {
             assertEquals(kind == ArticleFailureKind.FORMAT, policy.tryApp(ArticleFailure(kind), true, true))
             // Bare FORMAT has no proof the damaged response was a thread, not a site message.
             assertEquals(kind == ArticleFailureKind.AUTH, ArticleFailure(kind).allowsAccountRetry())
+            val expectedRead = kind == ArticleFailureKind.AUTH || kind == ArticleFailureKind.EMPTY ||
+                kind == ArticleFailureKind.PROTOCOL || kind == ArticleFailureKind.FORMAT
+            val readPolicy = ArticleAttemptPolicy()
+            assertEquals(expectedRead, readPolicy.tryRead(ArticleFailure(kind), true, true))
+            assertFalse(readPolicy.tryRead(ArticleFailure(kind), true, true))
+            assertFalse(ArticleAttemptPolicy().tryRead(ArticleFailure(kind), false, true))
+            assertFalse(ArticleAttemptPolicy().tryRead(ArticleFailure(kind), true, false))
         }
         val policy = ArticleAttemptPolicy()
         val format = ArticleFailure(ArticleFailureKind.FORMAT)

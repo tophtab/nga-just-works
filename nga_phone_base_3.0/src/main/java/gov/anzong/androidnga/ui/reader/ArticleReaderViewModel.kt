@@ -60,6 +60,7 @@ class ArticleReaderViewModel(
     private val externalScope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val defaultSource: ArticleSource = ArticleSource.APP_API,
 ) : ViewModel() {
     constructor() : this(DefaultArticlePageRepository(), DefaultArticleReaderEnvironment)
 
@@ -151,7 +152,7 @@ class ArticleReaderViewModel(
         snapshot.readerGeneration = ++generation
         pendingQuoteJump = null
         voteStore.setAccountOwner(environment.currentOwner() ?: environment.accountFingerprint())
-        readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
+        readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation, defaultSource)
         cancelAllPageJobs()
         topicOwnerName = null
         val initialAnchor = if (snapshot.pid > 0) ArticleScrollAnchor(snapshot.page, pid = snapshot.pid, token = ++anchorToken) else null
@@ -260,7 +261,7 @@ class ArticleReaderViewModel(
     fun updateParam(newParam: ArticleListParam) {
         pendingQuoteJump = null
         val snapshot = cloneParam(newParam).apply { page = page.coerceAtLeast(1); readerGeneration = ++generation }
-        readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation)
+        readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation, defaultSource)
         cancelAllPageJobs()
         topicOwnerName = null
         _uiState.update { state ->
@@ -706,7 +707,7 @@ class ArticleReaderViewModel(
         }
         if (!isPrefetch) session.select(page)
         val key = session.key(page)
-        if (isPrefetch && (!session.state().canPrefetch() || key.source != ArticleSource.READ_PHP)) return
+        if (isPrefetch && !session.state().canPrefetch()) return
         val operation = ArticleOperation(key, session.origin() ?: repository.origin(), account, environment.userAgent(), key.source, key.page)
         val anchor = if (isPrefetch) null else transitionAnchor(session, key)
 
@@ -819,6 +820,7 @@ class ArticleReaderViewModel(
         val policy = ArticleAttemptPolicy()
         var currentOp = initialOperation
         var alignmentFallback: ThreadData? = null
+        val appPrimaryTried = initialOperation.source == ArticleSource.APP_API
         var appCandidate: ArticleFailure? = null
         var primaryAllowsApp = false
         var ambiguousRead = false
@@ -861,6 +863,19 @@ class ArticleReaderViewModel(
             }
             if (!foreground) return ScopedLoadOutcome.Failure(failure, allowBrowser = false)
             if (currentOp.source == ArticleSource.APP_API) {
+                if (appPrimaryTried) {
+                    val next = policy.nextAccount(
+                        failure, initialOperation.account.owner, foreground, current = true, candidates = environment::retryAccounts,
+                    )
+                    if (next != null) {
+                        currentOp = currentOp.forAccount(next)
+                        continue
+                    }
+                    if (policy.tryRead(failure, foreground, current = true)) {
+                        currentOp = initialOperation.forSource(ArticleSource.READ_PHP)
+                        continue
+                    }
+                }
                 // Do not restart account selection or turn a permission/validation stop into a WebView.
                 val allowBrowser = when {
                     allAlternatesUnreadable -> failure.allowsBrowser() || failure.kind == ArticleFailureKind.EMPTY ||
@@ -879,12 +894,13 @@ class ArticleReaderViewModel(
                 failure, initialOperation.account.owner, foreground, current = true, candidates = environment::retryAccounts,
             )
             if (next != null) {
-                currentOp = initialOperation.forAccount(next)
+                currentOp = currentOp.forAccount(next)
                 continue
             }
             val resumePrimary = alternate != null && primaryAllowsApp &&
                 (failure.kind == ArticleFailureKind.EMPTY || failure.kind == ArticleFailureKind.NETWORK)
-            if (appCandidate != null && (failure.allowsAppFallback() || failure.kind == ArticleFailureKind.AUTH || resumePrimary) &&
+            if (!appPrimaryTried && appCandidate != null &&
+                (failure.allowsAppFallback() || failure.kind == ArticleFailureKind.AUTH || resumePrimary) &&
                 policy.tryApp(appCandidate, foreground, current = true)
             ) {
                 appAfterAlternates = alternate != null
