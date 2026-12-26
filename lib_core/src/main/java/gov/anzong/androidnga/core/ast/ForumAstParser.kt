@@ -31,8 +31,12 @@ object ForumAstParser {
     private val STANDALONE_REPLY_REGEX = Regex(
         "(?i)\\[b](?:Reply\\s+to|回复|回应)\\s*(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])(?:\\s*(?:(?!\\[/?(?:b|quote)]).)*?)\\[/b]",
     )
+    private const val COMMENT_REPLY_TARGET =
+        "(?:\\[pid=[^]]+][^\\[]*\\[/pid]|\\[tid=[^]]+][^\\[]*\\[/tid]|\\[(?:Reply|Topic|回复|主题)])"
     private val COMMENT_LEADING_REPLY_REGEX = Regex(
-        "(?is)^\\s*(?:\\[quote]\\s*)?\\[b]\\s*(?:Reply\\s+to|回复|回应)\\s*\\[pid=[^]]+][^\\[]*\\[/pid](?:(?>\\[uid=-?\\d{1,50}][\\s\\S]*?\\[/uid])|[^\\[])*?\\[/b]\\s*(?:\\[/quote]\\s*)?(?:<br\\s*/?>|\\r?\\n)*",
+        "(?is)^\\s*(?:\\[quote]\\s*)?(?:(?:\\[pid=[^]]+][^\\[]*\\[/pid]|\\[tid=[^]]+][^\\[]*\\[/tid])\\s*)?" +
+            "(?:\\[b]|<b>)\\s*(?:Reply\\s+to|回复|回应)\\s*$COMMENT_REPLY_TARGET" +
+            "(?:(?>\\[uid=-?\\d{1,50}][\\s\\S]*?\\[/uid])|[^\\[])*?(?:\\[/b]|</b>)\\s*(?:\\[/quote\\]\\s*)?(?:<br\\s*/?>|\\r?\\n)*",
     )
     private val QUOTE_LEADING_TARGET_REGEX = Regex(
         "(?i)^(?:\\[pid=\\d{1,50}(?:,\\d{1,50},\\d{1,50})?][^\\[]*\\[/pid]|\\[tid=\\d{1,50}][^\\[]*\\[/tid])\\s*",

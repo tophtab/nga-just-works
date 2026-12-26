@@ -451,6 +451,33 @@ class ForumAstParserTest {
     }
 
     @Test
+    fun stripsTopicAndShortReplyHeadersFromCommentContent() {
+        listOf(
+            "[b]Reply to [tid=48169695]主题：某某某[/tid] Post by [uid=3]Bob[/uid] (2026-01-01 09:00)[/b]<br/>贴条正文",
+            "[b]回复 [tid=48169695]主题：某某某[/tid] 发表者 [uid=3]Bob[/uid] (2026-01-01 09:00)[/b]<br/>贴条正文",
+            "[quote][b]回复 [主题] (2026-01-01 09:00)[/b][/quote]<br/>贴条正文",
+            "<b>回应 [回复] [uid=-1]匿名[/uid] (2026-01-01 09:00)</b><br/>贴条正文",
+        ).forEach { content ->
+            val doc = ForumAstParser.buildFromHtmlData(
+                rawContent = null,
+                htmlData = HtmlData("").apply {
+                    commentList = listOf(
+                        CommentData().apply {
+                            author = "C"
+                            this.content = content
+                        },
+                    )
+                },
+            )
+            val comment = doc.comments.single()
+            assertEquals(content, 1, comment.blocks.size)
+            val commentText = (comment.blocks.single() as PostBlock.Paragraph).inlines
+                .filterIsInstance<PostInline.Text>().joinToString("") { it.text }
+            assertEquals(content, "贴条正文", commentText)
+        }
+    }
+
+    @Test
     fun parityFixesReplyHeadersThumbnailsRelativeLinksAndCommentImages() {
         listOf(
             "<b>Reply to [pid=123]Post[/pid]</b>\nBody",
