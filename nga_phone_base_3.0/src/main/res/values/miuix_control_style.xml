@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_miuix_controls">按钮和菜单样式</string>
+    <string name="miuix_controls_floating">玻璃悬浮</string>
+    <string name="miuix_controls_standard">Miuix</string>
+</resources>

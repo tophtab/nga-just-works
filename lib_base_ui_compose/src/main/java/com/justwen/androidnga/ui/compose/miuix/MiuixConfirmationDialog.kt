@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.DialogFragment
@@ -53,9 +52,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import gov.anzong.androidnga.common.ui.dialog.ConfirmDialog
 import java.util.WeakHashMap
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** Shared confirmation surface. Only the body scrolls; the localized action row stays reachable. */
 @Composable
@@ -80,15 +77,10 @@ fun MiuixConfirmationDialog(
     // Compose callers may clear their pending record when show becomes false. Keep its
     // display copy through the exit, then release it without delaying the original action.
     SideEffect { if (show) contentState.retain(requested) }
-    WindowDialog(
+    MiuixBottomDialog(
         show = show,
         modifier = Modifier.testTag("miuix_confirmation_floating_surface")
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
-        defaultWindowInsetsPadding = true,
         onDismissRequest = onCancel,
         onDismissFinished = {
             if (!currentShow) {

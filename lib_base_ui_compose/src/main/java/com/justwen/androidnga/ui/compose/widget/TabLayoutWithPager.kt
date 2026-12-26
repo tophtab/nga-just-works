@@ -114,7 +114,8 @@ fun TabLayoutWithPager(
     overlayPageContent: (@Composable (index: Int, headerHeight: Dp) -> Unit)? = null,
     content: @Composable ((index: Int) -> Unit)? = null,
 ) {
-    val pagerState = rememberPagerState(pageCount = { tabs.size }, initialPage = initialPage)
+    val startPage = initialPage.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
+    val pagerState = rememberPagerState(pageCount = { tabs.size }, initialPage = startPage)
     val miuixTabs = rememberMiuixTabColors()
     val coroutineScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
@@ -140,7 +141,7 @@ fun TabLayoutWithPager(
     var draggedPointerX by remember { mutableFloatStateOf(0f) }
     var draggedTouchOffsetX by remember { mutableFloatStateOf(0f) }
     var edgeMoveDirection by remember { mutableIntStateOf(0) }
-    var selectedTabKey by remember { mutableStateOf(effectiveTabKeys.getOrNull(initialPage)) }
+    var selectedTabKey by remember { mutableStateOf(effectiveTabKeys.getOrNull(startPage)) }
 
     fun allowedRange(keys: List<String>): IntRange? {
         val configured = currentReorderableTabRange ?: return null

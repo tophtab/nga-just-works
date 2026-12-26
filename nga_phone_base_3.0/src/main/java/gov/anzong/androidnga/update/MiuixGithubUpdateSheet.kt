@@ -33,22 +33,20 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixFloatingDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import gov.anzong.androidnga.R
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 /** Fragment-owned, persistable close policy; it does not depend on Compose or an animation clock. */
 internal class GithubUpdateSheetState(pendingDismiss: Boolean = false) {
@@ -77,7 +75,7 @@ internal fun MiuixGithubUpdateSheet(
     publishedDate: String,
     transfer: InstallUi,
     onUpdate: () -> Unit,
-    onCancelDownload: () -> Unit,
+    onLeave: (explicitCancel: Boolean) -> Unit,
     onOpen: (String) -> Boolean,
     onSkip: () -> Boolean,
     onDismissFinished: () -> Unit,
@@ -89,24 +87,19 @@ internal fun MiuixGithubUpdateSheet(
         stringResource(R.string.github_updater_view_release),
         stringResource(R.string.github_updater_skip),
     )
-    val dismiss = {
-        // Notify the Fragment-owned state before any visible-state change or window teardown.
-        onCancelDownload()
+    fun dismiss(explicitCancel: Boolean) {
+        if (!state.show) return
         state.requestDismiss()
-        show = state.show
+        onLeave(explicitCancel)
+        show = false
         moreShown = false
     }
 
-    WindowDialog(
+    MiuixFloatingDialog(
         show = show,
         modifier = Modifier.testTag("github_update_floating_surface")
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        defaultWindowInsetsPadding = true,
-        maxWidth = 640.dp,
-        largeScreen = false,
-        onDismissRequest = dismiss,
+        onDismissRequest = { dismiss(explicitCancel = false) },
         onDismissFinished = onDismissFinished,
     ) {
         // The dialog has measured its outside gap/insets. Header and actions consume fixed
@@ -116,7 +109,7 @@ internal fun MiuixGithubUpdateSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                         .testTag("github_update_header")
-                        .dismissOnHeaderDrag(enabled = show, onDismiss = dismiss),
+                        .dismissOnHeaderDrag(enabled = show) { dismiss(explicitCancel = false) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Spacer(Modifier.width(48.dp))
@@ -129,7 +122,7 @@ internal fun MiuixGithubUpdateSheet(
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     if (transfer.phase != InstallPhase.NOTES) Spacer(Modifier.width(48.dp)) else Box {
-                        IconButton(
+                        MiuixControlIconButton(
                             modifier = Modifier.testTag("github_update_more"),
                             onClick = { moreShown = true; moreHeld = true },
                             enabled = state.show,
@@ -143,18 +136,16 @@ internal fun MiuixGithubUpdateSheet(
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }
-                        WindowListPopup(
+                        MiuixControlPopup(
                             show = moreShown,
                             popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
                             alignment = PopupPositionProvider.Align.TopEnd,
-                            // Keep the library's normal menu backdrop above the floating dialog.
-                            enableWindowDim = true,
                             onDismissRequest = { moreShown = false },
                             onDismissFinished = { moreHeld = false },
                         ) {
-                            ListPopupColumn {
+                            MiuixMenuColumn {
                                 menuItems.forEachIndexed { index, text ->
-                                    DropdownImpl(
+                                    MiuixMenuItem(
                                         text = text,
                                         optionSize = menuItems.size,
                                         isSelected = false,
@@ -190,7 +181,7 @@ internal fun MiuixGithubUpdateSheet(
                 MiuixDialogButtons(
                     dismissText = stringResource(transfer.dismissLabel),
                     confirmText = stringResource(transfer.confirmLabel),
-                    onDismiss = dismiss,
+                    onDismiss = { dismiss(explicitCancel = true) },
                     onConfirm = { if (state.show) onUpdate() },
                     confirmEnabled = show && !transfer.phase.busy,
                 )
@@ -199,7 +190,7 @@ internal fun MiuixGithubUpdateSheet(
     }
 }
 
-/** WindowDialog has no sheet drag handler. Keep dismissal on the header, not the notes. */
+/** Floating dialogs have no sheet drag handler. Keep dismissal on the header, not the notes. */
 @Composable
 private fun Modifier.dismissOnHeaderDrag(enabled: Boolean, onDismiss: () -> Unit): Modifier {
     val currentDismiss by rememberUpdatedState(onDismiss)

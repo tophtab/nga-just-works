@@ -57,6 +57,15 @@ class GithubUpdateDismissStateTest {
         assertEquals(1, releases)
     }
 
+    @Test fun outsideTapPreservesTransfersAndPendingHandoffsButCancelAlwaysStops() {
+        for (phase in InstallPhase.entries) {
+            val active = phase in setOf(InstallPhase.DOWNLOADING, InstallPhase.CHECKING,
+                InstallPhase.READY, InstallPhase.BROWSER_READY)
+            assertEquals(phase.name, active, phase.continueOnDismiss(explicitCancel = false))
+            assertFalse(phase.name, phase.continueOnDismiss(explicitCancel = true))
+        }
+    }
+
     private fun recreate(savedPendingDismiss: Boolean) = GithubUpdateSheetState(savedPendingDismiss)
 
     private fun finish(state: GithubUpdateSheetState, cleanup: () -> Unit) = state.finishDismiss(cleanup)

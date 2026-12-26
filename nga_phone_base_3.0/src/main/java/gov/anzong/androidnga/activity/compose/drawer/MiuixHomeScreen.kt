@@ -174,8 +174,13 @@ internal fun MiuixHomeScreen(
                         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                         defaultWindowInsetsPadding = false,
                         titlePadding = MIUIX_HOME_TITLE_START_PADDING,
-                        // No navigation icon on the home bar: do not reserve an empty leading box.
-                        navigationIconPadding = 0.dp,
+                        navigationIconPadding = MiuixCardHorizontalMargin,
+                        navigationIcon = {
+                            Row {
+                                MiuixActions(listOf(MiuixAction("最近被喷", icon = MiuixNotificationBell,
+                                    alwaysShow = true, badgeCount = notificationCount, onClick = onNotifications)))
+                            }
+                        },
                         color = navigationSurface.chrome.topBarColor,
                         actionIconPadding = MiuixCardHorizontalMargin,
                         actions = {
@@ -185,11 +190,8 @@ internal fun MiuixHomeScreen(
                                 it !== bottomSearch && (!profileActive || (it.title != "我的主题" && it.title != "我的回复"))
                             }
                             MiuixActions(buildList {
-                                homeMenu.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
-                                add(MiuixAction("最近被喷", icon = MiuixNotificationBell, alwaysShow = true,
-                                    badgeCount = notificationCount, onClick = onNotifications))
-                                homeMenu.filter { it.type != OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }.forEach { add(it.toMiuixAction()) }
-                                entries.forEach { entry -> add(MiuixAction(entry.title, onClick = entry.onClick)) }
+                                homeMenu.forEach { add(it.toMiuixAction()) }
+                                entries.forEach { entry -> add(MiuixAction(entry.title, icon = entry.icon, onClick = entry.onClick)) }
                             }, fitAllItems = true)
                         },
                     )

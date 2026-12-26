@@ -20,7 +20,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Button
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -104,7 +104,7 @@ internal fun MiuixMyProfileActionGrid(entries: List<MiuixDrawerEntry>) {
             ) {
                 pair.forEachIndexed { columnIndex, entry ->
                     val index = rowIndex * 2 + columnIndex
-                    Button(
+                    MiuixControlButton(
                         onClick = entry.onClick,
                         modifier = Modifier.weight(1f).testTag("miuix_profile_action_$index"),
                         minWidth = 0.dp,

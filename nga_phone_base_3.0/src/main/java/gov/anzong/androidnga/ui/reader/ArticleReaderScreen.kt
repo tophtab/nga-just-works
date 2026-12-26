@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,6 +87,9 @@ import com.justwen.androidnga.ui.compose.classic.ClassicFab
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
 import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBarState
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab as MiuixFab
+import com.justwen.androidnga.ui.compose.miuix.MiuixGlassRepeatFab
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
@@ -129,7 +133,6 @@ import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.view.rememberLoadingTip
 import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults as MiuixFabDefaults
-import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFab
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
@@ -775,22 +778,31 @@ private fun ClassicReaderHostActionIconButton(entry: MiuixMenuEntry, onClick: ()
 
 @Composable
 private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> Unit) {
-    MiuixSurface(
-        modifier = Modifier
-            .semantics { contentDescription = "回复" }
-            .longPressRepeatable(
-                onClick = onClick,
-                onLongPressRepeat = onLongPressRefresh,
-                role = Role.Button,
-                repeatIntervalMs = FAB_LONG_PRESS_REPEAT_MS,
-                indication = null,
-            ),
-        shape = CircleShape,
-        color = MiuixTheme.colorScheme.primary,
-        shadowElevation = MiuixFabDefaults.ShadowElevation,
-    ) {
-        Box(Modifier.defaultMinSize(MiuixFabDefaults.MinWidth, MiuixFabDefaults.MinHeight), contentAlignment = Alignment.Center) {
-            MiuixIcon(NgaSymbolIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
+    val source = remember { MutableInteractionSource() }
+    val gesture = Modifier
+        .semantics { contentDescription = "回复" }
+        .longPressRepeatable(
+            onClick = onClick,
+            onLongPressRepeat = onLongPressRefresh,
+            role = Role.Button,
+            repeatIntervalMs = FAB_LONG_PRESS_REPEAT_MS,
+            interactionSource = source,
+            indication = null,
+        )
+    val icon: @Composable () -> Unit = {
+        MiuixIcon(NgaSymbolIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
+    }
+    if (glassControlsEnabled) {
+        MiuixGlassRepeatFab(gesture, source, icon)
+    } else {
+        MiuixSurface(
+            modifier = gesture,
+            shape = CircleShape,
+            color = MiuixTheme.colorScheme.primary,
+            shadowElevation = MiuixFabDefaults.ShadowElevation,
+        ) {
+            Box(Modifier.defaultMinSize(MiuixFabDefaults.MinWidth, MiuixFabDefaults.MinHeight),
+                contentAlignment = Alignment.Center) { icon() }
         }
     }
 }

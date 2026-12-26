@@ -1,10 +1,14 @@
 package gov.anzong.androidnga.update
 
+import androidx.lifecycle.SavedStateHandle
 import com.alibaba.fastjson2.JSON
+import gov.anzong.androidnga.testutil.runVmTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import okhttp3.Protocol
 import okhttp3.Response
@@ -203,6 +207,24 @@ class GithubApkDownloaderTest {
         val source = transport(directory = { cache.newFile() }) { reply() }
         assertTrue(runCatching { source.obtain(release, null, progress::add) }.exceptionOrNull() is UpdateStorageError)
         assertTrue(urls.isEmpty())
+    }
+
+    @Test fun closingSheetTransfersOnlyOneLiveDownloadAndOneVerifiedInstall() = runVmTest { scope, _ ->
+        val session = GithubInstallSession(SavedStateHandle(), release, transport { reply() }, scope)
+        val sheet = GithubInstallViewModel(session)
+        session.start()
+        assertSame(session, sheet.leave(explicitCancel = false))
+        assertNull(sheet.leave(explicitCancel = true)) // Late dismissal of the old window.
+        session.start()
+        withTimeout(5_000) { session.ui.first { !it.phase.transferring } }
+        assertEquals(InstallPhase.READY, session.ui.value.phase)
+        val target = SavedStateHandle()
+        session.moveTo(target)
+        val file = requireNotNull(session.takeReady(allowed = true))
+        assertArrayEquals(bytes, file.readBytes())
+        assertEquals(file.name, target.get<String>("verified_update_apk"))
+        assertNull(session.takeReady(allowed = true))
+        assertEquals(listOf(release.apkUrl), urls)
     }
 
     @Test fun cancellationStopsTheCallAndDoesNotTryAnotherHost() = runBlocking {

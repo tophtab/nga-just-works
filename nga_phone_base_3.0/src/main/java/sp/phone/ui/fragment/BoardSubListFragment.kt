@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -35,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,7 +67,6 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import gov.anzong.androidnga.arouter.ARouterConstants
-import kotlinx.coroutines.delay
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.SubBoard
 import sp.phone.param.ParamKey
@@ -168,8 +171,7 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
     } == true
 
     private fun startOrderDrag(index: Int): Boolean {
-        cancelOrderDrag()
-        if (!orderEnabled || !isOrderScopeCurrent() || index !in boardList.indices || subscriptionState.isPending(boardList[index])) return false
+        if (orderDrag != null || !orderEnabled || !isOrderScopeCurrent() || index !in boardList.indices || subscriptionState.isPending(boardList[index])) return false
         orderDrag = SubBoardOrderResolver.Drag(boardList)
         dragScope = orderScope
         dragSessionToken = orderSessionToken
@@ -198,7 +200,9 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
     }
 
     private fun clearDragOwner() {
-        orderDrag = null; dragScope = null; dragSessionToken = null; dragInitialKeys = null; dragResetSignal++
+        val hadActiveDrag = orderDrag != null
+        orderDrag = null; dragScope = null; dragSessionToken = null; dragInitialKeys = null
+        dragResetSignal = nextSubBoardDragResetSignal(dragResetSignal, hadActiveDrag)
     }
 
     private fun cancelOrderDrag() {
@@ -272,6 +276,22 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
     }
 }
 
+/** Pointer Y starts at the viewport edge; item offsets start after the before-content padding. */
+internal fun subBoardRowContains(pointerY: Float, viewportStart: Int, offset: Int, size: Int): Boolean {
+    val y = pointerY + viewportStart
+    return y >= offset && y < offset + size
+}
+
+internal fun nextSubBoardDragResetSignal(signal: Int, hadActiveDrag: Boolean): Int =
+    if (hadActiveDrag) signal + 1 else signal
+
+// Keep visual movement separate from the guarded order transaction in the fragment.
+private class SubBoardLift(val key: Any, var index: Int, var pointerY: Float) {
+    var translation by mutableFloatStateOf(0f)
+    var displacement = 0f
+    var settling by mutableStateOf(false)
+}
+
 @Composable
 private fun SubBoardListContent(
     boards: List<SubBoard>,
@@ -296,10 +316,19 @@ private fun SubBoardListContent(
     val density = LocalDensity.current
     val edgeZonePx = remember(density) { with(density) { 72.dp.toPx() } }
     val maxScrollStepPx = remember(density) { with(density) { 14.dp.toPx() } }
-    var draggingIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var dragPointerY by remember { mutableFloatStateOf(-1f) }
-    LaunchedEffect(dragResetSignal) { draggingIndex = -1; dragOffsetY = 0f; dragPointerY = -1f }
+    var lifted by remember { mutableStateOf<SubBoardLift?>(null) }
+    val dragging = lifted?.takeUnless { it.settling }
+    LaunchedEffect(dragResetSignal) {
+        if (lifted?.settling != true) lifted = null
+    }
+    LaunchedEffect(lifted, dragging) {
+        val row = lifted ?: return@LaunchedEffect
+        if (!row.settling) return@LaunchedEffect
+        animate(row.translation, 0f, animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { y, _ ->
+            row.translation = y
+        }
+        if (lifted === row) lifted = null
+    }
 
     val latestBoards by rememberUpdatedState(boards)
     val latestOnDragStart by rememberUpdatedState(onDragStart)
@@ -307,22 +336,49 @@ private fun SubBoardListContent(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val latestOnDragCancel by rememberUpdatedState(onDragCancel)
 
-    fun trySwapDraggedItem() {
+    fun moveRow(row: SubBoardLift, dy: Float) {
+        if (dy == 0f) return
+        row.translation += dy
+        row.displacement += dy
         val visible = lazyListState.layoutInfo.visibleItemsInfo
-        val currentItem = visible.firstOrNull { it.index == draggingIndex } ?: return
-        val center = currentItem.offset + dragOffsetY + currentItem.size / 2f
-        val target = visible.firstOrNull {
-            it.index != draggingIndex && it.index in latestBoards.indices && center in it.offset.toFloat()..(it.offset + it.size).toFloat()
+        val item = visible.firstOrNull { it.key == row.key && it.index == row.index } ?: return
+        // Only cross neighbours in the direction of travel. Use their real midpoints so a
+        // tall description cannot pull the dragged card back on the very next frame.
+        val top = item.offset + row.translation
+        val target = if (dy > 0) {
+            visible.lastOrNull { it.index > row.index && it.index in latestBoards.indices &&
+                top + item.size > it.offset + it.size / 2f }
+        } else {
+            visible.firstOrNull { it.index < row.index && top < it.offset + it.size / 2f }
+        } ?: return
+        if (!latestOnDragMove(row.index, target.index)) return
+        val first = lazyListState.firstVisibleItemIndex
+        if (row.index == first || target.index == first) {
+            lazyListState.requestScrollToItem(first, lazyListState.firstVisibleItemScrollOffset)
         }
-        if (target != null && latestOnDragMove(draggingIndex, target.index)) {
-            dragOffsetY += (currentItem.offset - target.offset)
-            draggingIndex = target.index
-        }
+        // The list removes then inserts. Moving down ends at the *bottom* of the target slot.
+        val newTop = if (row.index < target.index) target.offset + target.size - item.size else target.offset
+        row.translation += item.offset - newTop
+        row.index = target.index
     }
 
-    LaunchedEffect(draggingIndex >= 0) {
-        while (draggingIndex >= 0) {
-            val pointerY = dragPointerY
+    fun drop(cancel: Boolean) {
+        val row = lifted?.takeUnless { it.settling } ?: return
+        row.settling = true
+        if (cancel) {
+            row.translation = row.displacement
+            latestOnDragCancel()
+        } else latestOnDragEnd()
+    }
+
+    LaunchedEffect(dragging) {
+        val row = dragging ?: return@LaunchedEffect
+        var previousFrame = withFrameNanos { it }
+        while (lifted === row && !row.settling) {
+            val frame = withFrameNanos { it }
+            val frameStep = ((frame - previousFrame) / 16_666_667f).coerceIn(0f, 2f)
+            previousFrame = frame
+            val pointerY = row.pointerY
             val layoutInfo = lazyListState.layoutInfo
             val viewportHeight = layoutInfo.viewportSize.height.toFloat()
             val topEdgeThreshold = layoutInfo.beforeContentPadding.toFloat() + edgeZonePx
@@ -340,14 +396,10 @@ private fun SubBoardListContent(
                     else -> 0f
                 }
                 if (delta != 0f) {
-                    val scrolled = lazyListState.scrollBy(delta)
-                    if (scrolled != 0f) {
-                        dragOffsetY += scrolled
-                        trySwapDraggedItem()
-                    }
+                    val scrolled = lazyListState.scrollBy(delta * frameStep)
+                    if (lifted === row && !row.settling) moveRow(row, scrolled)
                 }
             }
-            delay(16L)
         }
     }
 
@@ -355,35 +407,22 @@ private fun SubBoardListContent(
         detectDragGesturesAfterLongPress(
             onDragStart = { offset ->
                 val layoutInfo = lazyListState.layoutInfo
-                val contentY = offset.y + layoutInfo.viewportStartOffset
                 val hit = layoutInfo.visibleItemsInfo.firstOrNull {
-                    it.index in latestBoards.indices && contentY in it.offset.toFloat()..(it.offset + it.size).toFloat()
+                    it.index in latestBoards.indices &&
+                        subBoardRowContains(offset.y, layoutInfo.viewportStartOffset, it.offset, it.size)
                 }
                 if (hit != null && latestOnDragStart(hit.index)) {
-                    draggingIndex = hit.index
-                    dragOffsetY = 0f
-                    dragPointerY = offset.y
+                    lifted = SubBoardLift(hit.key, hit.index, offset.y)
                 }
             },
             onDrag = { change, dragAmount ->
-                if (draggingIndex < 0) return@detectDragGesturesAfterLongPress
+                val row = lifted?.takeUnless { it.settling } ?: return@detectDragGesturesAfterLongPress
                 change.consume()
-                dragPointerY = change.position.y
-                dragOffsetY += dragAmount.y
-                trySwapDraggedItem()
+                row.pointerY = change.position.y
+                moveRow(row, dragAmount.y)
             },
-            onDragEnd = {
-                if (draggingIndex >= 0) {
-                    draggingIndex = -1; dragOffsetY = 0f; dragPointerY = -1f
-                    latestOnDragEnd()
-                }
-            },
-            onDragCancel = {
-                if (draggingIndex >= 0) {
-                    draggingIndex = -1; dragOffsetY = 0f; dragPointerY = -1f
-                    latestOnDragCancel()
-                }
-            },
+            onDragEnd = { drop(cancel = false) },
+            onDragCancel = { drop(cancel = true) },
         )
     } else Modifier
 
@@ -391,16 +430,27 @@ private fun SubBoardListContent(
         state = lazyListState,
         modifier = Modifier.fillMaxSize().then(miuixPage?.scrollModifier ?: Modifier).then(dragModifier),
         contentPadding = if (miuixPage != null) miuixListPadding(miuixPage.padding, extraBottom = 24.dp) else PaddingValues(bottom = 16.dp),
-        userScrollEnabled = draggingIndex < 0,
+        userScrollEnabled = dragging == null,
     ) {
-        itemsIndexed(boards, key = { _, b -> itemKey(b) }, contentType = { _, _ -> "sub_board_row" }) { index, board ->
-            val isDragging = index == draggingIndex
+        itemsIndexed(boards, key = { _, b -> itemKey(b) }, contentType = { _, _ -> "sub_board_row" }) { _, board ->
+            val row = lifted?.takeIf { it.key == itemKey(board) }
+            val lift by animateFloatAsState(
+                targetValue = if (row != null && !row.settling) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 480f),
+                label = "subBoardLift",
+            )
+            val movement = if (row == null) {
+                Modifier.animateItem(fadeInSpec = null, placementSpec = spring(stiffness = 430f), fadeOutSpec = null)
+            } else {
+                Modifier.zIndex(1f).graphicsLayer {
+                    translationY = row.translation
+                    scaleX = 1f + 0.02f * lift
+                    scaleY = scaleX
+                }
+            }
             SubBoardRow(
                 board = board, checked = isChecked(board), enabled = isEnabled(board), miuixStyle = miuixStyle,
-                modifier = Modifier.zIndex(if (isDragging) 1f else 0f).graphicsLayer {
-                    translationY = if (isDragging) dragOffsetY else 0f
-                    if (isDragging) { scaleX = 1.02f; scaleY = 1.02f }
-                },
+                modifier = movement,
                 onClick = { onBoardClick(board) },
                 onToggleSubscription = { onToggleSubscription(board) },
             )

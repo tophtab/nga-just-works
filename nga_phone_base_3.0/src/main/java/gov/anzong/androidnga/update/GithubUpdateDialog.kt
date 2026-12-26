@@ -1,7 +1,6 @@
 package gov.anzong.androidnga.update
 
 import android.app.Dialog
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
@@ -90,6 +89,11 @@ object GithubUpdateDialog {
 
     fun checkManually(activity: FragmentActivity) {
         if (activity.isFinishing || activity.isDestroyed) return
+        // Reopen the in-flight transfer without another release check or download.
+        BackgroundUpdate.release?.let { release ->
+            AndroidUpdateHost(activity).show(release)
+            return
+        }
         ViewModelProvider(activity)[GithubUpdateViewModel::class.java].controller.requestManually()
         if (GithubUpdateHostBinding.bind(activity, triggerAutomaticCheck = false) == null) {
             activity.lifecycle.addObserver(object : LifecycleEventObserver {
@@ -239,7 +243,7 @@ class GithubUpdateBindingFragment : Fragment() {
     }
 }
 
-private class AndroidUpdateHost(private val activity: FragmentActivity) : GithubUpdateHost {
+internal class AndroidUpdateHost(private val activity: FragmentActivity) : GithubUpdateHost {
     override val canPresent: Boolean
         get() = !activity.isFinishing && !activity.isDestroyed &&
             activity.lifecycle.currentState == Lifecycle.State.RESUMED &&
@@ -252,7 +256,7 @@ private class AndroidUpdateHost(private val activity: FragmentActivity) : Github
     }
 
     override fun show(release: GithubRelease): Boolean {
-        if (!canPresent || hasBlockingDialog) return false
+        if (!canPresent || hasBlockingDialog || !BackgroundUpdate.canAttach(release)) return false
         val manager = activity.supportFragmentManager
         if (manager.findFragmentByTag(GithubUpdateSheetFragment.TAG) != null) return true
         return try {
@@ -280,9 +284,10 @@ class GithubUpdateSheetFragment : DialogFragment() {
     private var dismissedNotified = false
     private var miuixSheetState = GithubUpdateSheetState()
     private var release: GithubRelease? = null
-    private lateinit var install: GithubInstallViewModel
+    private lateinit var download: GithubInstallViewModel
+    private val install get() = download.session
     private val settingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (::install.isInitialized) install.returnedFromSettings(canInstall())
+        if (::download.isInitialized && !download.detached) install.returnedFromSettings(requireContext().canInstallUpdate())
     }
     private var dismissListener: (() -> Unit)? = null
     internal fun visibleTag(): String? = arguments?.getString(ARG_TAG)
@@ -298,13 +303,14 @@ class GithubUpdateSheetFragment : DialogFragment() {
         val tag = requireArguments().getString(ARG_TAG) ?: return
         release = GithubReleaseParser.parse(requireArguments().getString(ARG_JSON).orEmpty())?.takeIf { it.version.tag == tag }
         val current = release ?: return dismissAllowingStateLoss()
+        if (miuixSheetState.pendingDismiss) return
         val factory = GithubInstallViewModel.factory(requireContext().applicationContext, current)
-        install = ViewModelProvider(this, factory)[GithubInstallViewModel::class.java]
+        download = ViewModelProvider(this, factory)[GithubInstallViewModel::class.java]
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 install.ui.collect { state ->
                     when (state.phase) {
-                        InstallPhase.READY -> if (canHandOff()) launchInstaller()
+                        InstallPhase.READY -> if (canHandOff()) install.launchInstaller(requireActivity()) { settingsLauncher.launch(it) }
                         InstallPhase.BROWSER_READY -> if (canHandOff()) launchBrowserDownload()
                         else -> Unit
                     }
@@ -319,52 +325,33 @@ class GithubUpdateSheetFragment : DialogFragment() {
         if (presentation.usesMiuix) outState.putBoolean(STATE_PENDING_DISMISS, miuixSheetState.pendingDismiss)
     }
 
-    private fun canInstall() = try {
-        requireContext().packageManager.canRequestPackageInstalls()
-    } catch (_: SecurityException) {
-        false
-    }
-
     override fun onResume() {
         super.onResume()
         // Also recover when an OEM settings screen returns without delivering a result.
-        if (::install.isInitialized && install.ui.value.phase == InstallPhase.SETTINGS) {
-            install.returnedFromSettings(canInstall())
+        if (::download.isInitialized && !download.detached && install.ui.value.phase == InstallPhase.SETTINGS) {
+            install.returnedFromSettings(requireContext().canInstallUpdate())
         }
     }
 
-    private fun canHandOff() = !dismissedNotified && !isRemoving && !isStateSaved &&
+    private fun canHandOff() = !download.detached && !dismissedNotified && !isRemoving && !isStateSaved &&
         !miuixSheetState.pendingDismiss && activity?.isFinishing == false &&
         (!presentation.showsDialog || dialog?.isShowing == true)
 
     private fun launchBrowserDownload() {
-        val url = install.takeBrowserUrl() ?: return
-        Toast.makeText(requireContext(), R.string.github_updater_browser_download, Toast.LENGTH_LONG).show()
-        // Resolve generic HTTPS browsers, not the GitHub app's verified deep links. Keep the
-        // original asset as the data actually delivered to the browser, never a mirror/redirect.
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE).apply {
-            selector = Intent(Intent.ACTION_VIEW, "https://".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
-        }
-        if (launchExternal(intent)) {
+        if (install.launchBrowser(requireActivity())) {
             markDismissed()
             dismiss()
         }
     }
 
-    private fun launchInstaller() {
-        val allowed = canInstall()
-        val file = install.takeReady(allowed) ?: return
-        try {
-            val intent = updateIntent(requireContext(), file, allowed)
-            if (allowed) startActivity(intent) else settingsLauncher.launch(intent)
-        } catch (e: RuntimeException) {
-            if (e !is ActivityNotFoundException && e !is SecurityException && e !is IllegalArgumentException) throw e
-            install.launchFailed()
-        }
+    private fun leaveSheet(explicitCancel: Boolean) {
+        if (!::download.isInitialized) return
+        val host = activity ?: return
+        download.leave(explicitCancel)?.let { BackgroundUpdate.keep(host, it) }
     }
 
     override fun onCancel(dialog: DialogInterface) {
-        if (::install.isInitialized) install.close()
+        leaveSheet(explicitCancel = false)
         super.onCancel(dialog)
     }
 
@@ -384,7 +371,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
                         onUpdate = install::start,
                         onOpenReleasePage = { open(current.releasePageUrl) { dismiss() } },
                         onSkip = { if (skipRelease(current)) { markDismissed(); dismiss() } },
-                        onCancel = { install.close(); markDismissed(); dismiss() },
+                        onCancel = { leaveSheet(explicitCancel = true); markDismissed(); dismiss() },
                     )
                 }
             }
@@ -416,7 +403,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
                         publishedDate = DateFormat.getMediumDateFormat(context).format(Date.from(current.publishedAt)),
                         transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
                         onUpdate = install::start,
-                        onCancelDownload = install::close,
+                        onLeave = ::leaveSheet,
                         onOpen = ::openExternal,
                         onSkip = { skipRelease(current) },
                         onDismissFinished = ::finishMiuixDismiss,
@@ -457,18 +444,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
 
     private fun openExternal(url: String): Boolean {
         if (release?.let { isAllowedGithubUpdateUrl(it, url) } != true) return false
-        return launchExternal(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
-    }
-
-    private fun launchExternal(intent: Intent): Boolean {
-        return try {
-            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        } catch (e: Exception) {
-            if (e !is ActivityNotFoundException && e !is SecurityException) throw e
-            Toast.makeText(requireContext(), R.string.github_updater_open_failed, Toast.LENGTH_SHORT).show()
-            false
-        }
+        return requireActivity().launchUpdateLink(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
     }
 
     override fun onStart() {

@@ -41,6 +41,8 @@ import sp.phone.common.User
 
 class FilterWordFragment : BaseComposeFragment() {
 
+    override val useMiuixLargeTitle = false
+
     private val viewModel: FilterWordViewModel by lazy {
         ViewModelProvider(this)[FilterWordViewModel::class.java]
     }

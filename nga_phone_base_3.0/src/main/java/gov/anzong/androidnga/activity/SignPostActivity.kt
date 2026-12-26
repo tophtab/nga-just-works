@@ -53,6 +53,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton as MiuixIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
@@ -65,7 +66,6 @@ import sp.phone.task.SignPostTask
 import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme

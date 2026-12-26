@@ -29,18 +29,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.miuix.miuixMenuBackdrop
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
@@ -86,7 +89,7 @@ internal fun MiuixSettingsSearchBar(
             },
             trailingIcon = if (searchBar.query.isNotEmpty()) {
                 {
-                    IconButton(
+                    MiuixControlIconButton(
                         onClick = { searchBar.onQueryChange("") },
                         minWidth = 40.dp,
                         minHeight = 40.dp,
@@ -216,18 +219,22 @@ private fun PreferenceRow(
                     onClick = { item.onClick?.invoke() },
                 )
             } else {
-                WindowDropdownPreference(
-                    title = item.title,
-                    items = item.entries,
-                    selectedIndex = item.selectedIndex,
-                    enabled = item.enabled,
-                    onSelectedIndexChange = { idx ->
-                        val newVal = item.values[idx]
-                        if (newVal != item.selectedValue) {
-                            item.onValueSelected(newVal)
-                        }
-                    },
-                )
+                val select: (Int) -> Unit = { index ->
+                    val value = item.values[index]
+                    if (value != item.selectedValue) item.onValueSelected(value)
+                }
+                if (glassControlsEnabled) {
+                    GlassDropdownPreference(
+                        title = item.title, items = item.entries, selectedIndex = item.selectedIndex,
+                        enabled = item.enabled, startAction = startAction, onSelectedIndexChange = select,
+                        backdrop = miuixMenuBackdrop, renderInRootScaffold = false,
+                    )
+                } else {
+                    WindowDropdownPreference(
+                        title = item.title, items = item.entries, selectedIndex = item.selectedIndex,
+                        enabled = item.enabled, onSelectedIndexChange = select,
+                    )
+                }
             }
         }
 

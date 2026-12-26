@@ -58,18 +58,17 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton as MiuixButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import gov.anzong.androidnga.R
-import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Immutable
 internal data class PostPanelColors(
@@ -301,15 +300,15 @@ private fun MiuixPostFormatPanelContent(
                         )
                         DropdownArrowEndAction(actionColor = scheme.onSecondaryVariant)
                     }
-                    WindowListPopup(
+                    MiuixControlPopup(
                         show = showSizePopup,
                         popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
                         alignment = PopupPositionProvider.Align.TopEnd,
                         onDismissRequest = { showSizePopup = false },
                     ) {
                         val dismiss = LocalDismissState.current
-                        ListPopupColumn {
-                            DropdownImpl(
+                        MiuixMenuColumn {
+                            MiuixMenuItem(
                                 text = stringResource(R.string.editor_format_default),
                                 optionSize = sizePercents.size + 1,
                                 isSelected = selectedSizeIndex == 0,
@@ -321,8 +320,8 @@ private fun MiuixPostFormatPanelContent(
                             )
                             sizePercents.forEachIndexed { idx, pct ->
                                 key("size_$idx") {
-                                    DropdownImpl(
-                                        item = DropdownItem(text = stringResource(R.string.editor_format_percent, pct)),
+                                    MiuixMenuItem(
+                                        text = stringResource(R.string.editor_format_percent, pct),
                                         optionSize = sizePercents.size + 1,
                                         isSelected = selectedSizeIndex == idx + 1,
                                         index = idx + 1,
@@ -352,15 +351,15 @@ private fun MiuixPostFormatPanelContent(
                         )
                         DropdownArrowEndAction(actionColor = scheme.onSecondaryVariant)
                     }
-                    WindowListPopup(
+                    MiuixControlPopup(
                         show = showColorPopup,
                         popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
                         alignment = PopupPositionProvider.Align.TopEnd,
                         onDismissRequest = { showColorPopup = false },
                     ) {
                         val dismiss = LocalDismissState.current
-                        ListPopupColumn {
-                            DropdownImpl(
+                        MiuixMenuColumn {
+                            MiuixMenuItem(
                                 text = stringResource(R.string.editor_format_default),
                                 optionSize = colorValues.size + 1,
                                 isSelected = selectedColorIndex == 0,
@@ -373,17 +372,12 @@ private fun MiuixPostFormatPanelContent(
                             colorValues.forEachIndexed { idx, (name, color) ->
                                 key("color_$idx") {
                                     val label = colorLabels.getOrElse(idx) { name }
-                                    DropdownImpl(
-                                        item = DropdownItem(
-                                            text = label,
-                                            icon = { iconModifier ->
-                                                Box(
-                                                    modifier = iconModifier
-                                                        .background(color, CircleShape)
-                                                        .border(1.dp, scheme.onSurface, CircleShape),
-                                                )
-                                            },
-                                        ),
+                                    MiuixMenuItem(
+                                        text = label,
+                                        swatch = { iconModifier ->
+                                            Box(iconModifier.background(color, CircleShape)
+                                                .border(1.dp, scheme.onSurface, CircleShape))
+                                        },
                                         optionSize = colorValues.size + 1,
                                         isSelected = selectedColorIndex == idx + 1,
                                         index = idx + 1,

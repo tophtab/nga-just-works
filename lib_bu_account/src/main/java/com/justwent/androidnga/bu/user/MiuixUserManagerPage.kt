@@ -30,11 +30,12 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
@@ -43,16 +44,13 @@ import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.module.account.R
 import com.justwent.androidnga.bu.UserManager
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** A single active account per group. Deletion has its own target and confirmation. */
 @Composable
@@ -120,7 +118,7 @@ internal fun MiuixUserManagerPage(
                                     )
                                 },
                             )
-                            IconButton(onClick = {
+                            MiuixControlIconButton(onClick = {
                                 pendingRemoval?.cancel()
                                 pendingRemoval = AccountRemovalSession(user.userId, user.cid, user.mNickName.orEmpty())
                                 showRemovalDialog = true
@@ -142,15 +140,10 @@ internal fun MiuixUserManagerPage(
         Spacer(Modifier.size(padding.calculateBottomPadding()))
     }
 
-    WindowDialog(
+    MiuixBottomDialog(
         show = showRemovalDialog,
         modifier = Modifier.testTag("miuix_account_remove_dialog"),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
         cornerRadius = 32.dp,
-        defaultWindowInsetsPadding = true,
         backgroundColor = MiuixTheme.colorScheme.surface,
         onDismissRequest = dismissRemoval,
         onDismissFinished = {

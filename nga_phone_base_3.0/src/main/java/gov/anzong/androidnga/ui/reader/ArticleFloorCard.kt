@@ -52,6 +52,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -76,12 +79,9 @@ import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.util.FunctionUtils
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 private val MiuixWarningOrange = Color(0xFFFF9800)
 private val MiuixWarningRed = Color(0xFFE53935)
@@ -629,17 +629,7 @@ private fun MiuixVoteThumbAction(
 
     val ringFraction = ringProgress.value
     val filled = fillAlpha.value
-    Box(
-        modifier = Modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    FloorIconButton(onClick, vote = true) {
         Box(
             modifier = Modifier
                 .size(18.dp)
@@ -681,20 +671,24 @@ private fun MiuixVoteThumbAction(
 }
 
 @Composable
+private fun FloorIconButton(onClick: () -> Unit, vote: Boolean = false, content: @Composable () -> Unit) {
+    // Inline floor actions keep their compact hit areas and vote animation in both styles.
+    val click = if (vote) {
+        Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
+    }
+    Box(click.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
 private fun FloorIconAction(
     @DrawableRes iconRes: Int,
     contentDescription: String,
     tint: Color,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    FloorIconButton(onClick) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
@@ -710,27 +704,21 @@ private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverf
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button) { expanded = true }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+        FloorIconButton({ expanded = true }) {
             Icon(painterResource(R.drawable.ic_miuix_more), contentDescription = "更多操作", tint = tokens.secondaryTextColor, modifier = Modifier.size(18.dp))
         }
-        WindowListPopup(
+        MiuixControlPopup(
             show = expanded,
             popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
             alignment = PopupPositionProvider.Align.TopEnd,
             onDismissRequest = { expanded = false },
         ) {
             val dismiss = LocalDismissState.current
-            ListPopupColumn {
+            MiuixMenuColumn {
                 actions.forEachIndexed { index, action ->
                     key(action.label, index) {
                         if (action.enabled) {
-                            DropdownImpl(
+                            MiuixMenuItem(
                                 text = action.label,
                                 optionSize = actions.size,
                                 isSelected = false,

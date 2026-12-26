@@ -49,6 +49,7 @@ object PreferenceKey {
     const val KEY_HOME_BOARD_ORDER = "key_home_board_order"
 
     const val KEY_MIUIX_HOME_NAV = "key_miuix_home_nav"
+    const val KEY_MIUIX_CONTROL_STYLE = "key_miuix_control_style"
     const val KEY_MIUIX_BOTTOM_BAR_STYLE = "key_miuix_bottom_bar_style"
 
     const val CHECK_IN_LAST_TIME = "check_in_last_time"

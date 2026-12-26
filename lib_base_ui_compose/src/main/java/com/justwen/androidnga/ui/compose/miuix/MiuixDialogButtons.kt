@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
 
 /** Cancel + primary confirm row used at the bottom of Miuix dialogs. */
 @Composable
@@ -19,9 +18,9 @@ fun MiuixDialogButtons(
     confirmEnabled: Boolean = true,
 ) {
     Row {
-        TextButton(text = dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), minHeight = 48.dp)
+        MiuixControlTextButton(text = dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), minHeight = 48.dp)
         Spacer(Modifier.width(20.dp))
-        TextButton(
+        MiuixControlTextButton(
             text = confirmText,
             onClick = onConfirm,
             enabled = confirmEnabled,

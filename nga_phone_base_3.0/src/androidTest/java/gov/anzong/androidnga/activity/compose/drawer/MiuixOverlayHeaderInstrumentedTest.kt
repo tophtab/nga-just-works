@@ -28,7 +28,14 @@ import java.util.concurrent.TimeUnit
 /** Uses the real shared header/pager seam to catch a zero-height first-frame avoidance. */
 @RunWith(AndroidJUnit4::class)
 class MiuixOverlayHeaderInstrumentedTest {
-    @Test fun firstLayoutAlreadyIncludesRootAndCategoryHeaderAvoidance() {
+    @Test fun firstLayoutAlreadyIncludesRootAndCategoryHeaderAvoidance() = checkFirstLayout(0, 0)
+
+    @Test fun staleCategoryStartsOnTheNearestAvailablePage() {
+        checkFirstLayout(-1, 0)
+        checkFirstLayout(7, 1)
+    }
+
+    private fun checkFirstLayout(initialPage: Int, expectedPage: Int) {
         val headerSamples = mutableListOf<Float>()
         val ready = CountDownLatch(1)
         var pageBounds = Rect.Zero
@@ -42,9 +49,11 @@ class MiuixOverlayHeaderInstrumentedTest {
                         NgaMiuixTheme {
                             TabLayoutWithPager(
                                 tabs = listOf("分类一", "分类二"), tabKeys = listOf("one", "two"),
+                                initialPage = initialPage,
                                 pagerModifier = Modifier.fillMaxSize(), overlayTabs = true, tabsTopPadding = tabTop,
                                 overlayPageContent = { index, measuredHeader ->
-                                    if (index == 0) headerSamples += measuredHeader.value
+                                    if (index != expectedPage) return@TabLayoutWithPager
+                                    headerSamples += measuredHeader.value
                                     Box(Modifier.fillMaxSize().onGloballyPositioned { pageBounds = it.boundsInWindow() }) {
                                         Box(Modifier.padding(top = measuredHeader).onGloballyPositioned { ready.countDown() }) {
                                             Text("首项可点击内容", modifier = Modifier.onGloballyPositioned { itemBounds = it.boundsInWindow() })
@@ -61,6 +70,7 @@ class MiuixOverlayHeaderInstrumentedTest {
             assertTrue(headerSamples.isNotEmpty())
             assertTrue("No first frame may use zero or only the root header height: $headerSamples", headerSamples.all { it > tabTop.value })
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            assertTrue("Expected page must be visible", itemBounds.width > 0f && itemBounds.height > 0f)
             assertTrue("First item must sit below both headers", itemBounds.top - pageBounds.top > tabTop.value * density)
         }
     }

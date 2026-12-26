@@ -17,9 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 
 /**
@@ -91,7 +91,7 @@ internal fun MiuixMessageComposer(
                     .heightIn(min = 240.dp),
             )
         }
-        TextButton(
+        MiuixControlTextButton(
             text = "发送消息",
             onClick = onSend,
             colors = ButtonDefaults.textButtonColorsPrimary(),

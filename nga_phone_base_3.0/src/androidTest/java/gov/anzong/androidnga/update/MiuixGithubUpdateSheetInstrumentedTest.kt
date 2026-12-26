@@ -32,7 +32,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -263,7 +266,13 @@ class MiuixGithubUpdateSheetInstrumentedTest {
                     val releasePage = actionNode(fixture.releasePage)
                     val skip = actionNode(fixture.skip)
                     val sheetWindow = tagged(SURFACE).window
-                    assertNotSame("Menu is a real additional native popup, not sheet content", sheetWindow, releasePage.window)
+                    val style = PreferenceUtils.getDefaultPreferences().getString(PreferenceKey.KEY_MIUIX_CONTROL_STYLE, null)
+                    if (style == MiuixControls.STANDARD) {
+                        assertNotSame("Standard menu owns its native popup", sheetWindow, releasePage.window)
+                    } else {
+                        assertSame("Glass menu is hosted by the dialog Scaffold", sheetWindow, releasePage.window)
+                        assertSame(sheetWindow, tagged("miuix_glass_popup").window)
+                    }
                     assertSame("Both more actions share one menu window", releasePage.window, skip.window)
                     val menuWindows = locatedNodes().filter {
                         it.node.label() == fixture.releasePage || it.node.label() == fixture.skip

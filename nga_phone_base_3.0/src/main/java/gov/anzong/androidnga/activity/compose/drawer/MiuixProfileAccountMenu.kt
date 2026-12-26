@@ -18,21 +18,22 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
+import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import kotlinx.coroutines.flow.StateFlow
 import sp.phone.common.User
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
 internal fun MiuixProfileAccountMenu(onLogin: () -> Unit, enabled: Boolean) {
@@ -54,41 +55,58 @@ internal fun MiuixAccountMenu(
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val accountState by accountStates.collectAsStateWithLifecycle()
-    var started by remember(lifecycle, accountStates) {
+    val glass = glassControlsEnabled
+    var started by remember(lifecycle, accountStates, glass) {
         mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
-    var session by remember(lifecycle, accountStates) { mutableStateOf<AccountMenuSession?>(null) }
+    var session by remember(lifecycle, accountStates, glass) { mutableStateOf<AccountMenuSession?>(null) }
     val currentEnabled by rememberUpdatedState(enabled)
     val switchAccount by rememberUpdatedState(onSwitch)
     val login by rememberUpdatedState(onLogin)
 
-    DisposableEffect(lifecycle, accountStates) {
+    DisposableEffect(lifecycle, accountStates, glass) {
         val observer = LifecycleEventObserver { _, _ ->
             started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            if (!started) session?.open = false
+            if (!started) session = null
         }
         lifecycle.addObserver(observer)
         onDispose {
             started = false
-            session?.open = false
+            session = null
             lifecycle.removeObserver(observer)
         }
     }
     LaunchedEffect(enabled, accountState) {
-        if (!enabled || session?.accountState !== accountState) session?.open = false
+        if (!enabled || session?.accountState !== accountState) session = null
     }
 
     // User.equals is UID-only; the exact StateFlow snapshot also rejects re-login and A→B→A.
     fun isCurrent(snapshot: UserManager.AccountState) = started && currentEnabled &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && accountStates.value === snapshot
 
+    fun dispatch(snapshot: UserManager.AccountState, option: Int) {
+        if (!isCurrent(snapshot)) return
+        if (option == snapshot.users.size) login()
+        else if (option != snapshot.activeIndex) switchAccount(snapshot, option)
+    }
+
     val displayedSession = session
+    // Switching replaces the keyed profile, and login can leave this screen. Let the glass
+    // panel finish first. A removed owner must never dispatch from the popup's onDispose.
+    if (displayedSession?.finished == true) {
+        LaunchedEffect(displayedSession) {
+            if (session === displayedSession) {
+                session = null
+                displayedSession.selection?.let { dispatch(displayedSession.accountState, it) }
+            }
+        }
+    }
     val available = enabled && started
     val show = available && displayedSession?.open == true && displayedSession.accountState === accountState
     Box {
         if (accountState.users.isEmpty()) {
             val snapshot = accountState
-            Button(
+            MiuixControlButton(
                 enabled = available,
                 onClick = { if (isCurrent(snapshot)) login() },
             ) {
@@ -96,10 +114,14 @@ internal fun MiuixAccountMenu(
             }
         } else {
             val snapshot = accountState
-            IconButton(
+            MiuixControlIconButton(
                 enabled = available,
                 holdDownState = show,
-                onClick = { if (isCurrent(snapshot) && session?.open != true) session = AccountMenuSession(snapshot) },
+                onClick = {
+                    if (isCurrent(snapshot) && session?.open != true && session?.selection == null) {
+                        session = AccountMenuSession(snapshot)
+                    }
+                },
             ) {
                 Icon(
                     imageVector = NgaSymbolIcons.Replace,
@@ -109,28 +131,28 @@ internal fun MiuixAccountMenu(
                 )
             }
         }
-        WindowListPopup(
+        MiuixControlPopup(
             show = show,
             popupPositionProvider = MiuixPopupMenu.BelowEndPositionProvider,
             alignment = PopupPositionProvider.Align.TopStart,
             onDismissRequest = { displayedSession?.open = false },
+            onDismissFinished = {
+                if (glass && displayedSession?.open == false) displayedSession.finished = true
+            },
         ) {
-            val displayed = displayedSession ?: return@WindowListPopup
+            val displayed = displayedSession ?: return@MiuixControlPopup
             val snapshot = displayed.accountState
             val options = snapshot.users.map { "切换到 ${accountLabel(it)}" } + "登录账号"
             key(displayed) {
-                ListPopupColumn {
+                MiuixMenuColumn {
                     options.forEachIndexed { option, label ->
-                        DropdownImpl(
+                        MiuixMenuItem(
                             text = label, optionSize = options.size, index = option,
                             isSelected = option < snapshot.users.size && option == snapshot.activeIndex,
                             onSelectedIndexChange = {
                                 if (session === displayed && displayed.open) {
                                     displayed.open = false
-                                    if (isCurrent(snapshot)) {
-                                        if (option == options.lastIndex) login()
-                                        else if (option != snapshot.activeIndex) switchAccount(snapshot, option)
-                                    }
+                                    if (glass) displayed.selection = option else dispatch(snapshot, option)
                                 }
                             },
                         )
@@ -143,6 +165,8 @@ internal fun MiuixAccountMenu(
 
 private class AccountMenuSession(val accountState: UserManager.AccountState) {
     var open by mutableStateOf(true)
+    var selection: Int? = null
+    var finished by mutableStateOf(false)
 }
 
 internal fun accountLabel(account: User): String {

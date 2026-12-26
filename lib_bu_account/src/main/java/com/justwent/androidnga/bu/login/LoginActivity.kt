@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModelProvider
@@ -40,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
@@ -49,10 +49,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.window.WindowDialog
 import gov.anzong.androidnga.base.util.ToastUtils
 
 class LoginActivity : BaseComposeActivity() {
@@ -176,16 +174,11 @@ class LoginActivity : BaseComposeActivity() {
         onDismissFinished: () -> Unit,
         onConfirm: () -> Unit,
     ) {
-        WindowDialog(
+        MiuixBottomDialog(
             show = show,
             modifier = Modifier.testTag("miuix_login_confirmation"),
-            outsideMargin = DialogDefaults.outsideMargin,
-            insideMargin = DpSize(24.dp, 24.dp),
-            maxWidth = 640.dp,
-            largeScreen = false,
             cornerRadius = 32.dp,
             backgroundColor = MiuixTheme.colorScheme.surface,
-            defaultWindowInsetsPadding = true,
             onDismissRequest = onDismissRequest,
             onDismissFinished = onDismissFinished,
         ) {

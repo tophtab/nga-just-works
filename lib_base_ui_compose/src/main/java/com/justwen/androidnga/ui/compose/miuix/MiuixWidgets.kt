@@ -23,7 +23,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -93,7 +92,7 @@ fun MiuixMessage(
             textAlign = TextAlign.Center,
         )
         if (actionText != null && onAction != null) {
-            TextButton(
+            MiuixControlTextButton(
                 text = actionText,
                 onClick = onAction,
                 modifier = Modifier.padding(top = 16.dp),
@@ -117,7 +116,7 @@ private fun MiuixPagingFeedback(text: String, retryText: String, onRetry: () -> 
             style = MiuixTheme.textStyles.body2,
             textAlign = TextAlign.Center,
         )
-        TextButton(text = retryText, onClick = onRetry)
+        MiuixControlTextButton(text = retryText, onClick = onRetry)
     }
 }
 

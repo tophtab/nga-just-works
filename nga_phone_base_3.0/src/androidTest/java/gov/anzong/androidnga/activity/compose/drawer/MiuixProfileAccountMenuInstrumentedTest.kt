@@ -77,14 +77,16 @@ class MiuixProfileAccountMenuInstrumentedTest {
             onLogin = { logins.incrementAndGet() })) { _, _ ->
             openMenu()
             onMain {
+                val glass = nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_glass_popup" }
                 assertSelected(label(accounts[0]), true)
                 assertSelected(label(accounts[1]), false)
                 assertSelected(LOGIN, false)
                 assertTrue("Login remains the final row", requireNotNull(node(LOGIN)).boundsInWindow.top >=
                     requireNotNull(node(label(accounts[1]))).boundsInWindow.bottom)
                 click(label(accounts[1]))
+                if (glass) assertEquals("Changing the owner would cut off the exit animation", 0, switches.get())
             }
-            await { node(LOGIN) == null }
+            await { node(LOGIN) == null && switches.get() > 0 }
             assertEquals(1, selected.get())
             assertEquals(1, switches.get())
             assertEquals(0, logins.get())
@@ -98,7 +100,7 @@ class MiuixProfileAccountMenuInstrumentedTest {
             onSwitch = { switches.incrementAndGet() })) { _, _ ->
             openMenu()
             onMain { click(LOGIN) }
-            await { node(LOGIN) == null }
+            await { node(LOGIN) == null && logins.get() > 0 }
             assertEquals(1, logins.get())
             assertEquals(0, switches.get())
         }
@@ -149,12 +151,12 @@ class MiuixProfileAccountMenuInstrumentedTest {
                 assertSelected(label(replacement[1]), true)
                 click(label(replacement[0]))
             }
-            await { node(LOGIN) == null }
+            await { node(LOGIN) == null && newSwitches.get() > 0 }
             assertEquals(0, selected.get())
             assertEquals(1, newSwitches.get())
             openMenu()
             onMain { click(LOGIN) }
-            await { node(LOGIN) == null }
+            await { node(LOGIN) == null && newLogins.get() > 0 }
             assertEquals(1, newLogins.get())
             assertEquals("Neither old callback can survive parameter replacement", 0, oldCalls.get())
         }
@@ -209,7 +211,7 @@ class MiuixProfileAccountMenuInstrumentedTest {
                     assertSelected(label(users.first()), true)
                     click(LOGIN)
                 }
-                await { node(LOGIN) == null }
+                await { node(LOGIN) == null && logins.get() > 0 }
                 assertEquals(1, logins.get())
                 assertEquals(-1, selected.get())
 
@@ -217,7 +219,7 @@ class MiuixProfileAccountMenuInstrumentedTest {
                 openMenu()
                 await { node(label(users[1])) != null }
                 onMain { click(label(users[1])) }
-                await { node(LOGIN) == null }
+                await { node(LOGIN) == null && selected.get() >= 0 }
                 assertEquals(1, selected.get())
                 onMain { state.value = state.value.copy(activeIndex = selected.get()) }
                 openMenu()

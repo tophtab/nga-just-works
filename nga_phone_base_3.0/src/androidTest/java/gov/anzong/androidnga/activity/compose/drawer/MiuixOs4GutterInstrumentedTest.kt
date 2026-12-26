@@ -76,6 +76,27 @@ class MiuixOs4GutterInstrumentedTest {
                 if (!ready) SystemClock.sleep(20)
             }
             assertTrue("Actual glass node must have been laid out", ready)
+            if (style == "liquid") {
+                // A uniform page exposes the lens rim even when there is nothing to refract.
+                instrumentation.waitForIdleSync()
+                val image = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    scenario.onActivity { activity ->
+                        val view = requireNotNull(host)
+                        val search = nodes(view).single { it.config.getOrNull(SemanticsProperties.TestTag) == "miuix_liquid_search" }
+                        val origin = rootOrigin(search, view)
+                        val density = activity.resources.displayMetrics.density
+                        val x = origin[0] + search.boundsInRoot.center.x.toInt()
+                        val top = origin[1] + search.boundsInRoot.top.toInt()
+                        val bottom = origin[1] + search.boundsInRoot.bottom.toInt()
+                        val rim = (3..9).flatMap { dp ->
+                            val inset = (dp * density).toInt()
+                            listOf(top + inset, bottom - 1 - inset)
+                        }.map { android.graphics.Color.green(image.getPixel(x, it)) }
+                        assertTrue("The lens must not flatten into an OS4 fill", rim.max() - rim.min() > 6)
+                    }
+                } finally { image.recycle() }
+            }
             scenario.onActivity { activity ->
                 val root = requireNotNull(host)
                 val all = nodes(root)

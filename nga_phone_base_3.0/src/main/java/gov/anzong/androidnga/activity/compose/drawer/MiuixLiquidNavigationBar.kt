@@ -6,10 +6,12 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,10 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -64,12 +68,17 @@ import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
+import top.yukonga.miuix.kmp.glass.glassPress
+import top.yukonga.miuix.kmp.glass.glassShadow
 import top.yukonga.miuix.kmp.material.EdgeLightSource
 import top.yukonga.miuix.kmp.material.EdgePeak
 import top.yukonga.miuix.kmp.material.EdgeStroke
+import top.yukonga.miuix.kmp.material.GlassShadow
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
 
 /**
  * Miuix rc01 Liquid optics for both the navigation capsule and the separate search button.
@@ -88,11 +97,13 @@ internal fun MiuixLiquidNavigationBar(
     onSelect: (Int) -> Unit,
     backdrop: LayerBackdrop,
     onSearch: (() -> Unit)?,
+    raisedShadow: GlassShadow?,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val material = Modifier.liquidNavigationMaterial(backdrop, isDark)
+    val floating = raisedShadow != null
+    val material = Modifier.liquidNavigationMaterial(backdrop, isDark, raisedShadow)
     val indicatorColor = liquidNavigationIndicatorColor(isDark)
     val barHeight = 64.dp
     val gap = 12.dp
@@ -115,13 +126,29 @@ internal fun MiuixLiquidNavigationBar(
             )
             .padding(start = 24.dp, end = 24.dp, bottom = floatingMargin),
     ) {
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
         val capsuleWidth = if (onSearch == null) maxWidth else maxWidth - barHeight - gap
         val slotWidth = (capsuleWidth - 8.dp) / items.size
-        val indicatorOffset by animateDpAsState(
-            targetValue = slotWidth * selected,
-            animationSpec = tween(durationMillis = 220),
-            label = "miuixLiquidNavigationIndicator",
-        )
+        // The leading rim travels first; the trailing one catches up at rest. Work in slots so
+        // changing width or showing the search lens never animates a stale pixel offset.
+        val lead by animateFloatAsState(selected.toFloat(), tween(220), label = "liquidLead")
+        val trail by animateFloatAsState(selected.toFloat(), tween(if (floating) 360 else 300), label = "liquidTrail")
+        val reflection = remember(isDark) {
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = if (isDark) .56f else .96f),
+                .42f to Color.White.copy(alpha = .14f),
+                .82f to Color.Black.copy(alpha = .16f),
+                1f to Color.White.copy(alpha = .65f),
+            )
+        }
+        val selection = remember(indicatorColor) {
+            Brush.verticalGradient(
+                0f to indicatorColor.copy(alpha = .08f),
+                .38f to indicatorColor,
+                .86f to indicatorColor.copy(alpha = indicatorColor.alpha + .06f),
+                1f to indicatorColor.copy(alpha = .12f),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -136,15 +163,20 @@ internal fun MiuixLiquidNavigationBar(
             ) {
                 Box(
                     modifier = Modifier
-                        .graphicsLayer { translationX = indicatorOffset.toPx() }
-                        .padding(horizontal = 4.dp)
-                        .width(slotWidth)
+                        .padding(5.dp)
+                        .width((slotWidth - 2.dp).coerceAtLeast(0.dp))
                         .fillMaxHeight()
-                        .padding(vertical = 4.dp)
+                        .graphicsLayer {
+                            translationX = direction * slotWidth.toPx() * (lead + trail) / 2f
+                            val stretch = abs(lead - trail).coerceAtMost(.48f)
+                            scaleX = 1f + stretch
+                            scaleY = 1f - .18f * stretch
+                        }
                         // Keep the selection layer as a clipped neutral pill. A second backdrop
                         // shader here produced a transient rectangular surface while it moved.
                         .clip(CircleShape)
-                        .background(indicatorColor),
+                        .background(selection)
+                        .border(1.dp, reflection, CircleShape),
                 )
                 Row(
                     modifier = Modifier
@@ -156,15 +188,17 @@ internal fun MiuixLiquidNavigationBar(
                 ) {
                     items.forEachIndexed { index, item ->
                         val label = item.label
+                        val press = remember { MutableInteractionSource() }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .glassPress(press, floating)
                                 .selectable(
                                     selected = index == selected,
                                     enabled = true,
                                     role = Role.Tab,
-                                    interactionSource = null,
+                                    interactionSource = if (floating) press else null,
                                     indication = null,
                                     onClick = { onSelect(index) },
                                 )
@@ -193,13 +227,16 @@ internal fun MiuixLiquidNavigationBar(
                 }
             }
             if (onSearch != null) {
+                val press = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(barHeight)
                         .testTag("miuix_liquid_search")
+                        .glassPress(press, floating)
                         .then(material)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onSearch),
+                        .then(if (floating) Modifier.clickable(press, indication = null, role = Role.Button, onClick = onSearch)
+                            else Modifier.clickable(role = Role.Button, onClick = onSearch)),
                     contentAlignment = Alignment.Center,
                 ) {
                     MiuixHomeSearchIcon()
@@ -211,30 +248,39 @@ internal fun MiuixLiquidNavigationBar(
 
 @RequiresApi(33)
 @Composable
-private fun Modifier.liquidNavigationMaterial(backdrop: LayerBackdrop, isDark: Boolean): Modifier {
+private fun Modifier.liquidNavigationMaterial(backdrop: LayerBackdrop, isDark: Boolean, raisedShadow: GlassShadow?): Modifier {
     val surface = MiuixTheme.colorScheme.surfaceContainer
     val active = isRuntimeShaderSupported()
-    return remember(this, backdrop, surface, active, isDark) {
-        val shadow = this.dropShadow(
+    return remember(this, backdrop, surface, active, isDark, raisedShadow) {
+        val shadow = if (raisedShadow != null) glassShadow(GlassShape(32.dp), raisedShadow) else dropShadow(
             shape = CircleShape,
             shadow = Shadow(radius = 10.dp, color = Color.Black, alpha = if (isDark) 0.2f else 0.1f),
         )
         if (!active) return@remember shadow.background(surface, CircleShape)
         val stroke = liquidNavigationStroke(isDark)
-        val tint = surface.copy(alpha = 0.5f)
+        val tint = surface.copy(alpha = if (isDark) .52f else .44f)
+        // A blank favourites page has no detail to refract. Give both lenses a specular upper
+        // edge and a shaded lower meniscus without tinting the foreground or recording it twice.
+        val sheen = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (isDark) .32f else .80f),
+            .10f to Color.White.copy(alpha = if (isDark) .08f else .20f),
+            .46f to Color.Transparent,
+            .80f to Color.Black.copy(alpha = .015f),
+            .95f to Color.Black.copy(alpha = if (isDark) .23f else .10f),
+            1f to Color.White.copy(alpha = .40f),
+        )
         shadow.drawBackdrop(
             backdrop = backdrop,
             shape = { CircleShape },
             effects = {
-                // The backdrop clamps each edge independently but the lens uses a single origin.
-                // Keep sampling inside the 24dp gutter; the demo's 40dp shifts the left rim.
+                // Stay inside the 24dp side / 18dp bottom gutters to avoid asymmetric clipping.
                 padding = maxOf(padding, 16.dp.toPx())
                 liquidVibrancy()
-                blur(10.dp.toPx())
-                liquidLens(refractionHeight = 12.dp.toPx(), refractionAmount = 10.dp.toPx())
+                blur(5.dp.toPx())
+                liquidLens(refractionHeight = 18.dp.toPx(), refractionAmount = 13.dp.toPx())
             },
             onDrawFront = { drawEdgeStroke(CircleShape, stroke, alpha = 0.75f) },
-            onDrawSurface = { drawRect(tint) },
+            onDrawSurface = { drawRect(tint); drawRect(sheen) },
         )
     }
 }

@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -67,16 +66,15 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton as MiuixTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun PostCategoryPanel(
@@ -387,14 +385,9 @@ fun PostAccountPickerDialog(
     }
 
     if (isMiuixStyle) {
-        WindowDialog(
+        MiuixBottomDialog(
             show = show,
             modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-            outsideMargin = DialogDefaults.outsideMargin,
-            insideMargin = DpSize(24.dp, 24.dp),
-            maxWidth = 640.dp,
-            largeScreen = false,
-            defaultWindowInsetsPadding = true,
             onDismissRequest = onDismiss,
         ) {
             Column(Modifier.fillMaxWidth()) {

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -54,7 +53,7 @@ fun MiuixScaffoldApp(
 /** The HyperOS round primary "add" button used for compose/post entry points. */
 @Composable
 fun MiuixAddButton(onClick: () -> Unit, contentDescription: String = "Add") {
-    FloatingActionButton(onClick = onClick) {
+    MiuixControlFab(onClick = onClick) {
         Icon(
             imageVector = NgaSymbolIcons.Add,
             contentDescription = contentDescription,

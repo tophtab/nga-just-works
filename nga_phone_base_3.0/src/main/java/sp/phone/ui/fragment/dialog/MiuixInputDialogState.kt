@@ -1,7 +1,6 @@
 package sp.phone.ui.fragment.dialog
 
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,25 +13,9 @@ class MiuixInputDialogState {
         private set
     var busy by mutableStateOf(false)
         private set
-    var page by mutableStateOf(true)
-        private set
     var anonymous by mutableStateOf(false)
     var invalid by mutableStateOf(false)
-    private var initialized = false
     private var finished = false
-
-    fun initializeGoto(maxPage: Int, maxFloor: Int, canPage: Boolean) {
-        if (initialized) return
-        initialized = true
-        selectPage(canPage, maxPage, maxFloor)
-    }
-
-    fun selectPage(value: Boolean, maxPage: Int, maxFloor: Int) {
-        if (!show || busy) return
-        page = value
-        invalid = false
-        input.setTextAndPlaceCursorAtEnd((if (value) maxOf(1, maxPage) else maxOf(0, maxFloor)).toString())
-    }
 
     /** Accepted sync actions close; async comment sends wait for the existing success callback. */
     fun performAction(closeOnAccepted: Boolean, action: BooleanSupplier) {

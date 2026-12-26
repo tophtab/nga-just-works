@@ -603,6 +603,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         val df = GotoDialogFragment().apply {
             arguments = Bundle().apply {
                 putInt("page", state.totalPages)
+                putInt("current_page", state.currentPage)
                 putInt("floor_max", maxOf(localMax ?: 0, estimatedMax))
                 putBoolean("can_page", state.totalPages > 0)
                 putBoolean("can_floor", canGoToFloor())

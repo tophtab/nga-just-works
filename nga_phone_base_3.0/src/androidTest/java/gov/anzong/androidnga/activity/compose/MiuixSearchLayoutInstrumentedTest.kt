@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
@@ -69,30 +70,38 @@ class MiuixSearchLayoutInstrumentedTest {
             while (topic == null && android.os.SystemClock.uptimeMillis() < deadline) {
                 instrumentation.runOnMainSync {
                     topic = nodes().firstOrNull { node ->
-                        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "搜主题" } == true
+                        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "主题" } == true
                     }
                 }
                 if (topic == null) android.os.SystemClock.sleep(20)
             }
             val selectedTopic = requireNotNull(topic) { "Production search topic scope was not composed" }
             val selectedAction = clickable(selectedTopic)
-            assertTrue("Search mode keeps its full contour hit height", selectedAction.size.height >= 33 * densityScale)
-            assertEquals("Selected topic scope is exposed accessibly", true, selectedAction.config.getOrNull(SemanticsProperties.Selected))
+            assertEquals("The home scope control stays a tab", Role.Tab, selectedAction.config.getOrNull(SemanticsProperties.Role))
+            assertTrue("The home scope keeps its full header height", selectedAction.size.height >= 33 * densityScale)
+            assertEquals("Topic starts selected", true, selectedAction.config.getOrNull(SemanticsProperties.Selected))
             val textLayout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             assertTrue(selectedTopic.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(textLayout))
-            val layout = textLayout.single()
-            assertFalse("The selected label is not ellipsized", layout.isLineEllipsized(0))
+            assertFalse("The selected label is not ellipsized", textLayout.single().isLineEllipsized(0))
             assertTrue("Page owns a usable vertical scroll surface", nodes().any {
                 it.config.getOrNull(SemanticsActions.ScrollBy) != null
             })
-            val board = nodes().first { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "搜板块" } == true
+            for ((label, mode) in listOf(
+                "板块" to SearchViewModel.SEARCH_MODE_BOARD,
+                "用户" to SearchViewModel.SEARCH_MODE_USER,
+                "主题" to SearchViewModel.SEARCH_MODE_TOPIC,
+            )) {
+                val tab = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == label } == true }
+                val action = clickable(tab)
+                assertEquals(Role.Tab, action.config.getOrNull(SemanticsProperties.Role))
+                instrumentation.runOnMainSync {
+                    assertTrue(requireNotNull(action.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+                }
+                instrumentation.waitForIdleSync()
+                assertEquals(mode, requireNotNull(model).state.value.mode)
+                val selected = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == label } == true }
+                assertEquals(true, clickable(selected).config.getOrNull(SemanticsProperties.Selected))
             }
-            instrumentation.runOnMainSync {
-                assertTrue(requireNotNull(clickable(board).config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
-            }
-            instrumentation.waitForIdleSync()
-            assertEquals(SearchViewModel.SEARCH_MODE_BOARD, requireNotNull(model).state.value.mode)
         }
     }
 

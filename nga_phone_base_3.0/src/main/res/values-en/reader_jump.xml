@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_dialog_page">Page</string>
+    <string name="input_dialog_floor">Floor</string>
+    <string name="input_dialog_current_page">Current page %1$d / %2$d</string>
+    <string name="input_dialog_jump_range">Range: %1$d–%2$d</string>
+    <string name="jump_invalid_range">Enter a whole number from %1$d to %2$d</string>
+    <string name="jump_submit">Go</string>
+    <string name="jump_first">First</string>
+    <string name="jump_previous">Prev</string>
+    <string name="jump_next">Next</string>
+    <string name="jump_last">Last</string>
+    <string name="jump_first_floor">OP</string>
+    <string name="jump_previous_floor">Prev</string>
+    <string name="jump_next_floor">Next</string>
+    <string name="jump_last_floor">Last</string>
+</resources>

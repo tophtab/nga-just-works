@@ -54,19 +54,39 @@ class MiuixInputDialogStateTest {
         assertEquals(1, cleanup)
     }
 
-    @Test fun gotoUsesMaxValueAndModeChangeResetsLikeTheOldPicker() {
-        val state = MiuixInputDialogState()
-        state.initializeGoto(30, 648, true)
-        assertTrue(state.page)
-        assertEquals("30", state.input.text.toString())
-        state.selectPage(false, 30, 648)
-        assertFalse(state.page)
-        assertEquals("648", state.input.text.toString())
-        state.initializeGoto(90, 999, true)
-        assertEquals("648", state.input.text.toString())
-        state.selectPage(true, 0, 0)
-        assertEquals("1", state.input.text.toString())
-        state.selectPage(false, 0, 0)
-        assertEquals("0", state.input.text.toString())
+    @Test fun pageAndFloorRememberTheirOwnDraftAndBounds() {
+        val jump = ReaderJump(3, 30, 648, canPage = true, canFloor = true)
+        assertEquals(3, jump.value)
+        jump.fill(30)
+        assertNull(jump.step(1))
+        assertEquals(29, jump.step(-1))
+        jump.selectPage(false)
+        jump.fill(0)
+        assertEquals(0, jump.value)
+        assertNull(jump.step(-1))
+        jump.selectPage(true)
+        assertEquals(30, jump.value)
+        jump.selectPage(false)
+        assertEquals(0, jump.value)
+    }
+
+    @Test fun floorOnlyAllowsZeroAndNeverSelectsPages() {
+        val jump = ReaderJump(0, 0, 0, canPage = false, canFloor = true)
+        jump.selectPage(true)
+        assertFalse(jump.page)
+        assertEquals(0, jump.value)
+        assertNull(jump.step(1))
+    }
+
+    @Test fun invalidDraftNeverSubmitsOrOverflows() {
+        val jump = ReaderJump(1, Int.MAX_VALUE, 0, canPage = true, canFloor = false)
+        jump.fill(Int.MAX_VALUE)
+        assertNull(jump.step(1))
+        jump.input.edit { replace(0, length, "2147483648") }
+        assertFalse(jump.submit { _, _ -> fail("Invalid input dispatched"); true })
+        assertTrue(jump.invalid)
+        jump.fill(1)
+        assertFalse(jump.invalid)
+        assertTrue(jump.submit { page, value -> page && value == 1 })
     }
 }

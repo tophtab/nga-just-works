@@ -28,6 +28,7 @@ import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.db.AppDatabase
 import gov.anzong.androidnga.launcher.LauncherIconManager
 import gov.anzong.androidnga.ui.TabletSplit
+import gov.anzong.androidnga.update.BackgroundUpdate
 import gov.anzong.androidnga.util.AutoClearCache
 import gov.anzong.androidnga.util.AutoClearCachePolicy
 import sp.phone.common.UserManagerImpl
@@ -42,6 +43,7 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         StartupTiming.begin()
         AccountStartupObserver.begin(BuildConfig.DEBUG)
         ContextUtils.setApplication(this)
+        registerActivityLifecycleCallbacks(BackgroundUpdate)
         AppearanceExitController.install(this)
         initLogger()
         StartupTiming.stage("preferences") { PreferenceUtils.transfer(this) }

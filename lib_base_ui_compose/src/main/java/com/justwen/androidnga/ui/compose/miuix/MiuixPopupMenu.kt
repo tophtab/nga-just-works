@@ -29,11 +29,8 @@ import androidx.core.view.get
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.function.Consumer
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.window.WindowListPopup
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 
 /**
@@ -124,13 +121,13 @@ object MiuixPopupMenu {
                     // full-size Box because the root of a MATCH_PARENT ComposeView gets fixed
                     // constraints, which would stretch a top-level size() box to the whole screen
                     // and open the menu against the screen instead of the anchor.
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    MiuixOverlayHost {
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(left, top) }
                                 .size(with(density) { width.toDp() }, with(density) { height.toDp() }),
                         ) {
-                            WindowListPopup(
+                            MiuixControlPopup(
                                 show = show,
                                 popupPositionProvider = AnchoredMenuPositionProvider,
                                 alignment = PopupPositionProvider.Align.TopEnd,
@@ -141,13 +138,14 @@ object MiuixPopupMenu {
                                 },
                             ) {
                                 val dismiss = LocalDismissState.current
-                                ListPopupColumn {
+                                MiuixMenuColumn {
                                     items.forEachIndexed { index, item ->
                                         key(item.itemId, index) {
-                                            DropdownImpl(
+                                            MiuixMenuItem(
                                                 text = item.title?.toString().orEmpty(),
                                                 optionSize = items.size,
                                                 isSelected = false,
+                                                enabled = item.isEnabled,
                                                 index = index,
                                                 onSelectedIndexChange = { selected ->
                                                     dismiss?.invoke()

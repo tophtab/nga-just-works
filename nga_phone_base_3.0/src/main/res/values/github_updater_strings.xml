@@ -17,7 +17,7 @@
     <string name="github_updater_update">更新</string>
     <string name="github_updater_accessibility">版本更新详情，可滚动查看发布说明</string>
     <string name="github_updater_accessibility_cancel">关闭版本更新提示</string>
-    <string name="github_updater_accessibility_update">下载此版本并使用系统安装器安装</string>
+    <string name="github_updater_accessibility_update">下载此版本并使用默认安装器安装</string>
     <string name="github_updater_open_failed">未找到可打开此链接的应用</string>
     <string name="github_updater_skip_failed">无法保存跳过的版本，请重试</string>
     <string name="github_updater_downloading">下载中</string>
@@ -27,6 +27,7 @@
     <string name="github_updater_install">安装</string>
     <string name="github_updater_close">关闭</string>
     <string name="github_updater_cancel_download">取消下载</string>
+    <string name="github_updater_background_download">正在后台继续下载</string>
     <string name="github_updater_transfer">正在下载 · %1$s</string>
     <string name="github_updater_fraction">%1$d%%　%2$s / %3$s</string>
     <string name="github_updater_received">已下载 %1$s</string>
@@ -37,7 +38,7 @@
     <string name="github_updater_install_notice">首次安装更新时，系统可能会要求允许来自此来源的应用。</string>
     <string name="github_updater_verify">正在校验安装包…</string>
     <string name="github_updater_permission">请在系统设置中允许此应用安装未知应用。授权后返回即可继续，无需重新下载。</string>
-    <string name="github_updater_handed_off">安装包已就绪。如果取消了系统安装，可以再次点击安装。</string>
+    <string name="github_updater_handed_off">安装包已就绪。如果取消了安装，可以再次点击安装。</string>
     <string name="github_updater_browser_download">下载失败，请直接使用系统浏览器下载</string>
     <string name="github_updater_download_error">下载失败，请检查网络连接后重试。</string>
     <string name="github_updater_invalid_apk">安装包不完整，或包名、版本不匹配。已停止安装。</string>

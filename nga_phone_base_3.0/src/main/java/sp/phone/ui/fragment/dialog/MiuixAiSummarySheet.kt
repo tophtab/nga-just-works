@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.widget.TextSelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -24,7 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.navigationevent.NavigationEventInfo
@@ -34,10 +35,7 @@ import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** WindowDialog owns outside taps. The host handles dismissal once for the entire session. */
 @Composable
@@ -49,15 +47,10 @@ internal fun MiuixAiSummarySheet(
     onDismiss: () -> Unit,
     onDismissFinished: () -> Unit,
 ) {
-    WindowDialog(
+    MiuixBottomDialog(
         show = state.show,
         modifier = Modifier.testTag("ai_profile_floating_surface")
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
-        defaultWindowInsetsPadding = true,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
@@ -86,7 +79,7 @@ internal fun MiuixAiSummarySheet(
                     if (!result?.reasoning.isNullOrEmpty()) {
                         val description = stringResource(if (state.reasoningExpanded)
                             R.string.ai_summary_reasoning_expanded else R.string.ai_summary_reasoning_collapsed)
-                        TextButton(
+                        MiuixControlTextButton(
                             text = stringResource(if (state.reasoningExpanded)
                                 R.string.ai_summary_hide_reasoning else R.string.ai_summary_show_reasoning),
                             onClick = state::toggleReasoning,
@@ -114,11 +107,11 @@ internal fun MiuixAiSummarySheet(
                 }
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.fillMaxWidth().testTag("ai_summary_actions")) {
-                    TextButton(stringResource(R.string.ai_summary_retry), onRetry,
+                    MiuixControlTextButton(stringResource(R.string.ai_summary_retry), onRetry,
                         modifier = Modifier.weight(1f).testTag("ai_summary_retry"),
                         enabled = state.canRetry, minHeight = 48.dp)
                     Spacer(Modifier.width(20.dp))
-                    TextButton(stringResource(R.string.ai_summary_copy), onCopy,
+                    MiuixControlTextButton(stringResource(R.string.ai_summary_copy), onCopy,
                         modifier = Modifier.weight(1f).testTag("ai_summary_copy"),
                         enabled = state.canCopy, minHeight = 48.dp,
                         colors = ButtonDefaults.textButtonColorsPrimary())

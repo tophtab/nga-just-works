@@ -12,7 +12,7 @@
     <string name="github_updater_update">Update</string>
     <string name="github_updater_accessibility">Update details; scroll to read the release notes</string>
     <string name="github_updater_accessibility_cancel">Close update notice</string>
-    <string name="github_updater_accessibility_update">Download this version and open the system installer</string>
+    <string name="github_updater_accessibility_update">Download this version and open the default installer</string>
     <string name="github_updater_open_failed">No app can open this link</string>
     <string name="github_updater_skip_failed">Could not save the skipped version. Try again.</string>
     <string name="github_updater_downloading">Downloading</string>
@@ -22,6 +22,7 @@
     <string name="github_updater_install">Install</string>
     <string name="github_updater_close">Close</string>
     <string name="github_updater_cancel_download">Cancel</string>
+    <string name="github_updater_background_download">Download continuing in the background</string>
     <string name="github_updater_transfer">Downloading · %1$s</string>
     <string name="github_updater_fraction">%1$d%%　%2$s / %3$s</string>
     <string name="github_updater_received">%1$s downloaded</string>

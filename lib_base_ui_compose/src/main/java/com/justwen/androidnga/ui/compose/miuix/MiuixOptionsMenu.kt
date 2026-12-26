@@ -8,6 +8,8 @@ import android.view.Window
 import androidx.annotation.DrawableRes
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.appcompat.widget.PopupMenu
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -47,14 +50,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.window.WindowListPopup
 import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
 import top.yukonga.miuix.kmp.window.WindowComponentFrame
 import top.yukonga.miuix.kmp.theme.LocalDismissState
@@ -184,11 +183,17 @@ fun RowScope.MiuixHostMenuActions(
             activity?.performHostMenuItem(entry.item)
         }
     } + overflow.map { entry ->
-        HostAction(entry.title, null, null, null, false, entry.enabled) {
+        HostAction(entry.title, iconFor(entry.item), MiuixMenuIcons.forItem(entry.item.itemId), entry.icon, false, entry.enabled) {
             activity?.performHostMenuItem(entry.item)
         }
     }
-    MiuixActionRow(actions)
+    // Space the painted circles, including overflow, without moving the end gutter or the anchors.
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(if (glassControlsEnabled) 8.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiuixActionRow(actions)
+    }
 }
 
 /** Renders plain [MiuixAction]s with the same icon/overflow split as host menus. */
@@ -226,12 +231,11 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Bool
                     .then(if (action.badgeCount != null) Modifier.size(48.dp) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                IconButton(
+                MiuixControlIconButton(
                     onClick = action.onClick,
                     enabled = action.enabled,
-                    modifier = if (action.badgeCount != null) Modifier.size(48.dp) else Modifier,
-                    minWidth = 44.dp,
-                    minHeight = 44.dp,
+                    minWidth = if (action.badgeCount != null) 48.dp else 44.dp,
+                    minHeight = if (action.badgeCount != null) 48.dp else 44.dp,
                 ) {
                     ActionIcon(action)
                 }
@@ -254,6 +258,10 @@ private fun RowScope.MiuixActionRow(actions: List<HostAction>, fitAllItems: Bool
     if (overflow.isNotEmpty()) {
         MiuixOverflowMenu(
             items = overflow.map { it.title },
+            itemIcon = { index ->
+                val item = overflow[index]
+                item.vector ?: item.iconRes?.takeIf { fitAllItems }?.let { ImageVector.vectorResource(it) }
+            },
             enabled = overflow.map { it.enabled },
             fitAllItems = fitAllItems,
             onItemClick = { index -> overflow[index].onClick() },
@@ -295,67 +303,72 @@ fun MiuixOverflowMenu(
     onItemClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: List<Boolean> = emptyList(),
+    itemIcon: @Composable (Int) -> ImageVector? = { null },
     fitAllItems: Boolean = false,
 ) {
     var showPopup by remember { mutableStateOf(false) }
     var holdDown by remember { mutableStateOf(false) }
-    IconButton(
-        modifier = modifier,
-        minWidth = 44.dp,
-        minHeight = 44.dp,
-        onClick = {
-            showPopup = true
-            holdDown = true
-        },
-        holdDownState = holdDown,
-    ) {
-        Icon(
-            imageVector = NgaSymbolIcons.More,
-            contentDescription = "更多选项",
-            tint = MiuixTheme.colorScheme.onBackground,
-        )
-    }
-    // Keep the official popup host; give only Home safe drawing/IME bounds.
-    val inheritedFrame = LocalWindowComponentFrame.current
-    val frame = if (fitAllItems) WindowComponentFrame(
-        insets = (inheritedFrame?.insets ?: WindowInsets(0, 0, 0, 0))
-            .union(WindowInsets.safeDrawing).union(WindowInsets.ime),
-        topCornerRadius = inheritedFrame?.topCornerRadius ?: 0.dp,
-        bottomCornerRadius = inheritedFrame?.bottomCornerRadius ?: 0.dp,
-    ) else inheritedFrame
-    CompositionLocalProvider(LocalWindowComponentFrame provides frame) {
-        WindowListPopup(
-            show = showPopup,
-            popupPositionProvider = ListPopupDefaults.ContextMenuPositionProvider,
-            alignment = PopupPositionProvider.Align.TopEnd,
-            onDismissRequest = { showPopup = false },
-            onDismissFinished = { holdDown = false },
+    Box {
+        MiuixControlIconButton(
+            modifier = modifier,
+            minWidth = if (fitAllItems) 48.dp else 44.dp,
+            minHeight = if (fitAllItems) 48.dp else 44.dp,
+            onClick = {
+                showPopup = true
+                holdDown = true
+            },
+            holdDownState = holdDown,
         ) {
-            val dismiss = LocalDismissState.current
-            val rows: @Composable () -> Unit = {
-                items.forEachIndexed { index, title ->
-                    key(index) {
-                        val item: @Composable () -> Unit = {
-                            DropdownImpl(
-                                text = title,
-                                optionSize = items.size,
-                                isSelected = false,
-                                index = index,
-                                enabled = if (fitAllItems) enabled.getOrElse(index) { true } else true,
-                                onSelectedIndexChange = { selected ->
-                                    dismiss?.invoke()
-                                    if (enabled.getOrElse(selected) { true }) onItemClick(selected)
-                                },
-                            )
+            Icon(
+                imageVector = NgaSymbolIcons.More,
+                contentDescription = "更多选项",
+                tint = MiuixTheme.colorScheme.onBackground,
+            )
+        }
+        // Keep the official popup host; give only Home safe drawing/IME bounds.
+        val inheritedFrame = LocalWindowComponentFrame.current
+        val frame = if (fitAllItems) WindowComponentFrame(
+            insets = (inheritedFrame?.insets ?: WindowInsets(0, 0, 0, 0))
+                .union(WindowInsets.safeDrawing).union(WindowInsets.ime),
+            topCornerRadius = inheritedFrame?.topCornerRadius ?: 0.dp,
+            bottomCornerRadius = inheritedFrame?.bottomCornerRadius ?: 0.dp,
+        ) else inheritedFrame
+        CompositionLocalProvider(LocalWindowComponentFrame provides frame) {
+            MiuixControlPopup(
+                show = showPopup,
+                fitAllItems = fitAllItems,
+                popupPositionProvider = ListPopupDefaults.ContextMenuPositionProvider,
+                alignment = PopupPositionProvider.Align.TopEnd,
+                onDismissRequest = { showPopup = false },
+                onDismissFinished = { holdDown = false },
+            ) {
+                val dismiss = LocalDismissState.current
+                val rows: @Composable () -> Unit = {
+                    items.forEachIndexed { index, title ->
+                        key(index) {
+                            val item: @Composable () -> Unit = {
+                                MiuixMenuItem(
+                                    text = title,
+                                    optionSize = items.size,
+                                    isSelected = false,
+                                    index = index,
+                                    enabled = enabled.getOrElse(index) { true },
+                                    icon = if (glassControlsEnabled) itemIcon(index) else null,
+                                    onSelectedIndexChange = { selected ->
+                                        dismiss?.invoke()
+                                        if (enabled.getOrElse(selected) { true }) onItemClick(selected)
+                                    },
+                                )
+                            }
+                            if (fitAllItems) {
+                                Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = index.toFloat() },
+                                    propagateMinConstraints = true) { item() }
+                            } else item()
                         }
-                        if (fitAllItems) {
-                            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = index.toFloat() },
-                                propagateMinConstraints = true) { item() }
-                        } else item()
                     }
                 }
+                if (fitAllItems && !glassControlsEnabled) HomeOverflowLayout(rows) else MiuixMenuColumn(content = rows)
             }
-            if (fitAllItems) HomeOverflowLayout(rows) else ListPopupColumn(content = rows)
         }
     }
 }

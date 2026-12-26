@@ -1,10 +1,8 @@
 package gov.anzong.androidnga.update
 
-import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -12,11 +10,13 @@ import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import gov.anzong.androidnga.common.util.suspendRunCatching
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -27,24 +27,74 @@ internal enum class InstallPhase {
     NOTES, DOWNLOADING, CHECKING, READY, BROWSER_READY, SETTINGS, DENIED, HANDED_OFF,
     NETWORK_ERROR, INVALID_APK, STORAGE_ERROR, LAUNCH_ERROR;
 
-    val busy get() = this == DOWNLOADING || this == CHECKING || this == READY || this == BROWSER_READY || this == SETTINGS
+    val transferring get() = this == DOWNLOADING || this == CHECKING
+    val busy get() = transferring || this == READY || this == BROWSER_READY || this == SETTINGS
 }
 
 internal data class InstallUi(val phase: InstallPhase, val progress: ApkProgress? = null)
 
-/** One dialog owns one download. Only the verified cache basename survives a process restart. */
-internal class GithubInstallViewModel(
-    private val saved: SavedStateHandle,
-    private val release: GithubRelease,
+internal fun InstallPhase.continueOnDismiss(explicitCancel: Boolean) =
+    !explicitCancel && (transferring || this == InstallPhase.READY || this == InstallPhase.BROWSER_READY)
+
+internal class GithubInstallViewModel(val session: GithubInstallSession) : ViewModel() {
+    var detached = false
+        private set
+
+    /** A passive close can race the final transfer callback. Keep pending launches too. */
+    fun leave(explicitCancel: Boolean): GithubInstallSession? {
+        if (detached) return null
+        detached = true
+        if (session.ui.value.phase.continueOnDismiss(explicitCancel)) return session
+        session.close()
+        return null
+    }
+
+    override fun onCleared() {
+        leave(explicitCancel = true)
+    }
+
+    companion object {
+        private const val LAST_HOST = "last_verified_download_host"
+
+        fun factory(app: Context, release: GithubRelease) = viewModelFactory {
+            initializer {
+                val saved = createSavedStateHandle()
+                val pending = BackgroundUpdate.reclaim(release, saved)
+                if (pending != null) return@initializer GithubInstallViewModel(pending)
+                val preferences = app.getSharedPreferences("github_updater", Context.MODE_PRIVATE)
+                val downloader = GithubApkDownloader(
+                    directory = { File(app.cacheDir, "github-updates") },
+                    accepts = { file, target -> acceptsUpdate(app, file, target) },
+                    preferredHost = { preferences.getString(LAST_HOST, null) },
+                    rememberHost = { host -> preferences.edit { putString(LAST_HOST, host) } },
+                )
+                GithubInstallViewModel(GithubInstallSession(saved, release, downloader))
+            }
+        }
+    }
+}
+
+/** Owned by the sheet until minimized. Never holds an Activity, Fragment or view. */
+internal class GithubInstallSession(
+    private var saved: SavedStateHandle,
+    val release: GithubRelease,
     private val downloader: GithubApkDownloader,
-) : ViewModel() {
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) {
+    // Keep only the verified basename and permission state when a fresh sheet takes over.
+    fun moveTo(target: SavedStateHandle) {
+        val file = saved.get<String>(FILE)
+        if (file == null) target.remove<String>(FILE) else target[FILE] = file
+        target[AWAITING_PERMISSION] = saved.get<Boolean>(AWAITING_PERMISSION) == true
+        saved = target
+    }
+
     private val state = MutableStateFlow(InstallUi(when {
         saved.get<Boolean>(AWAITING_PERMISSION) == true -> InstallPhase.SETTINGS
         saved.contains(FILE) -> InstallPhase.HANDED_OFF
         else -> InstallPhase.NOTES
     }))
     val ui = state.asStateFlow()
-    private var work: Job? = null
     private var verified: File? = null
     private var closed = false
 
@@ -52,7 +102,7 @@ internal class GithubInstallViewModel(
         if (closed || state.value.phase.busy) return
         val cached = saved.get<String>(FILE)
         state.value = InstallUi(if (cached == null) InstallPhase.DOWNLOADING else InstallPhase.CHECKING)
-        work = viewModelScope.launch {
+        scope.launch {
             val result = suspendRunCatching {
                 downloader.obtain(release, cached) { sample ->
                     if (isActive) state.value = if (sample == null) InstallUi(InstallPhase.CHECKING)
@@ -107,25 +157,12 @@ internal class GithubInstallViewModel(
 
     fun close() {
         closed = true
-        work?.cancel()
+        scope.cancel()
     }
 
-    companion object {
-        private const val LAST_HOST = "last_verified_download_host"
-        private const val FILE = "verified_update_apk"
-        private const val AWAITING_PERMISSION = "update_settings_open"
-
-        fun factory(app: Context, release: GithubRelease) = viewModelFactory {
-            initializer {
-                val preferences = app.getSharedPreferences("github_updater", Context.MODE_PRIVATE)
-                GithubInstallViewModel(createSavedStateHandle(), release, GithubApkDownloader(
-                    directory = { File(app.cacheDir, "github-updates") },
-                    accepts = { file, target -> acceptsUpdate(app, file, target) },
-                    preferredHost = { preferences.getString(LAST_HOST, null) },
-                    rememberHost = { host -> preferences.edit { putString(LAST_HOST, host) } },
-                ))
-            }
-        }
+    private companion object {
+        const val FILE = "verified_update_apk"
+        const val AWAITING_PERMISSION = "update_settings_open"
     }
 }
 
@@ -141,17 +178,13 @@ internal fun acceptsUpdate(context: Context, file: File, release: GithubRelease)
         archive.longVersionCode > installed.longVersionCode
 }
 
+internal fun packageInstallIntent(uri: Uri): Intent =
+    Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+        .addCategory(Intent.CATEGORY_DEFAULT)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
 internal fun updateIntent(context: Context, file: File, allowed: Boolean): Intent {
     if (!allowed) return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
     val uri = FileProvider.getUriForFile(context, context.packageName, file)
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    // Never hand the read grant to a third-party APK viewer or a generic file manager.
-    val pm = context.packageManager
-    val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
-    val target = pm.queryIntentActivities(intent, flags).firstOrNull {
-        it.activityInfo.exported && pm.checkPermission(Manifest.permission.INSTALL_PACKAGES,
-            it.activityInfo.packageName) == PackageManager.PERMISSION_GRANTED
-    }?.activityInfo ?: throw ActivityNotFoundException()
-    return intent.setClassName(target.packageName, target.name)
+    return packageInstallIntent(uri)
 }

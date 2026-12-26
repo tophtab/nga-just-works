@@ -35,9 +35,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -51,10 +52,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** Opt-in only: null means the caller keeps its existing classic route. No Activity or router. */
 object LegacyMiuixDialog {
@@ -221,15 +219,10 @@ private fun MiuixLegacyDialogSheet(
     onConfirm: () -> Unit, onCancel: () -> Unit, onSelect: (Int) -> Unit,
     onDismissFinished: () -> Unit,
 ) {
-    WindowDialog(
+    MiuixBottomDialog(
         show = state.show,
         modifier = Modifier.testTag("remaining_dialog_floating_surface")
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
-        defaultWindowInsetsPadding = true,
         onDismissRequest = if (state.cancelable) onCancel else null,
         onDismissFinished = onDismissFinished,
     ) {
@@ -291,12 +284,12 @@ private fun MiuixLegacyDialogButtons(positiveText: String?, negativeText: String
                                     onConfirm: () -> Unit, onCancel: () -> Unit) {
     Row(Modifier.fillMaxWidth()) {
         if (negativeText != null) {
-            TextButton(negativeText, onCancel, Modifier.weight(1f).testTag("remaining_dialog_cancel"),
+            MiuixControlTextButton(negativeText, onCancel, Modifier.weight(1f).testTag("remaining_dialog_cancel"),
                 enabled = enabled, minHeight = 48.dp)
         }
         if (negativeText != null && positiveText != null) Spacer(Modifier.width(20.dp))
         if (positiveText != null) {
-            TextButton(positiveText, onConfirm, Modifier.weight(1f).testTag("remaining_dialog_confirm"),
+            MiuixControlTextButton(positiveText, onConfirm, Modifier.weight(1f).testTag("remaining_dialog_confirm"),
                 enabled = enabled, minHeight = 48.dp, colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }

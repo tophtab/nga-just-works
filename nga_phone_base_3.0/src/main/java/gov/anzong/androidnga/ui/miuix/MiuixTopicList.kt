@@ -70,6 +70,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
@@ -92,7 +93,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Immutable
@@ -509,7 +509,7 @@ private fun TopicLoadError(state: MiuixTopicListState, callbacks: MiuixTopicList
             style = MiuixTheme.textStyles.body2,
         )
         if (retry != null) {
-            TextButton(text = stringResource(R.string.btn_reload), onClick = { if (state.canRetry) retry() }, modifier = Modifier.padding(top = 8.dp))
+            MiuixControlTextButton(text = stringResource(R.string.btn_reload), onClick = { if (state.canRetry) retry() }, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

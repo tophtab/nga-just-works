@@ -22,15 +22,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal class MiuixBoardSettingsState(show: Boolean, name: String, fid: String, stid: String, url: String) {
@@ -65,14 +64,9 @@ internal fun MiuixBoardSettingsSheet(
         else -> R.string.board_tools_clear_title
     }
     val focus = LocalFocusManager.current
-    top.yukonga.miuix.kmp.window.WindowDialog(
+    MiuixBottomDialog(
         show = state.show,
         modifier = Modifier.testTag("board_settings_floating_surface"),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
-        defaultWindowInsetsPadding = true,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {

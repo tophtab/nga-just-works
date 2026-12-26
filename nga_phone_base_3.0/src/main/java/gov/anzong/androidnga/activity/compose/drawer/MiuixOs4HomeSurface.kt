@@ -1,16 +1,23 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeBackdropApi33
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurfaceApi33
 import gov.anzong.androidnga.R
@@ -20,12 +27,17 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Space outside the painted capsule; the official component still owns system insets. */
 internal const val MIUIX_OS4_HORIZONTAL_GUTTER_DP = 24f
+
+// Miuix authors shadow dimensions at 3x density. Both lenses get a 3dp drop and a 14dp penumbra.
+private val RaisedNavigationShadow = GlassShadows.Float.copy(
+    color = Color.Black.copy(alpha = 0.16f), offsetY = 9f, radius = 42f,
+)
 
 private data class MiuixHomeDestination(
     val id: String,
@@ -49,6 +61,15 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
             supportsBottomSearch = true,
             bottomBar = { selectedId, onSearch, onSelect ->
                 val selectedIndex = destinations.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+                // Raise the capsule and search as one group. Scaffold measures the extra clearance
+                // once; each renderer still owns its original system-bar insets and material.
+                val floating = glassControlsEnabled
+                val lift = remember { Animatable(0.dp, Dp.VectorConverter) }
+                LaunchedEffect(floating) {
+                    lift.animateTo(if (floating) 6.dp else 0.dp, GlassMotion.springOf(0.82f, 0.32f))
+                }
+                val group = Modifier.padding(bottom = lift.value.coerceAtLeast(0.dp))
+                val raisedShadow = RaisedNavigationShadow.takeIf { floating }
                 if (liquid) {
                     MiuixLiquidNavigationBar(
                         items = destinations.map {
@@ -61,9 +82,11 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
                         onSelect = { index -> destinations.getOrNull(index)?.id?.let(onSelect) },
                         backdrop = backdrop,
                         onSearch = onSearch,
-                        modifier = Modifier.testTag("miuix_liquid_navigation"),
+                        raisedShadow = raisedShadow,
+                        modifier = group.testTag("miuix_liquid_navigation"),
                     )
                 } else {
+                    val shadow = raisedShadow ?: GlassShadows.Float
                     val barHeight = maxOf(
                         GlassNavigationBarDefaults.Height,
                         44.dp + GlassNavigationBarDefaults.ContentPaddingVertical * 2,
@@ -77,15 +100,16 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
                                 size = barHeight,
                                 material = GlassNavigationBarDefaults.material(),
                                 stroke = GlassNavigationBarDefaults.stroke(),
-                                shadow = GlassShadows.Float,
+                                shadow = shadow,
                             ) {
                                 MiuixHomeSearchIcon()
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth()) {
+                    Box(group.fillMaxWidth()) {
                         GlassNavigationBar(
                             height = barHeight,
+                            shadow = shadow,
                             modifier = Modifier
                                 .padding(horizontal = MIUIX_OS4_HORIZONTAL_GUTTER_DP.dp)
                                 .testTag("miuix_os4_navigation"),

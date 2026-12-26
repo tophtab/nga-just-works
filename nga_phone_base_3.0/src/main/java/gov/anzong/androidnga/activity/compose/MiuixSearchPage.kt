@@ -26,39 +26,38 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
+import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
+import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
+import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
-import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
@@ -67,39 +66,55 @@ import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Miuix search page: capsule search field in the top bar, contour tabs for the search scope,
+ * Miuix search page: capsule search field in the top bar, the shared home tabs for the search scope,
  * option rows and history chips. Query execution and history stay in [SearchViewModel].
  */
 @Composable
 internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onSearch: (String) -> Unit) {
-    NgaMiuixTheme {
+    NgaMiuixTheme(glassControls = false) {
+        val chrome = rememberMiuixChromeSurface()
+        val scopeData = remember(viewModel.searchData) {
+            viewModel.searchData.map { (label, mode) -> label.removePrefix("搜") to mode }
+        }
         val options by viewModel.state.collectAsState()
-        val tabIndex = viewModel.searchData.indexOfFirst { it.second == options.mode }
+        val pager = rememberSearchPager(viewModel, options.mode)
         Scaffold(
             topBar = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MiuixTheme.colorScheme.surface)
-                        .windowInsetsPadding(
-                            WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                                .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                        )
-                        .height(TopAppBarDefaults.CollapsedHeight)
-                        .padding(horizontal = MiuixCardHorizontalMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MiuixNavigationIcon(MiuixNavIcon.Back, onBack)
-                    Spacer(Modifier.width(8.dp))
-                    InputField(
-                        query = options.text,
-                        onQueryChange = viewModel::edit,
-                        onSearch = { if (it.isNotBlank()) onSearch(it) },
-                        expanded = true,
-                        onExpandedChange = {},
-                        label = "搜索",
-                        modifier = Modifier.weight(1f),
-                    )
+                MiuixChromeTopBar(chrome) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(chrome.topBarColor)
+                                .windowInsetsPadding(
+                                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                                )
+                                .height(TopAppBarDefaults.CollapsedHeight)
+                                .padding(horizontal = MiuixCardHorizontalMargin),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MiuixNavigationIcon(MiuixNavIcon.Back, onBack)
+                            Spacer(Modifier.width(8.dp))
+                            InputField(
+                                query = options.text,
+                                onQueryChange = viewModel::edit,
+                                onSearch = { if (it.isNotBlank()) onSearch(it) },
+                                expanded = true,
+                                onExpandedChange = {},
+                                label = "搜索",
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        BoardTabBlurSurface(chrome) {
+                            SharedMiuixTabRow(
+                                titles = scopeData.map { it.first },
+                                keys = scopeData.map { "search:${it.second}" },
+                                selectedIndex = pager.currentPage,
+                                onSelect = { pager.requestScrollToPage(it) },
+                            )
+                        }
+                    }
                 }
             },
         ) { padding ->
@@ -108,34 +123,27 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                 top = contentPadding.calculateTopPadding(),
                 bottom = contentPadding.calculateBottomPadding() - 24.dp,
             )
-            Column(
+            SearchScopePages(
+                model = viewModel,
+                pager = pager,
+                bottomGap = 24.dp,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(chrome.contentModifier)
                     .windowInsetsPadding(
                         WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
                     )
                     .padding(contentInsets)
                     .consumeWindowInsets(contentInsets)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 24.dp),
-            ) {
-                // Contour has a 5dp inset on every side. Its three-character labels need
-                // the contour height, not the smaller board-tab track, and room at large fonts.
-                val density = LocalDensity.current
-                val labelSize = with(density) { MiuixTheme.textStyles.body2.fontSize.toDp() }
-                val minTabWidth = maxOf(TabRowDefaults.TabRowWithContourMinWidth, labelSize * 3 + 16.dp)
-                TabRowWithContour(
-                    tabs = viewModel.searchData.map { it.first },
-                    selectedTabIndex = tabIndex,
-                    onTabSelected = { index -> viewModel.selectMode(viewModel.searchData[index].second) },
-                    height = maxOf(TabRowDefaults.TabRowWithContourHeight, labelSize * 1.5f + 22.dp),
-                    minWidth = minTabWidth,
-                    maxWidth = maxOf(TabRowDefaults.TabRowWithContourMaxWidth, minTabWidth),
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
+                    .imePadding(),
+            ) { mode, history ->
+                SearchOptions(viewModel, options.copy(mode = mode))
+                SearchHistoryContent(
+                    history = history,
+                    onSearch = { viewModel.selectMode(mode); onSearch(it) },
+                    onDelete = { viewModel.deleteHistory(mode, it) },
+                    onClear = { viewModel.clearHistory(mode) },
                 )
-                SearchOptions(viewModel, options)
-                SearchHistory(viewModel, onSearch)
             }
         }
     }
@@ -181,7 +189,7 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
                 Column(Modifier.fillMaxWidth().padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp)) {
                     Text(status.label)
                     if (status == SearchViewModel.BoardStatus.FAILURE) {
-                        Button(onClick = viewModel::retryBoard) { Text("重试") }
+                        MiuixControlButton(onClick = viewModel::retryBoard) { Text("重试") }
                     }
                 }
             }
@@ -219,12 +227,6 @@ internal fun searchHistoryHeaderPlacement(
     )
 }
 
-@Composable
-private fun SearchHistory(viewModel: SearchViewModel, onSearch: (String) -> Unit) {
-    val history by viewModel.keyList.collectAsState()
-    SearchHistoryContent(history, onSearch, viewModel::deleteHistory, viewModel::clearHistory)
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SearchHistoryContent(
@@ -256,7 +258,7 @@ private fun SearchHistoryHeader(onClear: () -> Unit) {
         content = {
             SmallTitle(text = "搜索历史", insideMargin = PaddingValues(vertical = 8.dp))
             // Keep one 48dp click owner; only the inner surface and text are visually compact.
-            Button(
+            MiuixControlButton(
                 onClick = onClear,
                 minWidth = 48.dp,
                 minHeight = 48.dp,
@@ -317,7 +319,7 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
             )
-            IconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
+            MiuixControlIconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
                 Icon(
                     imageVector = NgaSymbolIcons.Close,
                     contentDescription = "删除",

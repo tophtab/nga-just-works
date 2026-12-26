@@ -9,6 +9,7 @@ import android.webkit.WebSettings
 import androidx.activity.OnBackPressedCallback
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
+import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
@@ -367,6 +368,14 @@ class SettingsFragment : BasePreferenceFragment(),
                                     MiuixHomeNavigationRepository.selectStyle(value)
                                     refreshRows()
                                 })
+                                add(prefChoice(
+                                    PreferenceKey.KEY_MIUIX_CONTROL_STYLE,
+                                    getString(R.string.setting_miuix_controls),
+                                    listOf(getString(R.string.miuix_controls_standard), getString(R.string.miuix_controls_floating)),
+                                    listOf(MiuixControls.STANDARD, MiuixControls.GLASS),
+                                    MiuixControls.GLASS,
+                                    keywords = listOf("按钮", "菜单", "弹窗", "悬浮", "玻璃", "Glass"),
+                                ))
                             } else if (themeManager.isExpressiveStyle()) {
                                 val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                                 val dynamicColorEnabled = PreferenceUtils.getData(PreferenceKey.KEY_EXPRESSIVE_DYNAMIC_COLOR, false)

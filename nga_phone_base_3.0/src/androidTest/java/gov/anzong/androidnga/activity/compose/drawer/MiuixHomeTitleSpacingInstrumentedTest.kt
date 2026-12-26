@@ -1,8 +1,10 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,8 +31,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
+import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,6 +55,67 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                 assertTitleGeometry("NGA Just Works — 较长的主页标题验证", width, 2f, direction)
             }
         }
+    }
+
+    @Test fun liveMenuChoiceOnlyDispatchesOncePerOpening() {
+        val prefs = PreferenceUtils.getDefaultPreferences()
+        val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
+        val saved = prefs.getString(key, null)
+        val count = AtomicInteger()
+        try {
+            prefs.edit().remove(key).commit()
+            ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContentView(ComposeView(activity).apply {
+                        setContent {
+                            MiuixHomeScreen("NGA Just Works", emptyList(), ForumBoardViewModel,
+                                listOf(MiuixDrawerEntry("验证工具", Icons.Default.Search) { count.incrementAndGet() }),
+                                {}, {})
+                        }
+                    })
+                }
+                listOf(null, MiuixControls.STANDARD, MiuixControls.GLASS).forEachIndexed { index, style ->
+                    if (style != null) prefs.edit().putString(key, style).commit()
+                    frames(scenario)
+                    scenario.onActivity {
+                        val more = windowNodes().single { node -> node.config
+                            .getOrNull(SemanticsProperties.ContentDescription)?.contains("更多选项") == true }
+                        assertTrue(more.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    awaitRow(scenario, present = true)
+                    scenario.onActivity {
+                        val nodes = windowNodes()
+                        assertEquals(style != MiuixControls.STANDARD, nodes.any { node ->
+                            node.config.getOrNull(SemanticsProperties.TestTag) == "miuix_glass_popup"
+                        })
+                        val pick = nodes.first(::isTestItem).config[SemanticsActions.OnClick].action!!
+                        pick()
+                        pick() // A second tap can arrive before the exit animation's first frame.
+                    }
+                    awaitRow(scenario, present = false)
+                    assertEquals(index + 1, count.get())
+                }
+            }
+        } finally {
+            prefs.edit().putString(key, saved).commit()
+        }
+    }
+
+    private fun windowNodes() = WindowInspector.getGlobalWindowViews().filter { it.isAttachedToWindow }
+        .flatMap(::roots).flatMap { flatten(it.semanticsOwner.rootSemanticsNode) }
+
+    private fun isTestItem(node: SemanticsNode): Boolean = node.config.getOrNull(SemanticsProperties.Text)
+        ?.any { it.text == "验证工具" } == true
+
+    private fun awaitRow(scenario: ActivityScenario<ReaderFixtureActivity>, present: Boolean) {
+        val until = SystemClock.uptimeMillis() + 4000
+        while (SystemClock.uptimeMillis() < until) {
+            frames(scenario)
+            var found = false
+            scenario.onActivity { found = windowNodes().any(::isTestItem) }
+            if (found == present) return
+        }
+        throw AssertionError("Menu row presence did not become $present")
     }
 
     private fun assertTitleGeometry(title: String, width: Dp, fontScale: Float, direction: LayoutDirection) {
@@ -103,6 +170,16 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                     titleBounds.right <= viewportBounds.right - insets.right - margin + 2f)
                 val actions = all.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
                 assertTrue("The actual notification and overflow controls are present", actions.size >= 2)
+                val bell = bounds(actions.single {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("最近被喷") == true
+                })
+                val more = bounds(actions.single {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("更多选项") == true
+                })
+                val (leading, trailing) = if (direction == LayoutDirection.Ltr) bell to more else more to bell
+                assertTrue("Actions flank the title", leading.right <= titleBounds.left && titleBounds.right <= trailing.left)
+                assertEquals("Match start and end gutters", leading.centerX() - viewportBounds.left - insets.left,
+                    viewportBounds.right - insets.right - trailing.centerX(), 2f)
                 actions.forEach { action ->
                     assertFalse("Title cannot overlap an actual action hit box: ${bounds(action)}",
                         RectF.intersects(titleBounds, bounds(action)))

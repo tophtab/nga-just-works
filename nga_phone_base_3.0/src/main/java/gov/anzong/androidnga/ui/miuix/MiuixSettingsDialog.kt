@@ -53,20 +53,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogWindowProvider
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** Same WindowDialog contract as the existing summary/update sheets, not a native AlertDialog. */
 @Composable
@@ -90,19 +88,13 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
             if (!request.inlineInput) input.edit { replace(0, length, "") }
         }
     }
-    WindowDialog(
+    MiuixBottomDialog(
         show = request.show,
         modifier = Modifier.testTag("settings_floating_dialog")
             .then(if (request.inlineInput) Modifier.windowInsetsPadding(
                 WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)) else Modifier),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
         cornerRadius = 32.dp,
         backgroundColor = MiuixTheme.colorScheme.surface,
-        // rc01 owns imePadding() + navigationBarsPadding() on the complete panel.
-        defaultWindowInsetsPadding = true,
         onDismissRequest = request::dismiss,
         onDismissFinished = onDismissFinished,
     ) {
@@ -174,16 +166,16 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
                 val primary = ButtonDefaults.textButtonColorsPrimary()
                 if (LocalDensity.current.fontScale > 1.3f || availableWidth < 280.dp) {
                     Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(text = cancel, onClick = request::dismiss, modifier = Modifier.fillMaxWidth(), enabled = request.show, minHeight = 48.dp)
-                        TextButton(text = ok, onClick = confirm, modifier = Modifier.fillMaxWidth().testTag("settings_dialog_confirm"),
+                        MiuixControlTextButton(text = cancel, onClick = request::dismiss, modifier = Modifier.fillMaxWidth(), enabled = request.show, minHeight = 48.dp)
+                        MiuixControlTextButton(text = ok, onClick = confirm, modifier = Modifier.fillMaxWidth().testTag("settings_dialog_confirm"),
                             enabled = request.show, minHeight = 48.dp, colors = primary)
                     }
                 } else Row(
                     Modifier.fillMaxWidth().padding(top = 16.dp),
                     horizontalArrangement = if (request.inlineInput) Arrangement.spacedBy(20.dp) else Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(text = cancel, onClick = request::dismiss, modifier = Modifier.weight(1f), enabled = request.show, minHeight = 48.dp)
-                    TextButton(text = ok, onClick = confirm, modifier = Modifier.weight(1f).testTag("settings_dialog_confirm"),
+                    MiuixControlTextButton(text = cancel, onClick = request::dismiss, modifier = Modifier.weight(1f), enabled = request.show, minHeight = 48.dp)
+                    MiuixControlTextButton(text = ok, onClick = confirm, modifier = Modifier.weight(1f).testTag("settings_dialog_confirm"),
                         enabled = request.show, minHeight = 48.dp, colors = primary)
                 }
             }

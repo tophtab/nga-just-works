@@ -16,6 +16,8 @@ import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
 open class BaseComposeFragment : Fragment(), MiuixFragment {
 
+    protected open val useMiuixLargeTitle: Boolean get() = true
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -27,6 +29,7 @@ open class BaseComposeFragment : Fragment(), MiuixFragment {
             NgaComposePage(
                 isMiuixStyle = miuix,
                 topAppBarData = getTopAppBarData(),
+                largeTitle = useMiuixLargeTitle,
                 miuixContent = { MiuixContentView(it) },
                 classicContent = { ContentView() },
             )

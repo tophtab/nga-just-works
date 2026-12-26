@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
@@ -33,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.FabPosition
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -139,7 +139,7 @@ fun MiuixPage(
               }
             }
         },
-        floatingActionButton = floatingActionButton,
+        floatingActionButton = { ChromeActions(chrome, floatingActionButton) },
         floatingActionButtonPosition = floatingActionButtonPosition,
         bottomBar = bottomBar,
     ) { padding ->
@@ -154,7 +154,7 @@ fun MiuixPage(
             // per (padding, behavior) avoids handing a new instance to the body on every frame
             // of the collapsing top bar, so unrelated body content can skip recomposition.
             val page = remember(padding, scrollBehavior) { MiuixPageContent(padding, scrollBehavior) }
-            content(page)
+            CompositionLocalProvider(LocalMenuChrome provides chrome) { content(page) }
         }
     }
 }
@@ -182,7 +182,7 @@ private fun Modifier.titleTap(onTap: () -> Unit): Modifier = pointerInput(onTap)
 @Composable
 fun MiuixNavigationIcon(navIcon: MiuixNavIcon, onClick: () -> Unit) {
     val layoutDirection = LocalLayoutDirection.current
-    IconButton(
+    MiuixControlIconButton(
         minWidth = 44.dp,
         minHeight = 44.dp,
         onClick = onClick,

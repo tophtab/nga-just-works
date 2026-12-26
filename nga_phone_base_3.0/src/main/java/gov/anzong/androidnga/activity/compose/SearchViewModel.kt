@@ -64,8 +64,11 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
     private val current get() = draft.value
     val state: StateFlow<SearchState> = draft.asStateFlow()
     private val searchModel = SearchModel()
-    private val history = MutableStateFlow(searchModel.getSearchHistory(current.mode))
-    val keyList: StateFlow<List<String>> = history.asStateFlow()
+    // Neighbouring pages can be visible together during a swipe.
+    private val histories = searchData.associate { (_, mode) ->
+        mode to MutableStateFlow(searchModel.getSearchHistory(mode))
+    }
+    internal fun historyFor(mode: Int): StateFlow<List<String>> = histories.getValue(mode)
 
     enum class BoardStatus(val label: String) {
         IDLE(""), LOADING("正在搜索板块…"), EMPTY("未找到相关板块"), FAILURE("板块搜索失败")
@@ -87,7 +90,6 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         cancelBoardSearch()
         saved["search.mode"] = mode
         draft.value = current.copy(mode = mode)
-        history.value = searchModel.getSearchHistory(mode)
     }
 
     fun selectTopicMode(scope: String) {
@@ -111,7 +113,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         edit(text)
         if (text.isBlank() || status.value == BoardStatus.LOADING) return
         val options = current
-        searchModel.putHistory(options.mode, text)?.let { history.value = it }
+        searchModel.putHistory(options.mode, text)?.let { histories.getValue(options.mode).value = it }
         when (options.mode) {
             SEARCH_MODE_USER -> AppRouter
                 .build(ARouterConstants.ACTIVITY_PROFILE)
@@ -172,11 +174,11 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
         super.onCleared()
     }
 
-    fun deleteHistory(key: String) {
-        searchModel.deleteHistory(current.mode, key)?.let { history.value = it }
+    fun deleteHistory(mode: Int, key: String) {
+        searchModel.deleteHistory(mode, key)?.let { histories.getValue(mode).value = it }
     }
 
-    fun clearHistory() {
-        history.value = searchModel.clearHistory(current.mode)
+    fun clearHistory(mode: Int) {
+        histories.getValue(mode).value = searchModel.clearHistory(mode)
     }
 }

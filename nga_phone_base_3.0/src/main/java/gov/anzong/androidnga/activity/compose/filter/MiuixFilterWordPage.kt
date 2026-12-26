@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -22,44 +23,47 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpSize
+import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
-import com.justwen.androidnga.ui.compose.widget.MiuixTabRowTopPadding
-import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
-import kotlinx.coroutines.launch
+import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
+import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
 import sp.phone.common.User
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 private sealed interface FilterDialog {
     val session: FilterDialogSessionState
@@ -72,36 +76,38 @@ private sealed interface FilterDialog {
 }
 
 /**
- * Miuix filter-rule page: contour tabs per rule type, card list per tab, an add button and
+ * Miuix filter-rule page: home category tabs per rule type, card list per tab, an add button and
  * Miuix dialogs for adding and deleting. Rules are still read and written by the view model.
  */
 @Composable
 internal fun MiuixFilterWordPage(page: MiuixPageContent, viewModel: FilterWordViewModel) {
     val states = viewModel.filterStateList
-    val pagerState = rememberPagerState(pageCount = { states.size })
-    val scope = rememberCoroutineScope()
+    val surface = rememberMiuixChromeSurface()
     var dialog by remember { mutableStateOf<FilterDialog?>(null) }
-    val current = states.getOrNull(pagerState.currentPage)
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val current = states.getOrNull(selected)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = page.padding.calculateTopPadding()),
-    ) {
-        TabRowWithContour(
+    // As on All Boards, record only the pager. The overlaid strip must not sample itself.
+    BoardTabBlurSurface(surface) {
+        TabLayoutWithPager(
             tabs = states.map { it.title.removeSuffix("屏蔽") },
-            selectedTabIndex = pagerState.currentPage,
-            onTabSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
-            height = MiuixTabTrackHeight,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = MiuixTabRowTopPadding),
+            tabKeys = states.map { it.title },
+            initialPage = selected,
+            pagerModifier = Modifier.fillMaxSize().then(surface.contentModifier),
+            overlayTabs = true,
+            tabsTopPadding = page.padding.calculateTopPadding(),
+            onPagerInteractionChanged = { interaction ->
+                if (interaction != null) selected = interaction.settledPage
+            },
+            overlayPageContent = { index, headerHeight ->
+                FilterTab(
+                    page = page,
+                    headerHeight = headerHeight,
+                    state = states[index],
+                    onDelete = { label, confirm -> dialog = FilterDialog.Delete(label, confirm) },
+                )
+            },
         )
-        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { index ->
-            FilterTab(
-                page = page,
-                state = states[index],
-                onDelete = { label, confirm -> dialog = FilterDialog.Delete(label, confirm) },
-            )
-        }
     }
     if (current?.addAction != null) {
         val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -123,13 +129,14 @@ internal fun MiuixFilterWordPage(page: MiuixPageContent, viewModel: FilterWordVi
 @Composable
 private fun FilterTab(
     page: MiuixPageContent,
+    headerHeight: Dp,
     state: FilterState<*>,
     onDelete: (String, () -> Unit) -> Unit,
 ) {
     val data by state.filterData.collectAsState()
     val items = data.filterNotNull()
     if (items.isEmpty()) {
-        MiuixMessage(text = state.tips ?: "暂无内容")
+        MiuixMessage(text = state.tips ?: "暂无内容", modifier = Modifier.padding(top = headerHeight))
         return
     }
     LazyColumn(
@@ -137,7 +144,7 @@ private fun FilterTab(
             .fillMaxSize()
             .then(page.scrollModifier),
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = headerHeight + 12.dp,
             bottom = miuixListPadding(page.padding, extraBottom = if (state.addAction != null) 96.dp else 24.dp)
                 .calculateBottomPadding(),
         ),
@@ -204,19 +211,26 @@ private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
             }
         }
     }
-    WindowDialog(
+    val cutout = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+    val sheetModifier = if (dialog is FilterDialog.Add && glassControlsEnabled) {
+        // GlassBottomSheet already applies imePadding. Count the space below a resized
+        // host as consumed, using the root rather than the animated sheet's position.
+        val window = LocalWindowInfo.current
+        var coveredBottom by remember(session) { mutableIntStateOf(0) }
+        cutout.onGloballyPositioned { coordinates ->
+            val root = coordinates.findRootCoordinates()
+            val bottom = root.positionInWindow().y.roundToInt() + root.size.height
+            coveredBottom = (window.containerSize.height - bottom).coerceAtLeast(0)
+        }.consumeWindowInsets(WindowInsets(bottom = coveredBottom))
+    } else cutout
+    MiuixBottomDialog(
         show = dialog != null && !closing,
-        modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+        modifier = sheetModifier,
         title = stringResource(when (dialog) {
             is FilterDialog.Add -> R.string.miuix_filter_add_title
             is FilterDialog.Delete -> R.string.miuix_filter_delete_title
             null -> null
         } ?: R.string.miuix_filter_add_title),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        defaultWindowInsetsPadding = true,
-        maxWidth = 640.dp,
-        largeScreen = false,
         onDismissRequest = dismiss,
         onDismissFinished = finish,
     ) {

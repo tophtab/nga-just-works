@@ -22,11 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -51,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.ui.compose.BaseComposeActivity
@@ -179,7 +176,7 @@ class SearchActivity : BaseComposeActivity() {
         val colors = LocalClassicColors.current
         val tabData = viewModel.searchData
         val options by viewModel.state.collectAsState()
-        val tabIndex = tabData.indexOfFirst { it.second == options.mode }.coerceAtLeast(0)
+        val pager = rememberSearchPager(viewModel, options.mode)
 
         Column(
             modifier = Modifier
@@ -188,27 +185,21 @@ class SearchActivity : BaseComposeActivity() {
         ) {
             ClassicTabBar(
                 tabs = tabData.map { it.first },
-                selectedIndex = tabIndex,
-                onSelectTab = { index -> viewModel.selectMode(tabData[index].second) },
+                selectedIndex = pager.currentPage,
+                onSelectTab = { pager.requestScrollToPage(it) },
                 indicatorColor = if (colors.isDark) colors.accent else Color.White,
             )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                SearchOptionView(options)
-                SearchHistoryView()
+            SearchScopePages(viewModel, pager, Modifier.weight(1f).imePadding()) { mode, history ->
+                SearchOptionView(options.copy(mode = mode))
+                SearchHistoryView(mode, history)
             }
         }
     }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    fun SearchHistoryView() {
+    private fun SearchHistoryView(mode: Int, keyList: List<String>) {
         val colors = LocalClassicColors.current
-        val keyList by viewModel.keyList.collectAsState()
         Column(modifier = Modifier.padding(top = ClassicDimens.spaceLG, start = ClassicDimens.spaceLG, end = ClassicDimens.spaceLG)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -229,7 +220,7 @@ class SearchActivity : BaseComposeActivity() {
                         color = colors.accent,
                         modifier = Modifier
                             .clip(ClassicShapes.chip)
-                            .clickable { viewModel.clearHistory() }
+                            .clickable { viewModel.clearHistory(mode) }
                             .padding(horizontal = ClassicDimens.spaceSM, vertical = ClassicDimens.spaceXS),
                     )
                 }
@@ -241,16 +232,15 @@ class SearchActivity : BaseComposeActivity() {
                     .padding(top = ClassicDimens.spaceSM),
             ) {
                 keyList.forEach {
-                    SearchHistoryItemView(it)
+                    SearchHistoryItemView(mode, it)
                     Spacer(modifier = Modifier.width(ClassicDimens.spaceSM))
                 }
             }
         }
     }
 
-    @Preview
     @Composable
-    fun SearchHistoryItemView(text: String = "搜索记录", deleteMode: Boolean = false) {
+    private fun SearchHistoryItemView(mode: Int, text: String) {
         val colors = LocalClassicColors.current
         val chipBackground = if (colors.isDark) Color(0xFF2B2B2B) else colors.rowAlternate
         Box(modifier = Modifier.padding(top = ClassicDimens.spaceXS, bottom = ClassicDimens.spaceXS, end = ClassicDimens.spaceXS)) {
@@ -258,7 +248,7 @@ class SearchActivity : BaseComposeActivity() {
                 Modifier
                     .background(chipBackground, shape = ClassicShapes.chip)
                     .height(30.dp)
-                    .clickable(onClick = { viewModel.query(text) })
+                    .clickable(onClick = { viewModel.selectMode(mode); viewModel.query(text) })
                     .padding(all = ClassicDimens.spaceXS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -278,7 +268,7 @@ class SearchActivity : BaseComposeActivity() {
                     modifier = Modifier
                         .size(14.dp)
                         .background(colors.textSecondary, shape = ClassicShapes.pill)
-                        .clickable(onClick = { viewModel.deleteHistory(text) }),
+                        .clickable(onClick = { viewModel.deleteHistory(mode, text) }),
                     tint = chipBackground,
                     imageVector = Icons.Default.Close,
                     contentDescription = "",

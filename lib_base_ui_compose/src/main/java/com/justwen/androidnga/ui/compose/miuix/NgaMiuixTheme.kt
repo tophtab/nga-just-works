@@ -42,7 +42,10 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
  * Miuix page harmonises, while Miuix keeps its own indication and overscroll.
  */
 @Composable
-fun NgaMiuixTheme(content: @Composable () -> Unit) {
+fun NgaMiuixTheme(
+    glassControls: Boolean = rememberGlassControls(),
+    content: @Composable () -> Unit,
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumeTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -63,7 +66,11 @@ fun NgaMiuixTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = materialColorScheme) {
         MiuixTheme(controller = controller) {
             MiuixSystemBars(activity, dark)
-            CompositionLocalProvider(LocalNgaMiuixStyle provides true, content = content)
+            CompositionLocalProvider(
+                LocalNgaMiuixStyle provides true,
+                LocalGlassControls provides glassControls,
+                content = content,
+            )
         }
     }
 }

@@ -44,11 +44,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
@@ -59,10 +60,7 @@ import gov.anzong.androidnga.R
 import sp.phone.theme.ThemeManager
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** One preview owner. Select the host appearance once; never present both dialog implementations. */
 class AvatarChangePreviewSurface(
@@ -224,14 +222,9 @@ class AvatarChangePreviewSurface(
 @Composable
 private fun AvatarChangePreviewSheet(image: Bitmap, show: Boolean, busyMessage: Int,
                                      onConfirm: () -> Unit, onCancel: () -> Unit, onDismissFinished: () -> Unit) {
-    WindowDialog(
+    MiuixBottomDialog(
         show = show,
         modifier = Modifier.testTag("avatar_change_floating_surface"),
-        outsideMargin = DialogDefaults.outsideMargin,
-        insideMargin = DpSize(24.dp, 24.dp),
-        maxWidth = 640.dp,
-        largeScreen = false,
-        defaultWindowInsetsPadding = true,
         onDismissRequest = onCancel,
         onDismissFinished = onDismissFinished,
     ) {
@@ -259,10 +252,10 @@ private fun AvatarChangePreviewSheet(image: Bitmap, show: Boolean, busyMessage: 
                 }
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.fillMaxWidth().testTag("avatar_change_actions")) {
-                    TextButton(stringResource(R.string.avatar_change_cancel), onCancel,
+                    MiuixControlTextButton(stringResource(R.string.avatar_change_cancel), onCancel,
                         modifier = Modifier.weight(1f).testTag("avatar_change_cancel"), minHeight = 48.dp)
                     Spacer(Modifier.width(12.dp))
-                    TextButton(stringResource(R.string.avatar_change_confirm), onConfirm,
+                    MiuixControlTextButton(stringResource(R.string.avatar_change_confirm), onConfirm,
                         modifier = Modifier.weight(1f).testTag("avatar_change_confirm"),
                         enabled = show && busyMessage == 0, minHeight = 48.dp,
                         colors = ButtonDefaults.textButtonColorsPrimary())

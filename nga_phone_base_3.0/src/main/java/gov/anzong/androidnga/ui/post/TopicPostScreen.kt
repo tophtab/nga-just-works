@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.animation.animateColorAsState
@@ -89,6 +91,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab as MiuixFloatingActionButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton as MiuixIconButton
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import kotlinx.coroutines.delay
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
@@ -107,11 +112,13 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
-import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassPress
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -201,6 +208,7 @@ private var cachedKeyboardHeightDp: Dp = 260.dp
 private class EditorBottomMetrics(
     val panelHeight: Dp,
     val spacerHeight: Dp,
+    val toolbarBottomPadding: Dp,
     val holdForIme: () -> Unit,
 )
 
@@ -237,9 +245,12 @@ private fun rememberEditorBottomMetrics(
         }
     }
     val targetPanelHeight = resolvePanelHeight(availableHeight, lastKeyboardHeight)
+    val spacerHeight = maxOf(liveImeExtraDp, holdingHeight)
     return EditorBottomMetrics(
         panelHeight = maxOf(targetPanelHeight, liveImeExtraDp),
-        spacerHeight = maxOf(liveImeExtraDp, holdingHeight),
+        spacerHeight = spacerHeight,
+        // Keep the extra space at the screen edge, not between the tools and a panel or IME.
+        toolbarBottomPadding = if (activePanel == PostEditorPanel.None) (8.dp - spacerHeight).coerceAtLeast(0.dp) else 0.dp,
         holdForIme = {
             if (activePanel != PostEditorPanel.None) {
                 holdingHeight = targetPanelHeight
@@ -633,7 +644,8 @@ private fun MiuixTopicPostScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(48.dp + bottomMetrics.toolbarBottomPadding)
+                        .padding(bottom = bottomMetrics.toolbarBottomPadding)
                         .background(scheme.surface),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -749,10 +761,15 @@ private fun MiuixToolbarIconButton(
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    // Keep the entire cell as the single hit target, including the anonymous switch.
+    val glass = glassControlsEnabled
+    val source = remember { MutableInteractionSource() }
+    val indication = if (glass) null else LocalIndication.current
     val clickModifier = if (isToggle) {
-        Modifier.toggleable(value = selected, role = Role.Switch, onValueChange = { onClick() })
+        Modifier.toggleable(value = selected, interactionSource = source, indication = indication,
+            role = Role.Switch, onValueChange = { onClick() })
     } else {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(interactionSource = source, indication = indication, onClick = onClick)
     }
     Box(
         modifier = modifier
@@ -761,9 +778,19 @@ private fun MiuixToolbarIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(width = 48.dp, height = 34.dp),
+            modifier = Modifier.size(width = 48.dp, height = if (glass) 40.dp else 34.dp),
             contentAlignment = Alignment.Center,
         ) {
+            if (glass) {
+                // The native editor must stay outside any backdrop recording.
+                val shape = remember { GlassShape(20.dp, smoothing = 0f) }
+                Box(Modifier.size(40.dp).glassPress(source).glassPanel(
+                    backdrop = null,
+                    shape = shape,
+                    stroke = GlassTopAppBarDefaults.buttonStroke(),
+                    fallback = Modifier.background(GlassTopAppBarDefaults.buttonFill(), shape),
+                ))
+            }
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
@@ -1194,15 +1221,12 @@ private fun ClassicTopicPostScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(bottomBarBg)
                         .then(
-                            if (extendBottomBarToNavBar) {
-                                Modifier.windowInsetsPadding(bottomNavInsets)
-                            } else {
-                                Modifier
-                            },
+                            if (extendBottomBarToNavBar) Modifier.windowInsetsPadding(bottomNavInsets) else Modifier,
                         )
-                        .height(if (expressive) 52.dp else ClassicDimens.touchTargetSize),
+                        .height((if (expressive) 52.dp else ClassicDimens.touchTargetSize) + bottomMetrics.toolbarBottomPadding)
+                        .padding(bottom = bottomMetrics.toolbarBottomPadding)
+                        .background(bottomBarBg),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ClassicBottomBarIconButton(
