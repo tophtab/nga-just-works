@@ -520,7 +520,10 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
     val summaryColor = colors.onSurfaceVariantSummary
     val title = row.styledTitle(summaryColor, colors.primary)
     val titleFontSize = titleSizeSp.sp
-    var titleLayout by remember(title, titleSizeSp) { mutableStateOf<TextLayoutResult?>(null) }
+    // Avoid retaining text measurements for untagged rows.
+    val tagLayout = if (row.titleTagRanges.isEmpty()) null else remember(title, titleSizeSp) {
+        mutableStateOf<TextLayoutResult?>(null)
+    }
     Column(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
@@ -530,8 +533,10 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
             color = colors.onSurfaceContainer,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.miuixTitleTagBackgrounds(layout = { titleLayout }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest),
-            onTextLayout = { titleLayout = it },
+            modifier = Modifier.miuixTitleTagBackgrounds(
+                layout = { tagLayout?.value }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest,
+            ),
+            onTextLayout = { result -> tagLayout?.value = result },
         )
         row.summary?.let { summary ->
             Text(

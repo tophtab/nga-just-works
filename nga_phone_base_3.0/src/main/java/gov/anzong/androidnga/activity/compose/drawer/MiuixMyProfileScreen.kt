@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,9 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -289,8 +289,11 @@ private fun MiuixProfileContentList(
                                 val raw = if (isOther) details?.avatarUrl else details?.avatarUrl?.takeIf(String::isNotBlank) ?: owner?.avatarUrl
                                 FunctionUtils.parseAvatarUrl(raw)
                             }
-                            Image(
-                                painter = rememberAsyncImagePainter(model = avatar, placeholder = fallback, error = fallback, fallback = fallback),
+                            AsyncImage(
+                                model = avatar,
+                                placeholder = fallback,
+                                error = fallback,
+                                fallback = fallback,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.padding(end = 16.dp).size(64.dp).clip(CircleShape),
@@ -343,7 +346,10 @@ private fun MiuixProfileContentList(
                         Card(Modifier.fillMaxWidth().then(motion.details)) {
                             BasicComponent(title = "管理权限", summary = "在以下版面担任版主")
                             details.adminForums.forEach { forum ->
-                                BasicComponent(title = forum.name, summary = "FID ${forum.fid}", onClick = actions.adminAction(forum.fid))
+                                BasicComponent(
+                                    title = forum.name, summary = "FID ${forum.fid}",
+                                    modifier = Modifier.miuixRowClip(), onClick = actions.adminAction(forum.fid),
+                                )
                             }
                         }
                     }
@@ -364,7 +370,9 @@ private fun MiuixProfileContentList(
                             }
                         }
                         if (!isOther) {
-                            actions.signatureAction()?.let { edit -> BasicComponent(title = "更改签名", onClick = edit) }
+                            actions.signatureAction()?.let { edit ->
+                                BasicComponent(title = "更改签名", modifier = Modifier.miuixRowClip(), onClick = edit)
+                            }
                         }
                     }
                 }

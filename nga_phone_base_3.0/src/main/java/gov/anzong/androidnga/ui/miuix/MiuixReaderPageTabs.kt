@@ -33,6 +33,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -121,6 +122,8 @@ internal fun MiuixReaderPageTabs(
                 }.width(width).fillMaxHeight().testTag("reader-page-indicator")
                     .squircleBackground(MiuixTheme.colorScheme.surfaceContainer, TabRowDefaults.TabRowCornerRadius),
             )
+            val inactiveColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            val activeColor = MiuixTheme.colorScheme.onBackground
             LazyRow(
                 state = listState,
                 modifier = Modifier.fillMaxSize().semantics {
@@ -132,11 +135,6 @@ internal fun MiuixReaderPageTabs(
             ) {
                 itemsIndexed(selection.pages) { index, label ->
                     val isSelected = pagerState.currentPage == index
-                    val labelColor = lerp(
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        MiuixTheme.colorScheme.onBackground,
-                        (1f - abs(index - pagePosition)).coerceIn(0f, 1f),
-                    )
                     Box(
                         Modifier.width(width).fillMaxHeight()
                             .selectable(
@@ -152,7 +150,10 @@ internal fun MiuixReaderPageTabs(
                     ) {
                         Text(
                             text = label,
-                            color = labelColor,
+                            // Fractional swipes change paint only, not selection or text layout.
+                            color = ColorProducer {
+                                lerp(inactiveColor, activeColor, (1f - abs(index - pagePosition)).coerceIn(0f, 1f))
+                            },
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = MiuixTheme.textStyles.body2.fontSize,
                             maxLines = 1,

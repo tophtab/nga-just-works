@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.base.util.ToastUtils
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -28,6 +29,7 @@ internal fun MiuixDebugPage(page: MiuixPageContent, onShare: () -> Unit) {
         Spacer(Modifier.height(page.padding.calculateTopPadding()))
         MiuixGroupCard {
             SwitchPreference(
+                modifier = Modifier.miuixRowClip(),
                 title = "调试模式",
                 checked = debugMode,
                 onCheckedChange = {
@@ -36,8 +38,9 @@ internal fun MiuixDebugPage(page: MiuixPageContent, onShare: () -> Unit) {
                     ToastUtils.show(if (it) "调试模式开启" else "调试模式关闭")
                 },
             )
-            ArrowPreference(title = "分享日志", onClick = onShare)
+            ArrowPreference(title = "分享日志", modifier = Modifier.miuixRowClip(), onClick = onShare)
             ArrowPreference(
+                modifier = Modifier.miuixRowClip(),
                 title = "清除日志",
                 onClick = {
                     if (DebugManager.debugMode) {

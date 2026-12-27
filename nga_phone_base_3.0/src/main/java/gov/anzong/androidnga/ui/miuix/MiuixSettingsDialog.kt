@@ -59,6 +59,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.RadioButton
@@ -127,7 +128,9 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
                                 if (index != request.inputOption) { focusManager.clearFocus(); keyboard?.hide() }
                             }
                             val selection = Modifier.testTag("settings_option_$index")
+                                .miuixRowClip()
                                 .selectable(selected, enabled = request.show, role = Role.RadioButton, onClick = choose)
+                                .padding(horizontal = 8.dp)
                             Row(
                                 modifier = Modifier.fillMaxWidth()
                                     .heightIn(min = if (request.inlineInput) 52.dp else 48.dp).then(selection),

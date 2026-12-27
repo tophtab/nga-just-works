@@ -42,6 +42,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.module.account.R
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import com.justwent.androidnga.bu.UserManager
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -98,7 +99,7 @@ internal fun MiuixUserManagerPage(
                         val isActive = activeIndex == index
                         Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             BasicComponent(
-                                modifier = Modifier.weight(1f).semantics {
+                                modifier = Modifier.weight(1f).miuixRowClip().semantics {
                                     role = Role.RadioButton
                                     selected = isActive
                                 },

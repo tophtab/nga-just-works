@@ -48,6 +48,7 @@ import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
@@ -157,12 +158,14 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
             MiuixGroupCard {
                 viewModel.searchTopicData.forEach { (title, value) ->
                     RadioButtonPreference(
+                        modifier = Modifier.miuixRowClip(),
                         title = title,
                         selected = options.topicMode == value,
                         onClick = { viewModel.selectTopicMode(value) },
                     )
                 }
                 CheckboxPreference(
+                    modifier = Modifier.miuixRowClip(),
                     title = "包括正文",
                     checked = options.withContent,
                     onCheckedChange = viewModel::includeContent,
@@ -175,6 +178,7 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
             MiuixGroupCard {
                 viewModel.searchUserData.forEach { (title, value) ->
                     RadioButtonPreference(
+                        modifier = Modifier.miuixRowClip(),
                         title = title,
                         selected = options.userMode == value,
                         onClick = { viewModel.selectUserMode(value) },

@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.ui.about.AboutSection
 import gov.anzong.androidnga.ui.about.aboutItemInteraction
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -42,7 +43,9 @@ fun MiuixAboutPage(
                     BasicComponent(
                         title = item.title,
                         summary = item.subtitle,
-                        modifier = Modifier.aboutItemInteraction(item),
+                        modifier = if (item.onClick != null || item.onLongClick != null) {
+                            Modifier.miuixRowClip().aboutItemInteraction(item)
+                        } else Modifier,
                     )
                 }
             }

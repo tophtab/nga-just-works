@@ -1,13 +1,13 @@
 package gov.anzong.androidnga.ui.miuix
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
@@ -37,7 +38,6 @@ import com.justwen.androidnga.ui.compose.miuix.miuixMenuBackdrop
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -110,6 +110,21 @@ internal fun MiuixSettingsSearchBar(
     }
 }
 
+// Filtering can remove a whole group. Never use its visible index as the identity of a row.
+// Labels distinguish blank or shared preference keys, and only exact duplicates need an ordinal.
+internal fun preferenceRowKeys(sections: List<SettingsSection>): List<List<String>> {
+    val occurrences = mutableMapOf<String, Int>()
+    return sections.map { section ->
+        val group = section.title.orEmpty()
+        section.items.map { item ->
+            val id = "${group.length}:$group${item.key.length}:${item.key}${item.title}"
+            val ordinal = occurrences[id] ?: 0
+            occurrences[id] = ordinal + 1
+            "setting:$ordinal:$id"
+        }
+    }
+}
+
 /**
  * Renders [SettingsSection] models with Miuix components.
  */
@@ -121,7 +136,8 @@ internal fun MiuixPreferenceScreen(
     pageKey: String = "default",
     onEditText: (SettingsItem.TextInput) -> Unit,
 ) {
-    val visibleSections = sections.filter { it.items.isNotEmpty() }
+    val visibleSections = remember(sections) { sections.filter { it.items.isNotEmpty() } }
+    val rowKeys = remember(visibleSections) { preferenceRowKeys(visibleSections) }
     key(pageKey) {
         val listState = rememberLazyListState()
         val normalizedQuery = searchBar?.query?.trim().orEmpty()
@@ -151,34 +167,31 @@ internal fun MiuixPreferenceScreen(
                     }
                 }
             } else {
-                itemsIndexed(
-                    items = visibleSections,
-                    key = { index, section -> "$index:${sectionKey(section)}" },
-                ) { sectionIndex, section ->
-                    Column {
-                        if (section.title != null) {
-                            SmallTitle(text = section.title)
-                        } else {
-                            Spacer(Modifier.padding(top = if (sectionIndex == 0 && searchBar != null) 4.dp else 12.dp))
-                        }
-                        Card(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .padding(bottom = 12.dp),
-                        ) {
-                            section.items.forEach { item ->
-                                PreferenceRow(item = item, onEditText = onEditText)
+                // A section is one visual card, not one composition unit.
+                visibleSections.forEachIndexed { sectionIndex, section ->
+                    val items = section.items
+                    itemsIndexed(
+                        items = items,
+                        key = { index, _ -> rowKeys[sectionIndex][index] },
+                        contentType = { _, item -> item::class },
+                    ) { index, item ->
+                        if (index == 0) {
+                            if (section.title != null) {
+                                SmallTitle(text = section.title)
+                            } else {
+                                Spacer(Modifier.height(if (sectionIndex == 0 && searchBar != null) 4.dp else 12.dp))
                             }
                         }
+                        MiuixListCardItem(index, items.size) {
+                            PreferenceRow(item = item, onEditText = onEditText)
+                        }
+                        if (index == items.lastIndex) Spacer(Modifier.height(12.dp))
                     }
                 }
             }
         }
     }
 }
-
-private fun sectionKey(section: SettingsSection): String =
-    section.title ?: ("rows:" + section.items.joinToString(",") { it.key.ifEmpty { it.title } })
 
 @Composable
 private fun MiuixSettingStartIcon(icon: ImageVector) {
@@ -205,6 +218,7 @@ private fun PreferenceRow(
             title = item.title,
             summary = item.summary?.takeIf(String::isNotEmpty),
             checked = item.checked,
+            startAction = startAction,
             enabled = item.enabled,
             onCheckedChange = item.onCheckedChange,
         )
@@ -232,7 +246,7 @@ private fun PreferenceRow(
                 } else {
                     WindowDropdownPreference(
                         title = item.title, items = item.entries, selectedIndex = item.selectedIndex,
-                        enabled = item.enabled, onSelectedIndexChange = select,
+                        enabled = item.enabled, startAction = startAction, onSelectedIndexChange = select,
                     )
                 }
             }
