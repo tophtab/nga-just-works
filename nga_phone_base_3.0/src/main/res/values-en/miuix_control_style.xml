@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_miuix_controls">Button and menu style</string>
-    <string name="miuix_controls_floating">Floating glass</string>
-    <string name="miuix_controls_standard">Miuix</string>
+    <string name="setting_miuix_controls">Floating Liquid Glass</string>
+    <string name="setting_miuix_pager_gesture">Page switching gestures</string>
+    <string name="miuix_pager_gesture_default">Default</string>
+    <string name="miuix_pager_gesture_cross_axis">Cross-Axis</string>
 </resources>

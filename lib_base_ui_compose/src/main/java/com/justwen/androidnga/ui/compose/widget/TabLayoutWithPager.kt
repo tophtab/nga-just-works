@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +58,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -400,7 +400,7 @@ fun TabLayoutWithPager(
         }
     }
     val pagerContent: @Composable (Dp) -> Unit = { headerHeight ->
-        HorizontalPager(
+        MiuixHorizontalPager(
             state = pagerState, modifier = pagerModifier, userScrollEnabled = userScrollEnabled && draggedTabKey == null,
             key = { currentTabKeys.getOrNull(it) ?: "__pending_tab_$it" },
         ) { pageIndex ->

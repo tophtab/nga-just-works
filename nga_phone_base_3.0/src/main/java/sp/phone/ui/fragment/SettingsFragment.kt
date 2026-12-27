@@ -10,6 +10,7 @@ import androidx.activity.OnBackPressedCallback
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
+import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
@@ -36,6 +37,7 @@ import gov.anzong.androidnga.ui.miuix.MiuixSettingsDialogSpec
 import gov.anzong.androidnga.ui.miuix.SettingsDialogSession
 import gov.anzong.androidnga.ui.miuix.dismissSettingsDialog
 import gov.anzong.androidnga.ui.miuix.showSettingsDialog
+import gov.anzong.androidnga.ui.settings.DarkModeControl
 import gov.anzong.androidnga.ui.settings.DarkModeOption
 import gov.anzong.androidnga.ui.settings.SettingsCategory
 import gov.anzong.androidnga.ui.settings.SettingsItem
@@ -296,7 +298,7 @@ class SettingsFragment : BasePreferenceFragment(),
         }
         val accountSummary = "$activeUserLabel · $accountStatus"
         val uiStyleLabel = arrayLabel(R.array.ui_style, R.array.ui_style_value, themeManager.getUiStyle())
-        val appearanceSummary = "$uiStyleLabel · ${DarkModeOption.labelFor(darkModeOption)}"
+        val appearanceSummary = "$uiStyleLabel · ${darkModeLabelFor(darkModeOption)}"
         val sortByPost = PreferenceUtils.getData(PreferenceKey.SORT_BY_POST, false)
         val boardSubTabs = PreferenceUtils.getData(PreferenceKey.KEY_BOARD_SUB_TABS, true)
         val boardSummary = "${if (sortByPost) "按发帖排序" else "按回复排序"} · ${if (boardSubTabs) "板块栏已开" else "板块栏已关"}"
@@ -355,6 +357,26 @@ class SettingsFragment : BasePreferenceFragment(),
                     SettingsSection(
                         title = "主题与风格",
                         items = buildList {
+                            if (themeManager.isMiuixStyle) {
+                                add(SettingsItem.Choice(
+                                    key = PreferenceKey.KEY_DARK_MODE_OPTION,
+                                    title = getString(R.string.settings_appearance_dark_mode),
+                                    entries = resources.getStringArray(R.array.settings_appearance_dark_modes).toList(),
+                                    values = DarkModeOption.values,
+                                    selectedValue = darkModeOption,
+                                    inlineDarkMode = DarkModeControl(
+                                        followSystemTitle = resources.getStringArray(R.array.settings_appearance_dark_modes)[0],
+                                        effectiveValue = if (themeManager.isNightMode()) DarkModeOption.DARK else DarkModeOption.LIGHT,
+                                        followSystem = darkModeOption == DarkModeOption.SYSTEM,
+                                        onFollowSystemChange = { enabled ->
+                                            val effective = if (themeManager.isNightMode()) DarkModeOption.DARK else DarkModeOption.LIGHT
+                                            applyDarkModeOption(DarkModeOption.afterFollowSystemChange(enabled, darkModeOption, effective))
+                                        },
+                                    ),
+                                    keywords = listOf("夜间", "暗色", "暗黑", "黑夜", "护眼", "跟随系统", "浅色", "日间"),
+                                    onValueSelected = ::applyDarkModeOption,
+                                ))
+                            }
                             add(prefChoiceRes(PreferenceKey.KEY_UI_STYLE, R.string.setting_title_ui_style, R.array.ui_style, R.array.ui_style_value, "classic", keywords = listOf("风格", "界面", "经典", "Miuix", "Expressive", "Material")))
                             if (themeManager.isMiuixStyle) {
                                 add(prefChoice(
@@ -368,13 +390,15 @@ class SettingsFragment : BasePreferenceFragment(),
                                     MiuixHomeNavigationRepository.selectStyle(value)
                                     refreshRows()
                                 })
-                                add(prefChoice(
-                                    PreferenceKey.KEY_MIUIX_CONTROL_STYLE,
-                                    getString(R.string.setting_miuix_controls),
-                                    listOf(getString(R.string.miuix_controls_standard), getString(R.string.miuix_controls_floating)),
-                                    listOf(MiuixControls.STANDARD, MiuixControls.GLASS),
-                                    MiuixControls.GLASS,
-                                    keywords = listOf("按钮", "菜单", "弹窗", "悬浮", "玻璃", "Glass"),
+                                add(SettingsItem.Switch(
+                                    key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE,
+                                    title = getString(R.string.setting_miuix_controls),
+                                    checked = MiuixControls.isGlassEnabled(),
+                                    keywords = listOf("按钮", "菜单", "样式", "弹窗", "悬浮", "玻璃", "Glass"),
+                                    onCheckedChange = { enabled ->
+                                        MiuixControls.setGlassEnabled(enabled)
+                                        refreshRows()
+                                    },
                                 ))
                             } else if (themeManager.isExpressiveStyle()) {
                                 val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -396,8 +420,10 @@ class SettingsFragment : BasePreferenceFragment(),
                                     refreshRows()
                                 })
                             }
-                            add(SettingsItem.Choice(PreferenceKey.KEY_DARK_MODE_OPTION, "深色模式", entries = DarkModeOption.entries, values = DarkModeOption.values, selectedValue = darkModeOption, keywords = listOf("夜间", "暗色", "暗黑", "黑夜", "护眼", "跟随系统", "浅色", "日间"), onValueSelected = ::applyDarkModeOption))
-                            add(prefSwitch(PreferenceKey.KEY_USE_SOLID_COLOR_BG, getString(R.string.setting_solid_color_bg_title), true, getString(R.string.setting_solid_color_bg_summary), keywords = listOf("背景", "纯色", "护眼")))
+                            if (!themeManager.isMiuixStyle) {
+                                add(SettingsItem.Choice(PreferenceKey.KEY_DARK_MODE_OPTION, getString(R.string.settings_appearance_dark_mode), entries = resources.getStringArray(R.array.settings_appearance_dark_modes).toList(), values = DarkModeOption.values, selectedValue = darkModeOption, keywords = listOf("夜间", "暗色", "暗黑", "黑夜", "护眼", "跟随系统", "浅色", "日间"), onValueSelected = ::applyDarkModeOption))
+                                add(prefSwitch(PreferenceKey.KEY_USE_SOLID_COLOR_BG, getString(R.string.setting_solid_color_bg_title), true, getString(R.string.setting_solid_color_bg_summary), keywords = listOf("背景", "纯色", "护眼")))
+                            }
                         },
                     ),
                     SettingsSection(
@@ -409,6 +435,16 @@ class SettingsFragment : BasePreferenceFragment(),
                             if (TabletSplit.isTabletDevice(requireContext())) {
                                 add(prefSwitch(PreferenceKey.KEY_TABLET_SPLIT, getString(R.string.setting_title_tablet_split), true, keywords = listOf("双栏", "分屏", "横屏", "平板")) { scheduleTabletSplitApply() })
                                 add(prefChoiceRes(PreferenceKey.KEY_HOME_LAYOUT, R.string.setting_title_home_layout, R.array.home_layout, R.array.home_layout_value, "fill", keywords = listOf("宫格", "紧凑", "平铺", "平板")))
+                            }
+                            if (themeManager.isMiuixStyle) {
+                                add(prefChoice(
+                                    PreferenceKey.KEY_MIUIX_PAGER_GESTURE,
+                                    getString(R.string.setting_miuix_pager_gesture),
+                                    listOf(getString(R.string.miuix_pager_gesture_default), getString(R.string.miuix_pager_gesture_cross_axis)),
+                                    listOf(MiuixPagerGesture.Default.value, MiuixPagerGesture.CrossAxis.value),
+                                    MiuixPagerGesture.Default.value,
+                                    keywords = listOf("分页", "横滑", "侧滑", "跨轴", "Pager", "Cross-Axis"),
+                                ))
                             }
                             add(prefSwitch(PreferenceKey.KEY_PREDICTIVE_BACK, getString(R.string.setting_title_predictive_back), keywords = listOf("返回", "手势", "侧滑", "动画")))
                         },
@@ -487,7 +523,7 @@ class SettingsFragment : BasePreferenceFragment(),
                             prefSwitch(PreferenceKey.KEY_FLOATING_POST_SEND_BUTTON, getString(R.string.setting_title_floating_post_send_button), true, keywords = listOf("发帖", "回复", "悬浮", "发送")),
                             prefSwitch(PreferenceKey.REFRESH_AFTERPOST_SETTING_MODE, getString(R.string.refresh_after_post_setting_mode), true, keywords = listOf("回复", "刷新")),
                             prefSwitch(PreferenceKey.SHOW_COLORTXT, getString(R.string.setting_post_color_text_title), summary = getString(R.string.setting_post_color_text_summary), keywords = listOf("彩虹", "彩色", "文字", "发帖")),
-                            SettingsItem.Action(PreferenceKey.KEY_RESET_EMOTICON_ORDER, "重置表情顺序", keywords = listOf("表情", "贴纸", "AC娘", "默认", "排序"), onClick = ::showResetEmoticonOrderDialog),
+                            SettingsItem.Action(PreferenceKey.KEY_RESET_EMOTICON_ORDER, getString(R.string.settings_reset_emoticon_order_title), keywords = listOf("表情", "贴纸", "AC娘", "默认", "排序"), onClick = ::showResetEmoticonOrderDialog),
                         ),
                     ),
                 ),
@@ -579,6 +615,11 @@ class SettingsFragment : BasePreferenceFragment(),
         refreshRows()
     }
 
+    private fun darkModeLabelFor(option: String): String {
+        val entries = resources.getStringArray(R.array.settings_appearance_dark_modes)
+        return entries.getOrNull(DarkModeOption.values.indexOf(option)) ?: entries.firstOrNull().orEmpty()
+    }
+
     private fun applyUserAgent(raw: String) {
         val ua = raw.ifEmpty {
             WebSettings.getDefaultUserAgent(context ?: ContextUtils.getContext())
@@ -639,10 +680,13 @@ class SettingsFragment : BasePreferenceFragment(),
 
     private fun showResetEmoticonOrderDialog() {
         val host = activity as? BaseActivity ?: return
-        AlertDialogFragment.create("确认要重置所有表情的自定义顺序吗？").apply {
+        AlertDialogFragment.create(
+            getString(R.string.settings_reset_emoticon_order_title),
+            getString(R.string.settings_reset_emoticon_order_message),
+        ).apply {
             setPositiveClickListener { _, _ ->
                 EmoticonOrderStore.resetAll()
-                ToastUtils.success("表情顺序已重置")
+                ToastUtils.success(getString(R.string.settings_reset_emoticon_order_success))
             }
             show(host.supportFragmentManager, "reset_emoticon_order")
         }

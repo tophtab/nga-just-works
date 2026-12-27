@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -107,7 +106,8 @@ data class ArticleReaderCallbacks(
     val onAvatarClick: (ArticleFloorItem) -> Unit = {},
     val onCopyFloorText: (ArticleFloorItem) -> Unit = {},
     val onShareFloor: (ArticleFloorItem) -> Unit = {},
-    val onBookmarkFloor: (ArticleFloorItem) -> Unit = {},
+    val bookmarkState: () -> ReaderBookmark = { ReaderBookmark() },
+    val onBookmarkFloor: (ArticleFloorItem, BookmarkCommand) -> Unit = { _, _ -> },
     val onReportFloor: (ArticleFloorItem) -> Unit = {},
     val onLinkClick: (url: String, kind: LinkKind) -> Unit = { _, _ -> },
     val onImageClick: (fullUrl: String, allImages: List<String>) -> Unit = { _, _ -> },
@@ -120,6 +120,7 @@ data class ArticleReaderCallbacks(
     val onFloorQuoteJump: ((source: ArticleFloorItem, pid: String?, tid: String?) -> Unit)? = null,
     val onReturnFromQuote: () -> Unit = {},
     val onAnchorResolved: ((token: Long, reached: Boolean) -> Unit)? = null,
+    val onOverflowOpen: () -> Unit = {},
 )
 
 /** Bind the containing post, not an embedded parent or the first visible viewport row. */
@@ -166,14 +167,26 @@ internal fun rememberFloorOverflowActions(
     val shareLabel = stringResource(R.string.share)
 
     val currentFloor by rememberUpdatedState(floor)
+    val bookmark = callbacks.bookmarkState()
+    val command = bookmark.command(floor.pid)
+    val bookmarkLabel = stringResource(when (command) {
+        BookmarkCommand.Add -> R.string.reader_bookmark_add
+        BookmarkCommand.Remove -> R.string.reader_bookmark_remove
+        BookmarkCommand.Retry -> R.string.reader_bookmark_retry
+        BookmarkCommand.Loading -> R.string.reader_bookmark_loading
+        BookmarkCommand.Login -> R.string.reader_bookmark_login
+    })
     val hasVote = !row.vote.isNullOrEmpty()
 
     return remember(
         floor.pid, floor.lou, floor.tid, floor.isInBlackList, hasVote,
         post, hasUser, hasSource, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks,
         aiLabel, postCommentLabel, editLabel, reportLabel, voteLabel,
-        onlyPersonLabel, banLabel, wholeThreadLabel, shareLabel,
+        onlyPersonLabel, banLabel, wholeThreadLabel, shareLabel, command, bookmark.enabled, bookmarkLabel,
     ) {
+        val favorite = FloorOverflowAction(bookmarkLabel, enabled = bookmark.enabled) {
+            callbacks.onBookmarkFloor(currentFloor, command)
+        }
         buildList {
             if (isSingleReplyMode) {
                 add(FloorOverflowAction(aiLabel, enabled = hasSource) { callbacks.onAiSummaryFloor(currentFloor) })
@@ -182,7 +195,7 @@ internal fun rememberFloorOverflowActions(
                     add(FloorOverflowAction(banLabel) { callbacks.onToggleBanAuthor(currentFloor) })
                 }
                 if (!isCacheMode) {
-                    add(FloorOverflowAction("收藏") { callbacks.onBookmarkFloor(currentFloor) })
+                    add(favorite)
                 }
                 if (hasVote) {
                     add(FloorOverflowAction(voteLabel) { callbacks.onOpenVoteDialog(currentFloor) })
@@ -203,7 +216,7 @@ internal fun rememberFloorOverflowActions(
                     add(FloorOverflowAction(voteLabel) { callbacks.onOpenVoteDialog(currentFloor) })
                 }
                 if (!isCacheMode) {
-                    add(FloorOverflowAction("收藏") { callbacks.onBookmarkFloor(currentFloor) })
+                    add(favorite)
                 }
                 if (!isCacheMode && post && hasUser) {
                     add(FloorOverflowAction(onlyPersonLabel) { callbacks.onToggleOnlyAuthor(currentFloor) })
@@ -334,15 +347,8 @@ private fun FloorHeaderRow(
             if (row.isanonymous) add("匿名" to MiuixWarningRed)
         }
     }
-    val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }
-    val count = row.postCount?.takeIf { it.isNotBlank() }
-    val loc = floor.authorLocation?.takeIf { it.isNotBlank() }
-    val authorDetail = when {
-        !hasUser -> ""
-        loc != null && count != null -> stringResource(R.string.article_author_location_posts, loc, count)
-        loc != null -> "IP 属地：$loc"
-        count != null -> stringResource(R.string.article_author_posts, count)
-        else -> ""
+    val metadata = remember(floor.postDate, row.postCount, floor.authorLocation, row.fromClientModel, hasUser) {
+        miuixPostMetadata(row, floor.authorLocation)
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -380,24 +386,26 @@ private fun FloorHeaderRow(
                 if (floor.isOp) FloorBadgeChip("楼主", tokens.accentColor.copy(alpha = 0.14f), tokens.accentColor)
                 if (floor.isPinned) FloorBadgeChip("置顶", tokens.chipBackground, tokens.chipTextColor)
             }
-            if (floor.postDate.isNotBlank() || authorDetail.isNotBlank() || clientIconRes != null) {
+            if (metadata.text.isNotBlank() || metadata.clientIconRes != null) {
                 Spacer(Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (floor.postDate.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (metadata.text.isNotBlank()) {
                         Text(
-                            text = floor.postDate,
+                            text = metadata.text,
                             color = tokens.secondaryTextColor,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                    if (clientIconRes != null) {
+                    metadata.clientIconRes?.let { iconRes ->
+                        if (metadata.text.isNotBlank()) {
+                            Text(" · ", color = tokens.secondaryTextColor, fontSize = 11.sp, lineHeight = 16.sp)
+                        }
                         Image(
-                            painter = painterResource(clientIconRes),
+                            painter = painterResource(iconRes),
                             contentDescription = floor.deviceSummary.ifBlank { "客户端" },
                             colorFilter = ColorFilter.tint(tokens.secondaryTextColor),
                             modifier = Modifier
@@ -405,14 +413,6 @@ private fun FloorHeaderRow(
                                 .clickable {
                                     ToastUtils.showToast(formatClientToast(row.fromClient, row.fromClientModel))
                                 },
-                        )
-                    }
-                    if (authorDetail.isNotBlank()) {
-                        Text(
-                            text = authorDetail,
-                            color = tokens.secondaryTextColor,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
                         )
                     }
                 }
@@ -567,7 +567,7 @@ private fun FloorActionRow(
                 onClick = { callbacks.onReplyFloor(floor) },
             )
         }
-        FloorOverflowButton(tokens, overflowActions)
+        FloorOverflowButton(tokens, overflowActions, callbacks.onOverflowOpen)
     }
 }
 
@@ -699,12 +699,12 @@ private fun FloorIconAction(
 }
 
 @Composable
-private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverflowAction>) {
+private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverflowAction>, onOpen: () -> Unit) {
     if (actions.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        FloorIconButton({ expanded = true }) {
+        FloorIconButton({ onOpen(); expanded = true }) {
             Icon(painterResource(R.drawable.ic_miuix_more), contentDescription = "更多操作", tint = tokens.secondaryTextColor, modifier = Modifier.size(18.dp))
         }
         MiuixControlPopup(

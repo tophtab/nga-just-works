@@ -173,6 +173,7 @@ fun RowScope.MiuixHostMenuActions(
     iconFor: (MenuItem) -> ImageVector? = { null },
     maxActions: Int = 2,
     extraActions: List<MiuixAction> = emptyList(),
+    onOverflowOpen: () -> Unit = {},
 ) {
     val promoted = remember(entries, iconFor, maxActions) {
         entries.filter {
@@ -196,7 +197,7 @@ fun RowScope.MiuixHostMenuActions(
         horizontalArrangement = Arrangement.spacedBy(if (glassControlsEnabled) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiuixActionRow(actions)
+        MiuixActionRow(actions, onOverflowOpen = onOverflowOpen)
     }
 }
 
@@ -232,6 +233,7 @@ private fun RowScope.MiuixActionRow(
     actions: List<HostAction>,
     fitAllItems: Boolean = false,
     showOverflowIcons: Boolean = true,
+    onOverflowOpen: () -> Unit = {},
 ) {
     val icons = remember(actions) { actions.filter { it.asIcon && it.hasIcon } }
     val overflow = remember(actions) { actions.filterNot { it in icons } }
@@ -273,6 +275,7 @@ private fun RowScope.MiuixActionRow(
     if (overflow.isNotEmpty()) {
         MiuixOverflowMenu(
             items = overflowTitles,
+            onOpen = onOverflowOpen,
             itemIcon = { index ->
                 if (!showOverflowIcons) null else {
                     val item = overflow[index]
@@ -322,6 +325,7 @@ fun MiuixOverflowMenu(
     enabled: List<Boolean> = emptyList(),
     itemIcon: @Composable (Int) -> ImageVector? = { null },
     fitAllItems: Boolean = false,
+    onOpen: () -> Unit = {},
 ) {
     var showPopup by remember { mutableStateOf(false) }
     var holdDown by remember { mutableStateOf(false) }
@@ -331,6 +335,7 @@ fun MiuixOverflowMenu(
             minWidth = if (fitAllItems) 48.dp else 44.dp,
             minHeight = if (fitAllItems) 48.dp else 44.dp,
             onClick = {
+                onOpen()
                 showPopup = true
                 holdDown = true
             },

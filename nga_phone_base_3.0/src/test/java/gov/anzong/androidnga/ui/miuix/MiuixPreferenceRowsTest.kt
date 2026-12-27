@@ -25,6 +25,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import gov.anzong.androidnga.activity.compose.SearchHistoryContent
 import gov.anzong.androidnga.ui.post.PostCategoryPanel
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSection
@@ -58,6 +59,50 @@ class MiuixPreferenceRowsTest {
         assertEquals(first.items.size + other.items.size, original.flatten().toSet().size)
         val filtered = other.copy(items = other.items.drop(1))
         assertEquals(original[1].last(), preferenceRowKeys(listOf(filtered)).single().last())
+    }
+
+    @Test fun historyFeedbackStaysInsideTheVisualPillWhileTheFullHitAreaRemainsClickable() {
+        val clicks = mutableListOf<String>()
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+            MiuixComposeTestWindow(controller.get()).use { window ->
+                window.setContent {
+                    NgaMiuixTheme(glassControls = false) {
+                        CompositionLocalProvider(LocalIndication provides TestPressIndication) {
+                            Column {
+                                SearchHistoryContent(listOf("example"), { clicks += it }, { clicks += "delete:$it" }, {})
+                            }
+                        }
+                    }
+                }
+                window.drawFrames(16)
+                val bounds = window.semantics(unmerged = true).single {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "search-history-chip-visual"
+                }.boundsInWindow
+                val x = bounds.left.toInt() + 10
+                val y = bounds.center.y.toInt()
+                fun tap(px: Float, py: Float) {
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, px, py, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { window.decor.dispatchTouchEvent(event) } finally { event.recycle() }
+                        window.drawFrames(8)
+                    }
+                }
+                val before = window.capture()
+                tap(x.toFloat(), bounds.top - 2f)
+                assertEquals(listOf("example"), clicks)
+                val pressed = window.capture()
+                assertEquals(android.graphics.Color.MAGENTA, pressed.getPixel(x, y))
+                for ((px, py) in listOf(bounds.center.x.toInt() to bounds.top.toInt() - 2,
+                    bounds.left.toInt() + 1 to bounds.top.toInt() + 1)) {
+                    assertEquals("Leaked press at $px,$py", before.getPixel(px, py), pressed.getPixel(px, py))
+                }
+                before.recycle(); pressed.recycle()
+                tap(bounds.right - 12f, bounds.center.y)
+                assertEquals(listOf("example", "delete:example"), clicks)
+            }
+        }
     }
 
     @Test fun largeListsStayLazyAndMiddleRowsKeepRoundedPressFeedback() {

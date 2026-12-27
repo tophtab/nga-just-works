@@ -56,6 +56,7 @@ internal fun MiuixAccountMenu(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val accountState by accountStates.collectAsStateWithLifecycle()
     val glass = glassControlsEnabled
+    val loginLabel = stringResource(R.string.menu_login)
     var started by remember(lifecycle, accountStates, glass) {
         mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
@@ -142,7 +143,7 @@ internal fun MiuixAccountMenu(
         ) {
             val displayed = displayedSession ?: return@MiuixControlPopup
             val snapshot = displayed.accountState
-            val options = snapshot.users.map { "切换到 ${accountLabel(it)}" } + "登录账号"
+            val options = accountMenuOptions(snapshot.users, loginLabel)
             key(displayed) {
                 MiuixMenuColumn {
                     options.forEachIndexed { option, label ->
@@ -168,6 +169,9 @@ private class AccountMenuSession(val accountState: UserManager.AccountState) {
     var selection: Int? = null
     var finished by mutableStateOf(false)
 }
+
+internal fun accountMenuOptions(users: List<User>, loginLabel: String): List<String> =
+    users.map { "切换到 ${accountLabel(it)}" } + loginLabel
 
 internal fun accountLabel(account: User): String {
     val name = account.nickName?.takeIf { it.isNotEmpty() } ?: "UID ${account.userId}"

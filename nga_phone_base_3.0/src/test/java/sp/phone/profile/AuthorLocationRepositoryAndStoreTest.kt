@@ -191,7 +191,8 @@ class AuthorLocationRepositoryAndStoreTest {
                 Result.success(pageData(101))
             override suspend fun loadScopedPage(operation: ArticleOperation) =
                 Result.success(pageData(if (operation.page == 1) 101 else 202).withScopedPaging(operation))
-            override suspend fun addBookmark(tid: Int, pid: Int) = Result.success("ok")
+            override suspend fun findBookmark(tid: Int, account: ArticleAccount) = Result.success(emptyMap<Int, Int>())
+            override suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount) = Result.success("ok")
             override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean) = Result.success(VoteOutcome("ok", 1))
             override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?) = Result.success(Unit)
         }

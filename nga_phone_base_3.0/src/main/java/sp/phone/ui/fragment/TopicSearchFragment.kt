@@ -310,12 +310,10 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
                     .navigation()
             } else {
                 val param = ArticleNavigation.fromSearchResult(info, requestParam ?: TopicListParam())
-                val intent = Intent()
-                val bundle = Bundle()
-                bundle.putParcelable(ParamKey.KEY_PARAM, param)
-                intent.putExtras(bundle)
-                intent.setClass(context, PhoneConfiguration.getInstance().articleActivityClass)
-                context.startActivity(intent)
+                context.startActivity(Intent(context, PhoneConfiguration.getInstance().articleActivityClass).apply {
+                    putExtra(ParamKey.KEY_PARAM, param)
+                    if (param.pid > 0) putExtra("fromreplyactivity", 1)
+                })
                 TopicHistoryManager.getInstance().addTopicHistory(info)
             }
         }

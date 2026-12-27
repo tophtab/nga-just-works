@@ -76,6 +76,10 @@ class ArticleReaderViewModel(
     private data class PendingQuoteJump(val token: Long, val origin: ArticleScrollAnchor?, val returning: Boolean)
     private var readerSession: ArticleReaderSession? = null
     private var readerPaused = false
+    private var bookmarkAccount: ArticleAccount? = null
+    private var bookmarkOrigin: String? = null
+    private var bookmarkJob: Job? = null
+    private var bookmarkPagesDirty = false
     private val pageJobs = mutableMapOf<Int, Job>()
     private val enrichmentJobs = mutableMapOf<String, Job>()
     private val locationOwner: AuthorLocationOwner = locationClient.openOwner()
@@ -151,6 +155,7 @@ class ArticleReaderViewModel(
     ) {
         snapshot.readerGeneration = ++generation
         pendingQuoteJump = null
+        resetBookmark()
         voteStore.setAccountOwner(environment.currentOwner() ?: environment.accountFingerprint())
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation, defaultSource)
         cancelAllPageJobs()
@@ -184,6 +189,7 @@ class ArticleReaderViewModel(
     }
 
     fun onReaderResumed() {
+        if (readerPaused && !_uiState.value.bookmark.pending) resetBookmark()
         readerPaused = false
         locationOwner.synchronizeSession()
         locationOwner.setForeground(true)
@@ -260,6 +266,7 @@ class ArticleReaderViewModel(
 
     fun updateParam(newParam: ArticleListParam) {
         pendingQuoteJump = null
+        resetBookmark()
         val snapshot = cloneParam(newParam).apply { page = page.coerceAtLeast(1); readerGeneration = ++generation }
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation, defaultSource)
         cancelAllPageJobs()
@@ -278,20 +285,84 @@ class ArticleReaderViewModel(
         selectPage(snapshot.page, forceRefresh = false)
     }
 
-    fun addBookmark() {
+    private fun resetBookmark() {
+        bookmarkJob?.cancel()
+        bookmarkJob = null
+        bookmarkAccount = null
+        bookmarkOrigin = null
+        bookmarkPagesDirty = false
+        _uiState.update { it.copy(bookmark = ReaderBookmark()) }
+    }
+
+    /** All menus consult one account-bound index; opening or composing a reader alone does no lookup. */
+    fun prepareBookmark() = bookmarkAction(0, null)
+    fun addBookmark(pid: Int = 0) = bookmarkAction(pid, true)
+    fun removeBookmark(pid: Int = 0) = bookmarkAction(pid, false)
+
+    private fun bookmarkAction(pid: Int, add: Boolean?) {
         val state = _uiState.value
         val tid = state.tid.takeIf { it > 0 } ?: state.requestParam.tid
-        if (tid <= 0) return
-        coroutineScope.launch {
-            withContext(ioDispatcher) { repository.addBookmark(tid, state.requestParam.pid) }
-                .onSuccess { message ->
-                    _uiState.update { it.copy(isFavorited = true) }
-                    val display = message.trim()
-                    if (display.isNotEmpty()) {
-                        _events.tryEmit(ArticleReaderEvent.ShowMessage(display))
-                    }
+        if (tid <= 0 || pid < 0 || state.isCacheMode) return
+        val account = try { environment.captureAccount() } catch (_: ArticleFailure) { null }
+        if (account == null || account.owner == "guest") {
+            resetBookmark()
+            _uiState.update { it.copy(bookmark = ReaderBookmark(needsLogin = true)) }
+            return
+        }
+        val origin = repository.origin()
+        if (bookmarkAccount?.sameCredentials(account) != true || bookmarkOrigin != origin) {
+            resetBookmark()
+            bookmarkAccount = account
+            bookmarkOrigin = origin
+            // A stale menu must not write under a new account.
+            if (add != null && state.bookmark.page != null) return
+        }
+        val before = _uiState.value.bookmark
+        val previous = before.pageFor(pid)
+        if (before.pending || (add == null && previous != null && !before.failed) ||
+            (add == true && (previous ?: 0) > 0) || (add == false && (previous ?: 0) <= 0)) return
+        val busy = before.copy(pending = true, failed = false)
+        _uiState.update { it.copy(bookmark = busy) }
+        fun current(): Boolean {
+            if (_uiState.value.bookmark !== busy) return false
+            val active = try { environment.captureAccount() } catch (_: ArticleFailure) { null }
+            if (active != null && account.sameCredentials(active) && repository.origin() == origin) return true
+            _uiState.update { it.copy(bookmark = ReaderBookmark()) }
+            return false
+        }
+        bookmarkJob = coroutineScope.launch {
+            try {
+                // Membership stays confirmed locally; list coordinates do not survive a mutation.
+                val refreshPages = add == false && bookmarkPagesDirty
+                val pages = before.pages?.takeUnless { refreshPages || before.failed } ?: withContext(ioDispatcher) {
+                    repository.findBookmark(tid, account)
+                }.getOrNull()
+                if (!current()) return@launch
+                if (pages == null || (refreshPages && pid !in pages)) {
+                    _uiState.update { it.copy(bookmark = before.copy(pending = false, failed = true)) }
+                    if (add != null) _events.tryEmit(ArticleReaderEvent.ShowMessage("无法确认收藏状态"))
+                    return@launch
                 }
-                .onFailure { emitFailure(it, "收藏操作失败") }
+                val page = pages[pid]
+                if (add == null || add == (page != null)) {
+                    val membership = if (bookmarkPagesDirty && add == null) before.pages ?: pages else pages
+                    _uiState.update { it.copy(bookmark = ReaderBookmark(membership)) }
+                    return@launch
+                }
+                val result = withContext(ioDispatcher) { repository.changeBookmark(tid, pid, page, account) }
+                if (!current()) return@launch
+                if (result.isSuccess) bookmarkPagesDirty = true
+                val membership = before.pages ?: pages
+                val confirmed = when {
+                    result.isFailure -> membership
+                    add -> membership + (pid to 1)
+                    else -> membership - pid
+                }
+                _uiState.update { it.copy(bookmark = ReaderBookmark(confirmed)) }
+                _events.tryEmit(ArticleReaderEvent.ShowMessage(result.getOrNull() ?: "收藏操作失败"))
+            } finally {
+                _uiState.update { if (it.bookmark === busy) it.copy(bookmark = before) else it }
+            }
         }
     }
 
@@ -944,6 +1015,7 @@ class ArticleReaderViewModel(
 
     private fun resetForEnvironmentChange(session: ArticleReaderSession) {
         pendingQuoteJump = null
+        resetBookmark()
         cancelAllPageJobs()
         val sessionState = session.state()
         generation = sessionState.generation

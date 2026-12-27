@@ -455,7 +455,7 @@ private fun ClassicFloorFooter(
                     contentDescription = "更多",
                     tint = scheme.onSurfaceVariant,
                     iconPadding = 2.dp,
-                    onClick = { menuExpanded = true },
+                    onClick = { callbacks.onOverflowOpen(); menuExpanded = true },
                 )
                 ClassicOverflowDropdownMenu(
                     expanded = menuExpanded,
@@ -527,7 +527,7 @@ private fun ClassicFloorFooter(
                 iconRes = R.drawable.ic_more_ver_24dp,
                 contentDescription = "更多",
                 tint = ClassicActionIconColor,
-                onClick = { menuExpanded = true },
+                onClick = { callbacks.onOverflowOpen(); menuExpanded = true },
             )
             ClassicOverflowDropdownMenu(
                 expanded = menuExpanded,

@@ -170,20 +170,30 @@ internal fun MiuixPreferenceScreen(
                 // A section is one visual card, not one composition unit.
                 visibleSections.forEachIndexed { sectionIndex, section ->
                     val items = section.items
+                    // The appearance chooser owns a separate switch card, not the top corners of the group below.
+                    val preview = (items.firstOrNull() as? SettingsItem.Choice)?.inlineDarkMode != null
+                    val firstRow = if (preview) 1 else 0
                     itemsIndexed(
                         items = items,
                         key = { index, _ -> rowKeys[sectionIndex][index] },
                         contentType = { _, item -> item::class },
                     ) { index, item ->
-                        if (index == 0) {
-                            if (section.title != null) {
+                        if (index == 0 && preview) {
+                            if (item.categoryLabel != null) section.title?.let { SmallTitle(text = it) }
+                            else Spacer(Modifier.height(12.dp))
+                        } else if (index == firstRow) {
+                            if (section.title != null && (!preview || item.categoryLabel == null)) {
                                 SmallTitle(text = section.title)
                             } else {
                                 Spacer(Modifier.height(if (sectionIndex == 0 && searchBar != null) 4.dp else 12.dp))
                             }
                         }
-                        MiuixListCardItem(index, items.size) {
-                            PreferenceRow(item = item, onEditText = onEditText)
+                        if (item is SettingsItem.Choice && item.inlineDarkMode != null) {
+                            MiuixDarkModePreference(item)
+                        } else {
+                            MiuixListCardItem(index - firstRow, items.size - firstRow) {
+                                PreferenceRow(item = item, onEditText = onEditText)
+                            }
                         }
                         if (index == items.lastIndex) Spacer(Modifier.height(12.dp))
                     }

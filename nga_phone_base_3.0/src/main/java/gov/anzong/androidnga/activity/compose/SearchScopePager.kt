@@ -3,7 +3,6 @@ package gov.anzong.androidnga.activity.compose
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
 
 /** Only the mode is saved. The display order (topic, board, user) differs from the mode IDs. */
 @Composable
@@ -39,7 +39,7 @@ internal fun SearchScopePages(
     bottomGap: Dp = 0.dp,
     content: @Composable (mode: Int, history: List<String>) -> Unit,
 ) {
-    HorizontalPager(
+    MiuixHorizontalPager(
         state = pager,
         modifier = modifier,
         key = { model.searchData[it].second },

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -26,8 +26,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,8 +70,9 @@ class UserManagerFragment : BaseComposeFragment() {
     @Composable
     override fun ContentView() {
         val colors = LocalClassicColors.current
-        val accountState by UserManager.accountState.collectAsState()
-        val userList = accountState.users
+        val scrollState = rememberScrollState()
+        val order = rememberAccountReorder(scrollState)
+        val userList = order.users
         val accountFallback = stringResource(R.string.miuix_account_name_fallback)
         var pendingRemoval by remember { mutableStateOf<AccountRemovalSession?>(null) }
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -93,28 +94,25 @@ class UserManagerFragment : BaseComposeFragment() {
             pendingRemoval = null
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.windowBackground)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AddAccountItem()
-            ClassicDivider(horizontalInset = 0.dp)
-            LazyColumn(Modifier.selectableGroup()) {
-                items(userList.size) { index ->
-                    if (index > 0) ClassicDivider(horizontalInset = 0.dp)
-                    val user = userList[index]
-                    AccountItem(
-                        user = user,
-                        index = index,
-                        activeIndex = accountState.activeIndex,
-                        onRequestDelete = {
-                            pendingRemoval?.cancel()
-                            pendingRemoval = AccountRemovalSession(user.userId, user.cid, user.mNickName.orEmpty())
-                        },
-                    )
+        Box(Modifier.fillMaxSize().background(colors.windowBackground).padding(16.dp)) {
+            order.ScrollList(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AddAccountItem()
+                ClassicDivider(horizontalInset = 0.dp)
+                Column(Modifier.selectableGroup()) {
+                    userList.forEachIndexed { index, user ->
+                        key(user.userId) {
+                            if (index > 0) ClassicDivider(horizontalInset = 0.dp)
+                            AccountItem(
+                                user = user,
+                                index = index,
+                                order = order,
+                                onRequestDelete = {
+                                    pendingRemoval?.cancel()
+                                    pendingRemoval = AccountRemovalSession(user.userId, user.cid, user.mNickName.orEmpty())
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -181,9 +179,9 @@ class UserManagerFragment : BaseComposeFragment() {
     }
 
     @Composable
-    private fun AccountItem(user: User, index: Int, activeIndex: Int, onRequestDelete: () -> Unit) {
+    private fun AccountItem(user: User, index: Int, order: AccountReorder, onRequestDelete: () -> Unit) {
         val colors = LocalClassicColors.current
-        val selected = activeIndex == index
+        val selected = order.activeIndex == index
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(vertical = ClassicDimens.spaceXS),
@@ -192,7 +190,7 @@ class UserManagerFragment : BaseComposeFragment() {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .selectable(selected = selected, role = Role.RadioButton) {
-                        if (activeIndex != index && UserManager.getUserList().getOrNull(index) === user) {
+                        if (!selected && UserManager.getUserList().getOrNull(index) === user) {
                             UserManager.setActiveIndex(index)
                         }
                     }
@@ -234,6 +232,7 @@ class UserManagerFragment : BaseComposeFragment() {
                     contentDescription = stringResource(R.string.miuix_account_delete_title),
                 )
             }
+            order.Handle(user.userId, colors.textSecondary)
         }
     }
 }

@@ -1,6 +1,6 @@
 package gov.anzong.androidnga.ui.miuix
 
-/** Interaction tickets coordinate native pager motion, never requests or subscription data. */
+/** Interaction tickets coordinate pager motion, never requests or subscription data. */
 internal class BoardSubTabsPagerState {
     class Scope internal constructor(val ownerToken: String, internal val keys: List<String>)
     class Ticket internal constructor(
@@ -83,6 +83,16 @@ internal class BoardSubTabsPagerState {
             indicatorSettledIndex = null
             latestIndicator = null
         }
+    }
+
+    /** Accessibility and wheel paging may settle without any touch-drag start. */
+    fun adoptSettledPage(owner: Scope, index: Int): Ticket? {
+        if (owner !== scope || index !in owner.keys.indices) return null
+        val ticket = active
+        if (ticket != null && (ticket.target == null || ticket.target == index)) return null
+        return if (owner.keys[index] != committed) drag(owner)
+        else if (ticket != null) align(owner, index).ticket
+        else null
     }
 
     /** Current pager preview used only for the visual tab selection, never for routing. */

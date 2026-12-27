@@ -255,6 +255,154 @@ class ArticleReaderViewModelTest {
         assertEquals(90001, (vm.uiState.value.pages[1] as ArticlePageState.Content).floors.single().pid)
     }
 
+    @Test fun openingTheReaderMenuLoadsMembershipOnceAndDeletesFromTheMatchingPage() = runVmTest { scope ->
+        val removed = mutableListOf<Pair<Int, Int>>()
+        var reads = 0
+        val vm = createVm(FakeArticlePageRepository(
+            onFindBookmark = { reads++; Result.success(mapOf(0 to 3)) },
+            onAddBookmark = { _, _ -> error("must not add again") },
+            onRemoveBookmark = { tid, page -> removed += tid to page; Result.success("操作成功") },
+        ), scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        assertEquals(0, reads)
+        vm.prepareBookmark(); vm.prepareBookmark(); drain()
+        assertTrue(vm.uiState.value.isFavorited)
+        vm.removeBookmark(); vm.removeBookmark(); drain()
+        assertEquals(listOf(10001 to 3), removed)
+        assertFalse(vm.uiState.value.isFavorited)
+        assertEquals(1, reads)
+    }
+
+    @Test fun deletingAFavoritedReplyDoesNotDeleteTheThreadOrAddItAgain() = runVmTest { scope ->
+        val changes = mutableListOf<Triple<Int, Int, Int?>>()
+        val vm = createVm(FakeArticlePageRepository(
+            onFindBookmark = { Result.success(mapOf(0 to 2, 50120 to 3)) },
+            onChange = { tid, pid, page -> changes += Triple(tid, pid, page); Result.success("操作成功") },
+        ), scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        vm.prepareBookmark(); drain()
+        vm.addBookmark(50120); vm.removeBookmark(50120); vm.removeBookmark(50120); drain()
+        assertEquals(0, vm.uiState.value.bookmark.pageFor(50120))
+        assertTrue(vm.uiState.value.isFavorited)
+        vm.addBookmark(50120); drain()
+        assertEquals(1, vm.uiState.value.bookmark.pageFor(50120))
+        assertEquals(listOf(Triple(10001, 50120, 3), Triple(10001, 50120, null)), changes)
+    }
+
+    @Test fun deletionAfterAMutationRefreshesPagesAcrossBothBoundaryDirections() = runVmTest { scope ->
+        for ((firstAdds, oldPage, newPage) in listOf(Triple(false, 3, 2), Triple(true, 2, 3))) {
+            val changes = mutableListOf<Triple<Int, Int, Int?>>()
+            var reads = 0
+            var index = mapOf(50120 to oldPage) + if (firstAdds) emptyMap() else mapOf(0 to 1)
+            val vm = createVm(FakeArticlePageRepository(
+                onFindBookmark = { reads++; Result.success(index) },
+                onChange = { tid, pid, page -> changes += Triple(tid, pid, page); Result.success("操作成功") },
+            ), scope)
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+            vm.prepareBookmark(); drain()
+            if (firstAdds) vm.addBookmark() else vm.removeBookmark()
+            drain()
+            assertEquals(if (firstAdds) BookmarkCommand.Remove else BookmarkCommand.Add, vm.uiState.value.bookmark.command(0))
+            // Menus and a lagging server index must not undo confirmed membership or add twice.
+            vm.prepareBookmark(); vm.prepareBookmark()
+            if (firstAdds) vm.addBookmark()
+            drain()
+            assertEquals(1, reads)
+            assertEquals(1, changes.size)
+            index = mapOf(50120 to newPage) + if (firstAdds) mapOf(0 to 1) else emptyMap()
+            vm.removeBookmark(50120); vm.removeBookmark(50120); drain()
+            assertEquals(listOf(Triple(10001, 0, if (firstAdds) null else 1), Triple(10001, 50120, newPage)), changes)
+            assertEquals(2, reads)
+        }
+    }
+
+    @Test fun missingOrFailedPageRefreshNeverMutatesAndCanBeRetried() = runVmTest { scope ->
+        for (missing in listOf(false, true)) {
+            val changes = mutableListOf<Triple<Int, Int, Int?>>()
+            var index: Result<Map<Int, Int>> = Result.success(mapOf(50120 to 3))
+            val vm = createVm(FakeArticlePageRepository(
+                onFindBookmark = { index },
+                onChange = { tid, pid, page -> changes += Triple(tid, pid, page); Result.success("操作成功") },
+            ), scope)
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+            vm.prepareBookmark(); drain(); vm.addBookmark(); drain()
+            index = if (missing) Result.success(emptyMap()) else Result.failure(IllegalStateException("offline"))
+            vm.removeBookmark(50120); drain()
+            assertEquals(listOf(Triple(10001, 0, null)), changes)
+            assertFalse(vm.uiState.value.bookmark.pending)
+            assertTrue(vm.uiState.value.bookmark.failed)
+            vm.addBookmark(); drain()
+            assertEquals(1, changes.size)
+            index = Result.success(mapOf(0 to 1, 50120 to 2))
+            vm.prepareBookmark(); drain(); vm.removeBookmark(50120); drain()
+            assertEquals(listOf(Triple(10001, 0, null), Triple(10001, 50120, 2)), changes)
+        }
+    }
+
+    @Test fun bookmarkLookupOrDeleteFailureNeverTurnsIntoAnAdd() = runVmTest { scope ->
+        var offline = true
+        var adds = 0
+        val vm = createVm(FakeArticlePageRepository(
+            onFindBookmark = { if (offline) Result.failure(IllegalStateException()) else Result.success(mapOf(0 to 4)) },
+            onAddBookmark = { _, _ -> adds++; Result.success("收藏成功") },
+            onRemoveBookmark = { _, _ -> Result.failure(IllegalStateException()) },
+        ), scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        vm.addBookmark(); drain()
+        assertTrue(vm.uiState.value.bookmark.failed)
+        offline = false
+        vm.prepareBookmark(); drain(); vm.removeBookmark(); drain()
+        assertTrue(vm.uiState.value.isFavorited)
+        assertFalse(vm.uiState.value.bookmark.pending)
+        assertEquals(0, adds)
+    }
+
+    @Test fun guestAndStaleMenusCannotWriteUsingTheReplacementAccount() = runVmTest { scope ->
+        val env = FakeArticleReaderEnvironment()
+        var writes = 0
+        val vm = createVm(FakeArticlePageRepository(
+            onFindBookmark = { Result.success(mapOf(0 to 3)) },
+            onChange = { _, _, _ -> writes++; Result.success("操作成功") },
+        ), scope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        vm.prepareBookmark(); drain()
+        env.account = ArticleAccount.from(true, "43", "other")
+        vm.removeBookmark(); drain()
+        assertFalse(vm.uiState.value.bookmark.enabled)
+        env.account = ArticleAccount.from(false, null, null)
+        vm.prepareBookmark(); drain()
+        assertTrue(vm.uiState.value.bookmark.needsLogin)
+        assertEquals(0, writes)
+    }
+
+    @Test fun obsoleteBookmarkResponsesCannotMarkAnotherReaderOrAccount() = runVmTest { scope ->
+        val account = FakeArticleReaderEnvironment()
+        val result = CompletableDeferred<Result<String>>()
+        val vm = createVm(FakeArticlePageRepository(onAddBookmark = { _, _ -> result.await() }), scope, account)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        vm.addBookmark(); drain()
+        account.account = ArticleAccount.from(true, "43", "other")
+        result.complete(Result.success("收藏成功")); drain()
+        assertFalse(vm.uiState.value.isFavorited)
+        vm.prepareBookmark(); drain()
+        assertEquals(0, vm.uiState.value.bookmark.page)
+        vm.updateParam(ArticleListParam().apply { tid = 20002; page = 1 })
+        assertEquals(null, vm.uiState.value.bookmark.page)
+    }
+
+    @Test fun readerDoesNotAddAnAlreadyBookmarkedThreadAgain() = runVmTest { scope ->
+        var calls = 0
+        val result = CompletableDeferred<Result<String>>()
+        val vm = createVm(FakeArticlePageRepository(onAddBookmark = { _, _ -> calls++; result.await() }), scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        vm.addBookmark(); vm.addBookmark(); drain()
+        assertEquals(1, calls)
+        result.complete(Result.success("收藏成功")); drain()
+        assertTrue(vm.uiState.value.isFavorited)
+        vm.addBookmark(); drain()
+        assertEquals(1, calls)
+    }
+
     @Test
     fun addBookmarkVoteFloorAndDisplayPrefsUpdateStateAndEvents() = runVmTest { vmScope ->
         val repo = FakeArticlePageRepository(
@@ -640,6 +788,9 @@ class ArticleReaderViewModelTest {
         private val onLoadCachedPage: suspend (ArticleListParam, Int) -> Result<ThreadData> = { _, _ ->
             Result.failure(UnsupportedOperationException())
         },
+        private val onFindBookmark: suspend (Int) -> Result<Map<Int, Int>> = { Result.success(emptyMap()) },
+        private val onChange: (suspend (Int, Int, Int?) -> Result<String>)? = null,
+        private val onRemoveBookmark: suspend (Int, Int) -> Result<String> = { _, _ -> Result.success("操作成功") },
         private val onAddBookmark: suspend (Int, Int) -> Result<String> = { _, _ -> Result.success("收藏成功") },
         private val onVote: suspend (Int, Int, Boolean) -> Result<VoteOutcome> = { _, _, up ->
             Result.success(VoteOutcome("操作成功", if (up) 1 else -1))
@@ -652,8 +803,10 @@ class ArticleReaderViewModelTest {
         override suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
             onLoadScopedPage(operation)
 
-        override suspend fun addBookmark(tid: Int, pid: Int): Result<String> =
-            onAddBookmark(tid, pid)
+        override suspend fun findBookmark(tid: Int, account: ArticleAccount) = onFindBookmark(tid)
+        override suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount) =
+            onChange?.invoke(tid, pid, removeFromPage)
+                ?: if (removeFromPage != null) onRemoveBookmark(tid, removeFromPage) else onAddBookmark(tid, pid)
 
         override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome> =
             onVote(tid, pid, isUpvote)

@@ -19,6 +19,13 @@
         androidnga:showAsAction="never"/>
 
     <item
+        android:id="@id/menu_remove_bookmark"
+        android:icon="@drawable/btn_ic_star_on"
+        android:title="@string/reader_bookmark_remove"
+        android:visible="false"
+        androidnga:showAsAction="never"/>
+
+    <item
         android:id="@+id/menu_download"
         android:icon="@drawable/btn_ic_star_on"
         android:title="缓存本页"

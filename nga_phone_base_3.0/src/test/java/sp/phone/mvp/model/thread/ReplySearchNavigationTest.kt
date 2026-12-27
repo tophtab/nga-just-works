@@ -37,7 +37,11 @@ class ReplySearchNavigationTest {
         assertEquals(17, info.authorId)
         assertEquals("42", info.replyInfo!!.authorId)
         val param = ArticleNavigation.fromSearchResult(info, replyRequest())
-        assertEquals(ArticleQuery(100001, 50120, 42, 1), ArticleQuery.from(param))
+        // An external quote opens by tid + pid alone, independent of the search filters.
+        assertEquals(ArticleQuery(100001, 50120, 0, 0), ArticleQuery.from(param))
+        assertEquals(ArticleQuery.from(ArticleNavigation.fromQuote(info.tid, info.pid)), ArticleQuery.from(param))
+        assertEquals("https://example.invalid/read.php?page=1&tid=100001&pid=50120",
+            ArticleQuery.from(param).browserUrl("https://example.invalid", param.page))
         assertEquals(1, param.page)
         assertEquals("topic & title", param.title)
         assertEquals(JSON.toJSONString(info), param.topicInfo)
@@ -49,16 +53,20 @@ class ReplySearchNavigationTest {
         assertEquals(100001, data.pagingInfo!!.resolvedTid)
         assertEquals(1, ArticleNavigation.showAll(param, data)!!.page)
 
-        // Correcting the input must not make wrong authors, replies or threads acceptable.
-        for (raw in listOf(response(author = 17), response(pid = 50121), response(tid = 100002))) {
-            try { parser.parse(raw, ArticleQuery.from(param), param.page); fail("Wrong identity accepted") }
+        // An explicitly filtered deep link must still validate its author; a quote has no author filter.
+        for ((query, raw) in listOf(
+            ArticleQuery(100001, 50120, 42, 1) to response(author = 17),
+            ArticleQuery.from(param) to response(pid = 50121),
+            ArticleQuery.from(param) to response(tid = 100002),
+        )) {
+            try { parser.parse(raw, query, param.page); fail("Wrong identity accepted") }
             catch (failure: ArticleFailure) { assertEquals(ArticleFailureKind.CONTENT, failure.kind) }
         }
     }
 
     @Test fun ownTopicAndNonReplyNavigationPreserveTheirQueryKinds() {
         val info = searchResult(topicAuthor = 42)
-        assertEquals(ArticleQuery(100001, 50120, 42, 1),
+        assertEquals(ArticleQuery(100001, 50120, 0, 0),
             ArticleQuery.from(ArticleNavigation.fromSearchResult(info, replyRequest())))
         val full = ArticleNavigation.fromSearchResult(info, TopicListParam())
         assertEquals(ArticleQuery(100001, 0, 0, 0), ArticleQuery.from(full))
@@ -78,11 +86,11 @@ class ReplySearchNavigationTest {
         val info = searchResult()
         for (author in listOf(null, "", "#anony_synthetic", "2147483648")) {
             info.replyInfo!!.authorId = author
-            assertEquals(ArticleQuery(100001, 50120, 0, 1),
+            assertEquals(ArticleQuery(100001, 50120, 0, 0),
                 ArticleQuery.from(ArticleNavigation.fromSearchResult(info, replyRequest())))
         }
         info.replyInfo = null
-        assertEquals(ArticleQuery(100001, 50120, 0, 1),
+        assertEquals(ArticleQuery(100001, 50120, 0, 0),
             ArticleQuery.from(ArticleNavigation.fromSearchResult(info, replyRequest())))
     }
 }

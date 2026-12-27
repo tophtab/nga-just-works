@@ -21,4 +21,22 @@
     <string name="miuix_clear_cache_title">清除缓存？</string>
     <string name="miuix_clear_cache_scope">将清除本机缓存的图片和个人资料。登录状态、草稿和离线帖子会保留。</string>
     <string name="miuix_clear_cache_confirm">清除</string>
+    <string name="settings_appearance_dark_mode">深色模式</string>
+    <string-array name="settings_appearance_dark_modes">
+        <item>跟随系统</item>
+        <item>浅色</item>
+        <item>深色</item>
+    </string-array>
+    <string name="settings_reset_emoticon_order_title">重置表情顺序</string>
+    <string name="settings_reset_emoticon_order_message">确认要重置所有表情的自定义顺序吗？</string>
+    <string name="settings_reset_emoticon_order_success">表情顺序已重置</string>
+    <string name="reader_bookmark_add">收藏</string>
+    <string name="reader_bookmark_remove">取消收藏</string>
+    <string name="reader_bookmark_loading">正在查询收藏状态…</string>
+    <string name="reader_bookmark_retry">重试查询收藏状态</string>
+    <string name="reader_bookmark_login">登录后可收藏</string>
+    <string name="search_clear_history_title">清除搜索历史</string>
+    <string name="search_clear_history_message">确定清除当前搜索模式的全部历史吗？</string>
+    <string name="search_clear_history_confirm">清除</string>
+    <string name="search_clear_history_cancel">取消</string>
 </resources>
