@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
 import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
@@ -126,6 +127,9 @@ fun ForumBoardView(
         }
     }
     if (boards.isEmpty()) return
+    val boardContentRevision = forumBoardViewModel.boardContentRevision
+    val boardTabTitles = remember(boards, boardContentRevision) { boards.map { it.name } }
+    val boardTabKeys = remember(boards, boardContentRevision) { boards.map { it.id } }
 
     val miuix = isMiuixComposition
     val boardSurface = if (miuix) rememberMiuixChromeSurface(captureContent = true) else null
@@ -150,12 +154,12 @@ fun ForumBoardView(
     val renderTabs: @Composable () -> Unit = {
         val bookmarkSize by forumBoardViewModel.bookmarkSizeLiveData.collectAsState()
         TabLayoutWithPager(
-            tabs = boards.map { it.name },
+            tabs = boardTabTitles,
             initialPage = if (bookmarkSize > 0) 0 else 1,
             userScrollEnabled = pagerUserScrollEnabled && !favoriteReorderActive && !tabReorderActive,
             pagerModifier = pagerModifier.then(boardSurface?.contentModifier ?: Modifier),
             onPagerInteractionChanged = onPagerInteractionChanged,
-            tabKeys = boards.map { it.id },
+            tabKeys = boardTabKeys,
             reorderableTabRange = if (boards.size > 1) 1..boards.lastIndex else null,
             onTabReorderStart = { if (it != "bookmark") homeOrderSnapshot = forumBoardViewModel.beginHomeBoardReorder() },
             onTabReorderMove = { from, to -> from > 0 && to > 0 && forumBoardViewModel.moveHomeBoard(from - 1, to - 1) },
@@ -178,7 +182,13 @@ fun MiuixForumBoardCategories(
     contentBottomPadding: Dp,
 ) {
     val boards by forumBoardViewModel.boardLiveData.collectAsState()
-    val categories = MiuixHomeNavigationPolicy.allBoardIndices(boards.map { it.id }).map { boards[it] }
+    val boardContentRevision = forumBoardViewModel.boardContentRevision
+    val categories = remember(boards, boardContentRevision) {
+        MiuixHomeNavigationPolicy.allBoardIndices(boards.map { it.id }).map { boards[it] }
+    }
+    val categoryTitles = remember(categories, boardContentRevision) { categories.map { it.name } }
+    val categoryKeys = remember(categories, boardContentRevision) { categories.map { it.id } }
+    val boardIndexById = remember(boards, boardContentRevision) { boards.withIndex().associate { it.value.id to it.index } }
     val currentCategories = rememberUpdatedState(categories)
     if (categories.isEmpty()) {
         Box(Modifier.fillMaxSize())
@@ -188,8 +198,8 @@ fun MiuixForumBoardCategories(
     val topPadding = LocalMiuixHomeContentTopPadding.current
     BoardTabBlurSurface(boardSurface) {
         TabLayoutWithPager(
-            tabs = categories.map { it.name },
-            tabKeys = categories.map { it.id },
+            tabs = categoryTitles,
+            tabKeys = categoryKeys,
             initialPage = 0,
             userScrollEnabled = false,
             pagerModifier = Modifier.fillMaxSize().then(boardSurface.contentModifier),
@@ -198,8 +208,8 @@ fun MiuixForumBoardCategories(
             overlayPageContent = { page, headerHeight ->
                 CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides headerHeight) {
                     val id = currentCategories.value.getOrNull(page)?.id
-                    val index = boards.indexOfFirst { it.id == id }
-                    if (index >= 0) MiuixAdaptiveHomePage {
+                    val index = boardIndexById[id]
+                    if (index != null) MiuixAdaptiveHomePage {
                         ForumBoardContent(index, forumBoardViewModel, includeSystemBottomInset, contentBottomPadding)
                     }
                 }
@@ -307,6 +317,8 @@ private fun ForumBoardGridItemView(
 ) {
     val miuix = isMiuixComposition
     val expressive = !miuix && isExpressiveComposition
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val sourceActivity = LocalActivity.current
     val tileInset = if (miuix || expressive) 10.dp else 4.dp
     Column(
@@ -328,11 +340,18 @@ private fun ForumBoardGridItemView(
     ) {
         Spacer(Modifier.height(tileInset))
         val resId = remember(child.fid, child.stid) { getResId(child) }
-        val painter = if (resId > 0) painterResource(resId) else rememberAsyncImagePainter(
-            model = child.iconUrl,
-            placeholder = painterResource(R.drawable.default_board_icon),
-            error = painterResource(R.drawable.default_board_icon),
-        )
+        val fallback = painterResource(R.drawable.default_board_icon)
+        val painter = if (resId > 0) {
+            painterResource(resId)
+        } else {
+            val imageRequest = remember(child.iconUrl, context, density, expressive) {
+                ImageRequest.Builder(context)
+                    .data(child.iconUrl)
+                    .size(boardIconRequestSizePx(density, expressive))
+                    .build()
+            }
+            rememberAsyncImagePainter(model = imageRequest, placeholder = fallback, error = fallback)
+        }
         if (expressive) {
             Box(
                 modifier = Modifier
@@ -360,6 +379,9 @@ private fun ForumBoardGridItemView(
         Spacer(Modifier.height(tileInset))
     }
 }
+
+internal fun boardIconRequestSizePx(density: Density, expressive: Boolean): Int =
+    with(density) { (if (expressive) 40.dp else 48.dp).roundToPx().coerceAtLeast(1) }
 
 private val boardIconIds = HashMap<Int, Int>()
 

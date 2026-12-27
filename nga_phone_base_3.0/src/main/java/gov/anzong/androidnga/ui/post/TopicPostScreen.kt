@@ -93,7 +93,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab as MiuixFloatingActionButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton as MiuixIconButton
-import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import kotlinx.coroutines.delay
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
@@ -115,10 +114,6 @@ import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.glassPanel
-import top.yukonga.miuix.kmp.glass.glassPress
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -217,6 +212,7 @@ private class EditorBottomMetrics(
 private fun rememberEditorBottomMetrics(
     activePanel: PostEditorPanel,
     availableHeight: Dp,
+    isMiuix: Boolean,
 ): EditorBottomMetrics {
     val density = LocalDensity.current
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
@@ -246,11 +242,16 @@ private fun rememberEditorBottomMetrics(
     }
     val targetPanelHeight = resolvePanelHeight(availableHeight, lastKeyboardHeight)
     val spacerHeight = maxOf(liveImeExtraDp, holdingHeight)
+    val imeOwnsEditorSpace = maxOf(liveImeExtraDp, targetImeExtraDp) > 0.dp
+    val toolbarBottomPadding = when {
+        activePanel != PostEditorPanel.None -> 0.dp
+        isMiuix && imeOwnsEditorSpace -> 16.dp
+        else -> (8.dp - spacerHeight).coerceAtLeast(0.dp)
+    }
     return EditorBottomMetrics(
         panelHeight = maxOf(targetPanelHeight, liveImeExtraDp),
         spacerHeight = spacerHeight,
-        // Keep the extra space at the screen edge, not between the tools and a panel or IME.
-        toolbarBottomPadding = if (activePanel == PostEditorPanel.None) (8.dp - spacerHeight).coerceAtLeast(0.dp) else 0.dp,
+        toolbarBottomPadding = toolbarBottomPadding,
         holdForIme = {
             if (activePanel != PostEditorPanel.None) {
                 holdingHeight = targetPanelHeight
@@ -499,6 +500,7 @@ private fun MiuixTopicPostScreen(
             val bottomMetrics = rememberEditorBottomMetrics(
                 activePanel = state.activePanel,
                 availableHeight = maxHeight,
+                isMiuix = true,
             )
             val closePanelForIme: () -> Unit = {
                 bottomMetrics.holdForIme()
@@ -761,15 +763,13 @@ private fun MiuixToolbarIconButton(
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    // Keep the entire cell as the single hit target, including the anonymous switch.
-    val glass = glassControlsEnabled
+    // The standard Miuix editor controls keep their normal indication and compact icon pill.
     val source = remember { MutableInteractionSource() }
-    val indication = if (glass) null else LocalIndication.current
     val clickModifier = if (isToggle) {
-        Modifier.toggleable(value = selected, interactionSource = source, indication = indication,
+        Modifier.toggleable(value = selected, interactionSource = source, indication = LocalIndication.current,
             role = Role.Switch, onValueChange = { onClick() })
     } else {
-        Modifier.clickable(interactionSource = source, indication = indication, onClick = onClick)
+        Modifier.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
     }
     Box(
         modifier = modifier
@@ -778,19 +778,9 @@ private fun MiuixToolbarIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(width = 48.dp, height = if (glass) 40.dp else 34.dp),
+            modifier = Modifier.size(width = 48.dp, height = 34.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (glass) {
-                // The native editor must stay outside any backdrop recording.
-                val shape = remember { GlassShape(20.dp, smoothing = 0f) }
-                Box(Modifier.size(40.dp).glassPress(source).glassPanel(
-                    backdrop = null,
-                    shape = shape,
-                    stroke = GlassTopAppBarDefaults.buttonStroke(),
-                    fallback = Modifier.background(GlassTopAppBarDefaults.buttonFill(), shape),
-                ))
-            }
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
@@ -1008,6 +998,7 @@ private fun ClassicTopicPostScreen(
             val bottomMetrics = rememberEditorBottomMetrics(
                 activePanel = state.activePanel,
                 availableHeight = (maxHeight - navBarBottomDp).coerceAtLeast(0.dp),
+                isMiuix = false,
             )
             val extendBottomBarToNavBar =
                 state.activePanel == PostEditorPanel.None && bottomMetrics.spacerHeight == 0.dp

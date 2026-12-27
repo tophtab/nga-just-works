@@ -160,6 +160,23 @@ internal fun MiuixHomeScreen(
             val bottomSearch = if (!persistentRail && navigationSurface.supportsBottomSearch) {
                 menu.firstOrNull { it.icon == R.drawable.btn_ic_search && it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }
             } else null
+            // Pager motion invalidates the home shell frequently. Keep the action model stable
+            // until its source menu, destination policy, or callback entries actually change.
+            val homeMenu = remember(menu, bottomSearch, profileActive) {
+                menu.filter {
+                    it !== bottomSearch && (!profileActive || (it.title != "我的主题" && it.title != "我的回复"))
+                }
+            }
+            val homeActions = remember(homeMenu, entries) {
+                buildList {
+                    homeMenu.forEach { add(it.toMiuixAction()) }
+                    entries.forEach { entry -> add(MiuixAction(entry.title, icon = entry.icon, onClick = entry.onClick)) }
+                }
+            }
+            val notificationActions = remember(notificationCount, onNotifications) {
+                listOf(MiuixAction("最近被喷", icon = MiuixNotificationBell,
+                    alwaysShow = true, badgeCount = notificationCount, onClick = onNotifications))
+            }
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MiuixTheme.colorScheme.surface,
@@ -176,23 +193,14 @@ internal fun MiuixHomeScreen(
                         titlePadding = MIUIX_HOME_TITLE_START_PADDING,
                         navigationIconPadding = MiuixCardHorizontalMargin,
                         navigationIcon = {
-                            Row {
-                                MiuixActions(listOf(MiuixAction("最近被喷", icon = MiuixNotificationBell,
-                                    alwaysShow = true, badgeCount = notificationCount, onClick = onNotifications)))
-                            }
+                            Row { MiuixActions(notificationActions) }
                         },
                         color = navigationSurface.chrome.topBarColor,
                         actionIconPadding = MiuixCardHorizontalMargin,
                         actions = {
-                            // These two legacy home routes are already present in the profile's
-                            // direct actions. Other global tools remain available unchanged.
-                            val homeMenu = menu.filter {
-                                it !== bottomSearch && (!profileActive || (it.title != "我的主题" && it.title != "我的回复"))
-                            }
-                            MiuixActions(buildList {
-                                homeMenu.forEach { add(it.toMiuixAction()) }
-                                entries.forEach { entry -> add(MiuixAction(entry.title, icon = entry.icon, onClick = entry.onClick)) }
-                            }, fitAllItems = true)
+                            // Home's Glass overflow is intentionally text-only; direct top-bar
+                            // actions keep their icons and other Miuix pages retain theirs.
+                            MiuixActions(homeActions, fitAllItems = true, showOverflowIcons = false)
                         },
                     )
                     }

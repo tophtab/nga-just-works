@@ -217,9 +217,9 @@ fun ArticleReaderScreen(
                 avatarSizePx = uiState.avatarSizePx,
             )
             val showPageTabs = !uiState.isSingleReplyMode && pageCount > 1
-            // Pager neighbours share the recorded body during a swipe. Never capture a native
-            // player. ForumWebFragment runs in the separate, non-recording MiuixViewShell.
-            val blurPages = showPageTabs && remember(uiState.pages) {
+            // Single-page Compose threads need the same blurred chrome. Keep native TextureViews
+            // out of the recorded layer; ForumWebFragment stays in its non-recording shell.
+            val canCapturePageContent = remember(uiState.pages) {
                 uiState.pages.values.none { page ->
                     page is ArticlePageState.Content && page.floors.any { it.document.canHostNativeVideo() }
                 }
@@ -236,7 +236,7 @@ fun ArticleReaderScreen(
                 title = uiState.title, modifier = modifier, largeTitle = false,
                 navIcon = MiuixNavIcon.Back, onNavigationClick = callbacks.onBack,
                 actions = { MiuixHostMenuActions(activity, menu) },
-                onTitleClick = callbacks.onTitleClick, captureContentForBlur = blurPages,
+                onTitleClick = callbacks.onTitleClick, captureContentForBlur = canCapturePageContent,
                 topBarExtra = {
                     if (showPageTabs) {
                         MiuixReaderPageTabs(

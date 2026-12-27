@@ -336,7 +336,7 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
                 metadataHeaders.add(bold)
                 if (owner == null) standaloneHeaders.add(bold) else quotesWithHeader.add(owner)
                 out.add(Decoration("header-size", bold.start, bold.end, RelativeSizeSpan(0.85f)))
-                addChip(out, "header-label", "发表者", header.start(1), header.end(1), Color.BLACK, palette)
+                addChip(out, "header-label", "发布者", header.start(1), header.end(1), Color.BLACK, palette)
                 val authorStart = header.start(2)
                 val authorEnd = header.end(2)
                 if (authorEnd > authorStart) {
