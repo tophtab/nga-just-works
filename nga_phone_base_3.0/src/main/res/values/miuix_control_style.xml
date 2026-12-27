@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_miuix_controls">按钮和菜单样式</string>
-    <string name="miuix_controls_floating">玻璃悬浮</string>
-    <string name="miuix_controls_standard">Miuix</string>
+    <string name="setting_miuix_controls">液态玻璃悬浮</string>
+    <string name="setting_miuix_pager_gesture">页面切换手势</string>
+    <string name="miuix_pager_gesture_default">默认</string>
+    <string name="miuix_pager_gesture_cross_axis">跨轴拦截</string>
 </resources>

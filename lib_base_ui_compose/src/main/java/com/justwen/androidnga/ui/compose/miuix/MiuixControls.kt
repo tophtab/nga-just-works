@@ -2,6 +2,7 @@ package com.justwen.androidnga.ui.compose.miuix
 
 import android.content.SharedPreferences
 import android.os.Build
+import android.preference.PreferenceManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
+import androidx.core.content.edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -53,6 +56,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 object MiuixControls {
     const val STANDARD = "miuix"
     const val GLASS = "glass"
+
+    fun isGlassEnabled(prefs: SharedPreferences = PreferenceUtils.getDefaultPreferences()): Boolean =
+        prefs.getString(KEY_MIUIX_CONTROL_STYLE, GLASS) != STANDARD
+
+    fun setGlassEnabled(enabled: Boolean, prefs: SharedPreferences = PreferenceUtils.getDefaultPreferences()) {
+        // Keep the old dropdown's string key and values, including an explicit opt-out.
+        prefs.edit { putString(KEY_MIUIX_CONTROL_STYLE, if (enabled) GLASS else STANDARD) }
+    }
 }
 
 // Only NgaMiuixTheme opts in. A shared row in Classic/Expressive must never inherit the preference.
@@ -60,19 +71,24 @@ internal val LocalGlassControls = compositionLocalOf { false }
 val glassControlsEnabled: Boolean @Composable get() = LocalGlassControls.current
 
 @Composable
-internal fun rememberGlassControls(): Boolean {
-    val prefs = PreferenceUtils.getDefaultPreferences()
-    fun read() = prefs.getString(KEY_MIUIX_CONTROL_STYLE, null) != MiuixControls.STANDARD
-    var glass by remember(prefs) { mutableStateOf(read()) }
-    DisposableEffect(prefs) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == KEY_MIUIX_CONTROL_STYLE) glass = read()
+internal fun rememberGlassControls(): Boolean =
+    rememberMiuixPreference(KEY_MIUIX_CONTROL_STYLE, MiuixControls::isGlassEnabled)
+
+@Composable
+@Suppress("DEPRECATION") // Match the existing default preference namespace without a global Activity reference.
+internal fun <T> rememberMiuixPreference(key: String, read: (SharedPreferences) -> T): T {
+    val context = LocalContext.current.applicationContext
+    val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    var value by remember(prefs, key) { mutableStateOf(read(prefs)) }
+    DisposableEffect(prefs, key) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (changedKey == null || changedKey == key) value = read(prefs)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        glass = read()
+        value = read(prefs)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    return glass
+    return value
 }
 
 // Only siblings of the captured content may sample it. Inline buttons use the library's

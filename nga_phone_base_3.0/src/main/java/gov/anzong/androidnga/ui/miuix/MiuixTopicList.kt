@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -71,17 +70,20 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.MiuixPullToRefresh
 import com.justwen.androidnga.ui.compose.miuix.MiuixSlidingFabVisibility
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.miuix.miuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.R
 import kotlinx.coroutines.Job
@@ -292,14 +294,15 @@ private fun MiuixTopicListPage(
         renderedScope = boardPolicy.scope
         if (alignment != null) moveBoard(alignment, animate = false)
     }
+    fun beginBoardSwipe() {
+        moveJob?.cancel()
+        boardTicket = tabScope?.let { boardPolicy.drag(it, pager.currentPage) }
+        boardIndicator = boardTicket?.let { boardPolicy.preview(it, pager.currentPage) }
+    }
     LaunchedEffect(pager, tabScope) {
         pager.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> {
-                    moveJob?.cancel()
-                    boardTicket = tabScope?.let { boardPolicy.drag(it, pager.currentPage) }
-                    boardIndicator = boardTicket?.let { boardPolicy.preview(it, pager.currentPage) }
-                }
+                is DragInteraction.Start -> beginBoardSwipe()
                 is DragInteraction.Cancel -> currentTicket?.let { ticket ->
                     boardPolicy.cancel(ticket)?.let { moveBoard(it, animate = false) }
                         ?: run { boardTicket = null; boardIndicator = null }
@@ -307,14 +310,21 @@ private fun MiuixTopicListPage(
             }
         }
     }
-    LaunchedEffect(pager, boardOwner, boardKeys) {
+    val crossAxis = miuixPagerGesture == MiuixPagerGesture.CrossAxis
+    LaunchedEffect(pager, boardOwner, boardKeys, tabScope, crossAxis) {
         snapshotFlow { Triple(pager.isScrollInProgress, pager.settledPage, pager.currentPage) }
             .distinctUntilChanged().collect { (moving, settledIndex, previewIndex) ->
-                val ticket = currentTicket ?: return@collect
                 if (moving) {
+                    val ticket = currentTicket ?: return@collect
                     boardPolicy.moving(ticket)
                     previewBoard(ticket, BoardSubTabsPagerState.previewIndex(previewIndex, boardKeys.size))
                 } else {
+                    // Native accessibility/wheel settling has no DragInteraction.Start either.
+                    // Adopt every settled page; the policy still protects active touch/click tickets.
+                    val adopted = if (moveJob?.isActive != true) {
+                        tabScope?.let { boardPolicy.adoptSettledPage(it, settledIndex) }
+                    } else null
+                    val ticket = adopted?.also { boardTicket = it } ?: currentTicket ?: return@collect
                     previewBoard(ticket, settledIndex)
                     commitSelected(boardPolicy.settled(ticket, settledIndex))
                 }
@@ -359,10 +369,11 @@ private fun MiuixTopicListPage(
         captureContentForBlur = true,
     ) { page ->
         if (boardKeys.size > 1 && boardOwner.isNotBlank()) {
-            HorizontalPager(
+            MiuixHorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
                 key = { index -> boardKeys.getOrNull(index) ?: "board-pending" },
+                onCrossAxisSwipeStarted = ::beginBoardSwipe,
             ) { index ->
                 if (boardKeys.getOrNull(index) == boardSelected) {
                     TopicListBody(page, state, callbacks, listState, ::requestDelete)
@@ -520,7 +531,10 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
     val summaryColor = colors.onSurfaceVariantSummary
     val title = row.styledTitle(summaryColor, colors.primary)
     val titleFontSize = titleSizeSp.sp
-    var titleLayout by remember(title, titleSizeSp) { mutableStateOf<TextLayoutResult?>(null) }
+    // Avoid retaining text measurements for untagged rows.
+    val tagLayout = if (row.titleTagRanges.isEmpty()) null else remember(title, titleSizeSp) {
+        mutableStateOf<TextLayoutResult?>(null)
+    }
     Column(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
@@ -530,8 +544,10 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
             color = colors.onSurfaceContainer,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.miuixTitleTagBackgrounds(layout = { titleLayout }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest),
-            onTextLayout = { titleLayout = it },
+            modifier = Modifier.miuixTitleTagBackgrounds(
+                layout = { tagLayout?.value }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest,
+            ),
+            onTextLayout = { result -> tagLayout?.value = result },
         )
         row.summary?.let { summary ->
             Text(

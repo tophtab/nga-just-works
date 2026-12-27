@@ -25,6 +25,12 @@ object DarkModeOption {
         else -> DarkModePrefs(followSystem = true, nightMode = false)
     }
 
+    fun afterFollowSystemChange(enabled: Boolean, currentOption: String, effectiveOption: String): String {
+        if (enabled) return SYSTEM
+        if (currentOption == LIGHT || currentOption == DARK) return currentOption
+        return effectiveOption.takeIf { it == LIGHT || it == DARK } ?: LIGHT
+    }
+
     fun labelFor(option: String): String = when (option) {
         LIGHT -> "浅色"
         DARK -> "深色"

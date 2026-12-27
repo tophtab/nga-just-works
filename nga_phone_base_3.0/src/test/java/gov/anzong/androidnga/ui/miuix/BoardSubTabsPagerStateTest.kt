@@ -362,4 +362,26 @@ class BoardSubTabsPagerStateTest {
         assertEquals(2, BoardSubTabsPagerState.previewIndex(3, 3))
         assertEquals(0, BoardSubTabsPagerState.previewIndex(0, 0))
     }
+
+    @Test fun settledPageWithoutTouchStartCanSupersedeAClickAndCommitOnlyOnce() {
+        val state = BoardSubTabsPagerState()
+        val initial = requireNotNull(state.sync("owner", listOf("A", "B", "C"), "A"))
+        val scope = requireNotNull(state.scope)
+        val firstIndicator = requireNotNull(state.preview(initial.ticket, 0))
+        assertNull(state.indicatorSettled(firstIndicator))
+        assertNull(state.settled(initial.ticket, 0))
+        assertNull(state.adoptSettledPage(scope, 0))
+
+        val click = requireNotNull(state.click(scope, "B"))
+        assertNull(state.adoptSettledPage(scope, 1)) // The in-flight click still owns B.
+        val direct = requireNotNull(state.adoptSettledPage(scope, 2))
+        assertNull(state.settled(click.ticket, 1))
+        val indicator = requireNotNull(state.preview(direct, 2))
+        assertNull(state.settled(direct, 2))
+        val selection = requireNotNull(state.indicatorSettled(indicator))
+        assertEquals("owner", selection.ownerToken)
+        assertEquals("C", selection.key)
+        assertNull(state.indicatorSettled(indicator))
+        assertNull(state.adoptSettledPage(scope, 2))
+    }
 }

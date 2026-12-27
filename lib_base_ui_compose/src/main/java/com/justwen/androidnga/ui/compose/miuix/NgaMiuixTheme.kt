@@ -69,6 +69,7 @@ fun NgaMiuixTheme(
             CompositionLocalProvider(
                 LocalNgaMiuixStyle provides true,
                 LocalGlassControls provides glassControls,
+                LocalMiuixPagerGesture provides rememberMiuixPagerGesture(),
                 content = content,
             )
         }

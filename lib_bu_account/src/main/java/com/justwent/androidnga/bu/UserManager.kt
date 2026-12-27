@@ -46,6 +46,7 @@ object UserManager {
     private const val KEY_USER_SNAPSHOT = "user_list_snapshot_v1"
 
     private val stateVersion = AtomicLong(0L)
+    private val stateLock = Any()
     private val _accountState: MutableStateFlow<AccountState>
     val accountState: StateFlow<AccountState>
 
@@ -96,7 +97,9 @@ object UserManager {
         notifyIndex: Boolean = false,
         notifyUsers: Boolean = false,
     ) {
-        _accountState.value = AccountState(users, activeIndex, stateVersion.incrementAndGet())
+        synchronized(stateLock) {
+            _accountState.value = AccountState(users, activeIndex, stateVersion.incrementAndGet())
+        }
         if (notifyIndex) {
             for (listener in activeIndexListeners) {
                 listener.onActiveIndexChanged(activeIndex)
@@ -210,10 +213,14 @@ object UserManager {
     }
 
     public fun setActiveIndex(index: Int) {
-        val users = getUserList()
-        activeUser = users[index]
-        PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, index)
-        updateState(users = users, activeIndex = index, notifyIndex = true)
+        synchronized(stateLock) {
+            val current = _accountState.value
+            val user = current.users.getOrNull(index) ?: return
+            activeUser = user
+            PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, index)
+            _accountState.value = AccountState(current.users, index, stateVersion.incrementAndGet())
+        }
+        for (listener in activeIndexListeners) listener.onActiveIndexChanged(index)
     }
 
     fun toggleUser(isNext: Boolean): Int {
@@ -234,24 +241,26 @@ object UserManager {
     }
 
     fun addUser(user: User) {
-        val userList = getUserList().toMutableList()
-        var index: Int? = null
-        for (i in userList.indices) {
-            if (userList[i].userId == user.userId) {
-                index = i
-                break
+        synchronized(stateLock) {
+            val userList = getUserList().toMutableList()
+            var index: Int? = null
+            for (i in userList.indices) {
+                if (userList[i].userId == user.userId) {
+                    index = i
+                    break
+                }
             }
+            if (index == null) {
+                userList.add(user)
+            } else {
+                userList[index] = user
+            }
+            val activeIndex = getActiveIndex()
+            activeUser = userList[activeIndex]
+            writeUserSnapshot(userList)
+            updateState(users = userList, activeIndex = activeIndex, notifyUsers = true)
+            saveUsers()
         }
-        if (index == null) {
-            userList.add(user)
-        } else {
-            userList[index] = user
-        }
-        val activeIndex = getActiveIndex()
-        activeUser = userList[activeIndex]
-        writeUserSnapshot(userList)
-        updateState(users = userList, activeIndex = activeIndex, notifyUsers = true)
-        saveUsers()
     }
 
     fun addUser(uid: String, cid: String, name: String) {
@@ -260,39 +269,80 @@ object UserManager {
     }
 
     fun addUserAndSelect(uid: String, cid: String, name: String) {
-        val user = User(uid, name, cid)
-        val users = getUserList().toMutableList()
-        var index = users.indexOfFirst { it.userId == uid }
-        if (index < 0) {
-            users.add(user)
-            index = users.lastIndex
-        } else {
-            users[index] = user
+        synchronized(stateLock) {
+            val user = User(uid, name, cid)
+            val users = getUserList().toMutableList()
+            var index = users.indexOfFirst { it.userId == uid }
+            if (index < 0) {
+                users.add(user)
+                index = users.lastIndex
+            } else {
+                users[index] = user
+            }
+            activeUser = user
+            writeUserSnapshot(users)
+            PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, index)
+            updateState(users = users, activeIndex = index, notifyUsers = true, notifyIndex = true)
+            saveUsers()
         }
-        activeUser = user
-        writeUserSnapshot(users)
-        PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, index)
-        updateState(users = users, activeIndex = index, notifyUsers = true, notifyIndex = true)
-        saveUsers()
     }
 
-    fun removeUser(index: Int) {
-        val userList = getUserList().toMutableList()
-        val user = userList.removeAt(index)
-        var activeIndex = getActiveIndex()
-        if (activeIndex >= index) {
-            activeIndex -= 1
+    /** Keeps the legacy swap API used by the app while persisting only the account snapshot. */
+    fun moveUser(from: Int, to: Int) {
+        val current = _accountState.value
+        val moved = UserOrderPolicy.move(current.users, current.activeIndex, from, to) ?: return
+        commitUserOrder(current.version, current.users, moved.users)
+    }
+
+    /** A reorder may only permute the exact accounts present when the gesture started. */
+    fun commitUserOrder(expectedVersion: Long, expectedUsers: List<User>, orderedUsers: List<User>): Boolean =
+        synchronized(stateLock) {
+            val current = _accountState.value
+            if (current.version != expectedVersion || current.users !== expectedUsers ||
+                orderedUsers.size != current.users.size || orderedUsers == current.users
+            ) return false
+
+            // User.equals compares only UID. Check identity as well, so a stale login or
+            // avatar can never replace a current one. Removing each entry also rejects duplicates.
+            val remaining = current.users.associateBy { it.userId }.toMutableMap()
+            val snapshot = orderedUsers.toList()
+            if (snapshot.any { remaining.remove(it.userId) !== it }) return false
+            val activeIndex = snapshot.indexOfFirst { it === current.activeUser }
+            if (activeIndex < 0) return false
+
+            PreferenceUtils.edit()
+                .putString(KEY_USER_SNAPSHOT, UserSnapshotCodec.encode(snapshot))
+                .putInt(PreferenceKey.USER_ACTIVE_INDEX, activeIndex)
+                .apply()
+            activeUser = snapshot[activeIndex]
+            updateState(
+                users = snapshot,
+                activeIndex = activeIndex,
+                notifyIndex = activeIndex != current.activeIndex,
+                notifyUsers = true,
+            )
+            true
         }
 
-        if (activeIndex >= userList.size || activeIndex < 0) {
-            activeIndex = 0
-        }
-        activeUser = userList.getOrNull(activeIndex)
-        writeUserSnapshot(userList)
-        PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, activeIndex)
-        updateState(users = userList, activeIndex = activeIndex, notifyIndex = true, notifyUsers = true)
-        ThreadProvider.runOnSingleThread {
-            AppDatabase.getInstance().userDao().removeUsers(user)
+    fun removeUser(index: Int) {
+        synchronized(stateLock) {
+            val userList = getUserList().toMutableList()
+            val user = userList.removeAt(index)
+            var activeIndex = getActiveIndex()
+            if (activeIndex >= index) {
+                activeIndex -= 1
+            }
+
+            if (activeIndex >= userList.size || activeIndex < 0) {
+                activeIndex = 0
+            }
+            activeUser = userList.getOrNull(activeIndex)
+            writeUserSnapshot(userList)
+            PreferenceUtils.putData(PreferenceKey.USER_ACTIVE_INDEX, activeIndex)
+            updateState(users = userList, activeIndex = activeIndex, notifyIndex = true, notifyUsers = true)
+            ThreadProvider.runOnSingleThread {
+                AppDatabase.getInstance().userDao().removeUsers(user)
+            }
         }
     }
 
@@ -301,8 +351,10 @@ object UserManager {
     }
 
     fun clearUsersInMemory() {
-        activeUser = null
-        updateState(users = emptyList(), activeIndex = 0, notifyUsers = true, notifyIndex = true)
+        synchronized(stateLock) {
+            activeUser = null
+            updateState(users = emptyList(), activeIndex = 0, notifyUsers = true, notifyIndex = true)
+        }
     }
 
     fun getCookie(user: User? = activeUser): String {
@@ -320,23 +372,19 @@ object UserManager {
     }
 
     fun setAvatarUrl(uid: String, url: String) {
-        val users = getUserList()
-        users.forEach {
-            if (it.userId == uid) {
-                if (it.avatarUrl != url) {
-                    it.avatarUrl = url
-                    val snapshot = users.toList()
-                    writeUserSnapshot(snapshot)
-                    updateState(
-                        users = snapshot,
-                        activeIndex = getActiveIndex(),
-                        notifyUsers = false,
-                    )
-                    ThreadProvider.runOnSingleThread {
-                        AppDatabase.getInstance().userDao().updateUsers(it)
-                    }
-                }
-                return
+        synchronized(stateLock) {
+            val current = _accountState.value
+            val index = current.users.indexOfFirst { it.userId == uid }
+            val user = current.users.getOrNull(index) ?: return
+            if (user.avatarUrl == url) return
+            // A drag or open account menu may still hold the previous snapshot.
+            val updated = User(uid, user.nickName, user.cid).apply { avatarUrl = url }
+            val users = current.users.toMutableList().apply { this[index] = updated }
+            writeUserSnapshot(users)
+            if (index == current.activeIndex) activeUser = updated
+            updateState(users, current.activeIndex)
+            ThreadProvider.runOnSingleThread {
+                AppDatabase.getInstance().userDao().updateUsers(updated)
             }
         }
     }

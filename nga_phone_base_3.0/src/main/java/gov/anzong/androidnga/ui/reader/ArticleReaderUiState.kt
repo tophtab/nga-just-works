@@ -70,7 +70,7 @@ data class ArticleReaderUiState(
     val totalPages: Int = 1,
     val currentPage: Int = 1,
     val pages: Map<Int, ArticlePageState> = emptyMap(),
-    val isFavorited: Boolean = false,
+    val bookmark: ReaderBookmark = ReaderBookmark(),
     val isCached: Boolean = false,
     val isCacheMode: Boolean = false,
     val isAuthorOnly: Boolean = false,
@@ -92,6 +92,8 @@ data class ArticleReaderUiState(
     val fid: Int = 0,
     val tid: Int = 0,
 ) {
+    val isFavorited: Boolean get() = (bookmark.page ?: 0) > 0
+
     val canReturnFromQuote: Boolean
         get() = !isCacheMode && !isSingleReplyMode && pendingAnchor == null &&
             quoteReturnAnchors.isNotEmpty() && pages[currentPage] is ArticlePageState.Content

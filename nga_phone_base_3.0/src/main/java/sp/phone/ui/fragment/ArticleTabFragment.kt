@@ -34,10 +34,12 @@ import gov.anzong.androidnga.core.ast.AttachmentItem
 import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.gallery.ImageZoomActivity
 import gov.anzong.androidnga.ui.reader.ArticleFloorItem
+import gov.anzong.androidnga.ui.reader.BookmarkCommand
 import gov.anzong.androidnga.ui.reader.ArticlePageState
 import gov.anzong.androidnga.ui.reader.ArticleReaderCallbacks
 import gov.anzong.androidnga.ui.reader.ArticleReaderEvent
 import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
+import gov.anzong.androidnga.ui.reader.ReaderBookmark
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
 import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
 import kotlinx.coroutines.launch
@@ -55,7 +57,6 @@ import sp.phone.param.ArticleLinkParser
 import sp.phone.param.ArticleListParam
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
-import sp.phone.task.BookmarkTask
 import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
 import sp.phone.ui.fragment.dialog.AvatarDialogFragment
@@ -68,6 +69,24 @@ import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
 import java.net.URLDecoder
+
+internal fun Menu.bindReaderBookmark(bookmark: ReaderBookmark, label: (Int) -> String) {
+    val saved = bookmark.command(0) == BookmarkCommand.Remove
+    findItem(R.id.menu_add_bookmark)?.apply {
+        isVisible = !saved
+        isEnabled = !saved && bookmark.enabled
+        title = label(when {
+            bookmark.needsLogin -> R.string.reader_bookmark_login
+            bookmark.failed -> R.string.reader_bookmark_retry
+            bookmark.page == null -> R.string.reader_bookmark_loading
+            else -> R.string.bookmark
+        })
+    }
+    findItem(R.id.menu_remove_bookmark)?.apply {
+        isVisible = saved
+        isEnabled = saved && bookmark.enabled
+    }
+}
 
 open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     protected lateinit var readerViewModel: ArticleReaderViewModel
@@ -148,14 +167,16 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
                 launch {
                     var lastTitle = ""
                     var lastMenuKey = Triple(-1, -1, false)
+                    var lastBookmark: ReaderBookmark? = null
                     readerViewModel.uiState.collect { state ->
                         if (state.title.isNotBlank() && state.title != lastTitle) {
                             lastTitle = state.title
                             activity?.title = state.title
                         }
                         val menuKey = Triple(state.totalPages, state.currentPage, state.pages[state.currentPage] is ArticlePageState.Content)
-                        if (menuKey != lastMenuKey) {
+                        if (menuKey != lastMenuKey || lastBookmark != state.bookmark) {
                             lastMenuKey = menuKey
+                            lastBookmark = state.bookmark
                             activity?.invalidateOptionsMenu()
                         }
                     }
@@ -239,6 +260,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             val title = readerViewModel.uiState.value.title.ifBlank { requestParam.title.orEmpty() }
             if (title.isNotBlank()) FunctionUtils.copyToClipboard(context, title)
         },
+        onOverflowOpen = readerViewModel::prepareBookmark,
         onPageSelected = { readerViewModel.selectPage(it) },
         onRefreshPage = { readerViewModel.selectPage(it, forceRefresh = true) },
         onReplyTopic = ::replyTopic,
@@ -422,10 +444,16 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         shareLink(url, floor.floorLabel)
     }
 
-    private fun bookmarkFloor(floor: ArticleFloorItem) {
-        val tid = floor.tid.takeIf { it > 0 } ?: currentTid()
-        if (tid <= 0) return
-        if (floor.pid > 0) BookmarkTask.execute(tid.toString(), floor.pid.toString()) else readerViewModel.addBookmark()
+    private fun bookmarkFloor(floor: ArticleFloorItem, command: BookmarkCommand) {
+        if (floor.tid > 0 && floor.tid != currentTid()) return
+        val state = readerViewModel.uiState.value.bookmark
+        if (!state.enabled || state.command(floor.pid) != command) return
+        when (command) {
+            BookmarkCommand.Add -> readerViewModel.addBookmark(floor.pid)
+            BookmarkCommand.Remove -> readerViewModel.removeBookmark(floor.pid)
+            BookmarkCommand.Retry -> readerViewModel.prepareBookmark()
+            BookmarkCommand.Loading, BookmarkCommand.Login -> Unit
+        }
     }
 
     private fun reportFloor(floor: ArticleFloorItem) {
@@ -495,11 +523,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             }
         }
         val ctx = context ?: return
-        openArticle(ctx, ArticleListParam().apply {
-            this.tid = if (tidInt > 0) tidInt else if (pidInt > 0) 0 else currentTid
-            this.pid = pidInt
-            this.page = 1
-        })
+        openArticle(ctx, ArticleNavigation.fromQuote(tidInt, pidInt))
     }
 
     private fun handleAttachmentClick(attachment: AttachmentItem) {
@@ -563,6 +587,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     @Suppress("DEPRECATION")
     override fun onPrepareOptionsMenu(menu: Menu) {
         val state = readerViewModel.uiState.value
+        menu.bindReaderBookmark(state.bookmark, ::getString)
         menu.findItem(R.id.menu_goto_floor)?.isVisible = state.totalPages > 0 || canGoToFloor()
         val theme = ThemeManager.getInstance()
         val followSystem = theme.isNightModeFollowSystem()
@@ -579,7 +604,12 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     @Suppress("DEPRECATION")
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_add_bookmark -> readerViewModel.addBookmark()
+            R.id.menu_add_bookmark -> {
+                val bookmark = readerViewModel.uiState.value.bookmark
+                if (bookmark.failed) readerViewModel.prepareBookmark()
+                else if (bookmark.page == 0) readerViewModel.addBookmark()
+            }
+            R.id.menu_remove_bookmark -> readerViewModel.removeBookmark()
             R.id.menu_goto_floor -> showGotoDialog()
             R.id.menu_share -> shareLink(getCurrentUrl())
             R.id.menu_copy_url -> copyUrl()

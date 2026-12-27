@@ -235,7 +235,8 @@ class ArticleQuoteReturnTest {
                 return Result.success(data)
             }
             override suspend fun loadCachedPage(param: ArticleListParam, page: Int) = Result.failure<ThreadData>(ArticleFailure(ArticleFailureKind.CACHE))
-            override suspend fun addBookmark(tid: Int, pid: Int) = Result.success("")
+            override suspend fun findBookmark(tid: Int, account: ArticleAccount) = Result.success(emptyMap<Int, Int>())
+            override suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount) = Result.success("ok")
             override suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean) = Result.success(VoteOutcome("", 0))
             override suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?) = Result.success(Unit)
         },

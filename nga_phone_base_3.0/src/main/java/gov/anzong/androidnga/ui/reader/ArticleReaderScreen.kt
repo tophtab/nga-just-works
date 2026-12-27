@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +88,7 @@ import com.justwen.androidnga.ui.compose.classic.longPressRepeatable
 import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBarState
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab as MiuixFab
 import com.justwen.androidnga.ui.compose.miuix.MiuixGlassRepeatFab
+import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
 import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
@@ -160,8 +160,11 @@ fun articleReaderComposeView(
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent {
         val uiState by stateFlow.collectAsState()
+        // Observe bookmark changes at the overflow actions without recreating the body callbacks.
+        val bookmark by rememberUpdatedState(uiState.bookmark)
+        val readerCallbacks = remember(callbacks) { callbacks.copy(bookmarkState = { bookmark }) }
         CompositionLocalProvider(LocalArticleHostActivity provides activity) {
-            ArticleReaderScreen(uiState, uiState.isDark, currentUserIdProvider(), callbacks)
+            ArticleReaderScreen(uiState, uiState.isDark, currentUserIdProvider(), readerCallbacks)
         }
     }
 }
@@ -235,7 +238,7 @@ fun ArticleReaderScreen(
             MiuixPage(
                 title = uiState.title, modifier = modifier, largeTitle = false,
                 navIcon = MiuixNavIcon.Back, onNavigationClick = callbacks.onBack,
-                actions = { MiuixHostMenuActions(activity, menu) },
+                actions = { MiuixHostMenuActions(activity, menu, onOverflowOpen = callbacks.onOverflowOpen) },
                 onTitleClick = callbacks.onTitleClick, captureContentForBlur = canCapturePageContent,
                 topBarExtra = {
                     if (showPageTabs) {
@@ -399,7 +402,7 @@ fun ArticleReaderScreen(
                                 shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick)
+                                    ClassicArticleTopAppBar(activity, uiState.title, callbacks.onBack, callbacks.onTitleClick, callbacks.onOverflowOpen)
                                     if (!uiState.isSingleReplyMode) {
                                         ClassicTabBar(
                                             tabs = pageTabTitles,
@@ -486,7 +489,7 @@ private fun ArticleReaderPagerContent(
     }
 
     val isSinglePidMode = uiState.requestParam.pid != 0
-    HorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
+    MiuixHorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
         val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
         ArticleReaderPageBody(
             pageNumber = pageNum,
@@ -720,7 +723,9 @@ private fun ArticleReaderPageBody(
 }
 
 @Composable
-private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: () -> Unit, onTitleClick: () -> Unit) {
+private fun ClassicArticleTopAppBar(
+    activity: Activity?, title: String, onBack: () -> Unit, onTitleClick: () -> Unit, onOverflowOpen: () -> Unit,
+) {
     val colors = LocalClassicColors.current
     val menuEntries = rememberHostOptionsMenu(activity)
     val promoted = remember(menuEntries) { menuEntries.filter { it.asAction && it.icon != null }.take(2) }
@@ -745,7 +750,7 @@ private fun ClassicArticleTopAppBar(activity: Activity?, title: String, onBack: 
             promoted.forEach { entry -> ClassicReaderHostActionIconButton(entry) { activity?.performHostMenuItem(entry.item) } }
             if (overflow.isNotEmpty()) {
                 Box {
-                    ClassicOverflowIconButton(onClick = { overflowExpanded = true })
+                    ClassicOverflowIconButton(onClick = { onOverflowOpen(); overflowExpanded = true })
                     ClassicOverflowDropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },

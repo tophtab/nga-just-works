@@ -1,11 +1,12 @@
 package gov.anzong.androidnga.ui.reader
 
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
-import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.util.ForumUtils
 import gov.anzong.androidnga.common.util.NgaImageHost
 import gov.anzong.androidnga.common.util.suspendRunCatching
+import gov.anzong.androidnga.ui.topic.buildTopicListUrl
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,9 +21,9 @@ import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleOperation
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.param.ArticleListParam
+import sp.phone.param.TopicListParam
 import sp.phone.replycontext.ReplyContextResolver
 import sp.phone.task.LikeTask
-import sp.phone.util.StringUtils
 import java.util.concurrent.ConcurrentHashMap
 
 interface ArticleReaderEnvironment {
@@ -80,7 +81,8 @@ interface ArticlePageRepository {
         targets: Set<ReplyContextResolver.Target>,
     ): Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent> = emptyMap()
 
-    suspend fun addBookmark(tid: Int, pid: Int): Result<String>
+    suspend fun findBookmark(tid: Int, account: ArticleAccount): Result<Map<Int, Int>>
+    suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount): Result<String>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean, cookie: String?): Result<VoteOutcome> =
         vote(tid, pid, isUpvote)
@@ -172,16 +174,29 @@ class DefaultArticlePageRepository(
             }
         }
 
-    override suspend fun addBookmark(tid: Int, pid: Int): Result<String> =
+    override suspend fun findBookmark(tid: Int, account: ArticleAccount): Result<Map<Int, Int>> =
         withContext(ioDispatcher) {
             suspendRunCatching {
-                val baseUrl = "${Utils.getNGAHost()}nuke.php?__lib=topic_favor&lite=js&noprefix&__act=topic_favor&action=add&tid=$tid"
-                val response = RetrofitHelper.getInstance().serviceKt.postUrl(if (pid > 0) "$baseUrl&pid=$pid" else baseUrl)
-                val msg = StringUtils.getStringBetween(response, 0, "{\"0\":\"", "\"},\"time\"").result?.trim().orEmpty()
-                if (response.contains("\"error\"")) {
-                    throw IllegalStateException(msg.ifEmpty { "收藏操作失败" })
+                val service = RetrofitHelper.getInstance().serviceKt
+                val domain = origin().trimEnd('/')
+                val request = TopicListParam().apply { favor = 1 }
+                val headers = mapOf("Cookie" to account.cookieHeader())
+                findThreadBookmark(tid) { page ->
+                    check(ArticleAccounts.isCurrent(account) && ForumUtils.getAvailableDomain().trimEnd('/') == domain)
+                    service.getString(buildTopicListUrl(domain, page, request), headers)
                 }
-                msg
+            }
+        }
+
+    override suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount): Result<String> =
+        withContext(ioDispatcher) {
+            suspendRunCatching {
+                val service = RetrofitHelper.getInstance().serviceKt
+                check(ArticleAccounts.isCurrent(account) && ForumUtils.getAvailableDomain() == origin())
+                bookmarkReceipt(service.postString(
+                    headerMap = mapOf("Cookie" to account.cookieHeader()),
+                    fieldMap = bookmarkFields(tid, pid, removeFromPage),
+                ))
             }
         }
 

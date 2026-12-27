@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
@@ -263,8 +264,8 @@ fun MiuixListCardItem(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val top = if (index == 0) 16.dp else 0.dp
-    val bottom = if (index == count - 1) 16.dp else 0.dp
+    val top = if (index == 0) CardDefaults.CornerRadius else 0.dp
+    val bottom = if (index == count - 1) CardDefaults.CornerRadius else 0.dp
     Box(
         modifier = modifier
             .padding(horizontal = MiuixCardHorizontalMargin)

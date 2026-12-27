@@ -147,13 +147,14 @@ fun MiuixMenuItem(
             onSelectedIndexChange(selected)
         }
     }
-    // A format colour swatch is custom content, not a tintable vector icon.
-    if (swatch != null) {
-        DropdownImpl(DropdownItem(text, enabled = enabled, icon = swatch), optionSize, isSelected, index,
-            onSelectedIndexChange = select)
-    } else if (glassControlsEnabled) {
+    if (glassControlsEnabled && swatch == null) {
+        // GlassPopupItem already clips its own indication.
         GlassPopupItem(text, onClick = { select(index) }, icon = icon, selected = isSelected, enabled = enabled)
     } else {
-        DropdownImpl(text, optionSize, isSelected, index, enabled = enabled, onSelectedIndexChange = select)
+        // DropdownImpl has no modifier slot. Keep the popup's width and its single click owner.
+        Box(Modifier.miuixRowClip(), propagateMinConstraints = true) {
+            val item = remember(text, enabled, swatch) { DropdownItem(text, enabled = enabled, icon = swatch) }
+            DropdownImpl(item, optionSize, isSelected, index, onSelectedIndexChange = select)
+        }
     }
 }

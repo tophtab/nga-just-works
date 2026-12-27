@@ -69,6 +69,7 @@ import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton as MiuixTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -123,6 +124,7 @@ fun PostCategoryPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
+                            .miuixRowClip()
                             .clickable { onSelectCategory(category) }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -411,6 +413,8 @@ fun PostAccountPickerDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .miuixRowClip()
                                     .selectable(
                                         selected = isSelected,
                                         role = Role.RadioButton,
@@ -419,7 +423,7 @@ fun PostAccountPickerDialog(
                                             onDismiss()
                                         },
                                     )
-                                    .padding(vertical = 12.dp),
+                                    .padding(horizontal = 8.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 MiuixText(

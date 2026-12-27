@@ -5,6 +5,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -763,13 +764,13 @@ private fun MiuixToolbarIconButton(
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    // The standard Miuix editor controls keep their normal indication and compact icon pill.
+    // Keep the whole slot clickable. Only the compact inner pill paints the Miuix press.
     val source = remember { MutableInteractionSource() }
     val clickModifier = if (isToggle) {
-        Modifier.toggleable(value = selected, interactionSource = source, indication = LocalIndication.current,
+        Modifier.toggleable(value = selected, interactionSource = source, indication = null,
             role = Role.Switch, onValueChange = { onClick() })
     } else {
-        Modifier.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
+        Modifier.clickable(interactionSource = source, indication = null, onClick = onClick)
     }
     Box(
         modifier = modifier
@@ -781,6 +782,7 @@ private fun MiuixToolbarIconButton(
             modifier = Modifier.size(width = 48.dp, height = 34.dp),
             contentAlignment = Alignment.Center,
         ) {
+            Box(Modifier.matchParentSize().clip(CircleShape).indication(source, LocalIndication.current))
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,

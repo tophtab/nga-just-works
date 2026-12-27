@@ -272,6 +272,15 @@ open class TopicConvertFactory {
             return true
         }
 
+        internal fun decodeFavoritePage(payload: String): TopicListBean.DataBean {
+            val root = JSON.parseObject(payload, JSONReader.Feature.DisableReferenceDetect) ?: error("收藏列表为空")
+            val data = checkNotNull(root.getJSONObject("data"))
+            check(listOf("error", "__error", "__MESSAGE").none { root.containsKey(it) || data.containsKey(it) })
+            normalizePhpEmptyArrays(root)
+            check(data.getJSONObject("__T")?.values?.all { it is JSONObject } == true)
+            return data.toJavaObject(TopicListBean.DataBean::class.java, JSONReader.Feature.SupportSmartMatch)
+        }
+
         private fun decodeNormalizedTopicList(payload: String): TopicListBean? {
             val tree = JSON.parseObject(payload, JSONReader.Feature.DisableReferenceDetect) ?: return null
             normalizePhpEmptyArrays(tree)

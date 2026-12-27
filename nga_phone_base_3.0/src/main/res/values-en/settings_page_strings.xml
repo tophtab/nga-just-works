@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_appearance_dark_mode">Dark mode</string>
+    <string-array name="settings_appearance_dark_modes">
+        <item>Follow system</item>
+        <item>Light</item>
+        <item>Dark</item>
+    </string-array>
+    <string name="settings_reset_emoticon_order_title">Reset emoticon order</string>
+    <string name="settings_reset_emoticon_order_message">Reset all custom emoticon ordering?</string>
+    <string name="settings_reset_emoticon_order_success">Emoticon order reset</string>
+    <string name="reader_bookmark_add">Add to favorites</string>
+    <string name="reader_bookmark_remove">Remove from favorites</string>
+    <string name="reader_bookmark_loading">Checking favorites…</string>
+    <string name="reader_bookmark_retry">Retry checking favorites</string>
+    <string name="reader_bookmark_login">Sign in to add favorites</string>
+    <string name="search_clear_history_title">Clear search history</string>
+    <string name="search_clear_history_message">Clear all search history for this search mode?</string>
+    <string name="search_clear_history_confirm">Clear</string>
+    <string name="search_clear_history_cancel">Cancel</string>
+</resources>

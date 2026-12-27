@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
 
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -50,7 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixAction
 import com.justwen.androidnga.ui.compose.miuix.MiuixActions
+import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
+import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.miuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.toMiuixAction
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
@@ -100,10 +102,13 @@ internal fun MiuixHomeScreen(
         var navigationJob by remember { mutableStateOf<Job?>(null) }
         var favoriteReordering by remember { mutableStateOf(false) }
         val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
-        val profileActive by remember {
+        val crossAxis = miuixPagerGesture == MiuixPagerGesture.CrossAxis
+        val profileActive by remember(crossAxis) {
             derivedStateOf {
+                // The library takeover uses PagerState.scroll, not the native drag interaction source.
+                val dragging = pagerDragged || (crossAxis && pager.isScrollInProgress)
                 MiuixHomeNavigationPolicy.profileActive(
-                    selectedId, navigationPending, pagerDragged,
+                    selectedId, navigationPending, dragging,
                     pager.currentPage, pager.settledPage, pager.currentPageOffsetFraction,
                 )
             }
@@ -131,15 +136,16 @@ internal fun MiuixHomeScreen(
                 if (!pending) selectedId = ids[page]
             }
         }
+        fun takeOverNavigation() {
+            ++navigationTicket
+            navigationJob?.cancel()
+            navigationJob = null
+            navigationPending = false
+            selectedId = ids[pager.currentPage]
+        }
         LaunchedEffect(pager) {
             pager.interactionSource.interactions.collect { interaction ->
-                if (interaction is DragInteraction.Start) {
-                    ++navigationTicket
-                    navigationJob?.cancel()
-                    navigationJob = null
-                    navigationPending = false
-                    selectedId = ids[pager.currentPage]
-                }
+                if (interaction is DragInteraction.Start) takeOverNavigation()
             }
         }
 
@@ -225,7 +231,7 @@ internal fun MiuixHomeScreen(
                         if (persistentRail) MiuixHomeCategoryRail(selectedId, header = {}, onSelect = select)
                     }
                     CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides padding.calculateTopPadding()) {
-                    HorizontalPager(
+                    MiuixHorizontalPager(
                         state = pager,
                         modifier = Modifier.weight(1f).fillMaxHeight().semantics {
                             this[MiuixHomePagerObservationKey] = {
@@ -243,6 +249,7 @@ internal fun MiuixHomeScreen(
                         // Only the outer pager owns horizontal swipes. Long-press grid reorder
                         // temporarily locks navigation; category labels remain click-selectable.
                         userScrollEnabled = !favoriteReordering,
+                        onCrossAxisSwipeStarted = ::takeOverNavigation,
                         // Three lightweight fixed hosts stay mounted after the first frame. Profile
                         // network work remains gated by settled visibility, not composition/preloading.
                         beyondViewportPageCount = beyondViewportPageCount,

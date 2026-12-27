@@ -96,6 +96,11 @@ android {
         localeFilters += ["zh", "en"]
     }
 
+    testOptions {
+        // Robolectric renders the search screen and inflates the reader menu from app resources.
+        unitTests.includeAndroidResources = true
+    }
+
     lint {
         abortOnError false
         checkReleaseBuilds false

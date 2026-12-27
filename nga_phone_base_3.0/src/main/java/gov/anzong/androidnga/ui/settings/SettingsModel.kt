@@ -30,6 +30,13 @@ data class SettingsSearchBarState(
     val onQueryChange: (String) -> Unit,
 )
 
+data class DarkModeControl(
+    val followSystemTitle: String,
+    val effectiveValue: String,
+    val followSystem: Boolean,
+    val onFollowSystemChange: (Boolean) -> Unit,
+)
+
 sealed class SettingsItem {
     abstract val key: String
     abstract val title: String
@@ -73,6 +80,7 @@ sealed class SettingsItem {
         val useCustomDialog: Boolean = false,
         val onValueSelected: (String) -> Unit = {},
         val onClick: (() -> Unit)? = null,
+        val inlineDarkMode: DarkModeControl? = null,
     ) : SettingsItem() {
         val selectedIndex: Int
             get() = values.indexOf(selectedValue).coerceAtLeast(0)

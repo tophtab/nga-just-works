@@ -89,6 +89,7 @@ class UserManagerImpl private constructor() : UserManager {
         get() = AccountUserManager.getNextCookie()
 
     override fun swapUser(from: Int, to: Int) {
+        AccountUserManager.moveUser(from, to)
     }
 
     override fun addToBlackList(authorName: String?, authorId: String?) {

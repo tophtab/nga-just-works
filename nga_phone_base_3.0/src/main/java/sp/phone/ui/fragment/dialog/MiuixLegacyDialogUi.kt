@@ -46,6 +46,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.R
 import java.util.function.IntConsumer
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -242,9 +243,9 @@ private fun MiuixLegacyDialogSheet(
                         Column(Modifier.fillMaxWidth().selectableGroup()) {
                             choices.forEachIndexed { index, label ->
                                 val selected = index == selectedIndex
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).miuixRowClip()
                                     .selectable(selected, enabled = state.show, role = Role.RadioButton,
-                                        onClick = { onSelect(index) }).padding(vertical = 12.dp),
+                                        onClick = { onSelect(index) }).padding(horizontal = 8.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, Modifier.weight(1f),
                                         color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)

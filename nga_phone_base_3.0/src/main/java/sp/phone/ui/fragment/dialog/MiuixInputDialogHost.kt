@@ -41,6 +41,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixJumpSheet
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.verticalScroll
 import androidx.fragment.app.DialogFragment
@@ -108,10 +109,10 @@ object MiuixInputDialogHost {
             InputField(state, stringResource(R.string.input_dialog_comment_hint))
             if (state.invalid) ErrorText(stringResource(R.string.input_dialog_comment_length))
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).miuixRowClip()
                     .toggleable(state.anonymous, enabled = state.show && !state.busy, role = Role.Checkbox) {
                         state.anonymous = it
-                    }.semantics(mergeDescendants = true) {},
+                    }.padding(horizontal = 8.dp).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.anony), Modifier.weight(1f), color = MiuixTheme.colorScheme.onSurface)

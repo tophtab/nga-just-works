@@ -1,9 +1,12 @@
 package gov.anzong.androidnga.activity.compose
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,28 +33,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavigationIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
+import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
 import com.justwen.androidnga.ui.compose.widget.SharedMiuixTabRow
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -78,6 +88,17 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
         }
         val options by viewModel.state.collectAsState()
         val pager = rememberSearchPager(viewModel, options.mode)
+        val clearHistory = remember { SearchHistoryClearState() }
+        MiuixConfirmationDialog(
+            show = clearHistory.pendingMode != null,
+            title = stringResource(R.string.search_clear_history_title),
+            message = stringResource(R.string.search_clear_history_message),
+            confirmText = stringResource(R.string.search_clear_history_confirm),
+            cancelText = stringResource(R.string.search_clear_history_cancel),
+            onConfirm = { clearHistory.confirm(viewModel::clearHistory) },
+            onNegative = clearHistory::dismiss,
+            onCancel = clearHistory::dismiss,
+        )
         Scaffold(
             topBar = {
                 MiuixChromeTopBar(chrome) {
@@ -142,10 +163,29 @@ internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onS
                     history = history,
                     onSearch = { viewModel.selectMode(mode); onSearch(it) },
                     onDelete = { viewModel.deleteHistory(mode, it) },
-                    onClear = { viewModel.clearHistory(mode) },
+                    onClear = { clearHistory.request(mode) },
                 )
             }
         }
+    }
+}
+
+internal class SearchHistoryClearState {
+    var pendingMode by mutableStateOf<Int?>(null)
+        private set
+
+    fun request(mode: Int) {
+        pendingMode = mode
+    }
+
+    fun dismiss() {
+        pendingMode = null
+    }
+
+    fun confirm(onConfirm: (Int) -> Unit) {
+        val mode = pendingMode ?: return
+        pendingMode = null
+        onConfirm(mode)
     }
 }
 
@@ -157,12 +197,14 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
             MiuixGroupCard {
                 viewModel.searchTopicData.forEach { (title, value) ->
                     RadioButtonPreference(
+                        modifier = Modifier.miuixRowClip(),
                         title = title,
                         selected = options.topicMode == value,
                         onClick = { viewModel.selectTopicMode(value) },
                     )
                 }
                 CheckboxPreference(
+                    modifier = Modifier.miuixRowClip(),
                     title = "包括正文",
                     checked = options.withContent,
                     onCheckedChange = viewModel::includeContent,
@@ -175,6 +217,7 @@ private fun SearchOptions(viewModel: SearchViewModel, options: SearchViewModel.S
             MiuixGroupCard {
                 viewModel.searchUserData.forEach { (title, value) ->
                     RadioButtonPreference(
+                        modifier = Modifier.miuixRowClip(),
                         title = title,
                         selected = options.userMode == value,
                         onClick = { viewModel.selectUserMode(value) },
@@ -302,13 +345,15 @@ private fun SearchHistoryHeader(onClear: () -> Unit) {
 @Composable
 private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
-    // Keep independent 48dp hit targets. Only the painted pill is inset, including for two lines.
-    Box(Modifier.clip(shape).clickable(onClick = onClick)) {
+    val press = remember(text) { MutableInteractionSource() }
+    // Search is an action, not a persistent selection. Only the inset pill paints its indication.
+    Box(Modifier.clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick)) {
         Box(
             Modifier.matchParentSize().padding(vertical = 6.dp)
                 .testTag("search-history-chip-visual")
-                .background(colors.surfaceContainerHigh, shape),
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surfaceContainerHigh)
+                .indication(press, LocalIndication.current),
         )
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

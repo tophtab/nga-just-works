@@ -140,18 +140,16 @@ data class ArticleAnchor(
 
 /** Pure navigation calculations; all candidates still require an actual row match after loading. */
 object ArticleNavigation {
+    /** A quote outside the current reader addresses one post without carrying list filters. */
+    fun fromQuote(tid: Int, pid: Int) = ArticleListParam().apply {
+        this.tid = tid.coerceAtLeast(0)
+        this.pid = pid.coerceAtLeast(0)
+        page = 1
+    }
+
     fun fromSearchResult(info: ThreadPageInfo, request: TopicListParam): ArticleListParam =
-        ArticleListParam().apply {
-            tid = info.tid
-            // The row's page is a list coordinate, never a thread page; a new reader opens page 1.
-            page = 1
+        fromQuote(info.tid, if (request.searchPost != 0) info.pid else 0).apply {
             title = StringUtils.unEscapeHtml(info.subject)
-            if (request.searchPost != 0) {
-                pid = info.pid
-                // Topic author and the matched __P reply author are independent identities.
-                authorId = info.replyInfo?.authorId?.toIntOrNull() ?: 0
-                searchPost = request.searchPost
-            }
             topicInfo = com.alibaba.fastjson2.JSON.toJSONString(info)
         }
 
