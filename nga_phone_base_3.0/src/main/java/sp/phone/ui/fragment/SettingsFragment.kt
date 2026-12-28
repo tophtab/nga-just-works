@@ -515,6 +515,12 @@ class SettingsFragment : BasePreferenceFragment(),
                             },
                             prefSwitch(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, getString(R.string.setting_title_hide_post_reply_on_scroll), keywords = listOf("FAB", "悬浮", "回复", "按钮", "隐藏")),
                             prefSwitch(webviewKey, getString(R.string.title_show_with_webview), true, getString(R.string.summary_show_with_webview), keywords = listOf("WebView", "浏览器", "网页", "外链")),
+                            prefSwitch(
+                                PreferenceKey.KEY_CLIPBOARD_NGA_LINK,
+                                getString(R.string.setting_clipboard_nga_link_title),
+                                default = PreferenceKey.DEFAULT_CLIPBOARD_NGA_LINK,
+                                keywords = listOf("剪贴板", "复制链接", "NGA", "打开帖子"),
+                            ),
                         ),
                     ),
                     SettingsSection(

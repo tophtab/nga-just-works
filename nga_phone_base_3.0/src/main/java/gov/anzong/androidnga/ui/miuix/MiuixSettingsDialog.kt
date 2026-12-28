@@ -91,6 +91,7 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
     }
     MiuixBottomDialog(
         show = request.show,
+        hasTextInput = true,
         modifier = Modifier.testTag("settings_floating_dialog")
             .then(if (request.inlineInput) Modifier.windowInsetsPadding(
                 WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)) else Modifier),

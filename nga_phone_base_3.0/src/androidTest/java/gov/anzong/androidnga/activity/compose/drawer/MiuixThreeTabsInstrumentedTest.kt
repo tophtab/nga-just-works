@@ -155,9 +155,9 @@ class MiuixThreeTabsInstrumentedTest {
                     for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
                 }
                 visit(root)
-                assertEquals("The visible bookmark page owns one small heading", 1, candidates.size)
+                assertEquals("The visible bookmark page owns one heading", 1, candidates.size)
                 val title = candidates.single()
-                assertTrue("Expose the SmallTitle as an accessible heading", title.isHeading)
+                assertTrue("Expose the bookmark capsule as an accessible heading", title.isHeading)
                 assertTrue("The heading remains visible even in a logged-out empty grid", title.isVisibleToUser)
                 val bounds = android.graphics.Rect()
                 title.getBoundsInScreen(bounds)

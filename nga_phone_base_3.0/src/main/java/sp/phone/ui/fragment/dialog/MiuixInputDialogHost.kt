@@ -169,6 +169,7 @@ private fun InputSheet(
 ) {
     MiuixBottomDialog(
         show = state.show,
+        hasTextInput = true,
         modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         cornerRadius = 32.dp,
         onDismissRequest = state::requestDismiss,

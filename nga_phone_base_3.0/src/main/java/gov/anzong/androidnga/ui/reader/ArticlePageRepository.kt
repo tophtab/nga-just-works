@@ -19,6 +19,7 @@ import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheReplay
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleOperation
+import sp.phone.mvp.model.thread.ArticleQueryKind
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.param.ArticleListParam
 import sp.phone.param.TopicListParam
@@ -169,7 +170,9 @@ class DefaultArticlePageRepository(
         articleListModel.loadScopedPage(operation).onSuccess { data ->
             val tid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 } ?: operation.key.query.tid
             val effectivePage = data.pagingInfo?.effectivePage ?: operation.page
-            if (operation.account.owner == operation.key.owner && tid > 0 && effectivePage > 0) {
+            if (operation.key.query.kind == ArticleQueryKind.FULL && operation.account.owner == operation.key.owner &&
+                tid > 0 && effectivePage > 0
+            ) {
                 loadedPages[tid to effectivePage] = data
             }
         }

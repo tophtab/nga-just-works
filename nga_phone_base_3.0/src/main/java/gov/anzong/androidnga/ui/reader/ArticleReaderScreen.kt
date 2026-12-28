@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -11,6 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,7 +93,8 @@ import com.justwen.androidnga.ui.compose.classic.rememberClassicCollapsibleTopBa
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab as MiuixFab
 import com.justwen.androidnga.ui.compose.miuix.MiuixGlassRepeatFab
 import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
-import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
+import com.justwen.androidnga.ui.compose.miuix.glassButtonsEnabled
+import com.justwen.androidnga.ui.compose.miuix.miuixFabIconColor
 import gov.anzong.androidnga.base.util.ToastUtils
 import com.justwen.androidnga.ui.compose.classic.ClassicLoadingView
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
@@ -103,6 +108,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.classic.toOpaqueIconBitmap
+import com.justwen.androidnga.ui.compose.expressive.READER_PAGINATION_VISIBLE_SLOTS
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
@@ -228,6 +234,7 @@ fun ArticleReaderScreen(
                 }
             }
             val pageLabels = remember(pageNumbers) { pageNumbers.map(Int::toString) }
+            val pageTap = remember(uiState.tid, pageNumbers) { mutableStateOf<Int?>(null) }
             var pagination by remember(uiState.tid) {
                 mutableStateOf(ReaderPaginationSelection(pages = pageLabels, selected = selectedIndex))
             }
@@ -248,7 +255,11 @@ fun ArticleReaderScreen(
                             onTabSelected = { index ->
                                 if (index in 0 until pageCount) {
                                     if (index == selectedIndex) scrollToTopTrigger++
-                                    else { pagination = pagination.selectFromUser(index); callbacks.onPageSelected(pageNumbers[index]) }
+                                    else {
+                                        pagination = pagination.selectFromUser(index)
+                                        pageTap.value = pageNumbers[index]
+                                        callbacks.onPageSelected(pageNumbers[index])
+                                    }
                                 }
                             },
                         )
@@ -260,7 +271,7 @@ fun ArticleReaderScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
                                 if (uiState.canReturnFromQuote) {
                                     MiuixFab(onClick = callbacks.onReturnFromQuote) {
-                                        MiuixIcon(NgaSymbolIcons.Back, stringResource(R.string.reader_return_from_quote), tint = MiuixTheme.colorScheme.onPrimary)
+                                        MiuixIcon(NgaSymbolIcons.Back, stringResource(R.string.reader_return_from_quote), tint = miuixFabIconColor)
                                     }
                                 }
                                 MiuixReaderReplyFab(callbacks.onReplyTopic) { callbacks.onRefreshPage(uiState.currentPage) }
@@ -280,6 +291,7 @@ fun ArticleReaderScreen(
                     useSolidBg = useSolidBg,
                     pageListStates = null,
                     pagerState = pagerState,
+                    miuixPageTap = pageTap,
                     modifier = Modifier.fillMaxSize().nestedScroll(fabScrollConnection),
                 )
             }
@@ -462,28 +474,48 @@ private fun ArticleReaderPagerContent(
     pageListStates: MutableMap<Int, LazyListState>?,
     pagerState: PagerState,
     modifier: Modifier = Modifier,
+    miuixPageTap: MutableState<Int?>? = null,
 ) {
     val pageNumbers = uiState.resolvedPageNumbers
     val pageCount = pageNumbers.size.coerceAtLeast(1)
 
-    LaunchedEffect(uiState.currentPage, pageNumbers) {
+    LaunchedEffect(uiState.currentPage, pageNumbers, miuixPageTap) {
         val targetIndex = pageNumbers.indexOf(uiState.currentPage).coerceIn(0, pageCount - 1)
-        if (pagerState.currentPage != targetIndex || (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f)) {
-            if (abs(pagerState.currentPage - targetIndex) <= 2) pagerState.animateScrollToPage(targetIndex)
-            else pagerState.scrollToPage(targetIndex)
+        val fromTab = miuixPageTap?.value == uiState.currentPage
+        if (!fromTab) miuixPageTap?.value = null
+        try {
+            val distance = abs(pagerState.currentPage - targetIndex)
+            if (distance == 0 && (pagerState.isScrollInProgress || pagerState.currentPageOffsetFraction == 0f)) {
+                return@LaunchedEffect
+            }
+            when {
+                // animateScrollToPage can teleport most of the way before its first frame.
+                // Traverse visible slots continuously; never lay out a whole distant thread.
+                fromTab && distance in 3 until READER_PAGINATION_VISIBLE_SLOTS && pagerState.layoutInfo.pageSize > 0 -> {
+                    val stride = pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing
+                    val delta = pagerState.getOffsetDistanceInPages(targetIndex) * stride
+                    pagerState.animateScrollBy(delta, tween(300, easing = EaseInOut))
+                }
+                fromTab || distance <= 2 -> pagerState.animateScrollToPage(targetIndex)
+                else -> pagerState.scrollToPage(targetIndex)
+            }
+        } finally {
+            // Cancelling an earlier movement must not unlock a newer tap.
+            if (miuixPageTap?.value == uiState.currentPage) miuixPageTap.value = null
         }
     }
 
     val currentUiPage by rememberUpdatedState(uiState.currentPage)
     val currentPageNumbers by rememberUpdatedState(pageNumbers)
     val currentOnPageSelected by rememberUpdatedState(callbacks.onPageSelected)
-    LaunchedEffect(pagerState) {
+    LaunchedEffect(pagerState, miuixPageTap) {
         var previousSettled = pagerState.settledPage
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { settled ->
             if (settled != previousSettled) {
                 previousSettled = settled
                 val pageNumber = currentPageNumbers.getOrNull(settled) ?: return@collect
-                if (pageNumber != currentUiPage) currentOnPageSelected(pageNumber)
+                // A cancelled tap can briefly settle on an intermediate page before its replacement starts.
+                if (pageNumber != currentUiPage && miuixPageTap?.value == null) currentOnPageSelected(pageNumber)
             }
         }
     }
@@ -782,7 +814,7 @@ private fun ClassicReaderHostActionIconButton(entry: MiuixMenuEntry, onClick: ()
 }
 
 @Composable
-private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> Unit) {
+internal fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val gesture = Modifier
         .semantics { contentDescription = "回复" }
@@ -795,9 +827,9 @@ private fun MiuixReaderReplyFab(onClick: () -> Unit, onLongPressRefresh: () -> U
             indication = null,
         )
     val icon: @Composable () -> Unit = {
-        MiuixIcon(NgaSymbolIcons.Edit, contentDescription = null, tint = MiuixTheme.colorScheme.onPrimary)
+        MiuixIcon(NgaSymbolIcons.Edit, contentDescription = null, tint = miuixFabIconColor)
     }
-    if (glassControlsEnabled) {
+    if (glassButtonsEnabled) {
         MiuixGlassRepeatFab(gesture, source, icon)
     } else {
         MiuixSurface(

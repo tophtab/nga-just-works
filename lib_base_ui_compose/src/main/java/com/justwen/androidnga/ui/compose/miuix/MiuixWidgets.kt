@@ -41,7 +41,7 @@ fun MiuixGroupCard(
             .padding(horizontal = MiuixCardHorizontalMargin)
             .padding(bottom = 12.dp),
     ) {
-        content()
+        MiuixButtonSurface(onGray = false, content = content)
     }
 }
 
@@ -271,7 +271,7 @@ fun MiuixListCardItem(
             .padding(horizontal = MiuixCardHorizontalMargin)
             .miuixCardSegment(top, bottom),
     ) {
-        CardContentColor(content)
+        MiuixButtonSurface(onGray = false) { CardContentColor(content) }
     }
 }
 

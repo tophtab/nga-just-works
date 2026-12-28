@@ -194,7 +194,7 @@ fun RowScope.MiuixHostMenuActions(
     }
     // Space the painted circles, including overflow, without moving the end gutter or the anchors.
     Row(
-        horizontalArrangement = Arrangement.spacedBy(if (glassControlsEnabled) 8.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (glassButtonsEnabled) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MiuixActionRow(actions, onOverflowOpen = onOverflowOpen)

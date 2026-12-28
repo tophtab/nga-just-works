@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,17 +98,37 @@ internal class GithubInstallSession(
     val ui = state.asStateFlow()
     private var verified: File? = null
     private var closed = false
+    private var transfer: Job? = null
+    private val progressLock = Any()
 
     fun start() {
         if (closed || state.value.phase.busy) return
-        val cached = saved.get<String>(FILE)
-        state.value = InstallUi(if (cached == null) InstallPhase.DOWNLOADING else InstallPhase.CHECKING)
-        scope.launch {
+        begin(saved[FILE], null)
+    }
+
+    /** A selection only replaces the active request, not the sheet, permission flow or session. */
+    fun selectSource(source: GithubDownloadSource) {
+        synchronized(progressLock) {
+            val current = state.value
+            if (closed || current.phase != InstallPhase.DOWNLOADING || current.progress == null ||
+                current.progress.host == source.host) return
+            transfer?.cancel()
+            begin(null, source)
+        }
+    }
+
+    private fun begin(cached: String?, source: GithubDownloadSource?) {
+        state.value = if (cached != null) InstallUi(InstallPhase.CHECKING)
+            else InstallUi(InstallPhase.DOWNLOADING, source?.let { ApkProgress(it.host, total = release.apkSize) })
+        transfer = scope.launch {
             val result = suspendRunCatching {
-                downloader.obtain(release, cached) { sample ->
-                    if (isActive) state.value = if (sample == null) InstallUi(InstallPhase.CHECKING)
-                        else InstallUi(InstallPhase.DOWNLOADING, sample)
-                }
+                downloader.obtain(release, cached, firstSource = source, progress = { sample ->
+                    // OkHttp can finish an in-flight read after cancel(). Do not publish its stale bytes.
+                    synchronized(progressLock) {
+                        if (isActive) state.value = if (sample == null) InstallUi(InstallPhase.CHECKING)
+                            else InstallUi(InstallPhase.DOWNLOADING, sample)
+                    }
+                })
             }
             if (!isActive || closed) return@launch
             val file = result.getOrElse { error ->

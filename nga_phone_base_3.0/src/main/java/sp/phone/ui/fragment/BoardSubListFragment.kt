@@ -293,7 +293,7 @@ private class SubBoardLift(val key: Any, var index: Int, var pointerY: Float) {
 }
 
 @Composable
-private fun SubBoardListContent(
+internal fun SubBoardListContent(
     boards: List<SubBoard>,
     revision: Int,
     orderEnabled: Boolean,
@@ -310,8 +310,11 @@ private fun SubBoardListContent(
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
 ) {
-    @Suppress("UNUSED_VARIABLE")
-    val stateRevision = revision
+    // The subscription registry mutates in place. A revision must invalidate the values
+    // consumed by the lazy items, not just recompose the owner of the LazyColumn.
+    val switches = remember(boards, revision, isChecked, isEnabled) {
+        boards.map { board -> isChecked(board) to isEnabled(board) }
+    }
     val lazyListState = rememberLazyListState()
     val density = LocalDensity.current
     val edgeZonePx = remember(density) { with(density) { 72.dp.toPx() } }
@@ -432,7 +435,7 @@ private fun SubBoardListContent(
         contentPadding = if (miuixPage != null) miuixListPadding(miuixPage.padding, extraBottom = 24.dp) else PaddingValues(bottom = 16.dp),
         userScrollEnabled = dragging == null,
     ) {
-        itemsIndexed(boards, key = { _, b -> itemKey(b) }, contentType = { _, _ -> "sub_board_row" }) { _, board ->
+        itemsIndexed(boards, key = { _, b -> itemKey(b) }, contentType = { _, _ -> "sub_board_row" }) { index, board ->
             val row = lifted?.takeIf { it.key == itemKey(board) }
             val lift by animateFloatAsState(
                 targetValue = if (row != null && !row.settling) 1f else 0f,
@@ -448,8 +451,9 @@ private fun SubBoardListContent(
                     scaleY = scaleX
                 }
             }
+            val (checked, enabled) = switches[index]
             SubBoardRow(
-                board = board, checked = isChecked(board), enabled = isEnabled(board), miuixStyle = miuixStyle,
+                board = board, checked = checked, enabled = enabled, miuixStyle = miuixStyle,
                 modifier = movement,
                 onClick = { onBoardClick(board) },
                 onToggleSubscription = { onToggleSubscription(board) },

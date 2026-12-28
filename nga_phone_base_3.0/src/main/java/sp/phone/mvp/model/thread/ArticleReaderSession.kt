@@ -51,6 +51,14 @@ class ArticleReaderSession(
     fun accepts(key: ArticleRequestKey) = key.query == state.query && key.generation == state.generation &&
         key.source == state.source && key.pageSize == state.pageSize && key.owner == state.owner
 
+    /** A reply result can omit the thread ID. Bind it once, before adopting any full page. */
+    fun bindResolvedThread(key: ArticleRequestKey, tid: Int): Boolean {
+        if (tid <= 0 || !accepts(key) || state.currentPage != key.page || state.paging != null ||
+            key.query.kind != ArticleQueryKind.FULL || key.query.tid != 0) return false
+        state = state.copy(query = key.query.copy(tid = tid))
+        return true
+    }
+
     fun select(page: Int) { state = state.copy(currentPage = page) }
 
     /** Invalidate all cached pages after a confirmed reply in this exact full topic. */

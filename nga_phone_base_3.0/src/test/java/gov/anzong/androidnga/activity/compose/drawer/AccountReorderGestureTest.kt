@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -11,6 +12,7 @@ import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveTheme
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
+import androidx.compose.runtime.mutableStateOf
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwent.androidnga.bu.UserManager
@@ -56,6 +58,23 @@ class AccountReorderGestureTest {
             Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
                 MiuixComposeTestWindow(controller.get()).use { window ->
                     window.showAccounts(style)
+                    if (style == "Miuix") {
+                        fun deleteButton(): Bitmap {
+                            val center = window.semantics(unmerged = true).first {
+                                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("删除账号") == true
+                            }.boundsInWindow.center
+                            return Bitmap.createBitmap(window.capture(), center.x.toInt() - 22, center.y.toInt() - 22, 44, 44)
+                        }
+                        val normal = deleteButton()
+                        assertTrue("The sampled button must contain its icon", (0 until 44).any { x ->
+                            normal.getPixel(x, 22) != normal.getPixel(0, 0)
+                        })
+                        glass.value = true
+                        window.drawFrames(20)
+                        assertTrue("Delete stays a stock icon on its white card", normal.sameAs(deleteButton()))
+                        glass.value = false
+                        window.drawFrames(20)
+                    }
                     val start = UserManager.accountState.value.version
                     window.drag(style, 0, 2, cancel = false)
                     val snapshot = UserManager.accountState.value
@@ -138,6 +157,8 @@ class AccountReorderGestureTest {
         }
     }
 
+    private val glass = mutableStateOf(false)
+
     private fun MiuixComposeTestWindow.showAccounts(style: String) {
         val fragment = UserManagerFragment()
         setContent {
@@ -150,7 +171,7 @@ class AccountReorderGestureTest {
                     assertTrue(isExpressiveComposition)
                     fragment.ContentView()
                 }
-                else -> NgaMiuixTheme(glassControls = false) {
+                else -> NgaMiuixTheme(glassControls = glass.value) {
                     MiuixPage(title = "Accounts") { fragment.MiuixContentView(it) }
                 }
             }
@@ -215,6 +236,12 @@ class AccountReorderGestureTest {
             assertTrue("$style handle ${user.userId} is visible", bounds.height > 0f)
             bounds.center
         }
+        if (style == "Miuix") {
+            val nickname = semantics(unmerged = true).first {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == before.users[from].mNickName } == true
+            }.boundsInWindow
+            assertTrue("The reorder handle precedes the nickname", handles[from].x < nickname.left)
+        }
         val down = SystemClock.uptimeMillis()
         fun event(action: Int, index: Int) {
             val point = handles[index]
@@ -222,10 +249,28 @@ class AccountReorderGestureTest {
         }
         event(MotionEvent.ACTION_DOWN, from)
         drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 2)
+        if (style == "Miuix") {
+            val point = handles[from]
+            val y = point.y + (handles[1].y - point.y) / 4f
+            touch(down, MotionEvent.ACTION_MOVE, point.x, y)
+            assertEquals("The grabbed row follows the finger before a swap", y,
+                requireNotNull(handle(before.users[from].userId)).boundsInWindow.center.y, 1f)
+        }
         event(MotionEvent.ACTION_MOVE, 1)
+        if (style == "Miuix") {
+            val neighbor = before.users[1].userId
+            val y = requireNotNull(handle(neighbor)).boundsInWindow.center.y
+            val start = handles[1].y
+            val end = handles[from].y
+            assertTrue("The adjacent row must animate, not jump: $start -> $y -> $end",
+                y > minOf(start, end) && y < maxOf(start, end))
+            drawFrames(20)
+            assertEquals(end, requireNotNull(handle(neighbor)).boundsInWindow.center.y, 1f)
+        }
         event(MotionEvent.ACTION_MOVE, to)
         assertSame(before, UserManager.accountState.value)
         beforeRelease()
         event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, to)
+        if (style == "Miuix") drawFrames(20)
     }
 }

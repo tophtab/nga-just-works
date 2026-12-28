@@ -14,7 +14,6 @@ import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Miuix counterpart of the classic `ScaffoldApp`: the same [TopAppBarData] / FAB inputs drive a
@@ -57,7 +56,7 @@ fun MiuixAddButton(onClick: () -> Unit, contentDescription: String = "Add") {
         Icon(
             imageVector = NgaSymbolIcons.Add,
             contentDescription = contentDescription,
-            tint = MiuixTheme.colorScheme.onPrimary,
+            tint = miuixFabIconColor,
         )
     }
 }

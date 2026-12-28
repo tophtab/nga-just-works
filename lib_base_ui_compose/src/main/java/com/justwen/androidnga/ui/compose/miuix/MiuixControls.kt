@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -69,6 +70,20 @@ object MiuixControls {
 // Only NgaMiuixTheme opts in. A shared row in Classic/Expressive must never inherit the preference.
 internal val LocalGlassControls = compositionLocalOf { false }
 val glassControlsEnabled: Boolean @Composable get() = LocalGlassControls.current
+
+/**
+ * Miuix 按钮规范：灰底页面、顶栏和页级悬浮操作跟随「玻璃悬浮」开关；白底卡片、
+ * 正文内的按钮始终用原生 Miuix。深色模式沿用相同的容器角色，不看按钮自身填充色，
+ * 也不根据滚动到悬浮按钮下方的内容切换。菜单和底部弹窗独立读取全局开关。
+ */
+internal val LocalButtonOnGray = compositionLocalOf { false }
+val glassButtonsEnabled: Boolean @Composable get() = glassControlsEnabled && LocalButtonOnGray.current
+
+/** Scope only the buttons: a menu or sheet opened from a white card owns its own material. */
+@Composable
+fun MiuixButtonSurface(onGray: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalButtonOnGray provides onGray, content = content)
+}
 
 @Composable
 internal fun rememberGlassControls(): Boolean =
@@ -114,7 +129,7 @@ fun MiuixControlIconButton(
     minHeight: Dp = IconButtonDefaults.MinHeight,
     content: @Composable () -> Unit,
 ) {
-    if (!glassControlsEnabled) {
+    if (!glassButtonsEnabled) {
         IconButton(onClick, modifier, enabled, holdDownState, minWidth = minWidth, minHeight = minHeight, content = content)
         return
     }
@@ -136,15 +151,37 @@ fun MiuixControlIconButton(
     )
 }
 
+// Use a light/dark glass lens with an accent glyph instead of the library's near-solid
+// primary overlay. Without a recording it must still be distinguishable from the stock FAB.
+val miuixFabIconColor @Composable get() = with(MiuixTheme.colorScheme) {
+    if (glassButtonsEnabled) primary else onPrimary
+}
+
 @Composable
 fun MiuixControlFab(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (glassControlsEnabled) {
+    if (glassButtonsEnabled) {
         GlassFloatingActionButton(onClick = onClick, modifier = modifier.semantics { role = Role.Button },
             backdrop = LocalButtonChrome.current.recording(), shadow = GlassShadows.Float,
+            material = GlassTopAppBarDefaults.buttonMaterial(), fill = MiuixTheme.colorScheme.surfaceContainer,
             size = 60.dp, shape = remember { GlassShape(30.dp, smoothing = 0f) }, content = content)
     } else {
         FloatingActionButton(onClick = onClick, modifier = modifier, content = content)
     }
+}
+
+/** Paint the compact pill only. Its parent owns the full touch slot, role and click. */
+@Composable
+fun Modifier.miuixActionPill(source: MutableInteractionSource, radius: Dp): Modifier {
+    if (!glassButtonsEnabled) return this
+    val shape = remember(radius) { GlassShape(radius, smoothing = 0f) }
+    return glassPress(source, true).glassPanel(
+        backdrop = LocalButtonChrome.current.recording(),
+        shape = shape,
+        material = GlassTopAppBarDefaults.buttonMaterial(),
+        stroke = GlassTopAppBarDefaults.buttonStroke(),
+        shadow = GlassShadows.Float,
+        fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
+    )
 }
 
 /** The reader owns both tap and repeat-on-hold. Do not stack a second clickable on that gesture. */
@@ -159,10 +196,10 @@ fun MiuixGlassRepeatFab(
         modifier = modifier.size(60.dp).glassPress(interactionSource, true).glassPanel(
             backdrop = LocalButtonChrome.current.recording(),
             shape = shape,
-            material = GlassFloatingActionButtonDefaults.material(),
+            material = GlassTopAppBarDefaults.buttonMaterial(),
             stroke = GlassFloatingActionButtonDefaults.stroke(),
             shadow = GlassShadows.Float,
-            fallback = Modifier.clip(shape).background(GlassFloatingActionButtonDefaults.fill()),
+            fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
         ),
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -180,7 +217,7 @@ fun MiuixControlButton(
     insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (!glassControlsEnabled) {
+    if (!glassButtonsEnabled) {
         Button(onClick, modifier, enabled, cornerRadius, minWidth, minHeight, colors, insideMargin, content = content)
         return
     }
@@ -200,7 +237,7 @@ fun MiuixControlTextButton(
     colors: TextButtonColors = ButtonDefaults.textButtonColors(),
     insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
 ) {
-    if (!glassControlsEnabled) {
+    if (!glassButtonsEnabled) {
         TextButton(text, onClick, modifier, enabled, minHeight = minHeight, colors = colors, insideMargin = insideMargin)
         return
     }

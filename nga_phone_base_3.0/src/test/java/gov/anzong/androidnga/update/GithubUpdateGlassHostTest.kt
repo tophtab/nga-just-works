@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
-import com.justwen.androidnga.ui.compose.miuix.MiuixFloatingDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.miuixMenuBackdrop
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
@@ -53,7 +53,7 @@ class GithubUpdateGlassHostTest {
                 }
                 window.addOverlay {
                     NgaMiuixTheme(glassControls = true) {
-                        MiuixFloatingDialog(show = true, onDismissRequest = {}, onDismissFinished = {}) {
+                        MiuixBottomDialog(show = true, onDismissRequest = {}, onDismissFinished = {}) {
                             val scene = miuixMenuBackdrop
                             SideEffect {
                                 overlayComposed = true

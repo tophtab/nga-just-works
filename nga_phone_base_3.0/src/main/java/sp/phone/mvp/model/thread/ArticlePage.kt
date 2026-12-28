@@ -60,8 +60,7 @@ data class ArticlePagingInfo(
     fun withRequest(owner: String?, generation: Long) = copy(owner = owner, generation = generation)
     fun candidatePage(floor: Int): Int? {
         if (!canEstimateFloorPage || floor < 0 || pageSize == null) return null
-        val candidate = floor.toLong() / pageSize + 1
-        return candidate.takeIf { it <= Int.MAX_VALUE && (totalPages == null || it <= totalPages) }?.toInt()
+        return ArticleNavigation.pageForFloor(floor, pageSize)?.takeIf { totalPages == null || it <= totalPages }
     }
 
     fun sameLayout(other: ArticlePagingInfo) = source == other.source && pageSize == other.pageSize
@@ -108,7 +107,11 @@ data class ArticlePagingInfo(
         internal fun floorWindow(query: ArticleQuery, page: Int, size: Int?, rows: List<ThreadRowInfo>): Boolean {
             if (query.kind != ArticleQueryKind.FULL || page <= 0 || size == null || size <= 0) return false
             val start = (page.toLong() - 1) * size
-            val posts = rows.filter { it.presentation?.kind != ArticleRowKind.COMMENT }
+            // A later page can repeat the original post above its own floor window.
+            val posts = rows.filterNot { row ->
+                row.presentation?.kind == ArticleRowKind.COMMENT ||
+                    (page > 1 && row.tid == query.tid && row.pid == 0 && row.lou == 0 && ArticleRowPresentation.hasFloor(row))
+            }
             return posts.isNotEmpty() && posts.all {
                 ArticleRowPresentation.hasFloor(it) && it.lou.toLong() in start until start + size
             } && posts.map { it.lou }.distinct().size == posts.size
@@ -148,10 +151,18 @@ object ArticleNavigation {
     }
 
     fun fromSearchResult(info: ThreadPageInfo, request: TopicListParam): ArticleListParam =
-        fromQuote(info.tid, if (request.searchPost != 0) info.pid else 0).apply {
+        ArticleListParam().apply {
+            tid = info.tid.coerceAtLeast(0)
+            page = 1
+            focusPid = if (request.searchPost != 0) info.pid.coerceAtLeast(0) else 0
             title = StringUtils.unEscapeHtml(info.subject)
             topicInfo = com.alibaba.fastjson2.JSON.toJSONString(info)
         }
+
+    fun pageForFloor(floor: Int, pageSize: Int): Int? {
+        if (floor < 0 || pageSize <= 0) return null
+        return (floor.toLong() / pageSize + 1).takeIf { it <= Int.MAX_VALUE }?.toInt()
+    }
 
     fun quoteAddress(row: ThreadRowInfo): String = if (ArticleRowPresentation.hasFloor(row)) {
         "${row.pid},${row.tid},${row.lou.toLong() / 20 + 1}"

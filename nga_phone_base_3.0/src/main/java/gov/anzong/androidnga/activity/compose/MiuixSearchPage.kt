@@ -25,10 +25,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,8 +48,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.justwen.androidnga.ui.compose.miuix.glassButtonsEnabled
+import com.justwen.androidnga.ui.compose.miuix.miuixActionPill
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
+import top.yukonga.miuix.kmp.basic.IconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
@@ -68,8 +71,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
@@ -81,7 +82,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 @Composable
 internal fun MiuixSearchPage(viewModel: SearchViewModel, onBack: () -> Unit, onSearch: (String) -> Unit) {
-    NgaMiuixTheme(glassControls = false) {
+    NgaMiuixTheme {
         val chrome = rememberMiuixChromeSurface()
         val scopeData = remember(viewModel.searchData) {
             viewModel.searchData.map { (label, mode) -> label.removePrefix("搜") to mode }
@@ -300,28 +301,31 @@ private fun SearchHistoryHeader(onClear: () -> Unit) {
             .padding(start = 28.dp, end = 16.dp, bottom = 8.dp),
         content = {
             SmallTitle(text = "搜索历史", insideMargin = PaddingValues(vertical = 8.dp))
-            // Keep one 48dp click owner; only the inner surface and text are visually compact.
-            MiuixControlButton(
-                onClick = onClear,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
-                cornerRadius = 10.dp,
-                insideMargin = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(color = Color.Transparent),
+            val press = remember { MutableInteractionSource() }
+            // The touch target stays at least 48dp. Paint and press only the inner capsule.
+            Box(
+                Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClear),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .testTag("search-history-clear-visual")
-                        .squircleBackground(MiuixTheme.colorScheme.secondaryVariant, 10.dp)
-                        .heightIn(min = 28.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "全部清除",
-                        color = MiuixTheme.colorScheme.onSecondaryVariant,
-                        style = MiuixTheme.textStyles.footnote1,
-                    )
+                // Recreate the painted layer on material changes, not the outer gesture owner.
+                androidx.compose.runtime.key(glassButtonsEnabled) {
+                    Box(
+                        Modifier.testTag("search-history-clear-visual")
+                            .miuixActionPill(press, 50.dp)
+                            .clip(CircleShape)
+                            .then(if (glassButtonsEnabled) Modifier else Modifier.background(MiuixTheme.colorScheme.secondaryVariant))
+                            .indication(press, LocalIndication.current)
+                            .heightIn(min = 28.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "全部清除",
+                            color = MiuixTheme.colorScheme.onSecondaryVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                        )
+                    }
                 }
             }
         },
@@ -348,13 +352,14 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
     val press = remember(text) { MutableInteractionSource() }
     // Search is an action, not a persistent selection. Only the inset pill paints its indication.
     Box(Modifier.clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick)) {
-        Box(
-            Modifier.matchParentSize().padding(vertical = 6.dp)
-                .testTag("search-history-chip-visual")
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.surfaceContainerHigh)
-                .indication(press, LocalIndication.current),
-        )
+        // Recreate just the painted layer when switching materials, not the touch owner.
+        val pill = Modifier.matchParentSize().padding(vertical = 6.dp).testTag("search-history-chip-visual")
+        val shape = RoundedCornerShape(18.dp)
+        if (glassButtonsEnabled) {
+            Box(pill.miuixActionPill(press, 18.dp).clip(shape).indication(press, LocalIndication.current))
+        } else {
+            Box(pill.clip(shape).background(colors.surfaceContainerHigh).indication(press, LocalIndication.current))
+        }
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = text,
@@ -364,7 +369,8 @@ private fun HistoryChip(text: String, onClick: () -> Unit, onDelete: () -> Unit)
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
             )
-            MiuixControlIconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
+            // The chip owns the material; do not draw a second glass circle over it.
+            IconButton(onClick = onDelete, minWidth = 48.dp, minHeight = 48.dp) {
                 Icon(
                     imageVector = NgaSymbolIcons.Close,
                     contentDescription = "删除",

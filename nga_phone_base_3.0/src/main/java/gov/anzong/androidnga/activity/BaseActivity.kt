@@ -110,7 +110,10 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             setTranslucent(false)
         }
         if (isMiuixStyle && !mNativeSplitTransition && this !is MainActivity) {
-            MiuixTransitions.apply(this, mEdgeSwipeBackHelper == null)
+            MiuixTransitions.apply(
+                this, opaqueWindow = mEdgeSwipeBackHelper == null,
+                legacyOpenHandled = this is SettingsActivity && intent.getBooleanExtra(SettingsActivity.EXTRA_HOME_SLIDE, false),
+            )
         }
 
         try {

@@ -238,7 +238,7 @@ fun miuixTopicListView(
 }
 
 @Composable
-private fun MiuixTopicListPage(
+internal fun MiuixTopicListPage(
     activity: Activity,
     state: MiuixTopicListState,
     callbacks: MiuixTopicListCallbacks,

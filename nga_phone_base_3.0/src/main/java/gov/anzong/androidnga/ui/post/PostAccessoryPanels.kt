@@ -67,12 +67,15 @@ import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton as MiuixTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
+import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
+import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
+import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.R
-import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -90,55 +93,25 @@ fun PostCategoryPanel(
         ClassicPostCategoryPanel(categories, isLoading, onSelectCategory, onRetry, modifier)
         return
     }
-    val colors = rememberPostPanelColors(true)
-    Column(modifier = modifier.fillMaxWidth().background(colors.panelBg)) {
-        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+    Box(modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surface)) {
         when {
-            isLoading || categories.isEmpty() -> Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (isLoading) {
-                        InfiniteProgressIndicator(color = colors.primary, size = 24.dp)
-                        Text("正在加载主题分类...", color = colors.secondaryText, fontSize = 13.sp)
-                    } else {
-                        MiuixText("暂无可用的主题分类", color = colors.secondaryText, fontSize = 13.sp)
-                        MiuixTextButton(
-                            text = "重试",
-                            onClick = onRetry,
-                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
-                            insideMargin = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            isLoading -> MiuixLoading(tipText = "正在加载主题分类...")
+            categories.isEmpty() -> MiuixMessage(
+                text = "暂无可用的主题分类",
+                actionText = stringResource(R.string.btn_reload),
+                onAction = onRetry,
+                modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+            )
+            else -> MiuixGroupCard {
+                LazyColumn {
+                    itemsIndexed(categories, key = { index, item -> "${index}_$item" }) { _, category ->
+                        // Each tap inserts the original title prefix, not a persistent board selection.
+                        BasicComponent(
+                            title = category,
+                            modifier = Modifier.miuixRowClip(),
+                            role = Role.Button,
+                            onClick = { onSelectCategory(category) },
                         )
-                    }
-                }
-            }
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f).background(colors.chipBg),
-            ) {
-                itemsIndexed(categories, key = { index, item -> "${index}_$item" }) { index, category ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .miuixRowClip()
-                            .clickable { onSelectCategory(category) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MiuixText(
-                            text = category,
-                            color = colors.onSurface,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (index < categories.lastIndex) {
-                        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
                     }
                 }
             }
@@ -217,7 +190,6 @@ fun PostAttachmentPanel(
 ) {
     val colors = rememberPostPanelColors(isMiuixStyle)
     val context = LocalContext.current
-    val buttonShape = if (isMiuixStyle) RoundedCornerShape(20.dp) else ClassicShapes.surface
     val thumbShape = if (isMiuixStyle) RoundedCornerShape(10.dp) else ClassicShapes.surface
     val gridColumns = if (isMiuixStyle) GridCells.Adaptive(minSize = 84.dp) else GridCells.Fixed(4)
 
@@ -239,20 +211,9 @@ fun PostAttachmentPanel(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Button(
-                onClick = onPickImage,
-                enabled = !isUploading,
-                shape = buttonShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary,
-                    disabledContainerColor = colors.primary.copy(alpha = 0.5f),
-                    disabledContentColor = colors.onPrimary.copy(alpha = 0.8f),
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            ) {
+            val uploadContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                 if (isUploading) {
-                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = colors.onPrimary)
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = if (isMiuixStyle) colors.primary else colors.onPrimary)
                     Spacer(Modifier.width(6.dp))
                     Text("上传中...", fontSize = 13.sp)
                 } else {
@@ -260,6 +221,27 @@ fun PostAttachmentPanel(
                     Spacer(Modifier.width(4.dp))
                     Text("上传图片", fontSize = 13.sp)
                 }
+            }
+            if (isMiuixStyle) {
+                MiuixControlButton(
+                    onClick = onPickImage, enabled = !isUploading,
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    content = uploadContent,
+                )
+            } else {
+                Button(
+                    onClick = onPickImage,
+                    enabled = !isUploading,
+                    shape = ClassicShapes.surface,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.primary.copy(alpha = 0.5f),
+                        disabledContentColor = colors.onPrimary.copy(alpha = 0.8f),
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    content = uploadContent,
+                )
             }
         }
         if (attachments.isEmpty()) {

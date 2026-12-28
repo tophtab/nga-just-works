@@ -138,6 +138,10 @@ object PreferenceKey {
 
     const val KEY_WEBVIEW_TEXT_ZOOM = "key_webview_zoom_size"
 
+    /** Ask once on each foreground app entry before opening a plain-text NGA clipboard link. */
+    const val KEY_CLIPBOARD_NGA_LINK = "key_clipboard_nga_link"
+    const val DEFAULT_CLIPBOARD_NGA_LINK = true
+
     const val KEY_PRELOAD_BOARD_VERSION = "key_preload_board_version"
 
     const val KEY_LOAD_AVATAR_STRATEGY = "pref_load_avatar_strategy"

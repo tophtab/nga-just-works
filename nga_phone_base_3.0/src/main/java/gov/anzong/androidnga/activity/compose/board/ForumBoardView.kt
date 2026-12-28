@@ -5,6 +5,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
@@ -78,8 +81,11 @@ import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
+import com.justwen.androidnga.ui.compose.widget.BoardTabsOverlay
 import com.justwen.androidnga.ui.compose.widget.PagerInteractionState
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
+import com.justwen.androidnga.ui.compose.widget.boardSegmentIndicator
+import com.justwen.androidnga.ui.compose.widget.boardSegmentTrack
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
@@ -91,6 +97,7 @@ import gov.anzong.androidnga.core.board.data.BoardEntity
 import gov.anzong.androidnga.ui.TabletSplit
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
 private val COMPACT_HOME_MAX_WIDTH = 480.dp
@@ -414,9 +421,42 @@ private fun bookmarkDropTarget(
     bookmarkDropHit(it.index - gridItemOffset, bookmarkCount, it.offset, it.size, x, y)
 }
 
+/** A single heading, not a selectable tab. Only the scrolling grid is a backdrop source. */
 @Composable
-fun ForumBoardBookmarkContent(
-    bookmark: BoardEntity,
+private fun BookmarkPage(content: @Composable () -> Unit) {
+    if (!isMiuixComposition) {
+        Column(Modifier.fillMaxSize()) { content() }
+        return
+    }
+    val surface = rememberMiuixChromeSurface()
+    BoardTabBlurSurface(surface) {
+        BoardTabsOverlay(LocalMiuixHomeContentTopPadding.current, tabsHeader = {
+            // Shield the covered grid from taps/long presses without exposing a fake tab action.
+            Box(Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }.boardSegmentTrack()) {
+                Text(
+                    text = stringResource(R.string.miuix_my_bookmarks),
+                    modifier = Modifier.fillMaxSize().boardSegmentIndicator()
+                        .testTag("miuix_bookmark_heading").semantics { heading() }.wrapContentHeight(),
+                    style = MiuixTheme.textStyles.subtitle,
+                    color = MiuixTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }) { headerHeight ->
+            Box(Modifier.fillMaxSize().then(surface.contentModifier)) {
+                CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides headerHeight) {
+                    MiuixAdaptiveHomePage(content)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ForumBoardBookmarkContent(
+    singleAccount: Boolean,
     forumBoardViewModel: ForumBoardViewModel,
     includeSystemBottomInset: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
@@ -466,12 +506,10 @@ fun ForumBoardBookmarkContent(
 
     val miuix = isMiuixComposition
     val expressive = !miuix && isExpressiveComposition
-    val accountState by UserManager.accountState.collectAsState()
-    val singleAccount = accountState.users.size == 1
     val inlineAccountHint = miuix && singleAccount
-    val gridItemOffset = (if (miuix) 1 else 0) + (if (inlineAccountHint) 1 else 0)
+    val gridItemOffset = if (inlineAccountHint) 1 else 0
 
-    Column(Modifier.fillMaxSize()) {
+    BookmarkPage {
         if (!miuix && singleAccount) {
             if (expressive) {
                 Surface(
@@ -505,14 +543,6 @@ fun ForumBoardBookmarkContent(
             ),
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
         ) {
-            if (miuix) {
-                item(key = "__bookmark_title", span = { GridItemSpan(maxLineSpan) }) {
-                    SmallTitle(
-                        text = stringResource(R.string.miuix_my_bookmarks),
-                        modifier = Modifier.testTag("miuix_bookmark_heading").semantics { heading() },
-                    )
-                }
-            }
             if (inlineAccountHint) {
                 item(key = "__account_hint", span = { GridItemSpan(maxLineSpan) }) {
                     Text(MULTI_ACCOUNT_HINT, color = miuixBoardHintColor(), modifier = Modifier.padding(16.dp))
@@ -614,7 +644,14 @@ fun ForumBoardContent(
 ) {
     val boardData = forumBoardViewModel.getBoardData(index)
     if (boardData.type == BoardEntity.BoardType.BOOKMARK) {
-        ForumBoardBookmarkContent(boardData, forumBoardViewModel, includeSystemBottomInset, contentBottomPadding, onReorderActiveChanged)
+        val accountState by UserManager.accountState.collectAsState()
+        ForumBoardBookmarkContent(
+            singleAccount = accountState.users.size == 1,
+            forumBoardViewModel = forumBoardViewModel,
+            includeSystemBottomInset = includeSystemBottomInset,
+            contentBottomPadding = contentBottomPadding,
+            onReorderActiveChanged = onReorderActiveChanged,
+        )
         return
     }
     val revision = forumBoardViewModel.boardContentRevision

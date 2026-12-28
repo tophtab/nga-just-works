@@ -36,7 +36,7 @@ object MiuixTransitions {
      * opaque (API 30+) so both pages animate; pass false while an in-app swipe back needs the
      * page underneath to stay visible.
      */
-    fun apply(activity: Activity, opaqueWindow: Boolean = true) {
+    fun apply(activity: Activity, opaqueWindow: Boolean = true, legacyOpenHandled: Boolean = false) {
         if (opaqueWindow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             activity.setTranslucent(false)
         }
@@ -44,8 +44,15 @@ object MiuixTransitions {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             activity.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, openEnter, openExit)
             activity.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, closeEnter, closeExit)
-        } else {
-            @Suppress("DEPRECATION")
+        } else if (!legacyOpenHandled) {
+            applyLegacyOpen(activity)
+        }
+    }
+
+    /** The launching window owns the one-shot override immediately after startActivityForResult. */
+    @Suppress("DEPRECATION")
+    fun applyLegacyOpen(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && openEnter != 0) {
             activity.overridePendingTransition(openEnter, openExit)
         }
     }

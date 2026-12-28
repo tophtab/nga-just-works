@@ -409,17 +409,27 @@ fun TabLayoutWithPager(
         }
     }
     if (overlayTabs) {
-        SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-            val header = subcompose("tabs") { Box(Modifier.padding(top = tabsTopPadding)) { tabsHeader() } }
-                .map { it.measure(constraints.copy(minHeight = 0)) }
-            val headerHeight = (header.maxOfOrNull { it.height } ?: 0).toDp()
-            val pages = subcompose("pages") { pagerContent(headerHeight) }.map { it.measure(constraints) }
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                pages.forEach { it.placeRelative(0, 0) }
-                header.forEach { it.placeRelative(0, 0) }
-            }
-        }
+        BoardTabsOverlay(tabsTopPadding, tabsHeader, pagerContent)
     } else {
         Column { tabsHeader(); pagerContent(0.dp) }
+    }
+}
+
+/** Measure the real header (including the home inset) before laying out the scrolling body. */
+@Composable
+fun BoardTabsOverlay(
+    tabsTopPadding: Dp,
+    tabsHeader: @Composable () -> Unit,
+    content: @Composable (headerHeight: Dp) -> Unit,
+) {
+    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+        val header = subcompose("tabs") { Box(Modifier.padding(top = tabsTopPadding)) { tabsHeader() } }
+            .map { it.measure(constraints.copy(minHeight = 0)) }
+        val headerHeight = (header.maxOfOrNull { it.height } ?: 0).toDp()
+        val pages = subcompose("pages") { content(headerHeight) }.map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            pages.forEach { it.placeRelative(0, 0) }
+            header.forEach { it.placeRelative(0, 0) }
+        }
     }
 }

@@ -1,10 +1,12 @@
 package gov.anzong.androidnga.ui.miuix
 
 import android.app.Activity
-import android.graphics.BitmapFactory
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,10 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,19 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,20 +57,23 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
 import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import gov.anzong.androidnga.ui.settings.SizePreviewBody
+import gov.anzong.androidnga.ui.settings.previewAnchor
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.roundToInt
 
 enum class MiuixSizeOption { TOPIC, AVATAR, EMOTICON, BODY }
 
@@ -260,7 +264,7 @@ internal fun SizeSettingsContent(
         previewHeightFraction = visuals.previewHeightFraction,
         scrollModifier = scrollModifier,
         between = { if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(visuals.sectionGap)) },
-        preview = { sample, anchors -> SizePreview(sample, anchors, visuals, section) },
+        preview = { sample, anchors -> MiuixSizePreview(sample, anchors, visuals, section) },
         controls = {
             section(stringResource(R.string.miuix_size_controls)) {
                 Column(Modifier.fillMaxWidth().padding(vertical = if (visuals.sectionGap > 0.dp) 6.dp else 0.dp)) {
@@ -273,100 +277,138 @@ internal fun SizeSettingsContent(
 }
 
 @Composable
-private fun SizePreview(
+private fun MiuixSizePreview(
     sample: SizeSample,
     anchors: Map<MiuixSizeOption, BringIntoViewRequester>,
     visuals: SizeSettingsVisuals,
     section: @Composable (title: String, content: @Composable () -> Unit) -> Unit,
 ) {
-    fun Modifier.anchor(option: MiuixSizeOption) =
-        anchors[option]?.let { bringIntoViewRequester(it) } ?: this
+    val author = stringResource(R.string.miuix_size_author)
+    val muted = visuals.onSurfaceMuted
     section(stringResource(R.string.miuix_size_topics)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
                 text = stringResource(R.string.miuix_size_subject),
-                modifier = Modifier.anchor(MiuixSizeOption.TOPIC).testTag("size_preview_topic"),
-                style = visuals.bodyStyle.copy(
-                    fontSize = sample.titleSp.sp,
-                    lineHeight = (sample.titleSp * 1.32f).sp,
-                ),
+                modifier = Modifier.previewAnchor(anchors, MiuixSizeOption.TOPIC).testTag("size_preview_topic"),
+                style = visuals.bodyStyle.copy(fontSize = sample.titleSp.sp, lineHeight = sample.titleSp.sp * 1.32f),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 color = visuals.onSurface,
             )
-            Text(
-                text = stringResource(R.string.miuix_size_meta),
-                modifier = Modifier.padding(top = 6.dp),
-                style = visuals.metaStyle,
-                color = visuals.onSurfaceMuted,
-            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(NgaMiuixIcons.Person, contentDescription = null, modifier = Modifier.size(15.dp), tint = muted)
+                Text(
+                    text = stringResource(R.string.size_preview_people, author, stringResource(R.string.size_preview_last_poster)),
+                    modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp),
+                    style = visuals.metaStyle,
+                    color = muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.widthIn(min = 56.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(NgaMiuixIcons.Reply, contentDescription = null, modifier = Modifier.size(15.dp), tint = muted)
+                    Text(
+                        text = stringResource(R.string.size_preview_replies),
+                        modifier = Modifier.padding(start = 4.dp),
+                        style = visuals.metaStyle,
+                        color = muted,
+                    )
+                }
+            }
         }
     }
     if (visuals.sectionGap > 0.dp) Spacer(Modifier.height(visuals.sectionGap))
     section(stringResource(R.string.miuix_size_post)) {
-        Column(Modifier.fillMaxWidth().testTag("size_preview_post").padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.drawerdefaulticon),
-                    contentDescription = stringResource(R.string.miuix_size_avatar_label),
-                    contentScale = ContentScale.Crop,
+        val tokens = rememberMiuixPostBodyTokens(sample.bodySp, NgaUiStyle.isNightMode(), sample.emoticonDp)
+        Column(Modifier.fillMaxWidth().testTag("size_preview_post").padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val avatarLabel = stringResource(R.string.miuix_size_avatar_label)
+                Box(
                     modifier = Modifier
-                        .anchor(MiuixSizeOption.AVATAR)
+                        .previewAnchor(anchors, MiuixSizeOption.AVATAR)
                         .testTag("size_preview_avatar")
+                        .semantics {
+                            contentDescription = avatarLabel
+                            role = Role.Image
+                        }
                         .size(sample.avatarDp.dp)
-                        .clip(CircleShape),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.miuix_size_author), style = visuals.authorStyle, color = visuals.primary)
-                    Text(stringResource(R.string.miuix_size_floor), style = visuals.metaStyle, color = visuals.onSurfaceMuted)
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                val body: @Composable (Modifier) -> Unit = { slot ->
-                    Text(
-                        text = stringResource(R.string.miuix_size_paragraph),
-                        style = visuals.bodyStyle.copy(
-                            fontSize = sample.bodySp.sp,
-                            lineHeight = (sample.bodySp * 1.45f).sp,
-                        ),
-                        color = visuals.onSurface,
-                        modifier = slot.anchor(MiuixSizeOption.BODY).testTag("size_preview_body"),
+                        .clip(CircleShape)
+                        .background(tokens.chipBackground),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_person),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(muted),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                val face = Modifier.anchor(MiuixSizeOption.EMOTICON)
-                if (maxWidth - sample.emoticonDp.dp < 144.dp) {
-                    Column {
-                        body(Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(8.dp))
-                        PreviewEmoticon(sample.emoticonDp, face, tint = visuals.onSurface)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = author,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = visuals.authorStyle.copy(fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+                            color = tokens.accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.size_preview_op),
+                            modifier = Modifier.background(tokens.accentColor.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                            style = visuals.metaStyle.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = tokens.accentColor,
+                            maxLines = 1,
+                        )
                     }
-                } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        body(Modifier.weight(1f))
-                        Spacer(Modifier.width(8.dp))
-                        PreviewEmoticon(sample.emoticonDp, face, tint = visuals.onSurface)
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val metaStyle = visuals.metaStyle.copy(fontSize = 11.sp, lineHeight = 16.sp)
+                        Text(
+                            text = stringResource(
+                                R.string.miuix_size_meta,
+                                stringResource(R.string.size_preview_time),
+                                stringResource(R.string.size_preview_post_count),
+                                stringResource(R.string.size_preview_location),
+                            ),
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = metaStyle,
+                            color = muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(" · ", style = metaStyle, color = muted)
+                        Image(
+                            painter = painterResource(R.drawable.ic_android_12dp),
+                            contentDescription = stringResource(R.string.size_preview_client),
+                            colorFilter = ColorFilter.tint(muted),
+                            modifier = Modifier.size(13.dp),
+                        )
                     }
                 }
+                Text(
+                    text = stringResource(R.string.miuix_size_floor),
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = visuals.metaStyle.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+                    color = muted,
+                )
             }
+            SizePreviewBody(sample, tokens, anchors, Modifier.padding(top = 10.dp))
         }
     }
-}
-
-@Composable
-internal fun PreviewEmoticon(width: Int, anchor: Modifier, tint: Color) {
-    val assets = LocalContext.current.assets
-    val face by produceState<ImageBitmap?>(null, assets) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { assets.open("ac/ac2.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
-        }
-    }
-    val modifier = anchor.testTag("size_preview_emoticon").size(width.dp)
-    val description = stringResource(R.string.miuix_size_face_label)
-    val ink = ColorFilter.tint(tint)
-    val bitmap = face
-    if (bitmap == null) Image(painterResource(R.drawable.ic_miuix_emoticon), description, modifier, colorFilter = ink)
-    else Image(bitmap, description, modifier, contentScale = ContentScale.Fit, colorFilter = ink)
 }
 
 internal fun formatSizeValue(option: MiuixSizeOption, value: Float): String =

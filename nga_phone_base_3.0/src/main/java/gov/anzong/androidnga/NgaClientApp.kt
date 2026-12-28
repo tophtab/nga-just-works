@@ -17,6 +17,7 @@ import com.justwent.androidnga.bu.AccountStartupObserver
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.appearance.AppearanceExitController
+import gov.anzong.androidnga.clipboard.ClipboardNgaLinkPromptController
 import gov.anzong.androidnga.appearance.stats.AppearanceStatisticsReporter
 import gov.anzong.androidnga.arouter.AppRouterRegistry
 import gov.anzong.androidnga.base.logger.Logger
@@ -44,6 +45,7 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         AccountStartupObserver.begin(BuildConfig.DEBUG)
         ContextUtils.setApplication(this)
         registerActivityLifecycleCallbacks(BackgroundUpdate)
+        registerActivityLifecycleCallbacks(ClipboardNgaLinkPromptController())
         AppearanceExitController.install(this)
         initLogger()
         StartupTiming.stage("preferences") { PreferenceUtils.transfer(this) }

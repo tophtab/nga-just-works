@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -38,11 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -53,7 +49,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
-import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
@@ -63,7 +58,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.roundToInt
 
 private sealed interface FilterDialog {
     val session: FilterDialogSessionState
@@ -135,8 +129,8 @@ private fun FilterTab(
 ) {
     val data by state.filterData.collectAsState()
     val items = data.filterNotNull()
-    if (items.isEmpty()) {
-        MiuixMessage(text = state.tips ?: "暂无内容", modifier = Modifier.padding(top = headerHeight))
+    if (items.isEmpty() && state.tips.isNullOrBlank()) {
+        MiuixMessage(text = "暂无内容", modifier = Modifier.padding(top = headerHeight))
         return
     }
     LazyColumn(
@@ -152,10 +146,11 @@ private fun FilterTab(
         if (!state.tips.isNullOrEmpty()) {
             item(key = "tips") {
                 Text(
-                    text = state.tips!!,
+                    text = state.tips.orEmpty(),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp),
                 )
             }
         }
@@ -212,20 +207,10 @@ private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
         }
     }
     val cutout = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-    val sheetModifier = if (dialog is FilterDialog.Add && glassControlsEnabled) {
-        // GlassBottomSheet already applies imePadding. Count the space below a resized
-        // host as consumed, using the root rather than the animated sheet's position.
-        val window = LocalWindowInfo.current
-        var coveredBottom by remember(session) { mutableIntStateOf(0) }
-        cutout.onGloballyPositioned { coordinates ->
-            val root = coordinates.findRootCoordinates()
-            val bottom = root.positionInWindow().y.roundToInt() + root.size.height
-            coveredBottom = (window.containerSize.height - bottom).coerceAtLeast(0)
-        }.consumeWindowInsets(WindowInsets(bottom = coveredBottom))
-    } else cutout
     MiuixBottomDialog(
         show = dialog != null && !closing,
-        modifier = sheetModifier,
+        modifier = cutout,
+        hasTextInput = dialog is FilterDialog.Add,
         title = stringResource(when (dialog) {
             is FilterDialog.Add -> R.string.miuix_filter_add_title
             is FilterDialog.Delete -> R.string.miuix_filter_delete_title
@@ -242,7 +227,7 @@ private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
                 keyboard?.show()
             }
         }
-        // One active WindowDialog per flow avoids overlapping exit surfaces when the user
+        // One active sheet per flow avoids overlapping exit surfaces when the user
         // opens another rule while the previous window is still animating out.
         BoxWithConstraints {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
@@ -251,6 +236,8 @@ private fun FilterDialogs(dialog: FilterDialog?, onDismiss: () -> Unit) {
                         is FilterDialog.Add -> {
                             Text(
                                 text = stringResource(R.string.miuix_filter_add_help),
+                                style = MiuixTheme.textStyles.footnote1,
+                                textAlign = TextAlign.Start,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                             )

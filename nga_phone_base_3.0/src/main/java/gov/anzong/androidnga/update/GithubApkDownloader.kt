@@ -36,15 +36,15 @@ internal class InvalidApk(val matchesReleaseDigest: Boolean = false) : IOExcepti
 internal class UpdateStorageError(cause: IOException) : IOException(cause)
 internal class GithubSourcesExhausted : IOException("No update source returned a valid package")
 
-internal data class GithubDownloadSource(val host: String, val prefix: String)
+/** Menu choices and transport share this allowlist. Neither the UI nor preferences supply a URL. */
+internal enum class GithubDownloadSource(val host: String) {
+    GITHUB("github.com"), GH_PROXY("gh-proxy.com"), GHPROXY_NET("ghproxy.net"), AKAMS("github.akams.cn");
 
-internal fun githubDownloadSources(preferredHost: String?): List<GithubDownloadSource> {
-    val sources = listOf(
-        GithubDownloadSource("github.com", ""),
-        GithubDownloadSource("gh-proxy.com", "https://gh-proxy.com/"),
-        GithubDownloadSource("ghproxy.net", "https://ghproxy.net/"),
-        GithubDownloadSource("github.akams.cn", "https://github.akams.cn/"),
-    )
+    val prefix get() = if (this == GITHUB) "" else "https://$host/"
+}
+
+private fun githubDownloadSources(preferredHost: String?): List<GithubDownloadSource> {
+    val sources = GithubDownloadSource.entries
     val preferred = sources.indexOfFirst { it.host == preferredHost }
     return if (preferred <= 0) sources else sources.drop(preferred) + sources.take(preferred)
 }
@@ -67,6 +67,7 @@ internal class GithubApkDownloader(
         release: GithubRelease,
         cachedName: String?,
         progress: (ApkProgress?) -> Unit,
+        firstSource: GithubDownloadSource? = null,
     ): File {
         var created: File? = null
         var delivered = false
@@ -84,7 +85,7 @@ internal class GithubApkDownloader(
                 val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
                 folder.listFiles()?.filter { FILE_NAME.matches(it.name) && it.lastModified() < cutoff }?.forEach { it.delete() }
                 val file = localIo { File.createTempFile("update-", ".apk", folder) }.also { created = it }
-                for (source in githubDownloadSources(preferredHost())) {
+                for (source in githubDownloadSources(firstSource?.host ?: preferredHost())) {
                     ensureActive()
                     // Always prepend the original, validated asset URL. Never forward the CDN's signed URL.
                     val url = (source.prefix + release.apkUrl).toHttpUrl()
