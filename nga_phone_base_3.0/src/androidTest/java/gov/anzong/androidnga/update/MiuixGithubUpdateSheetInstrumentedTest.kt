@@ -35,7 +35,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.PreferenceUtils
-import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -167,7 +166,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
     fun shortNotesSurfaceUsesActualPopupWindowMarginsAndHeaderGeometry() {
         withSheet("## Local fixture\n- One short release note") { fixture ->
             onMain {
-                assertFloatingGeometry(fixture)
+                assertBottomGeometry(fixture)
                 assertHeaderAndFooter(fixture)
             }
         }
@@ -182,10 +181,10 @@ class MiuixGithubUpdateSheetInstrumentedTest {
                 val density = tagged(SURFACE).composeView.resources.displayMetrics.density
                 assumeTrue("Needs a real >=840dp by >=480dp task; this test does not resize it",
                     task.width() / density >= 840f && task.height() / density >= 480f)
-                val surface = assertFloatingGeometry(fixture)
+                val surface = assertBottomGeometry(fixture)
                 assertEquals("Preserve the existing expanded-window width cap", 640f * density,
                     surface.width(), PIXEL_TOLERANCE)
-                // The exact inset + 12dp bottom clearance above is also the non-centering guard.
+                // The measured bottom gap above is also the non-centering guard.
                 // Unlike an aspect-ratio heuristic it still works with enlarged text.
                 assertHeaderAndFooter(fixture)
             }
@@ -200,7 +199,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
                 lateinit var before: PanelSnapshot
                 lateinit var path: List<PointF>
                 onMain {
-                    assertFloatingGeometry(fixture)
+                    assertBottomGeometry(fixture)
                     assertHeaderAndFooter(fixture)
                     before = panelSnapshot(fixture)
                     val notes = tagged(NOTES)
@@ -247,13 +246,13 @@ class MiuixGithubUpdateSheetInstrumentedTest {
 
     @Test
     @SdkSuppress(minSdkVersion = 30)
-    fun morePopupActionsRemainReachableAndBackReturnsToFloatingCard() {
+    fun morePopupActionsRemainReachableAndBackReturnsToUpdateSheet() {
         withoutExternalActions { monitor ->
             withSheet { fixture ->
                 lateinit var card: RectF
                 lateinit var button: PointF
                 onMain {
-                    card = assertFloatingGeometry(fixture)
+                    card = assertBottomGeometry(fixture)
                     assertHeaderAndFooter(fixture)
                     val more = tagged(MORE).screenBounds()
                     button = PointF(more.centerX(), more.centerY())
@@ -266,12 +265,11 @@ class MiuixGithubUpdateSheetInstrumentedTest {
                     val releasePage = actionNode(fixture.releasePage)
                     val skip = actionNode(fixture.skip)
                     val sheetWindow = tagged(SURFACE).window
-                    val style = PreferenceUtils.getDefaultPreferences().getString(PreferenceKey.KEY_MIUIX_CONTROL_STYLE, null)
-                    if (style == MiuixControls.STANDARD) {
-                        assertNotSame("Standard menu owns its native popup", sheetWindow, releasePage.window)
-                    } else {
+                    if (MiuixControls.isGlassEnabled(PreferenceUtils.getDefaultPreferences())) {
                         assertSame("Glass menu is hosted by the dialog Scaffold", sheetWindow, releasePage.window)
                         assertSame(sheetWindow, tagged("miuix_glass_popup").window)
+                    } else {
+                        assertNotSame("Standard menu owns its native popup", sheetWindow, releasePage.window)
                     }
                     assertSame("Both more actions share one menu window", releasePage.window, skip.window)
                     val menuWindows = locatedNodes().filter {
@@ -289,7 +287,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
                 await { nodes().none { it.label() == fixture.releasePage || it.label() == fixture.skip } }
                 awaitStableNode { locatedNodes().firstOrNull { it.node.config.getOrNull(SemanticsProperties.TestTag) == SURFACE } }
                 onMain {
-                    assertRectEquals("First Back closes only more, retaining the floating card", card, tagged(SURFACE).screenBounds())
+                    assertRectEquals("First Back closes only more, retaining the update sheet", card, tagged(SURFACE).screenBounds())
                     assertHeaderAndFooter(fixture)
                     assertOpenWithoutActions(fixture, monitor)
                 }
@@ -304,7 +302,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
             withSheet { fixture ->
                 lateinit var path: List<PointF>
                 onMain {
-                    assertFloatingGeometry(fixture)
+                    assertBottomGeometry(fixture)
                     assertHeaderAndFooter(fixture)
                     // Cross 80dp after the real device's touch slop, allowing 8dp rounding slack.
                     path = headerPath(fixture, listOf(closingDragDp(fixture)))
@@ -411,7 +409,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
     }
 
     @TargetApi(30)
-    private fun assertFloatingGeometry(fixture: SheetFixture): RectF {
+    private fun assertBottomGeometry(fixture: SheetFixture): RectF {
         val surface = tagged(SURFACE)
         assertNotSame("Geometry must belong to the official popup ViewRoot, not the Activity host",
             fixture.activity.window.decorView, surface.window)
@@ -425,19 +423,28 @@ class MiuixGithubUpdateSheetInstrumentedTest {
         val top = insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.captionBar() or WindowInsets.Type.displayCutout()).top
         val density = surface.composeView.resources.displayMetrics.density
         val bounds = surface.screenBounds()
-        val available = task.width() - safe.left - safe.right - 24f * density
+        val glass = MiuixControls.isGlassEnabled(PreferenceUtils.getDefaultPreferences())
+        val outside = if (glass) 0f else 12f * density
+        val leftInset = if (glass) 0 else safe.left
+        val rightInset = if (glass) 0 else safe.right
+        val available = task.width() - leftInset - rightInset - 2 * outside
         assertTrue("A real positive-width task is required", available > 0f)
         val width = min(640f * density, available)
-        assertEquals("Raw painted-surface width uses 12dp outside gutters, not inside padding",
+        assertEquals("Only the standard dialog leaves outside gutters",
             width, bounds.width(), PIXEL_TOLERANCE)
-        val left = task.left + safe.left + (task.width() - safe.left - safe.right - width) / 2f
+        val left = task.left + leftInset + (task.width() - leftInset - rightInset - width) / 2f
         assertEquals("Painted left edge is inset from the actual native window", left, bounds.left, PIXEL_TOLERANCE)
         assertEquals("Painted right edge is inset from the actual native window", left + width, bounds.right, PIXEL_TOLERANCE)
-        assertEquals("Bottom floating gap is 12dp plus the popup's actual navigation/caption inset",
-            safe.bottom + 12f * density, task.bottom - bounds.bottom, PIXEL_TOLERANCE)
-        // rc01 puts outsideMargin.height below the panel. Its top bound uses only the actual
-        // calculated top safe inset, without an additional 12dp gap for a full-height dialog.
-        assertTrue("Card never overlaps the actual top safe area", bounds.top >= task.top + top - PIXEL_TOLERANCE)
+        assertEquals("Glass attaches to the window; the standard dialog leaves a bottom gap",
+            if (glass) 0f else safe.bottom + outside, task.bottom - bounds.bottom, PIXEL_TOLERANCE)
+        assertTrue("The surface never overlaps the actual top safe area", bounds.top >= task.top + top - PIXEL_TOLERANCE)
+        if (glass) {
+            for (label in listOf(fixture.update, fixture.cancel)) {
+                val action = actionNode(label, surface.window).screenBounds()
+                assertTrue("Bottom actions stay above gesture navigation",
+                    action.bottom <= task.bottom - safe.bottom + PIXEL_TOLERANCE)
+            }
+        }
         return bounds
     }
 
@@ -541,8 +548,7 @@ class MiuixGithubUpdateSheetInstrumentedTest {
 
     private data class LocatedNode(val window: View, val composeView: View, val node: SemanticsNode) {
         fun screenBounds(): RectF {
-            // size + positionInRoot are intentionally raw, not clipped boundsInRoot. The tagged
-            // WindowDialog modifier precedes the rc01 painted surface and its inside padding.
+            // size + positionInRoot are intentionally raw, not clipped boundsInRoot.
             val origin = IntArray(2)
             composeView.getLocationOnScreen(origin)
             val position = node.positionInRoot

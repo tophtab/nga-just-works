@@ -32,6 +32,9 @@ open class ArticleListParam : Parcelable, Cloneable {
 
     var cacheLayoutId: String? = null
 
+    /** Scroll target in a full thread; unlike [pid], this does not turn the request into a lookup. */
+    var focusPid: Int = 0
+
     constructor()
 
     protected constructor(parcel: Parcel) {
@@ -47,6 +50,7 @@ open class ArticleListParam : Parcelable, Cloneable {
         readerGeneration = parcel.readLong()
         cacheOwner = parcel.readString()
         cacheLayoutId = parcel.readString()
+        focusPid = parcel.readInt()
     }
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
@@ -62,6 +66,7 @@ open class ArticleListParam : Parcelable, Cloneable {
         dest.writeLong(readerGeneration)
         dest.writeString(cacheOwner)
         dest.writeString(cacheLayoutId)
+        dest.writeInt(focusPid)
     }
 
     override fun describeContents(): Int = 0
@@ -73,7 +78,8 @@ open class ArticleListParam : Parcelable, Cloneable {
                 authorId == other.authorId &&
                 page == other.page &&
                 content == other.content &&
-                searchPost == other.searchPost
+                searchPost == other.searchPost &&
+                focusPid == other.focusPid
         }
         return false
     }
@@ -85,6 +91,7 @@ open class ArticleListParam : Parcelable, Cloneable {
         result = 31 * result + page
         result = 31 * result + (content?.hashCode() ?: 0)
         result = 31 * result + searchPost
+        result = 31 * result + focusPid
         return result
     }
 

@@ -396,6 +396,31 @@ class TopicPostViewModelTest {
     }
 
     @Test
+    fun categoryIsATitlePrefixAndPreservesTheDraftAndBoard() = runVmTest { vmScope ->
+        val handle = SavedStateHandle()
+        fun editor() = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined, handle)
+        val param = createParam(fid = 7).apply { stid = "42" }
+        val vm = editor()
+        vm.initialize(param, initialTitle = "原标题", isMiuixStyle = true)
+        drain()
+        val body = TextFieldValue("保留选区", TextRange(3, 1))
+        vm.updateBody(body)
+        vm.setAnonymous(true)
+        vm.togglePanel(PostEditorPanel.Category)
+        vm.prependTitle("[讨论]")
+        assertEquals(PostEditorPanel.Category, vm.uiState.value.activePanel)
+        assertEquals(7, vm.uiState.value.param.postFid)
+        assertEquals("42", vm.uiState.value.param.stid)
+
+        val restored = editor()
+        restored.initialize(param, isMiuixStyle = true)
+        drain()
+        assertEquals("[讨论]原标题", restored.uiState.value.title)
+        assertEquals(body, restored.uiState.value.body)
+        assertTrue(restored.uiState.value.isAnonymous)
+    }
+
+    @Test
     fun savedStateHandleRestoresDraftAcrossRecreation() = runVmTest { vmScope ->
         val handle = SavedStateHandle()
         val param = createParam(action = "new", fid = 7)

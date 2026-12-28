@@ -197,7 +197,7 @@ class GithubApkDownloaderTest {
     @Test fun evictionBeforeVerificationIsNotAnExhaustedDownload() = runBlocking {
         val source = transport { if (urls.size < sources.size) reply(503) else reply() }
         val error = runCatching {
-            source.obtain(release, null) { if (it == null) check(cache.root.listFiles()!!.single().delete()) }
+            source.obtain(release, null, { if (it == null) check(cache.root.listFiles()!!.single().delete()) })
         }.exceptionOrNull()
         assertEquals(sources, urls)
         assertTrue("expected a local read error, got $error", error is UpdateStorageError)

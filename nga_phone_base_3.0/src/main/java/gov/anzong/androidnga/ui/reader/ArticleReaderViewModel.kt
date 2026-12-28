@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,7 +76,8 @@ class ArticleReaderViewModel(
     private var pendingQuoteJump: PendingQuoteJump? = null
     private data class PendingQuoteJump(val token: Long, val origin: ArticleScrollAnchor?, val returning: Boolean)
     private var readerSession: ArticleReaderSession? = null
-    private var readerPaused = false
+    private val paused = MutableStateFlow(false)
+    private val readerPaused get() = paused.value
     private var bookmarkAccount: ArticleAccount? = null
     private var bookmarkOrigin: String? = null
     private var bookmarkJob: Job? = null
@@ -160,6 +162,7 @@ class ArticleReaderViewModel(
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation, defaultSource)
         cancelAllPageJobs()
         topicOwnerName = null
+        val focusPid = snapshot.focusPid.takeIf { it > 0 } ?: snapshot.pid
         val initialAnchor = if (snapshot.pid > 0) ArticleScrollAnchor(snapshot.page, pid = snapshot.pid, token = ++anchorToken) else null
         _uiState.value = ArticleReaderUiState(
             requestParam = snapshot,
@@ -170,8 +173,8 @@ class ArticleReaderViewModel(
             isCached = snapshot.loadCache,
             isCacheMode = snapshot.loadCache,
             isAuthorOnly = snapshot.authorId != 0,
-            targetPid = snapshot.pid,
-            highlightPid = snapshot.pid,
+            targetPid = focusPid,
+            highlightPid = focusPid,
             pendingAnchor = initialAnchor,
             isSingleReplyMode = isSingleReplyMode,
             isDark = isDarkMode,
@@ -188,9 +191,51 @@ class ArticleReaderViewModel(
         selectPage(snapshot.page, forceRefresh = false)
     }
 
+    private data class ReplyLocation(val tid: Int, val anchor: ArticleAnchor)
+
+    /** Do not publish a lookup response or adopt it into the full reader session. */
+    private suspend fun resolveInitialFocus(operation: ArticleOperation, pid: Int, fingerprint: String): ReplyLocation? {
+        val key = operation.key
+        val query = key.query.copy(pid = pid)
+        val probe = ArticleOperation(key.copy(query = query, page = 1), operation.origin, operation.account, operation.userAgent)
+        var tid = query.tid
+        var pageHint: Int? = null
+        var request = probe
+        while (true) {
+            paused.first { !it }
+            if (!isScopedCurrent(key, fingerprint) || _uiState.value.currentPage != key.page) return null
+            val response = withContext(ioDispatcher) { repository.loadScopedPage(request) }
+            paused.first { !it }
+            if (!isScopedCurrent(key, fingerprint) || _uiState.value.currentPage != key.page) return null
+            val data = response.getOrNull()
+            val paging = data?.pagingInfo
+            if (paging != null && paging.query == query && paging.generation == key.generation &&
+                paging.owner == key.owner && paging.resolvedTid > 0 && (tid == 0 || paging.resolvedTid == tid)
+            ) {
+                val hit = data.rowList.orEmpty().firstOrNull { it.tid == paging.resolvedTid && it.pid == pid }
+                if (hit != null) {
+                    tid = hit.tid
+                    // An exact PID can have no usable floor but a server-reported page.
+                    // A subsequent single-reply window on page 1 must not overwrite that hint.
+                    if (pageHint == null) pageHint = paging.reportedCurrentPage?.takeIf { it > 1 && !paging.invalidMetadata }
+                    if (hit.lou > 0 && ArticleRowPresentation.hasFloor(hit)) {
+                        val page = ArticleNavigation.pageForFloor(hit.lou, paging.pageSize ?: DEFAULT_PAGE_SIZE)
+                        return ReplyLocation(tid, ArticleAnchor(key.generation, page ?: key.page, pid, hit.lou))
+                    }
+                }
+            }
+            // App lookup windows may lack a floor. Only try the same account's read.php once;
+            // never retry permission, rate-limit, network or identity failures as another account.
+            val failure = response.exceptionOrNull()?.let { ArticleErrors.failure(it) }
+            if (request.source != ArticleSource.APP_API || failure?.allowsReadFallback() == false) break
+            request = probe.forSource(ArticleSource.READ_PHP)
+        }
+        return ReplyLocation(tid, ArticleAnchor(key.generation, pageHint ?: key.page, pid, null))
+    }
+
     fun onReaderResumed() {
         if (readerPaused && !_uiState.value.bookmark.pending) resetBookmark()
-        readerPaused = false
+        paused.value = false
         locationOwner.synchronizeSession()
         locationOwner.setForeground(true)
         locationPages.values.forEach { it.replay() }
@@ -206,13 +251,16 @@ class ArticleReaderViewModel(
     }
 
     fun onReaderPaused() {
-        readerPaused = true
+        paused.value = true
         locationOwner.setForeground(false)
     }
 
     fun selectPage(page: Int, forceRefresh: Boolean = false) {
         if (page < 1) return
         val expectedGeneration = generation
+        val previous = _uiState.value
+        val abandonFocus = previous.requestParam.focusPid > 0 && previous.currentPage != page
+        if (abandonFocus) pageJobs.remove(previous.currentPage)?.cancel()
         // A manual page change disposes the list effect before it can resolve its quote.
         // Retire just that operation; a cancelled return can still be retried.
         val interrupted = pendingQuoteJump?.takeIf { _uiState.value.pendingAnchor?.page != page }
@@ -220,7 +268,11 @@ class ArticleReaderViewModel(
         readerSession?.select(page)
         _uiState.update { state ->
             state.copy(
-                requestParam = cloneParam(state.requestParam).apply { this.page = page; readerGeneration = expectedGeneration },
+                requestParam = cloneParam(state.requestParam).apply {
+                    this.page = page
+                    readerGeneration = expectedGeneration
+                    if (abandonFocus) focusPid = 0
+                },
                 currentPage = page,
                 pendingAnchor = state.pendingAnchor?.takeUnless { it.token == interrupted?.token },
             )
@@ -271,13 +323,14 @@ class ArticleReaderViewModel(
         readerSession = if (snapshot.loadCache) null else ArticleReaderSession(ArticleQuery.from(snapshot), snapshot.page, generation, defaultSource)
         cancelAllPageJobs()
         topicOwnerName = null
+        val focusPid = snapshot.focusPid.takeIf { it > 0 } ?: snapshot.pid
         _uiState.update { state ->
             state.copy(
                 requestParam = snapshot,
                 title = snapshot.title?.takeIf { it.isNotBlank() } ?: state.title,
                 pageNumbers = emptyList(), totalPages = 1, currentPage = snapshot.page, pages = emptyMap(),
                 isCacheMode = snapshot.loadCache, isCached = snapshot.loadCache, isAuthorOnly = snapshot.authorId != 0,
-                targetPid = snapshot.pid, highlightPid = snapshot.pid,
+                targetPid = focusPid, highlightPid = focusPid,
                 pendingAnchor = null, quoteReturnAnchors = emptyList(),
                 tid = if (snapshot.tid > 0) snapshot.tid else state.tid,
             )
@@ -777,16 +830,38 @@ class ArticleReaderViewModel(
             return
         }
         if (!isPrefetch) session.select(page)
-        val key = session.key(page)
+        val launchKey = session.key(page)
         if (isPrefetch && !session.state().canPrefetch()) return
-        val operation = ArticleOperation(key, session.origin() ?: repository.origin(), account, environment.userAgent(), key.source, key.page)
-        val anchor = if (isPrefetch) null else transitionAnchor(session, key)
+        val operation = ArticleOperation(launchKey, session.origin() ?: repository.origin(), account, environment.userAgent())
+        val focus = _uiState.value.requestParam.focusPid.takeIf {
+            it > 0 && !isPrefetch && launchKey.query.kind == ArticleQueryKind.FULL && !_uiState.value.isSingleReplyMode
+        }
+        val transition = if (isPrefetch || focus != null) null else transitionAnchor(session, launchKey)
 
         markPageLoading(page, isPrefetch, forceRefresh)
         val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
             val currentJob = coroutineContext[Job]
             try {
-                when (val outcome = executeScopedLoad(operation, isPrefetch, fingerprint, anchor)) {
+                val location = if (focus != null) resolveInitialFocus(operation, focus, fingerprint) ?: return@launch else null
+                if (location != null && launchKey.query.tid == 0) {
+                    if (!session.bindResolvedThread(launchKey, location.tid)) {
+                        handlePageLoadFailure(page, "未找到目标回复所在的帖子", allowWebViewFallback = false)
+                        return@launch
+                    }
+                    _uiState.update { state ->
+                        state.copy(tid = location.tid, requestParam = cloneParam(state.requestParam).apply {
+                            tid = location.tid
+                            topicInfo = null // A PID-only list row is not a valid cache descriptor.
+                        })
+                    }
+                }
+                val key = if (location == null) launchKey else session.key(page)
+                val anchor = location?.anchor ?: transition
+                // Keep the selected page as request identity even if the lookup suggests another page.
+                val request = if (location == null) operation else ArticleOperation(
+                    key, operation.origin, account, operation.userAgent, page = location.anchor.page,
+                )
+                when (val outcome = executeScopedLoad(request, isPrefetch, fingerprint, anchor, focus)) {
                     ScopedLoadOutcome.Stale -> return@launch
                     is ScopedLoadOutcome.Failure -> {
                         if (isPrefetch || !isScopedCurrent(key, fingerprint)) return@launch
@@ -806,7 +881,8 @@ class ArticleReaderViewModel(
                             handlePageLoadFailure(page, "备用账号已变更，请重新加载", allowWebViewFallback = false)
                             return@launch
                         }
-                        if (anchor != null && outcome.layoutChanged && !isPrefetch) {
+                        if (focus != null && session.state().currentPage != page) return@launch
+                        if (focus == null && anchor != null && outcome.layoutChanged && !isPrefetch) {
                             data.pagingInfo?.effectivePage?.let { effective ->
                                 session.setAnchor(ArticleAnchor(key.generation, effective, anchor.pid, anchor.floor))
                             }
@@ -840,7 +916,7 @@ class ArticleReaderViewModel(
                                 state, page, paging.effectivePage, data, floors, resolvedTotal,
                                 retireOtherPages = sourceOrSizeChanged,
                             )
-                            val handoffAnchor = if (anchor != null && outcome.layoutChanged && !isPrefetch) {
+                            val handoffAnchor = if (anchor != null && (focus != null || outcome.layoutChanged) && !isPrefetch) {
                                 ArticleScrollAnchor(
                                     page = paging.effectivePage,
                                     pid = anchor.pid ?: 0,
@@ -857,6 +933,7 @@ class ArticleReaderViewModel(
                                 requestParam = cloneParam(next.requestParam).apply {
                                     this.page = sessionState.currentPage
                                     readerGeneration = sessionState.generation
+                                    if (focus != null) focusPid = 0
                                 },
                             )
                         }
@@ -887,10 +964,14 @@ class ArticleReaderViewModel(
         isPrefetch: Boolean,
         fingerprint: String,
         anchor: ArticleAnchor?,
+        focusPid: Int?,
     ): ScopedLoadOutcome {
         val policy = ArticleAttemptPolicy()
         var currentOp = initialOperation
-        var alignmentFallback: ThreadData? = null
+        var alignmentFallback: ScopedLoadOutcome.Success? = null
+        // Only explicit search-result navigation may fetch additional full pages.
+        val replySearch = focusPid?.takeIf { initialOperation.key.query.kind == ArticleQueryKind.FULL && !isPrefetch }
+            ?.let { ReplyPageLocator(initialOperation.key.query, it) }
         val appPrimaryTried = initialOperation.source == ArticleSource.APP_API
         var appCandidate: ArticleFailure? = null
         var primaryAllowsApp = false
@@ -902,6 +983,8 @@ class ArticleReaderViewModel(
                 return ScopedLoadOutcome.Failure(ArticleFailure(ArticleFailureKind.STALE))
             }
             val result = withContext(ioDispatcher) { repository.loadScopedPage(currentOp) }
+            // Keep the response suspended, not adopted, until alignment can run in the foreground.
+            if (anchor?.pid != null && currentOp.key.query.kind == ArticleQueryKind.FULL) paused.first { !it }
             if (!isScopedCurrent(currentOp.key, fingerprint)) return ScopedLoadOutcome.Stale
             val foreground = !readerPaused && !isPrefetch && _uiState.value.currentPage == initialOperation.key.page
             if (alternate != null && !hasAlternate(alternate)) {
@@ -910,28 +993,47 @@ class ArticleReaderViewModel(
             val allAlternatesUnreadable = appAfterAlternates && policy.allAlternatesUnreadable
             val data = result.getOrNull()
             if (data != null) {
-                val paging = data.pagingInfo ?: return ScopedLoadOutcome.Failure(
+                val paging = data.pagingInfo ?: return alignmentFallback ?: ScopedLoadOutcome.Failure(
                     ArticleFailure(ArticleFailureKind.FORMAT), allowBrowser = allAlternatesUnreadable || !ambiguousRead,
                 )
-                val layoutChanged = paging.source != currentOp.key.source ||
-                    paging.pageSize != currentOp.key.pageSize ||
-                    paging.effectivePage != currentOp.key.page
-                val candidate = if (layoutChanged) ArticleNavigation.alignmentPage(anchor, data) else null
-                // After trying alternates, use the primary App response as-is, exactly once.
-                if (currentOp.source == ArticleSource.APP_API && !appAfterAlternates &&
-                    policy.tryAlignment(candidate, foreground, current = true)
+                if (replySearch != null && !replySearch.isValidResponse(
+                        data, currentOp.page, currentOp.key.owner, currentOp.key.generation,
+                    )
                 ) {
-                    alignmentFallback = data
-                    currentOp = currentOp.forPage(candidate!!)
+                    return alignmentFallback ?: ScopedLoadOutcome.Failure(
+                        ArticleFailure(ArticleFailureKind.CONTENT), allowBrowser = false,
+                    )
+                }
+                val layoutChanged = paging.source != currentOp.key.source ||
+                    paging.pageSize != currentOp.key.pageSize || paging.effectivePage != currentOp.key.page
+                val page = ScopedLoadOutcome.Success(data, layoutChanged, alternate)
+                val searchTarget = anchor?.pid != null && anchor.floor != null &&
+                    currentOp.key.query.kind == ArticleQueryKind.FULL
+                // Correct a trustworthy floor once, before narrowing by PID. Never reapply the
+                // lookup's floor to a midpoint or replace the original validated fallback.
+                if (alignmentFallback == null && (layoutChanged || searchTarget) && !appAfterAlternates &&
+                    (currentOp.source == ArticleSource.APP_API || searchTarget && alternate == null)
+                ) {
+                    val candidate = ArticleNavigation.alignmentPage(anchor, data)
+                    if (policy.tryAlignment(candidate, foreground, current = true)) {
+                        alignmentFallback = page
+                        currentOp = currentOp.forPage(requireNotNull(candidate))
+                        continue
+                    }
+                }
+                if (replySearch != null && foreground && alternate == null && !appAfterAlternates &&
+                    anchor != null && anchor.find(data.rowList.orEmpty()) < 0
+                ) {
+                    val next = replySearch.next(data) ?: return alignmentFallback ?: page
+                    if (alignmentFallback == null) alignmentFallback = page
+                    currentOp = currentOp.forPage(next)
                     continue
                 }
-                return ScopedLoadOutcome.Success(data, layoutChanged, alternate)
+                return page
             }
+            // A failed optional request cannot change either the data or its account ownership.
+            alignmentFallback?.let { return it }
             val failure = ArticleErrors.failure(result.exceptionOrNull() ?: IllegalStateException())
-            // An optional alignment request must never discard an already valid native page.
-            if (alignmentFallback != null) {
-                return ScopedLoadOutcome.Success(alignmentFallback, layoutChanged = true, alternate = alternate)
-            }
             if (!foreground) return ScopedLoadOutcome.Failure(failure, allowBrowser = false)
             if (currentOp.source == ArticleSource.APP_API) {
                 if (appPrimaryTried) {
@@ -1134,7 +1236,10 @@ class ArticleReaderViewModel(
     private fun maybeEmitWebViewFallback(page: Int) {
         val state = _uiState.value
         if (page != state.currentPage || state.isCacheMode || !environment.isWebViewFallbackEnabled()) return
-        val url = ArticleQuery.from(state.requestParam).browserUrl(repository.origin(), page)
+        val query = ArticleQuery.from(state.requestParam).let { query ->
+            state.requestParam.focusPid.takeIf { it > 0 }?.let { query.copy(pid = it) } ?: query
+        }
+        val url = query.browserUrl(repository.origin(), page)
         if (url.isNotBlank()) _events.tryEmit(ArticleReaderEvent.FallbackToWebView(url))
     }
 

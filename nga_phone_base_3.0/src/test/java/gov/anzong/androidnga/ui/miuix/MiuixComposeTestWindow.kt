@@ -5,7 +5,9 @@ import android.graphics.RenderNode
 import android.os.Handler
 import android.os.SystemClock
 import android.view.PixelCopy
+import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
@@ -94,4 +96,27 @@ internal class MiuixComposeTestWindow(private val activity: FragmentActivity) : 
         scope.cancel()
         looper.idle()
     }
+}
+
+internal fun MiuixComposeTestWindow.drawDialogs(count: Int = 60) {
+    val frame = RenderNode("Miuix modal window")
+    repeat(count) {
+        drawFrames(1)
+        for (root in WindowInspector.getGlobalWindowViews()) {
+            if (root === decor || root.width == 0 || root.height == 0) continue
+            if (!root.hasWindowFocus()) root.dispatchWindowFocusChanged(true)
+            root.draw(frame.beginRecording(root.width, root.height))
+            frame.endRecording()
+        }
+    }
+}
+
+internal fun dialogNodes(): List<Pair<View, SemanticsNode>> {
+    fun tree(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::tree)
+    fun visit(view: View): List<Pair<View, SemanticsNode>> = when (view) {
+        is ViewRootForTest -> tree(view.semanticsOwner.rootSemanticsNode).map { view to it }
+        is ViewGroup -> (0 until view.childCount).flatMap { visit(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+    return WindowInspector.getGlobalWindowViews().flatMap(::visit)
 }

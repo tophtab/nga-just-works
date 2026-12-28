@@ -63,13 +63,14 @@ internal fun MiuixBoardSettingsSheet(
         BoardSettingsActions.READ_URL -> R.string.board_tools_url_title
         else -> R.string.board_tools_clear_title
     }
-    val focus = LocalFocusManager.current
     MiuixBottomDialog(
         show = state.show,
+        hasTextInput = actionKey == BoardSettingsActions.ADD_BY_ID || actionKey == BoardSettingsActions.READ_URL,
         modifier = Modifier.testTag("board_settings_floating_surface"),
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
+        val focus = LocalFocusManager.current
         BoxWithConstraints {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
                 MiuixDialogTitle(stringResource(title), modifier = Modifier.padding(bottom = 16.dp))

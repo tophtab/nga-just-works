@@ -58,6 +58,7 @@ internal fun BoardSubTabsBar(
             modifier = modifier.fillMaxWidth(),
             animationToken = animationToken,
             onSelectionReady = onSelectionReady,
+            subBoard = true,
         )
     } else {
         val colorScheme = MaterialTheme.colorScheme

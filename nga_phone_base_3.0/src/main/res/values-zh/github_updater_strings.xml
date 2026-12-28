@@ -13,6 +13,9 @@
     <string name="github_updater_cancel_download">取消下载</string>
     <string name="github_updater_background_download">正在后台继续下载</string>
     <string name="github_updater_transfer">正在下载 · %1$s</string>
+    <string name="github_updater_choose_source">切换下载线路</string>
+    <string name="github_updater_direct">GitHub 直连</string>
+    <string name="github_updater_mirror">镜像 · %1$s</string>
     <string name="github_updater_fraction">%1$d%%　%2$s / %3$s</string>
     <string name="github_updater_received">已下载 %1$s</string>
     <string name="github_updater_speed">网速 %1$s/s</string>

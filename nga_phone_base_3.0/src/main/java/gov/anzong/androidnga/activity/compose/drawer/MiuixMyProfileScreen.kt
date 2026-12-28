@@ -56,6 +56,7 @@ import gov.anzong.androidnga.ui.profile.ProfileSignatureBody
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.justwen.androidnga.ui.compose.miuix.MiuixButtonSurface
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -300,7 +301,11 @@ private fun MiuixProfileContentList(
                             )
                         },
                         endActions = {
-                            if (!isOther && showAccountMenu) MiuixProfileAccountMenu(onLogin = onLogin, enabled = visible)
+                            if (!isOther && showAccountMenu) {
+                                MiuixButtonSurface(onGray = false) {
+                                    MiuixProfileAccountMenu(onLogin = onLogin, enabled = visible)
+                                }
+                            }
                         },
                     )
                 }
@@ -335,7 +340,7 @@ private fun MiuixProfileContentList(
             if (inlineEntries.isNotEmpty()) {
                 item(key = "profile-actions") {
                     Card(Modifier.fillMaxWidth().then(motion.account).animateItem(fadeOutSpec = null)) {
-                        MiuixMyProfileActionGrid(inlineEntries)
+                        MiuixButtonSurface(onGray = false) { MiuixMyProfileActionGrid(inlineEntries) }
                     }
                 }
             }

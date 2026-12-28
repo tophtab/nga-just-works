@@ -88,13 +88,11 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab as MiuixFloatingActionButton
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton as MiuixIconButton
-import kotlinx.coroutines.delay
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicFab
@@ -108,13 +106,17 @@ import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import com.justwen.androidnga.ui.compose.miuix.miuixActionPill
 import gov.anzong.androidnga.R
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -235,18 +237,25 @@ private fun rememberEditorBottomMetrics(
     if (shouldReleaseImeHold(holdingHeight, liveImeExtraDp, targetImeExtraDp)) {
         holdingHeight = 0.dp
     }
-    LaunchedEffect(holdingHeight) {
-        if (holdingHeight > 0.dp) {
+    if (holdingHeight > 0.dp) {
+        // Time out a missing or stalled keyboard, not a Miuix handoff still making progress.
+        LaunchedEffect(holdingHeight, if (isMiuix) liveImeExtraDp else 0.dp) {
             delay(320L)
             holdingHeight = 0.dp
         }
     }
     val targetPanelHeight = resolvePanelHeight(availableHeight, lastKeyboardHeight)
-    val spacerHeight = maxOf(liveImeExtraDp, holdingHeight)
-    val imeOwnsEditorSpace = maxOf(liveImeExtraDp, targetImeExtraDp) > 0.dp
+    val spacerHeight = if (isMiuix && targetImeExtraDp > 0.dp && targetImeExtraDp < holdingHeight) {
+        // A shorter keyboard will never reach the old panel height. Give back the difference
+        // with the live IME frames instead of dropping it all when the hold is released.
+        lerp(holdingHeight, targetImeExtraDp, liveImeExtraDp / targetImeExtraDp)
+    } else {
+        maxOf(liveImeExtraDp, holdingHeight)
+    }
     val toolbarBottomPadding = when {
+        // Navigation, the live IME and panels already reserve their own space below the row.
+        isMiuix -> 8.dp
         activePanel != PostEditorPanel.None -> 0.dp
-        isMiuix && imeOwnsEditorSpace -> 16.dp
         else -> (8.dp - spacerHeight).coerceAtLeast(0.dp)
     }
     return EditorBottomMetrics(
@@ -483,7 +492,7 @@ private fun MiuixTopicPostScreen(
                         )
                     }
                 } else {
-                    MiuixIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                    MiuixControlIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
                         MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
                     }
                 }
@@ -647,8 +656,8 @@ private fun MiuixTopicPostScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp + bottomMetrics.toolbarBottomPadding)
                         .padding(bottom = bottomMetrics.toolbarBottomPadding)
+                        .height(48.dp)
                         .background(scheme.surface),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -733,7 +742,8 @@ private fun MiuixPostSendFab(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    MiuixFloatingActionButton(
+    // This action overlays the white editor card, not the gray page chrome.
+    FloatingActionButton(
         onClick = { if (!isSending) onClick() },
         modifier = modifier,
     ) {
@@ -779,7 +789,7 @@ private fun MiuixToolbarIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(width = 48.dp, height = 34.dp),
+            modifier = Modifier.size(width = 48.dp, height = 34.dp).miuixActionPill(source, 17.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.matchParentSize().clip(CircleShape).indication(source, LocalIndication.current))

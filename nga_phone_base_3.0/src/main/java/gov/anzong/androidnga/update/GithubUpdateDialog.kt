@@ -43,7 +43,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -337,6 +336,12 @@ class GithubUpdateSheetFragment : DialogFragment() {
         !miuixSheetState.pendingDismiss && activity?.isFinishing == false &&
         (!presentation.showsDialog || dialog?.isShowing == true)
 
+    private fun chooseDownloadSource(source: GithubDownloadSource) {
+        if (canHandOff() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            install.selectSource(source)
+        }
+    }
+
     private fun launchBrowserDownload() {
         if (install.launchBrowser(requireActivity())) {
             markDismissed()
@@ -369,6 +374,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
                         publishedDate = publishedDate,
                         transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
                         onUpdate = install::start,
+                        onSelectSource = ::chooseDownloadSource,
                         onOpenReleasePage = { open(current.releasePageUrl) { dismiss() } },
                         onSkip = { if (skipRelease(current)) { markDismissed(); dismiss() } },
                         onCancel = { leaveSheet(explicitCancel = true); markDismissed(); dismiss() },
@@ -403,6 +409,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
                         publishedDate = DateFormat.getMediumDateFormat(context).format(Date.from(current.publishedAt)),
                         transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
                         onUpdate = install::start,
+                        onSelectSource = ::chooseDownloadSource,
                         onLeave = ::leaveSheet,
                         onOpen = ::openExternal,
                         onSkip = { skipRelease(current) },
@@ -484,6 +491,7 @@ private fun ClassicGithubUpdateDialogContent(
     publishedDate: String,
     transfer: InstallUi,
     onUpdate: () -> Unit,
+    onSelectSource: (GithubDownloadSource) -> Unit,
     onOpenReleasePage: () -> Unit,
     onSkip: () -> Unit,
     onCancel: () -> Unit,
@@ -528,7 +536,9 @@ private fun ClassicGithubUpdateDialogContent(
             }
         }
         if (transfer.phase != InstallPhase.NOTES) {
-            GithubDownloadContent(transfer, miuix = false, modifier = Modifier.weight(1f, fill = false))
+            GithubDownloadContent(
+                transfer, miuix = false, onSelectSource = onSelectSource, modifier = Modifier.weight(1f, fill = false),
+            )
         } else {
             ClassicUpdateNotes(publishedDate, lines)
         }

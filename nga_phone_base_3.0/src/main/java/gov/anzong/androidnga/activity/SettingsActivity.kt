@@ -177,6 +177,7 @@ class SettingsActivity : BaseActivity() {
     }
 
     companion object {
+        internal const val EXTRA_HOME_SLIDE = "settings.homeSlide"
         var sRecreated: Boolean = false
     }
 }

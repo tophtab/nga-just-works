@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_clipboard_nga_link_title">Open links from clipboard</string>
+    <string name="clipboard_nga_link_dialog_title">Open NGA link</string>
+    <string name="clipboard_nga_link_dialog_message">An NGA link was found. Open it with NGA Just Work?</string>
+    <string name="clipboard_nga_link_open">Open</string>
+    <string name="clipboard_nga_link_cancel">Cancel</string>
+</resources>

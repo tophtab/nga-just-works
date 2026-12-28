@@ -60,7 +60,6 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardContent
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.activity.compose.board.MiuixForumBoardCategories
-import gov.anzong.androidnga.activity.compose.board.MiuixAdaptiveHomePage
 import gov.anzong.androidnga.ui.TabletSplit
 
 import kotlinx.coroutines.Job
@@ -255,7 +254,7 @@ internal fun MiuixHomeScreen(
                         beyondViewportPageCount = beyondViewportPageCount,
                     ) { page ->
                         when (ids[page]) {
-                            "bookmark" -> MiuixAdaptiveHomePage {
+                            "bookmark" -> {
                                 val boards by forumBoardViewModel.boardLiveData.collectAsState()
                                 val bookmark = boards.indexOfFirst { it.id == "bookmark" }
                                 if (bookmark >= 0) ForumBoardContent(bookmark, forumBoardViewModel,

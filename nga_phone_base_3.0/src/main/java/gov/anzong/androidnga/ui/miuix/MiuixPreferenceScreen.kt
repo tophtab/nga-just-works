@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
@@ -204,14 +205,15 @@ internal fun MiuixPreferenceScreen(
 }
 
 @Composable
-private fun MiuixSettingStartIcon(icon: ImageVector) {
+private fun MiuixSettingStartIcon(icon: ImageVector, key: String) {
     Icon(
         imageVector = icon,
         contentDescription = null,
         tint = MiuixTheme.colorScheme.onSurface,
         modifier = Modifier
             .padding(end = 14.dp)
-            .size(22.dp),
+            .size(24.dp)
+            .testTag("miuix-setting-icon-$key"),
     )
 }
 
@@ -221,7 +223,7 @@ private fun PreferenceRow(
     onEditText: (SettingsItem.TextInput) -> Unit,
 ) {
     val startAction: (@Composable () -> Unit)? = item.icon?.let { icon ->
-        { MiuixSettingStartIcon(icon) }
+        { MiuixSettingStartIcon(icon, item.key) }
     }
     when (item) {
         is SettingsItem.Switch -> SwitchPreference(

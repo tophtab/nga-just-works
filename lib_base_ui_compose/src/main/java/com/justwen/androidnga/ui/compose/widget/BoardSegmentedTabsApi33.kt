@@ -3,10 +3,6 @@ package com.justwen.androidnga.ui.compose.widget
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import com.justwen.androidnga.ui.compose.miuix.LocalBoardTabSurface
 import com.justwen.androidnga.ui.compose.miuix.RecordedChromeSurface
@@ -22,8 +18,6 @@ internal fun renderGlassSegments(
     titles: List<String>,
     index: Int,
     onSelect: (Int) -> Unit,
-    token: Any?,
-    onReady: ((Int, Any?) -> Unit)?,
 ): Boolean {
     val surface = LocalBoardTabSurface.current as? RecordedChromeSurface ?: return false
     GlassSegmentedTabRow(
@@ -36,14 +30,6 @@ internal fun renderGlassSegments(
         selectedContentColor = MiuixTheme.colorScheme.onBackground,
         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )
-    // The stock spring has no finish callback. Acknowledge its bound selection on the next
-    // frame; the route still waits for the matching pager ticket, never a fixed timeout.
-    val currentReady by rememberUpdatedState(onReady)
-    if (onReady != null) {
-        LaunchedEffect(index, token) {
-            withFrameNanos { currentReady?.invoke(index, token) }
-        }
-    }
     return true
 }
 

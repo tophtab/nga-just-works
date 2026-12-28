@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -37,13 +40,16 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -98,18 +104,24 @@ internal fun MiuixReorderableTabRow(
     animationToken: Any? = null,
     onAnimationFinished: ((Int, Any?) -> Unit)? = null,
     segmented: Boolean = false,
-    content: @Composable () -> Unit,
+    equalSlots: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     // Left/width of every measured tab, in row coordinates, to place the sliding block.
     val bounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
-    val target = bounds[selectedTabIndex]
+    var viewport by remember { mutableIntStateOf(0) }
+    val measured = bounds[selectedTabIndex]
+    // positionInParent reports physical x, but the fixed row's offset is start-relative.
+    val target = if (equalSlots && LocalLayoutDirection.current == LayoutDirection.Rtl && measured != null) {
+        (viewport - measured.first - measured.second) to measured.second
+    } else measured
     val indicator = rememberMiuixTabIndicator(selectedTabIndex, target, animationToken, onAnimationFinished)
     val left by indicator.left
     val width by indicator.width
-    var viewport by remember { mutableIntStateOf(0) }
-    LaunchedEffect(selectedTabIndex, target, viewport) {
+    LaunchedEffect(selectedTabIndex, target, viewport, equalSlots) {
+        if (equalSlots) return@LaunchedEffect
         val t = target ?: return@LaunchedEffect
         if (viewport > 0) {
             val centered = (t.first + t.second / 2 - viewport / 2).coerceIn(0, scroll.maxValue)
@@ -126,13 +138,15 @@ internal fun MiuixReorderableTabRow(
             )
             .onSizeChanged { viewport = it.width },
     ) {
-        Box(Modifier.fillMaxHeight().horizontalScroll(scroll)) {
+        val rowWidth = if (equalSlots) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll)
+        Box(Modifier.fillMaxHeight().then(rowWidth)) {
             if (target != null && width > 0) {
                 Box(
                     Modifier
                         .offset { IntOffset(left, 0) }
                         .width(with(density) { width.toDp() })
                         .fillMaxHeight()
+                        .testTag("miuix-tab-indicator")
                         .then(if (segmented) Modifier.clip(CircleShape) else Modifier.squircleClip(tabs.cornerRadius))
                         .background(tabs.selectedBackground),
                 )
@@ -164,8 +178,10 @@ internal fun MiuixTab(
     modifier: Modifier = Modifier,
     index: Int,
     segmented: Boolean = false,
+    compactLabel: Boolean = false,
 ) {
     val bounds = LocalMiuixTabBounds.current
+    val style = if (selected) tabs.selectedTextStyle else tabs.textStyle
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -177,12 +193,15 @@ internal fun MiuixTab(
             .then(if (dragging) Modifier.background(tabs.selectedBackground) else Modifier)
             .semantics { role = Role.Tab; this.selected = selected }
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (compactLabel) 3.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = title,
-            style = if (selected) tabs.selectedTextStyle else tabs.textStyle,
+            style = style,
+            autoSize = if (compactLabel) remember(style.fontSize) {
+                TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize)
+            } else null,
             color = if (selected) tabs.selectedContent else tabs.unselectedContent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

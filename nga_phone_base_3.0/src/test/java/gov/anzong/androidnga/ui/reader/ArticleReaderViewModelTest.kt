@@ -33,7 +33,7 @@ import sp.phone.param.ArticleListParam
 class ArticleReaderViewModelTest {
 
     private suspend fun drain() {
-        repeat(16) { yield() }
+        repeat(64) { yield() }
     }
 
     private fun runVmTest(block: suspend CoroutineScope.(CoroutineScope) -> Unit) = runBlocking {
@@ -158,6 +158,486 @@ class ArticleReaderViewModelTest {
         assertTrue(page1.floors[0].document.blocks.isNotEmpty())
         assertTrue(page1.floors[0].allImageUrls.any { it.contains("mon_202612/20/pic.jpg") })
         assertFalse(page1.floors[0].isSignatureVisible)
+    }
+
+    @Test
+    fun searchReplyLoadsTheContainingFullThreadPageAndSetsAnAnchor() = runVmTest { vmScope ->
+        val target = ThreadRowInfo().apply {
+            tid = 10001; fid = 7; pid = 50120; lou = 120
+            author = "目标回复"; authorid = 42; content = "目标楼层内容"
+            presentation = ArticleRowPresentation(ArticleRowKind.POST, true, true, true, true, false)
+        }
+        val calls = mutableListOf<ArticleOperation>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { operation ->
+            calls += operation
+            when (operation.key.query.pid) {
+                50120 -> Result.success(sampleThreadData(totalRows = 0, pageSize = 20, rows = listOf(target)).asScopedPage(operation))
+                0 -> Result.success(sampleThreadData(totalRows = 0, pageSize = 20, rows = listOf(target)).asScopedPage(operation))
+                else -> Result.failure(ArticleFailure(ArticleFailureKind.CONTENT))
+            }
+        })
+        val vm = createVm(repo, vmScope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+
+        assertEquals(listOf(50120, 0), calls.map { it.key.query.pid })
+        assertEquals(listOf(1, 7), calls.map { it.page })
+        val state = vm.uiState.value
+        assertEquals(7, state.currentPage)
+        assertEquals(50120, state.targetPid)
+        assertEquals(50120, state.highlightPid)
+        assertEquals(7, state.pendingAnchor?.page)
+        assertEquals(50120, state.pendingAnchor?.pid)
+        assertFalse(state.isSingleReplyMode)
+        assertEquals(50120, (state.pages[7] as ArticlePageState.Content).floors.single().pid)
+    }
+
+    @Test fun replyLookupIsOnlyAHintAndFullPagesRealignByPidOnEitherProtocol() = runVmTest { scope ->
+        for (source in ArticleSource.entries) {
+            val loads = mutableListOf<Int>()
+            val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+                val probing = op.key.query.pid != 0
+                val size = if (probing) 20 else 10
+                val floor = if (probing) 120 else (op.page - 1) * size
+                if (!probing) loads += op.page
+                val data = appApiThreadData(op.key.query, op.page, size, 15, firstFloor = floor,
+                    generation = op.key.generation)
+                if (source == ArticleSource.READ_PHP) {
+                    data.__R__ROWS_PAGE = size
+                    data.pagingInfo = null
+                    data.asScopedPage(op, reportedPage = op.page)
+                }
+                Result.success(data)
+            })
+            val vm = createVm(repo, scope, source = source)
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+            drain()
+            val state = vm.uiState.value
+            assertEquals("$source full page size wins over lookup", 13, state.currentPage)
+            assertEquals(listOf(7, 13), loads.take(2))
+            assertEquals(50120, state.pendingAnchor?.pid)
+            assertEquals(13, state.pendingAnchor?.page)
+            assertEquals(0, state.requestParam.focusPid)
+            assertTrue(state.quoteReturnAnchors.isEmpty())
+            vm.consumePendingAnchor(requireNotNull(state.pendingAnchor).token)
+            vm.refreshCurrentPage()
+            drain()
+            assertEquals(null, vm.uiState.value.pendingAnchor)
+            assertEquals(13, vm.uiState.value.currentPage)
+        }
+    }
+
+    @Test fun appSearchWithoutCoordinatesTriesReadMetadataButRendersOnlyFullPages() = runVmTest { scope ->
+        for (missing in listOf(true, false)) {
+            val calls = mutableListOf<ArticleOperation>()
+            val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+                calls += op
+                val probe = op.key.query.pid != 0
+                val floor = if (probe) 120 else (op.page - 1) * 20
+                val data = appApiThreadData(op.key.query, op.page, 20, 10, floor, generation = op.key.generation)
+                if (probe && op.source == ArticleSource.APP_API) {
+                    if (missing) data.rowList?.clear() else data.rowList!!.single().lou = 0
+                }
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source)
+                Result.success(data)
+            })
+            val vm = createVm(repo, scope, source = ArticleSource.APP_API)
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+            drain()
+            assertEquals(listOf(ArticleSource.APP_API, ArticleSource.READ_PHP),
+                calls.filter { it.key.query.pid != 0 }.map { it.source })
+            assertEquals(7, vm.uiState.value.currentPage)
+            assertEquals(50120, vm.uiState.value.pendingAnchor?.pid)
+            assertTrue(vm.uiState.value.pages.values.filterIsInstance<ArticlePageState.Content>().all {
+                it.pageData.pagingInfo?.query?.pid == 0
+            })
+        }
+    }
+
+    @Test fun searchRetryKeepsIntentAndOnlyAnExplicitPageChangeAbandonsIt() = runVmTest { scope ->
+        var failing = true
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val probe = op.key.query.pid != 0
+            if (!probe && failing) Result.failure(ArticleFailure(ArticleFailureKind.CONTENT))
+            else Result.success(appApiThreadData(op.key.query, op.page, 20, 10,
+                if (probe) 120 else (op.page - 1) * 20, generation = op.key.generation))
+        })
+        val vm = createVm(repo, scope, source = ArticleSource.APP_API)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+        assertTrue(vm.uiState.value.pages.values.any { it is ArticlePageState.Error })
+        failing = false
+        vm.refreshCurrentPage()
+        drain()
+        assertEquals(7, vm.uiState.value.currentPage)
+        assertEquals(50120, vm.uiState.value.pendingAnchor?.pid)
+    }
+
+    @Test fun confirmedPinnedOpDoesNotBlockReplyRealignment() {
+        val query = ArticleQuery(10001, 0, 0, 0)
+        val data = appApiThreadData(query, 7, 10, 15)
+        val pinned = ThreadRowInfo().apply { tid = 10001; pid = 0; lou = 0 }
+        data.rowList!!.add(0, pinned)
+        assertTrue(ArticlePagingInfo.floorWindow(query, 7, 10, data.rowList!!))
+        pinned.pid = 999
+        assertFalse(ArticlePagingInfo.floorWindow(query, 7, 10, data.rowList!!))
+    }
+
+    @Test fun pidOnlySearchAdoptsOnlyTheExactReplyThreadBeforeRequestingFullPages() = runVmTest { scope ->
+        val full = mutableListOf<ArticleQuery>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val probe = op.key.query.pid > 0
+            if (!probe) full += op.key.query
+            val row = ThreadRowInfo().apply { tid = 10001; pid = 50120; lou = 120; content = "target" }
+            Result.success(sampleThreadData(totalRows = 0, rows = listOf(row)).asScopedPage(op))
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 0; page = 1; focusPid = 50120 })
+        drain()
+        assertEquals(listOf(ArticleQuery(10001, 0, 0, 0)), full)
+        assertEquals(10001, vm.uiState.value.requestParam.tid)
+        assertEquals(7, vm.uiState.value.currentPage)
+        assertEquals(50120, vm.uiState.value.pendingAnchor?.pid)
+    }
+
+    @Test fun pausedSearchDefersAlignmentUntilTheSameSessionResumes() = runVmTest { scope ->
+        val release = CompletableDeferred<Unit>()
+        val calls = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val probe = op.key.query.pid > 0
+            if (!probe) {
+                calls += op.page
+                if (op.page == 7) release.await()
+            }
+            Result.success(appApiThreadData(op.key.query, op.page, if (probe) 20 else 10, 15,
+                if (probe) 120 else (op.page - 1) * 10, generation = op.key.generation))
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+        vm.onReaderPaused()
+        release.complete(Unit)
+        drain()
+        assertEquals(listOf(7), calls)
+        vm.onReaderResumed()
+        drain()
+        assertEquals(13, vm.uiState.value.currentPage)
+        assertEquals(50120, vm.uiState.value.pendingAnchor?.pid)
+    }
+
+    @Test fun accountChangeWhileResolvingSearchRestartsWithTheNewOwner() = runVmTest { scope ->
+        val env = FakeArticleReaderEnvironment()
+        val blocked = CompletableDeferred<Unit>()
+        val probes = mutableListOf<String>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val probe = op.key.query.pid > 0
+            if (probe) {
+                probes += op.account.owner
+                if (op.account.owner == "42") blocked.await()
+            }
+            Result.success(appApiThreadData(op.key.query, op.page, 20, 10,
+                if (probe) 120 else (op.page - 1) * 20, owner = op.account.owner, generation = op.key.generation))
+        })
+        val vm = createVm(repo, scope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+        vm.onReaderPaused()
+        env.account = ArticleAccount.from(true, "17", "fixture")
+        env.fingerprint = "fp-17"
+        vm.onReaderResumed()
+        blocked.complete(Unit)
+        drain()
+        assertEquals(listOf("42", "17"), probes)
+        assertEquals(7, vm.uiState.value.currentPage)
+        assertEquals(50120, vm.uiState.value.pendingAnchor?.pid)
+    }
+
+    @Test fun missingThreadIdRequiresAnExactReplyBeforeFullLoad() = runVmTest { scope ->
+        val loaded = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            loaded += op.key.query.pid
+            Result.success(sampleThreadData().asScopedPage(op))
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { page = 1; focusPid = 50120 })
+        drain()
+        assertTrue(loaded.isNotEmpty() && loaded.all { it == 50120 })
+        assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Error)
+    }
+
+    @Test fun browserFallbackAfterAnAnchorUsesTheRequestedPageOnly() = runVmTest { scope ->
+        val env = object : FakeArticleReaderEnvironment() {
+            override fun isWebViewFallbackEnabled() = true
+        }
+        val vm = createVm(FakeArticlePageRepository(onLoadScopedPage = { op ->
+            if (op.page == 1) Result.success(sampleThreadData().asScopedPage(op))
+            else Result.failure(ArticleFailure(ArticleFailureKind.CONTENT))
+        }), scope, env)
+        val events = mutableListOf<ArticleReaderEvent>()
+        val collector = scope.launch(Dispatchers.Unconfined) { vm.events.collect { events += it } }
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        drain()
+        vm.jumpToAnchor(1, pid = 50001)
+        vm.consumePendingAnchor(requireNotNull(vm.uiState.value.pendingAnchor).token)
+        vm.selectPage(2)
+        drain()
+        val url = events.filterIsInstance<ArticleReaderEvent.FallbackToWebView>().single().url
+        assertTrue(url.contains("page=2") && url.contains("tid=10001"))
+        assertFalse(url.contains("&pid="))
+        collector.cancel()
+    }
+
+    @Test fun exactSearchHitWithNoFloorUsesTheReportedPageAsAHint() = runVmTest { scope ->
+        val requests = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val lookup = op.key.query.pid > 0
+            if (!lookup) requests += op.page
+            val data = appApiThreadData(op.key.query, op.page, 20, 10, if (lookup) 120 else (op.page - 1) * 20,
+                generation = op.key.generation)
+            if (lookup) {
+                data.rowList!!.single().lou = 0
+                val hint = if (op.source == ArticleSource.APP_API) 7 else 1
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source, totalPages = null,
+                    effectivePage = hint, reportedCurrentPage = hint, pageBasis = ArticlePageBasis.LOOKUP_WINDOW)
+            }
+            Result.success(data)
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+        assertEquals(7, requests.first())
+        assertEquals(7, vm.uiState.value.currentPage)
+        val target = requireNotNull(vm.uiState.value.pendingAnchor)
+        assertEquals(50120, target.pid)
+        assertEquals(7, target.page)
+    }
+
+    @Test fun replyWithOnlyPidIsFoundAfterTheFirstPageWithoutScanningTheThread() = runVmTest { scope ->
+        for (source in ArticleSource.entries) {
+            val requests = mutableListOf<Int>()
+            val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+                val probe = op.key.query.pid != 0
+                val first = (op.page - 1) * 20
+                val data = appApiThreadData(op.key.query, op.page, 20, 80, if (probe) 860 else first,
+                    generation = op.key.generation)
+                if (probe) {
+                    data.rowList!!.single().lou = 0
+                    data.pagingInfo = data.pagingInfo!!.copy(source = op.source, totalPages = null,
+                        reportedCurrentPage = 1, pageBasis = ArticlePageBasis.LOOKUP_WINDOW)
+                } else {
+                    requests += op.page
+                    data.pagingInfo = data.pagingInfo!!.copy(source = op.source)
+                    data.rowList!!.add(ThreadRowInfo().apply {
+                        tid = 10001; pid = 50000 + first + 19; lou = first + 19; content = "last"
+                    })
+                }
+                Result.success(data)
+            })
+            val vm = createVm(repo, scope, source = source)
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50860 })
+            repeat(4) { drain() }
+            val state = vm.uiState.value
+            assertEquals("$source requested $requests", 44, state.currentPage)
+            assertEquals(50860, state.pendingAnchor?.pid)
+            assertTrue((state.pages[44] as ArticlePageState.Content).floors.any { it.pid == 50860 })
+            assertTrue("Only logarithmic probes and normal prefetch: $requests", requests.size <= 12)
+            assertFalse(state.pages.containsKey(1))
+        }
+    }
+
+    @Test fun missingCoordinatesAcrossSparsePagesDoNotStopAtTheOp() = runVmTest { scope ->
+        val calls = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val lookup = op.key.query.pid != 0
+            if (!lookup) calls += op.page
+            val data = appApiThreadData(op.key.query, op.page, 1, 8,
+                if (lookup) 6 else op.page - 1, generation = op.key.generation)
+            if (lookup) {
+                data.rowList!!.single().lou = 0
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source, totalPages = null,
+                    reportedCurrentPage = 1, pageBasis = ArticlePageBasis.LOOKUP_WINDOW)
+            }
+            Result.success(data)
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50006 })
+        drain()
+        assertEquals("page 1 contains only the OP: $calls", 7, vm.uiState.value.currentPage)
+        assertEquals(50006, vm.uiState.value.pendingAnchor?.pid)
+        assertTrue((vm.uiState.value.pages[7] as ArticlePageState.Content).floors.any { it.pid == 50006 })
+    }
+
+    @Test fun brokenOrStaleProbeDoesNotPublishAnUnrelatedPage() = runVmTest { scope ->
+        for (failure in listOf("unavailable", "moved", "unrelated")) {
+            val calls = mutableListOf<Int>()
+            val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+                val lookup = op.key.query.pid != 0
+                if (!lookup) calls += op.page
+                val data = appApiThreadData(op.key.query, op.page, 20, 40,
+                    if (lookup) 540 else (op.page - 1) * 20 + 1, generation = op.key.generation)
+                if (lookup) {
+                    data.rowList!!.single().lou = 0
+                    data.pagingInfo = data.pagingInfo!!.copy(source = op.source, totalPages = null,
+                        reportedCurrentPage = 1, pageBasis = ArticlePageBasis.LOOKUP_WINDOW)
+                } else if (op.page > 3) {
+                    when (failure) {
+                        "unavailable" -> return@FakeArticlePageRepository Result.failure(ArticleFailure(ArticleFailureKind.CONTENT))
+                        "moved" -> data.pagingInfo = data.pagingInfo!!.copy(effectivePage = 1)
+                        "unrelated" -> {
+                            data.rowList!!.single().pid = 50540
+                            data.rowList!!.single().tid = 999
+                            data.pagingInfo = data.pagingInfo!!.copy(resolvedTid = 999)
+                        }
+                    }
+                }
+                Result.success(data)
+            })
+            val vm = createVm(repo, scope)
+            vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50540 })
+            drain()
+            assertTrue("$failure $calls", calls.count { it > 3 } == 1)
+            assertEquals(failure, 1, vm.uiState.value.currentPage)
+            assertTrue(failure, vm.uiState.value.pages[1] is ArticlePageState.Content)
+            assertTrue(vm.uiState.value.pages.keys.all { it <= 3 })
+        }
+    }
+
+    @Test fun searchDoesNotReapplyTheLookupFloorWhileProbingFullPages() = runVmTest { scope ->
+        val requested = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val lookup = op.key.query.pid != 0
+            if (!lookup) requested += op.page
+            val data = appApiThreadData(op.key.query, op.page, perPage = 20, totalPages = 40)
+            if (lookup) {
+                data.rowList!!.single().apply { pid = 50860; lou = 120 }
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source, totalPages = null,
+                    reportedCurrentPage = 1, pageBasis = ArticlePageBasis.LOOKUP_WINDOW)
+            } else {
+                val (pid, floor) = when (op.page) {
+                    7 -> 50900 to 130
+                    3 -> 50800 to 40
+                    5 -> 50860 to 80
+                    else -> (50000 + (op.page - 1) * 20) to ((op.page - 1) * 20)
+                }
+                data.rowList = mutableListOf(ThreadRowInfo().apply {
+                    tid = 10001; fid = -7; this.pid = pid; lou = floor; content = "page ${op.page}"
+                    presentation = ArticleRowPresentation(ArticleRowKind.POST, true, true, true, true, false)
+                })
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source)
+            }
+            Result.success(data)
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50860 })
+        drain()
+        assertEquals(listOf(7, 3, 5), requested.take(3))
+        assertEquals(5, vm.uiState.value.currentPage)
+        assertTrue((vm.uiState.value.pages[5] as ArticlePageState.Content).floors.any { it.pid == 50860 })
+    }
+
+    @Test fun missingReplyOnAlternateCannotPersistUnderPrimary() = runVmTest { scope ->
+        var writes = 0
+        val env = object : FakeArticleReaderEnvironment() {
+            override fun retryAccounts() = listOf(ArticleAccount.from(true, "2", "fixture"))
+        }
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val lookup = op.key.query.pid != 0
+            if (!lookup && op.account.owner == "42") {
+                return@FakeArticlePageRepository Result.failure(ArticleFailure(ArticleFailureKind.AUTH, httpStatus = 401))
+            }
+            Result.success(appApiThreadData(op.key.query, op.page, 20, 1,
+                firstFloor = if (lookup) 8 else 1, generation = op.key.generation))
+        }, onCacheThread = { _, _ -> writes++; Result.success(Unit) })
+        val vm = createVm(repo, scope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50008 })
+        drain()
+        val page = vm.uiState.value.pages[1] as ArticlePageState.Content
+        assertEquals(null, page.pageData.rawData)
+        vm.cacheThread()
+        drain()
+        assertEquals(0, writes)
+    }
+
+    @Test fun invalidFirstReplyPageNeverBecomesItsOwnFallback() = runVmTest { scope ->
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val data = appApiThreadData(op.key.query, op.page, 20, 5, 8, generation = op.key.generation)
+            if (op.key.query.pid == 0) data.pagingInfo = data.pagingInfo!!.copy(effectivePage = 99, invalidMetadata = true)
+            Result.success(data)
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50008 })
+        drain()
+        assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Error)
+        assertFalse(vm.uiState.value.pages.containsKey(99))
+    }
+
+    @Test fun knownFloorAlignsBeforePidSearchEvenWithoutTotalPages() = runVmTest { scope ->
+        val calls = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val lookup = op.key.query.pid != 0
+            if (!lookup) calls += op.page
+            val data = appApiThreadData(op.key.query, op.page, if (lookup) 20 else 10, 15,
+                firstFloor = if (lookup) 120 else (op.page - 1) * 10, generation = op.key.generation)
+            data.pagingInfo = data.pagingInfo!!.copy(totalPages = null, totalRows = null)
+            Result.success(data)
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+        assertEquals(listOf(7, 13), calls.take(2))
+        assertEquals(13, vm.uiState.value.currentPage)
+    }
+
+    @Test fun invalidOutOfRangeProbeCannotAdoptAReplyFromTheWrongPage() = runVmTest { scope ->
+        val requested = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val lookup = op.key.query.pid != 0
+            if (!lookup) requested += op.page
+            val data = appApiThreadData(op.key.query, op.page, perPage = 20, totalPages = 40,
+                firstFloor = if (lookup) 120 else (op.page - 1) * 20)
+            if (lookup) {
+                data.rowList!!.single().apply { pid = 50860; lou = 0 }
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source, totalPages = null,
+                    reportedCurrentPage = 1, pageBasis = ArticlePageBasis.LOOKUP_WINDOW)
+            } else if (op.page == 21) {
+                data.rowList!!.single().apply { pid = 50860; lou = 400 }
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source, effectivePage = 99,
+                    totalPages = 40, invalidMetadata = true)
+            } else {
+                data.rowList!!.single().apply { pid = 50000 + (op.page - 1) * 20; lou = (op.page - 1) * 20 }
+                data.pagingInfo = data.pagingInfo!!.copy(source = op.source)
+            }
+            Result.success(data)
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50860 })
+        drain()
+        assertTrue(requested.contains(21))
+        assertEquals(1, vm.uiState.value.currentPage)
+        assertTrue(vm.uiState.value.pages[1] is ArticlePageState.Content)
+        assertFalse(vm.uiState.value.pages.containsKey(99))
+        assertFalse((vm.uiState.value.pages[1] as ArticlePageState.Content).floors.any { it.pid == 50860 })
+    }
+
+    @Test fun selectingAnotherPageRetiresAnOutstandingReplyLookup() = runVmTest { scope ->
+        val probe = CompletableDeferred<Unit>()
+        val loads = mutableListOf<Int>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            if (op.key.query.pid != 0) probe.await() else loads += op.page
+            val floor = if (op.key.query.pid != 0) 120 else (op.page - 1) * 20
+            Result.success(appApiThreadData(op.key.query, op.page, 20, 10, floor, generation = op.key.generation)
+                .apply { pagingInfo = pagingInfo!!.copy(totalPages = null) })
+        })
+        val vm = createVm(repo, scope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1; focusPid = 50120 })
+        drain()
+        vm.selectPage(2)
+        drain()
+        probe.complete(Unit)
+        drain()
+        assertEquals(listOf(2), loads)
+        assertEquals(2, vm.uiState.value.currentPage)
+        assertEquals(null, vm.uiState.value.pendingAnchor)
     }
 
     @Test

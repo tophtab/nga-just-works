@@ -3,6 +3,7 @@ package gov.anzong.androidnga.activity.compose.drawer
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.ActivityCompat.startActivityForResult
 import androidx.core.content.ContextCompat.startActivity
 import androidx.fragment.app.Fragment
@@ -10,6 +11,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModel
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwent.androidnga.bu.UserManager
+import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 
 import gov.anzong.androidnga.activity.SettingsActivity
@@ -101,8 +103,10 @@ class NavigationDrawerViewModel : ViewModel() {
     }
 
     fun startSettingsPage(activity: Activity) {
-        val intent = Intent()
-        intent.setClass(activity, SettingsActivity::class.java)
+        val intent = Intent(activity, SettingsActivity::class.java)
+        val legacySlide = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isMiuixHost(activity)
+        if (legacySlide) intent.putExtra(SettingsActivity.EXTRA_HOME_SLIDE, true)
         startActivityForResult(activity, intent, ActivityUtils.REQUEST_CODE_SETTING, null)
+        if (legacySlide) MiuixTransitions.applyLegacyOpen(activity)
     }
 }

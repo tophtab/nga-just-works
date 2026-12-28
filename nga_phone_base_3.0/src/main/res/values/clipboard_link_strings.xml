@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_clipboard_nga_link_title">剪贴板跳转</string>
+    <string name="clipboard_nga_link_dialog_title">打开 NGA 链接</string>
+    <string name="clipboard_nga_link_dialog_message">发现 NGA 链接，是否使用 NGA Just Work 打开？</string>
+    <string name="clipboard_nga_link_open">打开</string>
+    <string name="clipboard_nga_link_cancel">取消</string>
+</resources>

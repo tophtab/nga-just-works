@@ -24,6 +24,9 @@
     <string name="github_updater_cancel_download">Cancel</string>
     <string name="github_updater_background_download">Download continuing in the background</string>
     <string name="github_updater_transfer">Downloading · %1$s</string>
+    <string name="github_updater_choose_source">Change download source</string>
+    <string name="github_updater_direct">GitHub direct</string>
+    <string name="github_updater_mirror">Mirror · %1$s</string>
     <string name="github_updater_fraction">%1$d%%　%2$s / %3$s</string>
     <string name="github_updater_received">%1$s downloaded</string>
     <string name="github_updater_speed">Speed: %1$s/s</string>

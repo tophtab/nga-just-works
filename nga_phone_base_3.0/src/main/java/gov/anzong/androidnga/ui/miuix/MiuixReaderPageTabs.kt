@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
@@ -32,7 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -43,17 +39,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
-import com.justwen.androidnga.ui.compose.widget.MiuixTabTrackHeight
+import com.justwen.androidnga.ui.compose.widget.BoardSegmentGap
+import com.justwen.androidnga.ui.compose.widget.boardSegmentIndicator
+import com.justwen.androidnga.ui.compose.widget.boardSegmentTrack
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Reader-local five-slot strip: a discrete TabRow index cannot express partial swipes. */
@@ -73,14 +67,12 @@ internal fun MiuixReaderPageTabs(
     // Only a changed data source resets manual scrolling of the strip.
     key(selection.snapGeneration) {
         BoxWithConstraints(
-            // The header owns the full-width background, including the gutters around the pill.
-            modifier.fillMaxWidth()
+            modifier
                 .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = MiuixCardHorizontalMargin, vertical = 6.dp)
-                .height(MiuixTabTrackHeight).clipToBounds(),
+                .boardSegmentTrack(),
         ) {
             val density = LocalDensity.current
-            val spacing = 9.dp
+            val spacing = BoardSegmentGap
             val widthPx = with(density) {
                 readerTabWidth(
                     count = selection.pages.size,
@@ -120,7 +112,7 @@ internal fun MiuixReaderPageTabs(
                         y = 0,
                     )
                 }.width(width).fillMaxHeight().testTag("reader-page-indicator")
-                    .squircleBackground(MiuixTheme.colorScheme.surfaceContainer, TabRowDefaults.TabRowCornerRadius),
+                    .boardSegmentIndicator(),
             )
             val inactiveColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
             val activeColor = MiuixTheme.colorScheme.onBackground
@@ -154,8 +146,7 @@ internal fun MiuixReaderPageTabs(
                             color = ColorProducer {
                                 lerp(inactiveColor, activeColor, (1f - abs(index - pagePosition)).coerceIn(0f, 1f))
                             },
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = MiuixTheme.textStyles.body2.fontSize,
+                            style = if (isSelected) MiuixTheme.textStyles.subtitle else MiuixTheme.textStyles.body2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
