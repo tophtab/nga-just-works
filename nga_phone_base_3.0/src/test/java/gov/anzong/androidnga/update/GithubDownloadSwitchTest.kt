@@ -63,14 +63,14 @@ class GithubDownloadSwitchTest {
 
     private suspend fun GithubInstallSession.awaitResult() = withTimeout(5_000) { ui.first { !it.phase.transferring }.phase }
 
-    @Test fun oldReadFinishesLateButOnlyTheNewVerifiedFileCanBeHandedOff() = runVmTest { scope, _ ->
+    @Test fun reselectionCancelsAnActiveReadAndOnlyHandsOffTheNewVerifiedFile() = runVmTest { scope, _ ->
         val oldReading = CountDownLatch(1)
         val lateRead = CountDownLatch(1)
         val oldClosed = CountDownLatch(1)
         val verify = CountDownLatch(1)
         val finish = CountDownLatch(1)
         val download = transport(accepts = { verify.countDown(); finish.await(5, TimeUnit.SECONDS) }) {
-            if (request().url.host != direct.host) return@transport reply()
+            if (urls.size > 1) return@transport reply()
             val oldCall = call()
             val slow = object : ForwardingSource(Buffer().write(ByteArray(bytes.size))) {
                 var started = false
@@ -97,10 +97,7 @@ class GithubDownloadSwitchTest {
             val original = requireNotNull(session.ui.value.progress)
             assertTrue(original.bytes > 0L && original.bytesPerSecond > 0L)
             session.selectSource(direct)
-            assertEquals(original, session.ui.value.progress)
-            session.selectSource(mirror)
-            assertEquals(ApkProgress(mirror.host, total = release.apkSize), session.ui.value.progress)
-            session.selectSource(mirror)
+            assertEquals(ApkProgress(direct.host, total = release.apkSize), session.ui.value.progress)
             verify.reached()
             assertEquals(InstallPhase.CHECKING, session.ui.value.phase)
             session.selectSource(direct)
@@ -123,8 +120,8 @@ class GithubDownloadSwitchTest {
             assertEquals(InstallPhase.READY, session.awaitResult())
             assertEquals(apk, session.takeReady(allowed = true))
             assertNull(session.takeReady(allowed = true))
-            assertEquals(listOf(release.apkUrl, "https://ghproxy.net/" + release.apkUrl), urls)
-            assertEquals(listOf(mirror.host), remembered)
+            assertEquals(listOf(release.apkUrl, release.apkUrl), urls)
+            assertEquals(listOf(direct.host), remembered)
         } finally { lateRead.countDown(); finish.countDown() }
     }
 

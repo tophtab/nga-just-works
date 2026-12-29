@@ -131,7 +131,7 @@ internal fun MiuixBoardSettingsSheet(
 
 @Suppress("DEPRECATION")
 @Composable
-private fun BoardSettingsField(
+internal fun BoardSettingsField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -150,7 +150,7 @@ private fun BoardSettingsField(
         cornerRadius = 16.dp,
         colors = TextFieldDefaults.textFieldColors(
             backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
-            borderColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            borderColor = MiuixTheme.colorScheme.primary,
         ),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),

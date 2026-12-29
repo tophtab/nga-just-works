@@ -30,40 +30,50 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [32, 35], application = Application::class, qualifiers = "zh-rCN-w411dp-h891dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiuixBookmarkHeadingTest {
-    @Test fun bookmarkUsesFullSelectedSlotWithoutIntroducingAFakeTab() {
+    @Test fun oneGroupHasNoHeaderAndMultipleGroupsKeepTheirPinnedTabs() {
         ContextUtils.setApplication(RuntimeEnvironment.getApplication())
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
             MiuixComposeTestWindow(owner.get()).use { window ->
+                val vm = ForumBoardViewModel
+                val boards = vm.bookmarkBoardsLiveData
+                val groups = vm.bookmarkGroups
+                val original = boards.value
+                val originalGroups = groups.value
                 var dragging = false
-                window.setContent {
-                    NgaMiuixTheme {
-                        CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides 48.dp) {
-                            ForumBoardBookmarkContent(
-                                singleAccount = false,
-                                forumBoardViewModel = ForumBoardViewModel,
-                                includeSystemBottomInset = false,
-                            ) {
-                                dragging = it
+                try {
+                    boards.value = emptyList()
+                    groups.value = BookmarkGroups()
+                    window.setContent {
+                        NgaMiuixTheme {
+                            CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides 48.dp) {
+                                ForumBoardBookmarkContent(false, vm, false) { dragging = it }
                             }
                         }
                     }
-                }
-                window.drawFrames(16)
-                fun titleNode() = window.semantics(unmerged = true).single {
-                    it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "我的收藏"
-                }
-                val heading = titleNode()
-                assertTrue(heading.config.contains(SemanticsProperties.Heading))
-                assertFalse(heading.config.contains(SemanticsActions.OnClick))
-                val bounds = heading.boundsInRoot
-                assertEquals(15f, bounds.left, 1f)
-                assertEquals(57f, bounds.top, 1f)
-                assertEquals(34f, bounds.height, 1f)
-                assertEquals(window.decor.width / 2f, bounds.center.x, 1f)
-
-                val boards = ForumBoardViewModel.bookmarkBoardsLiveData
-                val original = boards.value
-                try {
+                    window.drawFrames(16)
+                    fun matches(text: String) = window.semantics().filter {
+                        it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == text
+                    }
+                    fun assertNoHeader(name: String) {
+                        assertTrue("Hidden group name still in the tree: $name", matches(name).isEmpty())
+                        val add = matches("+新建收藏分组").single()
+                        assertTrue(add.config.contains(SemanticsActions.OnClick))
+                        assertEquals(window.decor.width / 2f, add.boundsInRoot.center.x, 1f)
+                        assertEquals("Only the home toolbar inset should remain", 48f, add.boundsInRoot.top, 1f)
+                    }
+                    assertNoHeader("我的收藏")
+                    val two = requireNotNull(groups.value.create("游戏"))
+                    groups.value = two
+                    window.drawFrames(16)
+                    fun titleNode() = matches("我的收藏").single()
+                    assertTrue(titleNode().config[SemanticsProperties.Selected])
+                    assertTrue(matches("游戏").single().config.contains(SemanticsActions.OnLongClick))
+                    val bounds = titleNode().boundsInRoot
+                    assertTrue(bounds.top >= 48f && bounds.height > 0f)
+                    groups.value = requireNotNull(two.delete(two.firstId))
+                    window.drawFrames(16)
+                    assertNoHeader("游戏")
+                    groups.value = two
                     boards.value = List(60) { index ->
                         BoardEntity().apply { fid = 100_000 + index; name = "本地$index" }
                     }
@@ -101,8 +111,9 @@ class MiuixBookmarkHeadingTest {
                         return active
                     }
                     assertTrue("Visible tiles still start a reorder", hold(visible))
-                    assertFalse("The heading must not drag a covered tile", hold(covered))
+                    assertFalse("The tabs must not drag a covered tile", hold(covered))
                 } finally {
+                    groups.value = originalGroups
                     boards.value = original
                 }
             }

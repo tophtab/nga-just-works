@@ -482,22 +482,27 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
-            if (!state.isFloatingSendButton) {
-                if (state.isSending) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        InfiniteProgressIndicator(
-                            color = scheme.primary,
-                            size = 20.dp,
-                            modifier = Modifier.semantics { contentDescription = "正在发送" },
-                        )
-                    }
-                } else {
-                    MiuixControlIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
-                        MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                accountAction()
+                if (!state.isFloatingSendButton) {
+                    if (state.isSending) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            InfiniteProgressIndicator(
+                                color = scheme.primary,
+                                size = 20.dp,
+                                modifier = Modifier.semantics { contentDescription = "正在发送" },
+                            )
+                        }
+                    } else {
+                        MiuixControlIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                            MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
+                        }
                     }
                 }
             }
-            accountAction()
         },
     ) { page ->
         BoxWithConstraints(

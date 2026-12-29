@@ -5,8 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
@@ -28,7 +26,6 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.unit.dp
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.core.ast.PostInline
-import gov.anzong.androidnga.ui.miuix.MiuixSizeOption
 import gov.anzong.androidnga.ui.miuix.SizeSample
 import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
@@ -42,17 +39,10 @@ private const val FaceAsset = "ac/ac2.png"
 private const val FaceSlot = "size_preview_emoticon"
 private const val FaceMarker = "\uFFFC"
 
-internal fun Modifier.previewAnchor(
-    anchors: Map<MiuixSizeOption, BringIntoViewRequester>,
-    option: MiuixSizeOption,
-) = anchors[option]?.let { bringIntoViewRequester(it) } ?: this
-
-/** Use the reader's inline slot API so the actual image can also own its scroll anchor. */
 @Composable
 internal fun SizePreviewBody(
     sample: SizeSample,
     tokens: PostBodyTokens,
-    anchors: Map<MiuixSizeOption, BringIntoViewRequester>,
     modifier: Modifier = Modifier,
 ) {
     val paragraph = stringResource(R.string.miuix_size_paragraph, FaceMarker)
@@ -78,7 +68,7 @@ internal fun SizePreviewBody(
             Placeholder(width.dp.toSp(), height.dp.toSp(), PlaceholderVerticalAlign.AboveBaseline)
         }
         val inlineFace = InlineTextContent(placeholder) {
-            val image = Modifier.fillMaxSize().previewAnchor(anchors, MiuixSizeOption.EMOTICON).testTag(FaceSlot)
+            val image = Modifier.fillMaxSize().testTag(FaceSlot)
             if (face == null) {
                 Image(
                     painter = painterResource(R.drawable.ic_miuix_emoticon),
@@ -109,7 +99,7 @@ internal fun SizePreviewBody(
                 appendInlineContent(FaceSlot, label)
             },
             extraInlineContent = mapOf(FaceSlot to inlineFace),
-            modifier = Modifier.fillMaxWidth().previewAnchor(anchors, MiuixSizeOption.BODY).testTag("size_preview_body"),
+            modifier = Modifier.fillMaxWidth().testTag("size_preview_body"),
         )
     }
 }

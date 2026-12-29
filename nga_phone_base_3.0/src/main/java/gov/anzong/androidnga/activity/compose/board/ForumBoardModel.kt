@@ -1,14 +1,13 @@
 package gov.anzong.androidnga.activity.compose.board
 
-import com.alibaba.fastjson2.JSON
 import gov.anzong.androidnga.activity.compose.board.data.ForumsListBean
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.utils.ThreadProvider
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.common.util.LogUtils
-import gov.anzong.androidnga.core.board.data.Board
 import gov.anzong.androidnga.core.board.data.BoardEntity
+import java.io.File
 
 internal fun bookmarkStableKey(board: BoardEntity): String = "${board.fid}_${board.stid}"
 
@@ -81,11 +80,18 @@ class ForumBoardModel {
         PreferenceUtils.getData(PreferenceKey.BOARD_ICON_URL, "")
     }
 
-    val bookmarkBoard: BoardEntity
+    val bookmarkBoard = BoardEntity().apply {
+        id = "bookmark"
+        name = "收藏板块"
+        type = BoardEntity.BoardType.BOOKMARK
+        children = mutableListOf()
+    }
+    private var groups = BookmarkGroups()
+    private var bookmarksWritable = false
 
     init {
         val context = ContextUtils.getContext()
-        bookmarkBoard = ForumBoardRepository.loadBookmarkBoardList(context)
+        loadBookmarks()
         localBoardList = ForumBoardRepository.loadLocalBoardList(context)
         boardList.add(bookmarkBoard)
         val localBoardsById = localBoardList.associateBy { it.id }
@@ -95,8 +101,7 @@ class ForumBoardModel {
         boardList.forEach {
             initBoardMap(it, null)
         }
-        transferBookmarkBoards()
-        hydrateIcons()
+        icons.hydrate(localBoardList)
     }
 
     private fun initBoardMap(boardEntity: BoardEntity, parent: BoardEntity? = null) {
@@ -112,66 +117,40 @@ class ForumBoardModel {
         }
     }
 
-    private fun transferBookmarkBoards() {
-        if (!PreferenceUtils.getDefaultPreferences().contains(PreferenceKey.BOOKMARK_BOARD)) {
-            return
+    // Called during construction or under the model lock. Never publish a failed read
+    // as an empty collection, or allow a later edit to turn it into an authoritative file.
+    private fun loadBookmarks() {
+        bookmarksWritable = false
+        val directory = ContextUtils.getContext().filesDir
+        val loaded = ForumBoardRepository.readBookmarkData(directory)
+        val legacy = PreferenceUtils.getDefaultPreferences().contains(PreferenceKey.BOOKMARK_BOARD)
+        val boards = when (loaded.source) {
+            BookmarkSource.UNREADABLE -> return
+            BookmarkSource.READABLE -> loaded.boards
+            BookmarkSource.MISSING -> if (legacy) migrateBookmarks(directory) ?: return else emptyList()
         }
-        val context = ContextUtils.getContext()
-        if (ForumBoardRepository.bookmarkFileExists(context)) {
-            // The JSON file is the single source of truth from this point on,
-            // including when it intentionally contains an empty list.
-            if (ForumBoardRepository.bookmarkFileIsReadable(context)) {
-                clearLegacyBookmarkPreference()
-            }
-            return
-        }
-        val bookmarkJson = PreferenceUtils.getData(PreferenceKey.BOOKMARK_BOARD, "")
-        if (bookmarkJson.isNullOrBlank()) {
-            return
-        }
-        val bookmarks = try {
-            require(bookmarkJson.trimStart().startsWith("[")) {
-                "Legacy bookmark data is not a JSON array"
-            }
-            JSON.parseArray(bookmarkJson, Board::class.java)
-                ?: throw IllegalArgumentException("Legacy bookmark data is null")
-        } catch (error: Exception) {
-            logError("Unable to parse legacy bookmark boards: ${error.message}")
-            return
-        }
-
-        val migrated = bookmarks.mapNotNull { legacyBoard ->
-            val id = generateBoardId(legacyBoard.fid, legacyBoard.stid) ?: return@mapNotNull null
-            BoardEntity().apply {
-                fid = legacyBoard.fid
-                stid = legacyBoard.stid
-                this.id = id
-                name = legacyBoard.name.orEmpty()
-                head = legacyBoard.boardHead
-            }
-        }.distinctBy { it.fid to it.stid }
-
-        if (migrated.isEmpty()) {
-            // "[]" is still an explicit legacy source. Materialize the empty
-            // global file before clearing the preference so migration is both
-            // one-shot and unambiguous on the next process start.
-            if (persistBookmarkOrder(emptyList())) {
-                clearLegacyBookmarkPreference()
-            }
-            return
-        }
-
-        val previous = bookmarkSnapshot()
-        bookmarkBoard.children!!.addAll(migrated)
-        if (persistBookmarkOrder(bookmarkSnapshot())) {
-            clearLegacyBookmarkPreference()
-        } else {
-            restoreBookmarkOrder(previous)
-        }
+        groups = loaded.groups
+        restoreBookmarkOrder(boards)
+        bookmarksWritable = true
+        if (legacy) PreferenceUtils.edit().remove(PreferenceKey.BOOKMARK_BOARD).apply()
     }
 
-    private fun clearLegacyBookmarkPreference() {
-        PreferenceUtils.edit().remove(PreferenceKey.BOOKMARK_BOARD).apply()
+    private fun migrateBookmarks(directory: File): List<BoardEntity>? {
+        return try {
+            val raw = PreferenceUtils.getData(PreferenceKey.BOOKMARK_BOARD, "")
+            val boards = ForumBoardRepository.decodeBookmarkBoards(raw, allowGroups = false)
+            // Even [] must be durable before the old preference can be retired. Compare
+            // all persisted fields, not BoardEntity.equals (which only compares id).
+            ForumBoardRepository.writeBookmarkBoard(directory, boards)
+            val saved = ForumBoardRepository.readBookmarkData(directory)
+            check(saved.source == BookmarkSource.READABLE)
+            check(ForumBoardRepository.encodeBookmarkBoards(saved.boards) ==
+                ForumBoardRepository.encodeBookmarkBoards(boards))
+            saved.boards
+        } catch (error: Exception) {
+            logError("Unable to migrate legacy bookmark boards: ${error.message}")
+            null
+        }
     }
 
     @Synchronized
@@ -180,11 +159,12 @@ class ForumBoardModel {
     }
 
     @Synchronized
-    fun persistBookmarkOrder(order: List<BoardEntity> = bookmarkSnapshot()): Boolean {
+    private fun persistBookmarkOrder(order: List<BoardEntity>, updated: BookmarkGroups = groups): Boolean {
+        if (!bookmarksWritable) return false
+        val next = updated.retain(order)
         return try {
-            ForumBoardRepository.writeBookmarkBoard(
-                ContextUtils.getContext(), order.toList()
-            )
+            ForumBoardRepository.writeBookmarkBoard(ContextUtils.getContext().filesDir, order, next)
+            groups = next
             true
         } catch (error: Exception) {
             logError("Unable to persist bookmark boards: ${error.message}")
@@ -213,10 +193,7 @@ class ForumBoardModel {
     @Synchronized
     fun reloadBookmarkBoard(): Boolean {
         val previous = bookmarkSnapshot()
-        val loaded = ForumBoardRepository.loadBookmarkBoardList(ContextUtils.getContext())
-        restoreBookmarkOrder(loaded.children?.toList().orEmpty())
-        transferBookmarkBoards()
-        hydrateIcons()
+        loadBookmarks()
         return !BookmarkOrder.hasSameOrder(previous, bookmarkSnapshot())
     }
 
@@ -283,7 +260,17 @@ class ForumBoardModel {
     }
 
     @Synchronized
-    fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null): Int {
+    internal fun groupSnapshot(): BookmarkGroups = groups
+
+    @Synchronized
+    internal fun updateGroups(expected: BookmarkGroups, next: BookmarkGroups): Boolean =
+        expected == groups && persistBookmarkOrder(bookmarkSnapshot(), next)
+
+    @Synchronized
+    fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null, groupId: String? = null): Int {
+        if (!bookmarksWritable || (groupId != null && groups.items.none { it.id == groupId })) {
+            return bookmarkSnapshot().size
+        }
         val id = generateBoardId(fid, stid) ?: return bookmarkBoard.children?.size ?: 0
         val boardEntity = BoardEntity().also {
             it.fid = fid
@@ -299,7 +286,8 @@ class ForumBoardModel {
             }
             val previous = it.toList()
             it.add(boardEntity)
-            if (!persistBookmarkOrder(it.toList())) {
+            val next = groups.assign(bookmarkStableKey(boardEntity), groupId ?: groups.firstId)
+            if (!persistBookmarkOrder(it.toList(), next)) {
                 restoreBookmarkOrder(previous)
             }
             return bookmarkBoard.children?.size ?: previous.size
@@ -310,6 +298,7 @@ class ForumBoardModel {
     @Synchronized
     fun removeBookmarkBoard(fid: Int, stid: Int): Int {
         bookmarkBoard.children?.let {
+            if (!bookmarksWritable) return it.size
             val index = it.indexOfFirst { board -> board.fid == fid && board.stid == stid }
             if (index < 0) {
                 return it.size
@@ -326,6 +315,7 @@ class ForumBoardModel {
 
     @Synchronized
     fun removeAllBookmarkBoard(): Int? {
+        if (!bookmarksWritable) return null
         return bookmarkBoard.children?.let {
             if (it.isEmpty()) {
                 return 0
@@ -355,8 +345,8 @@ class ForumBoardModel {
         boardId(fid, stid)
 
     @Synchronized
-    fun moveBookmark(from: Int, to: Int): Boolean {
-        return BookmarkOrder.move(bookmarkBoard.children!!, from, to)
+    fun moveBookmark(from: Int, to: Int, groupId: String? = null): Boolean {
+        return bookmarksWritable && groups.move(bookmarkBoard.children!!, groupId, from, to)
     }
 
     @Synchronized

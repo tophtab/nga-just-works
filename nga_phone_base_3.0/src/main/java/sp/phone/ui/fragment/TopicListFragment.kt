@@ -214,6 +214,10 @@ open class TopicListFragment :
         rebuildBoardTabs()
     }
 
+    // A subscription action shares the star icon, but never changes local favorites.
+    override fun bookmarkTarget(): TopicListParam? =
+        mRequestParam?.takeIf { view != null && selectedSubscription() == null && (it.fid != 0 || it.stid != 0) }
+
     private fun selectedSubscription(): SubBoard? {
         val homeParam = boardHomeParam ?: return null
         val currentParam = mRequestParam ?: return null
@@ -313,6 +317,10 @@ open class TopicListFragment :
                 if (toggleSelectedSubscription()) return true
                 val param = mRequestParam ?: return true
                 ForumBoardViewModel.addBookmarkBoard(param.title.orEmpty(), param.fid, param.stid, param.boardHead)
+                if (!ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)) {
+                    ToastUtils.error(R.string.bookmark_group_save_failed)
+                    return true
+                }
                 item.isVisible = false
                 optionMenu?.findItem(R.id.menu_remove_bookmark)?.isVisible = true
                 ToastUtils.showToast(R.string.toast_add_bookmark_board)
@@ -321,6 +329,10 @@ open class TopicListFragment :
                 if (toggleSelectedSubscription()) return true
                 val param = mRequestParam ?: return true
                 ForumBoardViewModel.removeBookmarkBoard(param.fid, param.stid)
+                if (ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)) {
+                    ToastUtils.error(R.string.bookmark_group_save_failed)
+                    return true
+                }
                 item.isVisible = false
                 optionMenu?.findItem(R.id.menu_add_bookmark)?.isVisible = true
                 ToastUtils.showToast(R.string.toast_remove_bookmark_board)

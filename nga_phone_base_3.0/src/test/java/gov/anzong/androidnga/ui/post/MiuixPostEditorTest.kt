@@ -1,5 +1,9 @@
 package gov.anzong.androidnga.ui.post
 
+import com.justwent.androidnga.bu.UserManager
+import gov.anzong.androidnga.activity.compose.drawer.MiuixAccountMenu
+import kotlinx.coroutines.flow.MutableStateFlow
+import sp.phone.common.User
 import android.app.Application
 import android.graphics.Insets
 import android.os.SystemClock
@@ -284,6 +288,38 @@ class MiuixPostEditorTest {
         }
     }
 
+    @Test fun accountStaysLeftOfSendIncludingWhileSendingAndWhenTheFabMoves() = withEditor {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
+        val previous = prefs.getString(key, null)
+        try {
+            for (glass in listOf(true, false)) {
+                MiuixControls.setGlassEnabled(glass, prefs)
+                for (action in listOf(TopicPostViewModel.ACTION_NEW, PostParam.ACTION_REPLY)) {
+                    for (floating in listOf(false, true, false)) {
+                        for (busy in listOf(false, true)) {
+                            state = state.copy(action = action, showTitleField = action == TopicPostViewModel.ACTION_NEW,
+                                isFloatingSendButton = floating, isSending = busy)
+                            window.drawFrames(8)
+                            val account = nodes(label(R.string.miuix_switch_account)).single().boundsInWindow
+                            val send = nodes(if (busy) "正在发送" else "发送").single().boundsInWindow
+                            if (floating) {
+                                assertTrue("The send action belongs below the toolbar", send.top > account.bottom)
+                            } else {
+                                val gap = send.left - account.right
+                                assertTrue("glass=$glass busy=$busy account=$account send=$send gap=$gap", gap >= 8f)
+                                assertEquals(account.center.y, send.center.y, 1f)
+                                if (!busy) assertEquals(44f, send.width, 1f)
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            prefs.edit().putString(key, previous).commit()
+        }
+    }
+
     private fun Editor.animateImeTo(
         target: Int,
         frames: List<Pair<Int, Float>>,
@@ -324,6 +360,7 @@ class MiuixPostEditorTest {
         val prefixes = mutableListOf<String>()
         var retries = 0
         var submissions = 0
+        val accounts = MutableStateFlow(UserManager.AccountState(listOf(User("10", "甲"), User("20", "乙")), 0))
         var imagePickerRequests = 0
         var backRequests = 0
 
@@ -339,6 +376,9 @@ class MiuixPostEditorTest {
                     onTogglePanel = { state = state.copy(activePanel = it) },
                     onClosePanel = { state = state.copy(activePanel = PostEditorPanel.None) },
                     onSelectAccount = {}, onPickImage = { imagePickerRequests++ }, onInsertAttachment = {},
+                    accountAction = {
+                        MiuixAccountMenu(accounts, !state.isSending && !state.isUploading, { _, _ -> }, {})
+                    },
                 )
             }
             window.drawFrames(16)

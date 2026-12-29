@@ -43,14 +43,12 @@ class MiuixSizePreviewTest {
         assertEquals(1, saved.size)
     }
 
-    @Test fun repeatedDragOnSameValueKeepsThatPreviewInView() {
+    @Test fun repeatedDragsUpdateTheInlinePreviewWithoutCommitting() {
         val draft = MiuixSizeDraft(items)
         draft.change(MiuixSizeOption.EMOTICON, 92f)
-        val firstRevision = draft.revision
+        assertEquals(92, draft.sample(2f).emoticonDp)
         draft.change(MiuixSizeOption.EMOTICON, 96f)
-        assertEquals(firstRevision + 1, draft.revision)
         assertEquals(96, draft.sample(2f).emoticonDp)
-        assertEquals(MiuixSizeOption.EMOTICON, draft.lastChanged)
         assertTrue(saved.isEmpty())
     }
 

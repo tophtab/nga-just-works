@@ -120,6 +120,7 @@ fun miuixTopicListFromState(
             fab = callbacks.onFabClick,
             onScroll = callbacks.onScroll,
             onBoardTabSelected = callbacks.onBoardTabSelected,
+            bookmarkTarget = callbacks.bookmarkTarget,
             onRetry = { if (miuixState.canRetry && configFlow.value.refreshEnabled) callbacks.onRetry() },
         ),
     )

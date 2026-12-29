@@ -64,7 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,10 +119,8 @@ import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.miuix.MiuixTopicRow
 import gov.anzong.androidnga.ui.miuix.MiuixTopicRows
-import gov.anzong.androidnga.ui.miuix.TopicPageGate
 import gov.anzong.androidnga.ui.miuix.rememberTopicFabScrollConnection
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.ui.fragment.BoardSubTabs
@@ -135,7 +132,6 @@ import kotlin.math.roundToInt
 
 private const val REFRESH_ERROR_HEADER_KEY = "__classic_topic_refresh_error__"
 private const val APPEND_FOOTER_KEY = "__classic_topic_append_footer__"
-private const val PREFETCH_THRESHOLD = 3
 
 fun classicTopicListView(
     activity: Activity,
@@ -221,21 +217,11 @@ fun ClassicTopicListScreen(
     }
 
     val fabScrollConnection = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
-    val pageGate = remember { TopicPageGate() }
-    val currentOnLoadNextPage by rememberUpdatedState(callbacks.onLoadNextPage)
-    val currentCanAppend by rememberUpdatedState(state.canAppend)
-    val currentNextPage by rememberUpdatedState(state.nextPage)
-    LaunchedEffect(listState, rows, state.canAppend, state.nextPage) {
-        snapshotFlow {
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - PREFETCH_THRESHOLD
-        }.distinctUntilChanged().collect { nearEnd ->
-            if (nearEnd && pageGate.tryRequest(rows.lastOrNull(), currentCanAppend, currentNextPage)) {
-                currentOnLoadNextPage()
-            }
-        }
-    }
+    TopicListPrefetch(
+        listState, rows, firstRow = if (state.failedPage == 1 && !state.isPageLoading && state.localEmptyText == null) 1 else 0,
+        enabled = state.canAppend && config.refreshEnabled, nextPage = state.nextPage,
+        onLoadNextPage = callbacks.onLoadNextPage,
+    )
 
     val swipeModifier = rememberClassicBoardSwipeModifier(state, callbacks.onBoardTabSelected)
     val resolvedTitle = config.title

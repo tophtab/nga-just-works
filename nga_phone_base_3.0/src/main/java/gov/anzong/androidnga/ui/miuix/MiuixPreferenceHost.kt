@@ -6,6 +6,8 @@ import android.view.WindowManager
 import android.view.animation.AnimationUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -13,11 +15,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.ComposeView
@@ -42,6 +47,7 @@ import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * Shared Compose host for settings [Fragment] screens backed by [SettingsSection] models.
@@ -107,6 +113,12 @@ private data class PreferencePageSnapshot(
     val searchBar: SettingsSearchBarState?,
 )
 
+/** Refresh the current page in place without retargeting its slide or changing the outgoing page. */
+private class PreferencePage(initial: PreferencePageSnapshot) {
+    val key = initial.key
+    var snapshot by mutableStateOf(initial)
+}
+
 /**
  * Hosts a Compose Miuix settings screen for a [Fragment] backed by [SettingsSection] models.
  */
@@ -153,12 +165,31 @@ internal class MiuixPreferenceHost(
                 Easing(interpolator::getInterpolation)
             }
             val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-            AnimatedContent(
-                targetState = PreferencePageSnapshot(pageKey, chrome?.title.orEmpty(), sections, searchBar),
+            val requestedPage = PreferencePageSnapshot(
+                key = pageKey,
+                title = chrome?.title.orEmpty(),
+                sections = sections,
+                searchBar = searchBar,
+            )
+            val latestPage by rememberUpdatedState(requestedPage)
+            val route = remember { MutableTransitionState(PreferencePage(requestedPage)) }
+            val transition = rememberTransition(route, label = "settingsPage")
+            // Wait for the real slide, not a separate timer. During a slide, only the latest
+            // route request survives; a title or row refresh must not interrupt the animation.
+            LaunchedEffect(route) {
+                snapshotFlow {
+                    latestPage.takeIf { it.key == route.targetState.key || route.isIdle }
+                }.filterNotNull().collect { next ->
+                    val target = route.targetState
+                    if (next.key == target.key) target.snapshot = next
+                    else route.targetState = PreferencePage(next)
+                }
+            }
+            transition.AnimatedContent(
                 contentKey = { it.key },
                 modifier = Modifier.fillMaxSize().clipToBounds(),
                 transitionSpec = {
-                    val returning = targetState.searchBar != null
+                    val returning = targetState.snapshot.searchBar != null
                     val motion = tween<IntOffset>(500, easing = easing)
                     val enter = slideInHorizontally(motion) { direction * if (returning) -it / 4 else it }
                     val exit = slideOutHorizontally(motion) { direction * if (returning) it else -it / 4 }
@@ -166,8 +197,8 @@ internal class MiuixPreferenceHost(
                         .apply { targetContentZIndex = if (returning) -1f else 1f }
                         .using(null)
                 },
-                label = "settingsPage",
-            ) { snapshot ->
+            ) { pageState ->
+                val snapshot = pageState.snapshot
                 MiuixPage(
                     title = snapshot.title,
                     enlargeTitle = enlargeTitle,

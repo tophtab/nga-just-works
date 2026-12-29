@@ -80,6 +80,7 @@ fun SharedMiuixTabRow(
     animationToken: Any? = null,
     onSelectionReady: ((Int, Any?) -> Unit)? = null,
     subBoard: Boolean = false,
+    onLongClick: ((Int) -> Unit)? = null,
 ) {
     if (!isMiuixComposition || titles.size != keys.size || selectedIndex !in titles.indices) return
     val scheme = MiuixTheme.colorScheme
@@ -106,7 +107,7 @@ fun SharedMiuixTabRow(
         val fits = slot >= minimum
         // The stock spring exposes no completion signal. Keep one measured indicator on
         // sub-boards, even when a relabel or a backdrop change would swap renderers.
-        if (!subBoard && onSelectionReady == null && Build.VERSION.SDK_INT >= 33 && fits) {
+        if (!subBoard && onLongClick == null && onSelectionReady == null && Build.VERSION.SDK_INT >= 33 && fits) {
             if (renderGlassSegments(titles, selectedIndex, onSelect)) return@BoxWithConstraints
         }
 
@@ -159,6 +160,7 @@ fun SharedMiuixTabRow(
                         dragging = false,
                         tabs = colors,
                         onClick = { onSelect(index) },
+                    onLongClick = onLongClick?.let { edit -> { edit(index) } },
                         compactLabel = equalSlots && !fits,
                         modifier = when {
                             equalSlots -> Modifier.weight(1f)

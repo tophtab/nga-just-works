@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.miuix
 
+import sp.phone.param.TopicListParam
 import android.app.Activity
 import android.graphics.Typeface
 import android.text.Spanned
@@ -47,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -58,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +75,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
-import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
@@ -86,6 +89,7 @@ import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.miuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.topic.TopicListPrefetch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -185,24 +189,6 @@ internal fun rememberTopicFabScrollConnection(
     }
 }
 
-/** The adapter can advance a page even when every incoming row was a duplicate. */
-internal class TopicPageGate {
-    private var requested: MiuixTopicRow? = null
-    private var requestedPage = 0
-    private var skippedDuplicate = false
-
-    fun tryRequest(tail: MiuixTopicRow?, enabled: Boolean, nextPage: Int): Boolean {
-        if (tail == null) requested = null
-        if (tail == null || !enabled) return false
-        val sameTail = requested === tail
-        if (sameTail && (requestedPage == nextPage || skippedDuplicate)) return false
-        skippedDuplicate = sameTail
-        requested = tail
-        requestedPage = nextPage
-        return true
-    }
-}
-
 class MiuixTopicListCallbacks(
     val onRefresh: (() -> Unit)?,
     val onLoadNextPage: () -> Unit,
@@ -214,6 +200,7 @@ class MiuixTopicListCallbacks(
     val fabLongPressRepeat: (() -> Unit)? = null,
     val onScroll: ((consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit)? = null,
     val onBoardTabSelected: ((String, String) -> Unit)? = null,
+    val bookmarkTarget: () -> TopicListParam? = { null },
     val onRetry: (() -> Unit)? = null,
 )
 
@@ -246,7 +233,9 @@ internal fun MiuixTopicListPage(
     val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
     val menu = rememberHostOptionsMenu(activity)
     @OptIn(ExperimentalFoundationApi::class)
-    val listState = rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp))
+    val cacheWindow = remember { LazyLayoutCacheWindow(ahead = 480.dp, behind = 240.dp) }
+    @OptIn(ExperimentalFoundationApi::class)
+    val listState = rememberLazyListState(cacheWindow = cacheWindow)
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<PendingTopicRemoval?>(null) }
     fun requestDelete(row: MiuixTopicRow, message: String) {
@@ -344,7 +333,7 @@ internal fun MiuixTopicListPage(
         title = chrome?.title.orEmpty(),
         navIcon = MiuixNavIcon.Back,
         onNavigationClick = { (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish() },
-        actions = { MiuixHostMenuActions(activity, menu) },
+        actions = { BoardBookmarkMenu(activity, menu, callbacks.bookmarkTarget) },
         topBarExtra = {
             if (state.boardTabs.size > 1) {
                 key(boardOwner, boardKeys) {
@@ -462,18 +451,19 @@ private fun TopicLazyList(
     listState: LazyListState,
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
-    val fabScroll = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
-    val loadNextPage by rememberUpdatedState(callbacks.onLoadNextPage)
-    LaunchedEffect(listState, state) {
-        val pageGate = TopicPageGate()
-        snapshotFlow {
-            val visible = listState.layoutInfo.visibleItemsInfo
-            val tail = state.rows.lastOrNull()?.takeIf { row -> visible.any { it.key == row.key } }
-            Triple(tail, state.canLoadNextPage, state.nextPage)
-        }.collect { (tail, enabled, nextPage) ->
-            if (pageGate.tryRequest(tail, enabled, nextPage)) loadNextPage()
-        }
+    // Each cell paints the same two 15dp vectors. Keep their painter caches across slot reuse.
+    val person = rememberVectorPainter(NgaMiuixIcons.Person)
+    val reply = rememberVectorPainter(NgaMiuixIcons.Reply)
+    val body = MiuixTheme.textStyles.body1
+    val titleSize = state.titleSizeSp.sp
+    val titleStyle = remember(body, titleSize) {
+        body.copy(fontSize = titleSize, lineHeight = titleSize * 1.32f)
     }
+    val fabScroll = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
+    TopicListPrefetch(
+        listState, state.rows, firstRow = if (state.failedPage == 1 && state.localEmptyText == null) 2 else 1,
+        enabled = state.canLoadNextPage, nextPage = state.nextPage, onLoadNextPage = callbacks.onLoadNextPage,
+    )
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(page.scrollModifier).nestedScroll(fabScroll),
@@ -489,7 +479,7 @@ private fun TopicLazyList(
                 val onLongClick: (() -> Unit)? = if (state.removalActionText.isNotEmpty()) {
                     callbacks.deleteConfirmText?.let { confirm -> { confirm(row)?.let { onRequestDelete(row, it) }; Unit } }
                 } else null
-                TopicRowContent(row, state.titleSizeSp, onClick, onLongClick)
+                TopicRowContent(row, titleStyle, person, reply, onClick, onLongClick)
             }
         }
         item(key = "footer") {
@@ -526,29 +516,43 @@ private fun TopicLoadError(state: MiuixTopicListState, callbacks: MiuixTopicList
 }
 
 @Composable
-private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun TopicRowContent(
+    row: MiuixTopicRow,
+    titleStyle: TextStyle,
+    person: Painter,
+    reply: Painter,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+) {
     val colors = MiuixTheme.colorScheme
     val summaryColor = colors.onSurfaceVariantSummary
-    val title = row.styledTitle(summaryColor, colors.primary)
-    val titleFontSize = titleSizeSp.sp
-    // Avoid retaining text measurements for untagged rows.
-    val tagLayout = if (row.titleTagRanges.isEmpty()) null else remember(title, titleSizeSp) {
-        mutableStateOf<TextLayoutResult?>(null)
-    }
     Column(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1.copy(fontSize = titleFontSize, lineHeight = titleFontSize * 1.32f),
-            color = colors.onSurfaceContainer,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.miuixTitleTagBackgrounds(
-                layout = { tagLayout?.value }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest,
-            ),
-            onTextLayout = { result -> tagLayout?.value = result },
-        )
+        if (row.title is String && row.titleTagRanges.isEmpty()) {
+            // The String overload without onTextLayout uses Compose's plain-text layout path.
+            Text(
+                text = row.title,
+                style = titleStyle,
+                color = colors.onSurfaceContainer,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            val tagged = row.titleTagRanges.isNotEmpty()
+            val layout = if (tagged) remember(row, titleStyle) { mutableStateOf<TextLayoutResult?>(null) } else null
+            Text(
+                text = row.styledTitle(summaryColor, colors.primary),
+                style = titleStyle,
+                color = colors.onSurfaceContainer,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.miuixTitleTagBackgrounds(
+                    layout = { layout?.value }, ranges = row.titleTagRanges, color = colors.surfaceContainerHighest,
+                ),
+                onTextLayout = { layout?.value = it },
+            )
+        }
         row.summary?.let { summary ->
             Text(
                 text = summary,
@@ -561,12 +565,12 @@ private fun TopicRowContent(row: MiuixTopicRow, titleSizeSp: Float, onClick: () 
         }
         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (row.author != null) {
-                Icon(NgaMiuixIcons.Person, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
+                Icon(person, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
             }
             MetaText(row.people, Modifier.weight(1f).padding(start = 4.dp, end = 12.dp))
             row.replies?.let { replies ->
                 Row(modifier = Modifier.widthIn(min = 56.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(NgaMiuixIcons.Reply, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
+                    Icon(reply, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
                     MetaText(replies, Modifier.padding(start = 4.dp))
                 }
             }

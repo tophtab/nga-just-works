@@ -116,7 +116,7 @@ private fun DownloadSourceMenu(host: String, miuix: Boolean, onSelect: (GithubDo
     fun choose(source: GithubDownloadSource) {
         if (!expanded) return
         expanded = false
-        onSelect(source) // The session knows whether automatic failover has already moved on.
+        onSelect(source)
     }
     Box {
         Row(

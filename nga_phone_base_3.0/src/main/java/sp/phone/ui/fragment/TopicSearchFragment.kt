@@ -152,6 +152,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
                 onFabClick = fabAction,
                 onScroll = ::onListScroll,
                 onBoardTabSelected = ::onBoardTabSelected,
+                bookmarkTarget = ::bookmarkTarget,
                 onNavigateUp = onNavigateUp(),
             ),
         )
@@ -285,6 +286,8 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
     protected fun resetFabScroll() {
         fabScrollController?.reset()
     }
+
+    protected open fun bookmarkTarget(): TopicListParam? = null
 
     protected open fun onBoardTabSelected(ownerToken: String, key: String) = Unit
 

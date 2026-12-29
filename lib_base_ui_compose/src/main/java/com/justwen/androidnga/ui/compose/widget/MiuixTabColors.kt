@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -179,6 +180,7 @@ internal fun MiuixTab(
     index: Int,
     segmented: Boolean = false,
     compactLabel: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val bounds = LocalMiuixTabBounds.current
     val style = if (selected) tabs.selectedTextStyle else tabs.textStyle
@@ -192,7 +194,10 @@ internal fun MiuixTab(
             .then(if (segmented) Modifier.clip(CircleShape) else Modifier.squircleClip(tabs.cornerRadius))
             .then(if (dragging) Modifier.background(tabs.selectedBackground) else Modifier)
             .semantics { role = Role.Tab; this.selected = selected }
-            .clickable(onClick = onClick)
+            .then(
+                if (onLongClick == null) Modifier.clickable(onClick = onClick)
+                else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            )
             .padding(horizontal = if (compactLabel) 3.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {

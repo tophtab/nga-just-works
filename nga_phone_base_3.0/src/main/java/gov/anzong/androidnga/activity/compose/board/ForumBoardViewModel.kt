@@ -28,6 +28,8 @@ object ForumBoardViewModel : ViewModel() {
 
     val bookmarkBoardsLiveData: MutableStateFlow<List<BoardEntity>> = MutableStateFlow(emptyList())
 
+    internal val bookmarkGroups = MutableStateFlow(BookmarkGroups())
+
     private val modelLock = Any()
 
     @Volatile
@@ -64,10 +66,11 @@ object ForumBoardViewModel : ViewModel() {
         val (model, created) = synchronized(modelLock) {
             loadedModel?.let { return it }
             val createdModel = ForumBoardModel()
-            loadedModel = createdModel
-            boardLiveData.value = createdModel.loadBoardData()
+            bookmarkGroups.value = createdModel.groupSnapshot()
             bookmarkSizeLiveData.value = createdModel.bookmarkBoard.children?.size ?: 0
             bookmarkBoardsLiveData.value = createdModel.bookmarkSnapshot()
+            loadedModel = createdModel
+            boardLiveData.value = createdModel.loadBoardData()
             createdModel to true
         }
         if (created && model.needsCachedIconPrefix()) {
@@ -88,6 +91,24 @@ object ForumBoardViewModel : ViewModel() {
     fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null) {
         bookmarkSizeLiveData.value = forumBoardModel.addBookmarkBoard(name, fid, stid,head)
         publishBookmarkBoards()
+    }
+
+    internal fun editGroups(expected: BookmarkGroups, updated: BookmarkGroups): Boolean {
+        if (!forumBoardModel.updateGroups(expected, updated)) return false
+        publishBookmarkBoards()
+        return true
+    }
+
+    internal fun putInGroup(name: String, fid: Int, stid: Int, head: String?, groupId: String): Boolean {
+        val groups = forumBoardModel.groupSnapshot()
+        if (groups.items.none { it.id == groupId }) return false
+        val key = "${fid}_$stid"
+        if (isBookmarkBoard(fid, stid)) {
+            return groups.groupOf(key) == groupId || editGroups(groups, groups.assign(key, groupId))
+        }
+        bookmarkSizeLiveData.value = forumBoardModel.addBookmarkBoard(name, fid, stid, head, groupId)
+        publishBookmarkBoards()
+        return isBookmarkBoard(fid, stid) && bookmarkGroups.value.groupOf(key) == groupId
     }
 
     fun isBookmarkBoard(fid: Int, stid: Int): Boolean {
@@ -117,19 +138,19 @@ object ForumBoardViewModel : ViewModel() {
         publishBookmarkBoards()
     }
 
-    fun removeAllBookmarkBoard() {
-        forumBoardModel.removeAllBookmarkBoard()?.let {
-            bookmarkSizeLiveData.value = it
-            publishBookmarkBoards()
-        }
+    fun removeAllBookmarkBoard(): Boolean {
+        val remaining = forumBoardModel.removeAllBookmarkBoard() ?: return false
+        bookmarkSizeLiveData.value = remaining
+        publishBookmarkBoards()
+        return remaining == 0
     }
 
     fun beginBookmarkReorder(): List<BoardEntity> {
         return forumBoardModel.bookmarkSnapshot()
     }
 
-    fun moveBookmark(from: Int, to: Int): Boolean {
-        val moved = forumBoardModel.moveBookmark(from, to)
+    fun moveBookmark(from: Int, to: Int, groupId: String? = null): Boolean {
+        val moved = forumBoardModel.moveBookmark(from, to, groupId)
         if (moved) {
             publishBookmarkBoards()
         }
@@ -223,6 +244,7 @@ object ForumBoardViewModel : ViewModel() {
     }
 
     private fun publishBookmarkBoards() {
+        bookmarkGroups.value = forumBoardModel.groupSnapshot()
         bookmarkBoardsLiveData.value = forumBoardModel.bookmarkSnapshot()
     }
 

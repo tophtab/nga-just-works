@@ -11,6 +11,7 @@ import android.view.inspector.WindowInspector
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewRootForTest
@@ -26,11 +27,18 @@ import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 
 /** Drives Compose content in one test window without changing the process-wide frame scheduler. */
-internal class MiuixComposeTestWindow(private val activity: FragmentActivity) : AutoCloseable {
+internal class MiuixComposeTestWindow(
+    private val activity: FragmentActivity,
+    private val frameTimeMillis: () -> Long = SystemClock::uptimeMillis,
+    motionDurationScale: Float = 1f,
+) : AutoCloseable {
     val decor = activity.window.decorView
     private val looper = shadowOf(activity.mainLooper)
     private val clock = BroadcastFrameClock()
-    val scope = CoroutineScope(Dispatchers.Main.immediate + clock)
+    private val durationScale = object : MotionDurationScale {
+        override val scaleFactor = motionDurationScale
+    }
+    val scope = CoroutineScope(Dispatchers.Main.immediate + clock + durationScale)
     val recomposer = Recomposer(scope.coroutineContext)
     private val host = ComposeView(activity).apply { setParentCompositionContext(recomposer) }
     private val overlays = mutableListOf<Pair<ComposeView, Recomposer>>()
@@ -59,7 +67,7 @@ internal class MiuixComposeTestWindow(private val activity: FragmentActivity) : 
         repeat(count) {
             looper.idleFor(Duration.ofMillis(16))
             Snapshot.sendApplyNotifications()
-            clock.sendFrame(SystemClock.uptimeMillis() * 1_000_000L)
+            clock.sendFrame(frameTimeMillis() * 1_000_000L)
             looper.idle()
             if (decor.width > 0 && decor.height > 0) {
                 decor.draw(frame.beginRecording(decor.width, decor.height))
