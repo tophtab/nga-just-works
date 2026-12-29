@@ -150,6 +150,7 @@ class PostFloatingSendButtonInstrumentedTest {
                                     onToggleAnonymous = {},
                                     onTogglePanel = {},
                                     onClosePanel = {},
+                                    onSetWysiwyg = { uiState = uiState.copy(isWysiwyg = it) },
                                     onSelectAccount = {},
                                     onPickImage = {},
                                     onInsertAttachment = {},

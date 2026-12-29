@@ -228,9 +228,9 @@ internal fun MiuixHomeScreen(
                             }
                         },
                         key = { page -> ids[page] },
-                        // Only the outer pager owns horizontal swipes. Long-press grid reorder
-                        // temporarily locks navigation; category labels remain click-selectable.
-                        userScrollEnabled = !favoriteReordering,
+                        // Removing the cross-axis handler on long press cancels the child's pointer
+                        // stream. Keep it attached: the grid consumes drag moves before the pager.
+                        userScrollEnabled = crossAxis || !favoriteReordering,
                         onCrossAxisSwipeStarted = ::takeOverNavigation,
                         // Three lightweight fixed hosts stay mounted after the first frame. Profile
                         // network work remains gated by settled visibility, not composition/preloading.

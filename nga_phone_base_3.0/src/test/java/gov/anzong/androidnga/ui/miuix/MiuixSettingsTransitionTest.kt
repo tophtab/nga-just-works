@@ -93,6 +93,42 @@ class MiuixSettingsTransitionTest {
         }
     }
 
+    @Test fun onlyTheCoveredSettingsPageDarkensAndRestores() = atBothScales { activity, fragment, view ->
+        val origin = IntArray(2).also(view::getLocationInWindow)
+        // Follow each page's own surface as it slides; do not compare a navigation
+        // glyph or its ripple to a different point of the stationary header.
+        fun sample(x: Int): Int {
+            val image = capture()
+            return try {
+                (0..8).maxOf { Color.green(image.getPixel(origin[0] + x + it, origin[1] + 3)) }
+            } finally { image.recycle() }
+        }
+        val left = view.width / 5
+        val right = view.width - left
+        val surface = sample(left)
+        fun checkHalfway() {
+            repeat(55) {
+                drawFrames(1)
+                val positions = view.offsets()
+                if (positions.size == 2 && positions.max() in view.width * 3 / 10..view.width * 7 / 10) {
+                    val depth = 1f - positions.max().toFloat() / view.width
+                    assertEquals("covered page at $positions", surface * (1f - .5f * depth), sample(left + positions.min()).toFloat(), 6f)
+                    assertEquals("foreground must stay opaque", surface.toFloat(), sample(right).toFloat(), 3f)
+                    return
+                }
+            }
+            error("no intermediate frame")
+        }
+        assertTrue(surface > 180)
+        fragment.openCategory(SettingsFragment.CATEGORY_READING)
+        checkHalfway()
+        drawFrames(56)
+        activity.onBackPressedDispatcher.onBackPressed()
+        checkHalfway()
+        drawFrames(56)
+        assertEquals(surface, sample(left))
+    }
+
     @Test fun openingAndReturningStayContinuous() = withSettings { activity, fragment, view, _, _ ->
         fun frames(count: Int = 38) = List(count) { drawFrames(1); view.offsets() }
         fun settled() {

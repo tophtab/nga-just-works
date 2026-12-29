@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -63,16 +64,18 @@ fun NgaMiuixTheme(
         ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
     }
     val materialColorScheme = remember(dark) { materialColorSchemeOf(miuixColors, dark) }
-    MaterialTheme(colorScheme = materialColorScheme) {
-        MiuixTheme(controller = controller) {
-            MiuixSystemBars(activity, dark)
-            CompositionLocalProvider(
-                LocalNgaMiuixStyle provides true,
-                LocalGlassControls provides glassControls,
-                LocalButtonOnGray provides true,
-                LocalMiuixPagerGesture provides rememberMiuixPagerGesture(),
-                content = content,
-            )
+    CompositionLocalProvider(LocalDensity provides rememberMiuixDensity()) {
+        MaterialTheme(colorScheme = materialColorScheme) {
+            MiuixTheme(controller = controller) {
+                MiuixSystemBars(activity, dark)
+                CompositionLocalProvider(
+                    LocalNgaMiuixStyle provides true,
+                    LocalGlassControls provides glassControls,
+                    LocalButtonOnGray provides true,
+                    LocalMiuixPagerGesture provides rememberMiuixPagerGesture(),
+                    content = content,
+                )
+            }
         }
     }
 }

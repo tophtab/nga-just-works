@@ -294,6 +294,7 @@ class MiuixProfileAccountMenuInstrumentedTest {
                                 onBack = {}, onSubmit = {}, onTitleChange = {}, onBodyChange = {},
                                 onTransformBody = {}, onInsertSnippet = {}, onSelectCategory = {}, onRetryCategories = {},
                                 onToggleAnonymous = {}, onTogglePanel = {}, onClosePanel = {}, onSelectAccount = {},
+                                onSetWysiwyg = {},
                                 onPickImage = {}, onInsertAttachment = {}, accountAction = menu,
                             )
                         }

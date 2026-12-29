@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -76,10 +77,12 @@ import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
+import com.justwen.androidnga.ui.compose.widget.PagerInteractionState
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.compose.board.ClassicBookmarkGroupDialog
 import gov.anzong.androidnga.activity.compose.board.ForumBoardView
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import kotlinx.coroutines.launch
@@ -147,14 +150,19 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         )
     }
 
-    private fun getTopAppBarData(navigationIconAction: (() -> Unit)? = null): TopAppBarData =
+    private fun getTopAppBarData(
+        navigationIconAction: () -> Unit,
+        onNewBookmarkGroup: (() -> Unit)?,
+    ): TopAppBarData =
         buildClassicHomeTopAppBarData(
             title = activity?.title.toString(),
             navigationIconAction = navigationIconAction,
-            optionMenuData = getClassicOptionMenuData(),
+            optionMenuData = getClassicOptionMenuData(onNewBookmarkGroup),
         )
 
-    private fun getClassicOptionMenuData(): List<OptionMenuData> = buildClassicTopAppBarMenus(
+    private fun getClassicOptionMenuData(onNewBookmarkGroup: (() -> Unit)?): List<OptionMenuData> = buildClassicTopAppBarMenus(
+        newGroupTitle = getString(R.string.bookmark_group_new),
+        onNewBookmarkGroup = onNewBookmarkGroup,
         addBoardTitle = getString(R.string.board_tools_add_title),
         readUrlTitle = getString(R.string.board_tools_url_title),
         clearFavoritesTitle = getString(R.string.board_tools_clear_title),
@@ -396,6 +404,9 @@ class NavigationDrawerFragment : BaseComposeFragment() {
     fun NavigationDrawerView() {
         val scope = rememberCoroutineScope()
         val drawerGestureState = remember { HomeDrawerGestureState() }
+        var creatingGroup by rememberSaveable { mutableStateOf(false) }
+        var favoritePageSettled by remember { mutableStateOf(false) }
+        if (creatingGroup) ClassicBookmarkGroupDialog(onClosed = { creatingGroup = false })
         val colors = LocalClassicColors.current
         val expressive = isExpressiveComposition
         HomeNavigationDrawer(
@@ -487,6 +498,10 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                     scope.launch {
                         drawerState.open()
                     }
+                }, onNewBookmarkGroup = if (favoritePageSettled) {
+                    { creatingGroup = true }
+                } else {
+                    null
                 }).apply { showNavigationIcon = !isPersistent },
                 statusBarColor = if (expressive) colors.primaryDark else colors.primary,
                 consumeNavigationBarPadding = true,
@@ -504,6 +519,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                         }
                     },
                     onPagerInteractionChanged = {
+                        favoritePageSettled = isClassicFavoritePageSettled(it)
                         drawerGestureState.settledPage = it?.settledPage ?: -1
                         drawerGestureState.pagerSettled = it?.isScrollInProgress == false
                     },
@@ -596,25 +612,31 @@ internal fun buildClassicHomeTopAppBarData(
     this.optionMenuData = optionMenuData
 }
 
+internal fun isClassicFavoritePageSettled(state: PagerInteractionState?): Boolean =
+    state?.let { it.settledPage == 0 && !it.isScrollInProgress } == true
+
 internal fun buildClassicTopAppBarMenus(
     addBoardTitle: String = "添加版面 ID",
     readUrlTitle: String = "由 URL 读取",
+    newGroupTitle: String = "新建收藏分组",
     clearFavoritesTitle: String = "清理收藏板块",
     onSearch: () -> Unit,
     onAddBoard: () -> Unit,
     onReadUrl: () -> Unit,
+    onNewBookmarkGroup: (() -> Unit)? = null,
     onClearFavorites: () -> Unit,
-): List<OptionMenuData> = listOf(
-    OptionMenuData(
+): List<OptionMenuData> = buildList {
+    add(OptionMenuData(
         title = "搜索用户",
         action = onSearch,
         type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
         icon = R.drawable.btn_ic_search,
-    ),
-    OptionMenuData(title = addBoardTitle, action = onAddBoard),
-    OptionMenuData(title = readUrlTitle, action = onReadUrl),
-    OptionMenuData(title = clearFavoritesTitle, action = onClearFavorites),
-)
+    ))
+    add(OptionMenuData(title = addBoardTitle, action = onAddBoard))
+    add(OptionMenuData(title = readUrlTitle, action = onReadUrl))
+    onNewBookmarkGroup?.let { add(OptionMenuData(title = newGroupTitle, action = it)) }
+    add(OptionMenuData(title = clearFavoritesTitle, action = onClearFavorites))
+}
 
 internal fun buildMiuixHomeOptionMenus(
     onSearch: () -> Unit,

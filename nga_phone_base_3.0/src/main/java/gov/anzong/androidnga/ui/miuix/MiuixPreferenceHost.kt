@@ -5,8 +5,10 @@ import android.view.Window
 import android.view.WindowManager
 import android.view.animation.AnimationUtils
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -25,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -39,6 +43,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.MiuixTopBarBlur
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.R
@@ -199,7 +204,21 @@ internal class MiuixPreferenceHost(
                 },
             ) { pageState ->
                 val snapshot = pageState.snapshot
+                // The hub is the covered layer in both directions. Its visibility transition
+                // shares the slide's clock, including queued navigation and duration scaling.
+                val covered = if (snapshot.searchBar != null) {
+                    val scrim = this.transition.animateFloat(
+                        transitionSpec = { tween(500, easing = easing) },
+                        label = "coveredSettingsDim",
+                    ) { if (it == EnterExitState.Visible) 0f else 0.5f }
+                    Modifier.drawWithContent {
+                        drawContent()
+                        if (scrim.value > 0f) drawRect(Color.Black, alpha = scrim.value)
+                    }
+                } else Modifier
                 MiuixPage(
+                    topBarBlur = MiuixTopBarBlur.Settings,
+                    modifier = covered,
                     title = snapshot.title,
                     enlargeTitle = enlargeTitle,
                     onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },

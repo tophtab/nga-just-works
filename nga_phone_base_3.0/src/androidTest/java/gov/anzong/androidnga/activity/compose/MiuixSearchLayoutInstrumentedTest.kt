@@ -41,15 +41,17 @@ class MiuixSearchLayoutInstrumentedTest {
                 host = ComposeView(activity).apply {
                     setContent {
                         val density = LocalDensity.current
-                        densityScale = density.density
                         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                             NgaMiuixTheme {
+                                densityScale = LocalDensity.current.density
                                 val viewModel = androidx.compose.runtime.remember {
                                     SearchViewModel(androidx.lifecycle.SavedStateHandle())
                                 }
                                 model = viewModel
-                                Box(Modifier.width(widthDp.dp).fillMaxSize()) {
-                                    MiuixSearchPage(viewModel, onBack = {}, onSearch = {})
+                                Box {
+                                    Box(Modifier.width(widthDp.dp).fillMaxSize()) {
+                                        MiuixSearchPage(viewModel, onBack = {}, onSearch = {})
+                                    }
                                 }
                             }
                         }

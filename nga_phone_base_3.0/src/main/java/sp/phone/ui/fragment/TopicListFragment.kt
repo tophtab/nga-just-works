@@ -22,11 +22,11 @@ import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
 import sp.phone.task.SubBoardOrderStore
 import sp.phone.task.SubBoardSubscriptionOperations
-import sp.phone.task.SubBoardSubscriptionState
-import sp.phone.task.SubscribeSubBoardTask
 import sp.phone.util.ARouterUtils
 import sp.phone.util.ActivityUtils
+import java.lang.ref.WeakReference
 import java.util.UUID
+import java.util.WeakHashMap
 
 open class TopicListFragment :
     TopicSearchFragment(),
@@ -34,13 +34,15 @@ open class TopicListFragment :
     SubBoardOrderStore.Observer {
 
     private var subscriptionSession: SubBoardSubscriptionOperations.Session? = null
-    private val toolbarSubscription = SubBoardSubscriptionState()
     private var boardTabsEnabled = false
     private var boardHomeParam: TopicListParam? = null
     private var boardHomeSubs = ArrayList<SubBoard>()
     private var currentSubBoards = ArrayList<SubBoard>()
     private var boardTabs: List<BoardSubTabs.Tab> = emptyList()
-    private var optionMenu: Menu? = null
+
+    // The window and Compose can each have a menu. Neither may replay a click on a different tab.
+    private class BoardAction(val target: TopicListParam, val reverse: WeakReference<MenuItem?>)
+    private val boardActionTargets = WeakHashMap<MenuItem, BoardAction>()
 
     private var lastSyncedPage1Version = 0L
 
@@ -129,7 +131,6 @@ open class TopicListFragment :
         val session = subscriptionSession ?: return
         mRequestParam?.let { SubBoardSubscriptionOperations.projectConfirmed(session, it.fid, currentSubBoards) }
         boardHomeParam?.let { SubBoardSubscriptionOperations.projectConfirmed(session, it.fid, boardHomeSubs) }
-        toolbarSubscription.attach(subBoardParentFid(), session, boardHomeSubs)
         if (boardTabsEnabled) {
             SubBoardOrderStore.getInstance().observe(orderScope(), session.resultToken(), this)
         }
@@ -214,27 +215,10 @@ open class TopicListFragment :
         rebuildBoardTabs()
     }
 
-    // A subscription action shares the star icon, but never changes local favorites.
-    override fun bookmarkTarget(): TopicListParam? =
-        mRequestParam?.takeIf { view != null && selectedSubscription() == null && (it.fid != 0 || it.stid != 0) }
+    // Stars (including the group picker) always refer to the visible route, never its subscription.
+    private fun currentBoard(): TopicListParam? = mRequestParam?.takeIf { it.fid != 0 || it.stid != 0 }
 
-    private fun selectedSubscription(): SubBoard? {
-        val homeParam = boardHomeParam ?: return null
-        val currentParam = mRequestParam ?: return null
-        val selected = BoardSubTabs.routeKey(currentParam)
-        if (BoardSubTabs.routeKey(homeParam) == selected) return null
-        return boardHomeSubs.firstOrNull { (if (it.stid != 0) "stid=${it.stid}" else "fid=${it.fid}") == selected }
-    }
-
-    private fun toggleSelectedSubscription(): Boolean {
-        val board = selectedSubscription() ?: return false
-        if (!toolbarSubscription.isCurrent()) return true
-        toolbarSubscription.begin(board)?.let { change ->
-            SubscribeSubBoardTask().setSubscribed(board, change.isTargetChecked(), toolbarSubscription.callbackFor(board, change))
-            activity?.invalidateOptionsMenu()
-        }
-        return true
-    }
+    override fun bookmarkTarget(): TopicListParam? = currentBoard()?.takeIf { view != null }
 
     override fun reloadOnAccountSessionChanged(param: TopicListParam) = Unit
 
@@ -276,26 +260,17 @@ open class TopicListFragment :
 
     @Deprecated("Deprecated in Java")
     override fun onPrepareOptionsMenu(menu: Menu) {
-        val param = mRequestParam
-        val selected = selectedSubscription()
-        val checked = if (selected == null) {
-            param != null && ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)
-        } else {
-            toolbarSubscription.checkedFor(selected)
+        val param = currentBoard()
+        val bookmarked = param != null && ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)
+        val add = menu.findItem(R.id.menu_add_bookmark)
+        val remove = menu.findItem(R.id.menu_remove_bookmark)
+        fun MenuItem.bind(reverse: MenuItem?, visible: Boolean) {
+            if (param == null) boardActionTargets.remove(this)
+            else boardActionTargets[this] = BoardAction(param, WeakReference(reverse))
+            isVisible = param != null && visible
         }
-        val enabled = selected == null || !toolbarSubscription.isPending(selected)
-        val hasBoardId = param != null && (param.fid != 0 || param.stid != 0)
-
-        menu.findItem(R.id.menu_add_bookmark)?.apply {
-            isEnabled = enabled
-            setTitle(if (selected == null) R.string.menu_add_bookmark_board else R.string.sub_board_subscribe)
-            isVisible = hasBoardId && !checked
-        }
-        menu.findItem(R.id.menu_remove_bookmark)?.apply {
-            isEnabled = enabled
-            setTitle(if (selected == null) R.string.menu_remove_bookmark_board else R.string.sub_board_unsubscribe)
-            isVisible = hasBoardId && checked
-        }
+        add?.bind(remove, !bookmarked)
+        remove?.bind(add, bookmarked)
         menu.findItem(R.id.menu_sub_board)?.setVisible(true)?.isEnabled = subBoardRows().isNotEmpty()
         menu.findItem(R.id.menu_board_head)?.isVisible = param?.boardHead != null
         @Suppress("DEPRECATION")
@@ -305,7 +280,6 @@ open class TopicListFragment :
     @Deprecated("Deprecated in Java")
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.topic_list_menu, menu)
-        optionMenu = menu
         @Suppress("DEPRECATION")
         super.onCreateOptionsMenu(menu, inflater)
     }
@@ -313,29 +287,23 @@ open class TopicListFragment :
     @Deprecated("Deprecated in Java")
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_add_bookmark -> {
-                if (toggleSelectedSubscription()) return true
-                val param = mRequestParam ?: return true
-                ForumBoardViewModel.addBookmarkBoard(param.title.orEmpty(), param.fid, param.stid, param.boardHead)
-                if (!ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)) {
+            R.id.menu_add_bookmark, R.id.menu_remove_bookmark -> {
+                val action = boardActionTargets[item] ?: return true
+                val param = action.target
+                if (param !== bookmarkTarget() || !item.isVisible || !item.isEnabled) return true
+                val adding = item.itemId == R.id.menu_add_bookmark
+                if (adding) {
+                    ForumBoardViewModel.addBookmarkBoard(param.title.orEmpty(), param.fid, param.stid, param.boardHead)
+                } else {
+                    ForumBoardViewModel.removeBookmarkBoard(param.fid, param.stid)
+                }
+                if (ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid) != adding) {
                     ToastUtils.error(R.string.bookmark_group_save_failed)
                     return true
                 }
                 item.isVisible = false
-                optionMenu?.findItem(R.id.menu_remove_bookmark)?.isVisible = true
-                ToastUtils.showToast(R.string.toast_add_bookmark_board)
-            }
-            R.id.menu_remove_bookmark -> {
-                if (toggleSelectedSubscription()) return true
-                val param = mRequestParam ?: return true
-                ForumBoardViewModel.removeBookmarkBoard(param.fid, param.stid)
-                if (ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)) {
-                    ToastUtils.error(R.string.bookmark_group_save_failed)
-                    return true
-                }
-                item.isVisible = false
-                optionMenu?.findItem(R.id.menu_add_bookmark)?.isVisible = true
-                ToastUtils.showToast(R.string.toast_remove_bookmark_board)
+                action.reverse.get()?.isVisible = true
+                ToastUtils.showToast(if (adding) R.string.toast_add_bookmark_board else R.string.toast_remove_bookmark_board)
             }
             R.id.menu_sub_board -> showSubBoardList()
             R.id.menu_board_head -> {

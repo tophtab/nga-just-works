@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,23 +30,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.MiuixUiScale
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.miuixMenuBackdrop
+import gov.anzong.androidnga.R
+import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -236,7 +244,9 @@ private fun PreferenceRow(
         )
 
         is SettingsItem.Choice -> {
-            if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
+            if (item.key == PreferenceKey.KEY_MIUIX_UI_SCALE) {
+                InterfaceScalePreference(item)
+            } else if (item.entries.isEmpty() || item.entries.size != item.values.size || item.useCustomDialog) {
                 ArrowPreference(
                     title = item.title,
                     summary = (item.summary ?: item.selectedEntry)?.takeIf(String::isNotEmpty),
@@ -286,4 +296,47 @@ private fun PreferenceRow(
             onClick = item.onClick,
         )
     }
+}
+
+@Composable
+private fun InterfaceScalePreference(item: SettingsItem.Choice) {
+    val range = MiuixUiScale.range
+    var draft by remember(item.selectedValue) { mutableFloatStateOf(item.selectedValue.toFloat()) }
+    fun commit(percent: Int) {
+        draft = percent.toFloat()
+        item.onValueSelected(percent.toString())
+    }
+    // Resize on release, not beneath the finger while the slider is still moving.
+    SliderPreference(
+        title = item.title,
+        value = draft,
+        enabled = item.enabled,
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        showKeyPoints = true,
+        keyPoints = remember { range.step(10).map(Int::toFloat) },
+        magnetThreshold = .01f,
+        onValueChange = { draft = it },
+        onValueChangeFinished = { commit(draft.roundToInt()) },
+        endActions = {
+            Text(
+                text = "${draft.roundToInt()}%",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+            IconButton(
+                onClick = { commit(MiuixUiScale.DEFAULT) },
+                enabled = item.enabled,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                Icon(
+                    imageVector = NgaSymbolIcons.Refresh,
+                    contentDescription = stringResource(R.string.miuix_size_reset, item.title),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        },
+    )
 }

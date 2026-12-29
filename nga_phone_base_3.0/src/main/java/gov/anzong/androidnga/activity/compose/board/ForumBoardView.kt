@@ -630,7 +630,9 @@ internal fun ForumBoardBookmarkContent(
                                     draggedOffset += dragAmount
 
                                     val layoutInfo = gridState.layoutInfo
-                                    val draggedItem = layoutInfo.visibleItemsInfo.firstOrNull { it.key == stableKey }
+                                    // Several moves can arrive before the grid lays out the new order.
+                                    // The drag offset is relative to the new slot, not the old key position.
+                                    val draggedItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == draggedIndex + gridItemOffset }
                                         ?: return@detectDragGesturesAfterLongPress
                                     val origin = draggedItem.offset
                                     val offsetBeforeScroll = draggedOffset
@@ -649,6 +651,11 @@ internal fun ForumBoardBookmarkContent(
                                     val target = bookmarkDropTarget(gridState.layoutInfo.visibleItemsInfo, gridItemOffset, visible.size, centerX, centerY)
                                     val targetIndex = target?.index?.minus(gridItemOffset) ?: return@detectDragGesturesAfterLongPress
                                     if (targetIndex != draggedIndex && forumBoardViewModel.moveBookmark(draggedIndex, targetIndex, groupId)) {
+                                        // Anchor the viewport to its row instead of following a moved first key.
+                                        val first = gridState.firstVisibleItemIndex
+                                        if (draggedItem.index == first || target.index == first) {
+                                            gridState.requestScrollToItem(first, gridState.firstVisibleItemScrollOffset)
+                                        }
                                         dragCandidate = forumBoardViewModel.bookmarkBoardsLiveData.value
                                         draggedOffset = offsetBeforeScroll + Offset(
                                             (origin.x - target.offset.x).toFloat(),

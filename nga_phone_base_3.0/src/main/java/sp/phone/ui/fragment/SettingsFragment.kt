@@ -11,6 +11,7 @@ import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
+import com.justwen.androidnga.ui.compose.miuix.MiuixUiScale
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
@@ -429,6 +430,20 @@ class SettingsFragment : BasePreferenceFragment(),
                     SettingsSection(
                         title = "排版与手势",
                         items = buildList {
+                            if (themeManager.isMiuixStyle) {
+                                add(SettingsItem.Choice(
+                                    key = PreferenceKey.KEY_MIUIX_UI_SCALE,
+                                    title = getString(R.string.setting_miuix_ui_scale),
+                                    values = MiuixUiScale.values,
+                                    entries = MiuixUiScale.labels,
+                                    selectedValue = MiuixUiScale.read().toString(),
+                                    keywords = listOf("界面", "大小", "缩放", "比例", "密度", "DPI", "scale"),
+                                    onValueSelected = { value ->
+                                        MiuixUiScale.save(value.toInt())
+                                        refreshRows()
+                                    },
+                                ))
+                            }
                             add(SettingsItem.Action(PreferenceKey.ADJUST_SIZE, getString(R.string.setting_title_size), showChevron = true, keywords = listOf("字号", "字体", "头像", "表情", "大小", "缩放")) {
                                 openFragment(LauncherSubActivity::class.java, SettingsSizeFragment::class.java.name)
                             })

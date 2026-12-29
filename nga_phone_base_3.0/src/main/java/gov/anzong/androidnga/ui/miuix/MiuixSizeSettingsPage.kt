@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -47,6 +46,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.MiuixTopBarBlur
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
@@ -118,6 +118,7 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
                 val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
                 val draft = remember(items) { MiuixSizeDraft(items) }
                 MiuixPage(
+                    topBarBlur = MiuixTopBarBlur.Settings,
                     title = chrome?.title.orEmpty(),
                     navIcon = MiuixNavIcon.Back,
                     onNavigationClick = {
@@ -150,7 +151,7 @@ internal fun SizeSettingsLayout(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable (SizeSample) -> Unit,
 ) {
-    Column(modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding)) {
         content(draft.sample(LocalDensity.current.density))
     }
 }

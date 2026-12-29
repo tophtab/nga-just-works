@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.Window
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.semantics.SemanticsActions
@@ -21,6 +22,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.fragment.app.FragmentActivity
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveTheme
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
@@ -191,6 +194,33 @@ class BookmarkGroupsRenderTest {
                     assertEquals("glass=$glass edit=$editing x=$x", primary, image.getPixel(x, rect.center.y.toInt()))
                 }
             } finally { image.recycle() }
+        }
+    }
+
+    @Test fun classicAndExpressiveGroupDialogsCreateInSharedModel() {
+        for (expressive in listOf(false, true)) withWindow(false) {
+            val shown = mutableStateOf(true)
+            setContent {
+                if (shown.value) {
+                    if (expressive) {
+                        ExpressiveTheme(darkTheme = false, dynamicColor = false) {
+                            ClassicBookmarkGroupDialog(onClosed = { shown.value = false })
+                        }
+                    } else {
+                        ClassicTheme(darkTheme = false) {
+                            ClassicBookmarkGroupDialog(onClosed = { shown.value = false })
+                        }
+                    }
+                }
+            }
+            drawDialogs()
+            enter("常用")
+            touch(label("确认"))
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf("我的收藏", "常用"), vm.bookmarkGroups.value.items.map { it.name })
+            assertFalse(shown.value)
+            drawDialogs()
+            assertTrue(nodes("新建收藏分组").isEmpty())
         }
     }
 

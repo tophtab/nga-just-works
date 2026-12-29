@@ -1,21 +1,27 @@
 package gov.anzong.androidnga.activity.compose.board
 
 import android.app.Application
-import android.view.Menu
+import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.PopupMenu
+import android.view.ViewGroup
+import androidx.appcompat.widget.PopupMenu
+import androidx.fragment.app.FragmentActivity
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.db.AppDatabase
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
 import sp.phone.ui.fragment.TopicListFragment
 import sp.phone.ui.fragment.dialog.BoardSettingsActions
@@ -200,29 +206,56 @@ class BookmarkRecoveryTest {
         assertEquals(legacy, PreferenceUtils.getData(key, ""))
     }
 
+    // ContextUtils switches to the resumed Activity. Keep its storage in the isolated test directory.
+    class RecoveryHost : FragmentActivity() {
+        override fun getFilesDir(): File = application.filesDir
+    }
+
+    class OfflineBoard : TopicListFragment() {
+        override fun initialLoadOnViewCreated() = false
+        override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) =
+            View(requireContext())
+    }
+
     @Suppress("DEPRECATION")
     @Test fun blockedAddAndRemovalKeepTheCurrentMenuActionVisible() {
         val vm = ForumBoardViewModel
-        val fragment = object : TopicListFragment() {
-            init { mRequestParam = TopicListParam().apply { fid = 10; title = "板块" } }
+        AppDatabase.init(app)
+        Robolectric.buildActivity(RecoveryHost::class.java).setup().use { owner ->
+            assertEquals(app.filesDir, ContextUtils.getContext().filesDir)
+            val fragment = OfflineBoard().apply {
+                arguments = Bundle().apply {
+                    putParcelable(ParamKey.KEY_PARAM, TopicListParam().apply { fid = 10; title = "板块" })
+                }
+            }
+            owner.get().supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+            val popup = PopupMenu(owner.get(), fragment.requireView())
+            fragment.onCreateOptionsMenu(popup.menu, popup.menuInflater)
+            file.writeText(broken)
+            vm.refreshBookmarkBoards()
+            fragment.onPrepareOptionsMenu(popup.menu)
+            val add = popup.menu.findItem(R.id.menu_add_bookmark)
+            val remove = popup.menu.findItem(R.id.menu_remove_bookmark)
+            assertTrue(add.isVisible)
+            assertTrue(fragment.onOptionsItemSelected(add))
+            assertTrue(add.isVisible)
+            assertFalse(remove.isVisible)
+            assertFalse(vm.isBookmarkBoard(10, 0))
+            assertEquals(broken, file.readText())
+            file.writeText("[]")
+            vm.refreshBookmarkBoards()
+            assertTrue(fragment.onOptionsItemSelected(add))
+            assertFalse(add.isVisible)
+            assertTrue(remove.isVisible)
+            assertTrue(vm.isBookmarkBoard(10, 0))
+            file.writeText(broken)
+            vm.refreshBookmarkBoards()
+            assertTrue(fragment.onOptionsItemSelected(remove))
+            assertTrue(remove.isVisible)
+            assertFalse(add.isVisible)
+            assertTrue(vm.isBookmarkBoard(10, 0))
+            assertEquals(broken, file.readText())
         }
-        val menu = PopupMenu(app, View(app)).menu
-        val add = menu.add(Menu.NONE, R.id.menu_add_bookmark, 0, "收藏")
-        val remove = menu.add(Menu.NONE, R.id.menu_remove_bookmark, 1, "取消收藏")
-        file.writeText(broken)
-        vm.refreshBookmarkBoards()
-        assertTrue(fragment.onOptionsItemSelected(add))
-        assertTrue(add.isVisible)
-        file.writeText("[]")
-        vm.refreshBookmarkBoards()
-        assertTrue(fragment.onOptionsItemSelected(add))
-        assertFalse(add.isVisible)
-        file.writeText(broken)
-        vm.refreshBookmarkBoards()
-        assertTrue(fragment.onOptionsItemSelected(remove))
-        assertTrue(remove.isVisible)
-        assertTrue(vm.isBookmarkBoard(10, 0))
-        assertEquals(broken, file.readText())
     }
 
     @Test fun damagedPrimaryIsNotAnEmptyCollectionEvenWithoutLegacy() {

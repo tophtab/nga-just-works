@@ -39,7 +39,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Replace just the board star. Searches, subscriptions and one-group users keep the host action. */
+/** Group only the active board’s star. Leave other menu actions with the host. */
 @Composable
 internal fun RowScope.BoardBookmarkMenu(
     activity: Activity,
