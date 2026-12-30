@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.lerp
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -289,6 +290,8 @@ fun ArticleFloorCard(
     isCurrentUser: Boolean,
     callbacks: ArticleReaderCallbacks,
     modifier: Modifier = Modifier,
+    pageNumber: Int = 1,
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = EmptyAuthorLocationsFlow,
 ) {
     val currentFloor by rememberUpdatedState(floor)
     val bodyCallbacks = remember(callbacks) {
@@ -308,7 +311,7 @@ fun ArticleFloorCard(
             .then(if (isHighlighted) Modifier.border(1.5.dp, primary.copy(alpha = 0.75f), cardShape) else Modifier)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        FloorHeaderRow(floor, tokens, showAvatars, callbacks.onAuthorClick, callbacks.onAvatarClick)
+        FloorHeaderRow(floor, pageNumber, authorLocationsFlow, tokens, showAvatars, callbacks.onAuthorClick, callbacks.onAvatarClick)
         Spacer(Modifier.height(10.dp))
         PostDocumentRenderer(
             document = floor.document,
@@ -326,6 +329,8 @@ fun ArticleFloorCard(
 @Composable
 private fun FloorHeaderRow(
     floor: ArticleFloorItem,
+    pageNumber: Int,
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
     tokens: PostBodyTokens,
     showAvatars: Boolean,
     onAuthorClick: (uid: String?, username: String?) -> Unit,
@@ -347,8 +352,9 @@ private fun FloorHeaderRow(
             if (row.isanonymous) add("匿名" to MiuixWarningRed)
         }
     }
-    val metadata = remember(floor.postDate, row.postCount, floor.authorLocation, row.fromClientModel, hasUser) {
-        miuixPostMetadata(row, floor.authorLocation)
+    val authorLocation = rememberAuthorLocation(authorLocationsFlow, pageNumber, floor)
+    val metadata = remember(floor.postDate, row.postCount, authorLocation, row.fromClientModel, hasUser) {
+        miuixPostMetadata(row, authorLocation)
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

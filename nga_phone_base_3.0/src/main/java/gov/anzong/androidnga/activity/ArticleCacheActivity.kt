@@ -205,6 +205,7 @@ class ArticleCacheActivity : BaseActivity() {
                 context = this,
                 activity = this,
                 stateFlow = viewModel.uiState,
+                authorLocationsFlow = viewModel.authorLocations,
                 currentUserIdProvider = { UserManagerImpl.getInstance().activeUser?.userId },
                 callbacks = callbacks,
             ),

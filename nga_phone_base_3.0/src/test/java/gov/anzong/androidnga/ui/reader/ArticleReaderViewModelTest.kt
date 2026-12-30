@@ -12,6 +12,8 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sp.phone.http.bean.ThreadData
@@ -1244,6 +1246,131 @@ class ArticleReaderViewModelTest {
         } finally {
             collector.cancel()
         }
+    }
+
+    @Test
+    fun toggleBanUserRebuildsOnlyMatchingFloorsAndPreservesUnaffectedPagesAndFloors() = runVmTest { vmScope ->
+        val page1Rows = listOf(
+            ThreadRowInfo().apply {
+                tid = 10001; fid = 7; pid = 50000; lou = 0; author = "楼主"; authorid = 1001
+                content = "主楼正文"
+            },
+            ThreadRowInfo().apply {
+                tid = 10001; fid = 7; pid = 50001; lou = 1; author = "目标用户"; authorid = 1002
+                content = "[flash=video]https://cdn.example.com/clip.mp4[/flash]"
+            },
+            ThreadRowInfo().apply {
+                tid = 10001; fid = 7; pid = 50002; lou = 2; author = "路人"; authorid = 1003
+                content = "[b]Reply to [pid=50000,10001,1]Reply[/pid] Post by 楼主 (2026-12-20 10:00)[/b]<br/>无辜回复"
+            },
+        )
+        val page2Rows = listOf(
+            ThreadRowInfo().apply {
+                tid = 10001; fid = 7; pid = 50020; lou = 20; author = "二页路人"; authorid = 1004
+                content = "第二页无匹配作者"
+            },
+        )
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            val rows = if (op.page == 1) page1Rows else page2Rows
+            Result.success(sampleThreadData(totalRows = 40, pageSize = 20, rows = rows).asScopedPage(op))
+        })
+        val vm = createVm(repo, vmScope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        drain()
+        vm.selectPage(2)
+        drain()
+        vm.selectPage(1)
+        drain()
+
+        val page1Before = vm.uiState.value.pages[1] as ArticlePageState.Content
+        val page2Before = vm.uiState.value.pages[2] as ArticlePageState.Content
+        val opBefore = page1Before.floors[0]
+        val targetBefore = page1Before.floors[1]
+        val bystanderBefore = page1Before.floors[2]
+        assertTrue(targetBefore.hasNativeVideo)
+        assertTrue(page1Before.hasNativeVideo)
+        assertFalse(page2Before.hasNativeVideo)
+        assertTrue(bystanderBefore.document.blocks.any { it is PostBlock.Quote })
+
+        vm.toggleBanUser(targetBefore)
+        drain()
+
+        val page1AfterBan = vm.uiState.value.pages[1] as ArticlePageState.Content
+        val page2AfterBan = vm.uiState.value.pages[2] as ArticlePageState.Content
+        assertSame("Unaffected page must preserve object identity", page2Before, page2AfterBan)
+        assertSame("Unaffected OP floor must preserve object identity", opBefore, page1AfterBan.floors[0])
+        assertSame("Unaffected floor with reply context must preserve object identity", bystanderBefore, page1AfterBan.floors[2])
+
+        val targetAfterBan = page1AfterBan.floors[1]
+        assertNotSame(targetBefore, targetAfterBan)
+        assertTrue(targetAfterBan.isInBlackList)
+        assertTrue(targetAfterBan.row.isInBlackList)
+        assertNotSame(targetBefore.document, targetAfterBan.document)
+        assertFalse(targetAfterBan.hasNativeVideo)
+        assertFalse(page1AfterBan.hasNativeVideo)
+
+        vm.toggleBanUser(targetAfterBan)
+        drain()
+
+        val page1AfterUnban = vm.uiState.value.pages[1] as ArticlePageState.Content
+        assertSame(page2Before, vm.uiState.value.pages[2])
+        assertSame(opBefore, page1AfterUnban.floors[0])
+        assertSame(bystanderBefore, page1AfterUnban.floors[2])
+        assertFalse(page1AfterUnban.floors[1].isInBlackList)
+        assertFalse(page1AfterUnban.floors[1].row.isInBlackList)
+        assertTrue(page1AfterUnban.floors[1].hasNativeVideo)
+        assertTrue(page1AfterUnban.hasNativeVideo)
+    }
+
+    @Test
+    fun hasNativeVideoPrecomputesDuringParseAndReplyContextEnrichment() = runVmTest { vmScope ->
+        val parentRow = ThreadRowInfo().apply {
+            tid = 10001; fid = 7; pid = 50000; lou = 0; author = "楼主"; authorid = 1001
+            content = "[flash=video]https://cdn.example.com/parent.mp4[/flash]"
+        }
+        val replyRow = ThreadRowInfo().apply {
+            tid = 10001; fid = 7; pid = 50021; lou = 21; author = "二页回复者"; authorid = 1002
+            content = "[b]Reply to [pid=50000,10001,1]Reply[/pid] Post by 楼主 (2026-12-20 10:00)[/b]<br/>纯文字回复"
+        }
+        val enrichGate = CompletableDeferred<Unit>()
+        val repo = FakeArticlePageRepository(onLoadScopedPage = { op ->
+            when (op.page) {
+                2 -> Result.success(sampleThreadData(totalRows = 40, pageSize = 20, rows = listOf(replyRow)).asScopedPage(op))
+                1 -> {
+                    if (op.key.query.pid == 50000) enrichGate.await()
+                    Result.success(sampleThreadData(totalRows = 40, pageSize = 20, rows = listOf(parentRow)).asScopedPage(op))
+                }
+                else -> Result.failure(ArticleFailure(ArticleFailureKind.CONTENT))
+            }
+        })
+        val vm = createVm(repo, vmScope)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 2; authorId = 1002 })
+        drain()
+
+        val beforeEnrich = vm.uiState.value.pages[2] as ArticlePageState.Content
+        assertFalse(beforeEnrich.hasNativeVideo)
+        assertFalse(beforeEnrich.floors.single().hasNativeVideo)
+
+        enrichGate.complete(Unit)
+        drain()
+
+        val afterEnrich = vm.uiState.value.pages[2] as ArticlePageState.Content
+        assertTrue(afterEnrich.floors.single().hasNativeVideo)
+        assertTrue(afterEnrich.hasNativeVideo)
+    }
+
+    @Test
+    fun resolvedPageNumbersReusesSameListInstanceWhenPaginationUnchanged() {
+        val state = ArticleReaderUiState(totalPages = 5, currentPage = 1)
+        val first = state.resolvedPageNumbers
+        assertEquals(listOf(1, 2, 3, 4, 5), first)
+        assertSame(first, state.resolvedPageNumbers)
+        assertSame(first, state.copy(currentPage = 2, title = "Updated").resolvedPageNumbers)
+
+        val cached = ArticleReaderUiState(pageNumbers = listOf(1, 4, 9), totalPages = 3)
+        val cachedPages = cached.resolvedPageNumbers
+        assertSame(cachedPages, cached.resolvedPageNumbers)
+        assertSame(cachedPages, cached.copy(currentPage = 4).resolvedPageNumbers)
     }
 
     internal open class FakeArticleReaderEnvironment(
