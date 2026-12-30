@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.text.Editable
 import android.text.Layout
 import android.text.Spanned
-import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.LineBackgroundSpan
@@ -454,8 +453,6 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
             "u" -> UnderlineSpan()
             "del" -> StrikethroughSpan()
             "quote" -> QuoteSpan(accentColor)
-            "collapse" -> BackgroundColorSpan((accentColor and 0x00FFFFFF) or 0x22000000)
-            "url" -> UnderlineSpan()
             "size" -> argument(mark).removeSuffix("%").toIntOrNull()?.let { RelativeSizeSpan((it / 100f).coerceIn(0.5f, 5f)) }
             "color" -> {
                 val value = argument(mark).lowercase()

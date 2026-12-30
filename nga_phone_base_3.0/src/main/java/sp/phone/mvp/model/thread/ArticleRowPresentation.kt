@@ -1,7 +1,9 @@
 package sp.phone.mvp.model.thread
 
 import com.alibaba.fastjson2.annotation.JSONField
+import gov.anzong.androidnga.core.ast.NgaHtmlNormalizer
 import sp.phone.http.bean.ThreadRowInfo
+import sp.phone.util.StringUtils
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -51,6 +53,7 @@ object ArticleSourceText {
         Pattern.CASE_INSENSITIVE,
     )
     private val UNESCAPED_AMP = Pattern.compile("&(?!(?:amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);)")
+    private val PRESERVED_BRACKET_ENTITY = Regex("&#(?:91|93|x5[bBdD]);", RegexOption.IGNORE_CASE)
 
     fun normalizeReplyHeader(source: String): String {
         val header = HTML_REPLY_HEADER.matcher(source)
@@ -67,6 +70,26 @@ object ArticleSourceText {
         UNESCAPED_AMP.matcher(text).replaceAll("&amp;")
             .replace("<", "&lt;").replace(">", "&gt;").replace("'", "&#39;").replace("\"", "&quot;")
 
+    /** Restore editable BBCode from server-rendered app_api HTML while preserving escaped bracket entities. */
+    fun editableContent(raw: String?): String {
+        if (raw.isNullOrEmpty()) return ""
+        val normalized = NgaHtmlNormalizer.normalize(raw)
+        if ('&' !in normalized) return normalized
+        val out = StringBuilder(normalized.length)
+        var pos = 0
+        for (match in PRESERVED_BRACKET_ENTITY.findAll(normalized)) {
+            if (match.range.first > pos) {
+                out.append(StringUtils.unEscapeHtml(normalized.substring(pos, match.range.first)).orEmpty())
+            }
+            out.append(match.value)
+            pos = match.range.last + 1
+        }
+        if (pos < normalized.length) {
+            out.append(StringUtils.unEscapeHtml(normalized.substring(pos)).orEmpty())
+        }
+        return out.toString()
+    }
+
     /** Display input only: never overwrite the row's editable source with a notice or rendered HTML. */
     fun renderBody(row: ThreadRowInfo): String? {
         val source = row.content?.let(::normalizeReplyHeader)
@@ -79,17 +102,11 @@ object ArticleSourceText {
 
 /** Quote attribution keeps readable source without inventing a navigable user identity. */
 object ArticleQuote {
-    private val sourceBreak = Regex(
-        "(\\[uid=-?\\d{1,50}\\][\\s\\S]*?\\[/uid\\])|<br[\\t\\n\\r\\u000C ]*/?>", RegexOption.IGNORE_CASE,
-    )
-
     /** Keep the parent's complete source: removing its quotes loses quote-only and interleaved replies. */
     fun replyPrefix(row: ThreadRowInfo): String {
         if (!ArticleRowPresentation.canReply(row)) return ""
         // Do not globally unescape entities: inherited nickname brackets must remain literal.
-        val source = sourceBreak.replace(ArticleSourceText.normalizeReplyHeader(row.content ?: return "")) {
-            if (it.groups[1] != null) it.value else "\n"
-        }
+        val source = NgaHtmlNormalizer.normalize(row.content ?: return "")
         return "[quote][pid=${ArticleNavigation.quoteAddress(row)}]Reply[/pid] [b]Post by " +
             "${authorMarkup(row)} (${row.postdate.orEmpty()}):[/b]\n$source[/quote]\n"
     }

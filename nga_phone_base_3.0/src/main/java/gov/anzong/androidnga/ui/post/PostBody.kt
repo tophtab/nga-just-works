@@ -197,7 +197,7 @@ class PostBody {
 
     companion object {
         private val TOKEN = Pattern.compile(
-            "\\[(/?)(b|i|u|del|quote|url|collapse|color|size|code|img|uid|pid|tid)(=[^\\[\\]\\r\\n]*)?]",
+            "\\[(/?)(b|i|u|del|quote|color|size|code|img|uid|pid|tid)(=[^\\[\\]\\r\\n]*)?]",
             Pattern.CASE_INSENSITIVE,
         )
         private val ATTRIBUTION = Pattern.compile(
@@ -209,7 +209,7 @@ class PostBody {
         private val COLOR_ARG = Regex("=(?:[a-zA-Z]+|#[0-9a-fA-F]{6})")
         private val REPLY_PREFIX = Regex("(?i)(?:回复|回应|Reply\\s+to)\\s*")
         private val REPLY_CAPTION = Regex("(?i)回复|Reply")
-        private val NON_INHERITED_KINDS = setOf("quote", "collapse", "url", "pid", "tid", "uid")
+        private val NON_INHERITED_KINDS = setOf("quote", "pid", "tid", "uid")
 
         /** Hide matched empty metadata only for Miuix projection; retain its source atoms losslessly. */
         fun parse(source: String, hideEmptyMetadata: Boolean = false): PostBody {
@@ -253,7 +253,7 @@ class PostBody {
                     when (kind) {
                         "size" -> if (arg == null || !SIZE_ARG.matches(arg)) continue
                         "color" -> if (arg == null || !COLOR_ARG.matches(arg)) continue
-                        else -> if (arg != null && kind != "url" && kind != "collapse") continue
+                        else -> if (arg != null) continue
                     }
                     stack.add(Mark(matcher.group(), "[/$kind]", matcher.start(), matcher.end()))
                 } else if (arg == null && stack.isNotEmpty()) {

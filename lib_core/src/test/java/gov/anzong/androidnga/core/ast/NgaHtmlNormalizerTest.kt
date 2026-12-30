@@ -128,4 +128,25 @@ class NgaHtmlNormalizerTest {
         assertEquals("html", codeBlock.language)
         assertEquals("<del class='gray'>代码内保留</del>", codeBlock.code)
     }
+
+    @Test
+    fun normalizesAppApiCollapseLinksAndProtectsUidLiteralMarkup() {
+        val raw = """<div class="foldBox no"><div class="collapse_btn"><a href="javascript:;" onclick="collapse(this);">+</a>点击显示内容 ...</div><span class="collapse_content" id="foldCnt"><a href="https://nga.178.com">https://nga.178.com</a> 和 <a href="https://bbs.nga.cn/read.php?tid=1">帖子</a></span></div>"""
+        assertEquals(
+            "[collapse][url]https://nga.178.com[/url] 和 [url=https://bbs.nga.cn/read.php?tid=1]帖子[/url][/collapse]",
+            NgaHtmlNormalizer.normalize(raw),
+        )
+
+        val withButtonAndDiv = """前文<div class="foldBox no"><div class="collapse_btn"><button>+</button>隐藏细节 ...</div><div class="collapse_content">内容</div></div>后文"""
+        assertEquals(
+            "前文\n[collapse=隐藏细节]内容[/collapse]\n后文",
+            NgaHtmlNormalizer.normalize(withButtonAndDiv),
+        )
+
+        val withUid = "[uid=42]<b>name</b><br/>[/uid]<br/><b>正文</b>"
+        assertEquals(
+            "[uid=42]<b>name</b><br/>[/uid]\n[b]正文[/b]",
+            NgaHtmlNormalizer.normalize(withUid),
+        )
+    }
 }

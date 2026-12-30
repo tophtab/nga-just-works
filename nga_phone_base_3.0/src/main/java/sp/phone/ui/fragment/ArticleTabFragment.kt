@@ -51,6 +51,7 @@ import sp.phone.mvp.model.thread.ArticleNavigation
 import sp.phone.mvp.model.thread.ArticleQuery
 import sp.phone.mvp.model.thread.ArticleQuote
 import sp.phone.mvp.model.thread.ArticleRowPresentation
+import sp.phone.mvp.model.thread.ArticleSourceText
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.mvp.viewmodel.ArticleShareViewModel
 import sp.phone.param.ArticleLinkParser
@@ -382,7 +383,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             .withString(ParamKey.KEY_TID, (row.tid.takeIf { it > 0 } ?: currentTid()).toString())
             .withString("title", StringUtils.unEscapeHtml(row.subject))
             .withString(ParamKey.KEY_ACTION, "modify")
-            .withString("prefix", StringUtils.unEscapeHtml(StringUtils.removeBrTag(row.content)))
+            .withString("prefix", ArticleSourceText.editableContent(row.content))
             .apply { if (fid != 0) withInt(ParamKey.KEY_FID, fid) }
             .navigation(activity, ActivityUtils.REQUEST_CODE_TOPIC_POST)
     }
@@ -418,7 +419,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     }
 
     private fun copyFloorText(floor: ArticleFloorItem) {
-        val plain = StringUtils.unEscapeHtml(StringUtils.removeBrTag(floor.row.content.orEmpty())).orEmpty().trim()
+        val plain = ArticleSourceText.editableContent(floor.row.content).trim()
         if (plain.isNotEmpty()) FunctionUtils.copyToClipboard(context, plain) else ToastUtils.info("暂无可复制内容")
     }
 
