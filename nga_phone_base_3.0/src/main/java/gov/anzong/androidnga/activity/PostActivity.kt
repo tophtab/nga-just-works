@@ -82,6 +82,7 @@ class PostActivity : BaseActivity() {
         } ?: loadAccounts()
         accountSnapshot = accounts
         val floatingSendButton = PhoneConfiguration.getInstance().isFloatingPostSendButton()
+        val defaultWysiwyg = PhoneConfiguration.getInstance().postEditorWysiwyg
         viewModel.initialize(
             param = param,
             initialTitle = param.postSubject.orEmpty(),
@@ -90,6 +91,7 @@ class PostActivity : BaseActivity() {
             selectedAccountIndex = selectedAccountIndex,
             isMiuixStyle = isMiuixPage(),
             isFloatingSendButton = floatingSendButton,
+            defaultWysiwyg = defaultWysiwyg,
         )
         viewModel.setFloatingSendButton(floatingSendButton)
 
@@ -121,7 +123,10 @@ class PostActivity : BaseActivity() {
                     },
                     onTogglePanel = viewModel::togglePanel,
                     onClosePanel = viewModel::closePanel,
-                    onSetWysiwyg = viewModel::setWysiwyg,
+                    onSetWysiwyg = { enabled ->
+                        PhoneConfiguration.getInstance().postEditorWysiwyg = enabled
+                        viewModel.setWysiwyg(enabled)
+                    },
                     onOpenAccountPicker = ::prepareAccountPicker,
                     onSelectAccount = ::selectAccount,
                     onPickImage = { pickImageLauncher.launch(IMAGE_MIME_TYPE) },

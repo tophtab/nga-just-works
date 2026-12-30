@@ -103,6 +103,7 @@ class TopicPostViewModel(
         selectedAccountIndex: Int = 0,
         isMiuixStyle: Boolean = false,
         isFloatingSendButton: Boolean = true,
+        defaultWysiwyg: Boolean = true,
         force: Boolean = false,
     ) {
         val key = InitKey(
@@ -139,7 +140,11 @@ class TopicPostViewModel(
             resolvedBody.length
         }
         val resolvedAnonymous = if (restored) savedStateHandle?.get<Boolean>(KEY_DRAFT_ANONYMOUS) ?: false else false
-        val resolvedWysiwyg = if (restored) savedStateHandle?.get<Boolean>(KEY_DRAFT_WYSIWYG) ?: true else true
+        val resolvedWysiwyg = if (restored) {
+            savedStateHandle?.get<Boolean>(KEY_DRAFT_WYSIWYG) ?: defaultWysiwyg
+        } else {
+            defaultWysiwyg
+        }
         val safeAccountIndex = if (accounts.isEmpty()) 0 else selectedAccountIndex.coerceIn(0, accounts.lastIndex)
         val showTitleField = if (isMiuixStyle) {
             resolvedAction != PostParam.ACTION_REPLY && resolvedAction != ACTION_QUOTE

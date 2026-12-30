@@ -466,6 +466,12 @@ class TopicPostViewModelTest {
         restored.setWysiwyg(true)
         assertTrue(restored.uiState.value.isWysiwyg)
         assertEquals(body, restored.uiState.value.body)
+
+        // Fresh initialization honors persisted defaultWysiwyg preference.
+        val sourceDefaultVm = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined)
+        sourceDefaultVm.initialize(createParam(action = PostParam.ACTION_REPLY, fid = 7, tid = "888"), defaultWysiwyg = false)
+        drain()
+        assertFalse(sourceDefaultVm.uiState.value.isWysiwyg)
     }
 
     @Test

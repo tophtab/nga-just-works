@@ -93,6 +93,26 @@ class PostBodyTest {
     }
 
     @Test
+    fun `keeps collapse and url BBCode tags visible and editable in visual mode`() {
+        val raw = "[quote][b]Post by [uid=42]Alice[/uid] (2026-01-01 12:00)[/b]\n" +
+            "[collapse=剧透][b]重点[/b] [img]./mon_2026/a.jpg[/img][/collapse]\n" +
+            "[url=https://nga.178.com]链接[/url][/quote]"
+        val body = PostBody.parse(raw, hideEmptyMetadata = true)
+        assertEquals(raw, body.source())
+        assertTrue(body.text().contains("[collapse=剧透]"))
+        assertTrue(body.text().contains("[/collapse]"))
+        assertTrue(body.text().contains("[url=https://nga.178.com]链接[/url]"))
+        assertFalse(body.text().contains("[b]重点[/b]"))
+
+        // Deleting inner text inside [collapse] does not destroy the visible collapse tags.
+        val simple = PostBody.parse("[collapse=标题]旧内容[/collapse]")
+        val innerStart = simple.text().indexOf("旧内容")
+        simple.replace(innerStart, 3, "")
+        simple.replace(innerStart, 0, "新内容")
+        assertEquals("[collapse=标题]新内容[/collapse]", simple.source())
+    }
+
+    @Test
     fun `source-mode format wrapping preserves inner selection and places empty cursor inside tags`() {
         // Non-empty selection: wrapping "hello" in "[code]" / "[/code]" keeps "hello" selected.
         assertEquals(6 to 11, InlineMediaEditText.computeWrappedSelectionRange(0, 5, "[code]".length, 18))

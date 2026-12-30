@@ -15,6 +15,8 @@ object PreferenceKey {
 
     const val KEY_FLOATING_POST_SEND_BUTTON = "key_floating_post_send_button"
 
+    const val KEY_POST_EDITOR_WYSIWYG = "key_post_editor_wysiwyg"
+
     const val PREFERENCE_AVATAR = "avatar"
 
     const val PREFERENCE_SETTINGS = "perference"

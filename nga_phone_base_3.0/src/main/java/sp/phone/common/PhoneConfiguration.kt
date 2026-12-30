@@ -164,6 +164,10 @@ class PhoneConfiguration private constructor() :
         get() = PreferenceUtils.getData(PreferenceKey.SHOW_POST_ATTACHMENTS, true)
         set(value) = PreferenceUtils.putData(PreferenceKey.SHOW_POST_ATTACHMENTS, value)
 
+    var postEditorWysiwyg: Boolean
+        get() = PreferenceUtils.getData(PreferenceKey.KEY_POST_EDITOR_WYSIWYG, true)
+        set(value) = PreferenceUtils.putData(PreferenceKey.KEY_POST_EDITOR_WYSIWYG, value)
+
     fun isShowSignature(): Boolean = mShowSignature
 
     fun isShowColorText(): Boolean = mShowColorText

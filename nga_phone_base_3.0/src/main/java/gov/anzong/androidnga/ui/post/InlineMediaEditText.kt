@@ -615,7 +615,7 @@ class InlineMediaEditText(
 
     companion object {
         private const val MAX_CONCURRENT_LOADS = 2
-        private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "collapse", "color", "size", "url")
+        private val VISUAL_MARK_KINDS = setOf("b", "i", "u", "del", "quote", "color", "size")
 
         internal fun computeWrappedSelectionRange(
             from: Int,

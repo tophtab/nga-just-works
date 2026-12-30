@@ -8,7 +8,7 @@ package gov.anzong.androidnga.core.ast
  * Must run before HTML entity decoding so user-written `&lt;del&gt;` remains literal text.
  * Literal `[code]...[/code]` blocks are passed through untouched.
  */
-internal object NgaHtmlNormalizer {
+object NgaHtmlNormalizer {
 
     private data class HtmlTag(
         val name: String,
@@ -48,6 +48,8 @@ internal object NgaHtmlNormalizer {
     )
 
     private val CODE_OPEN_REGEX = Regex("(?i)\\[code(?:[=\\s][^\\]\\n]*)?]")
+    private val UID_OPEN_REGEX = Regex("(?i)\\[uid=-?\\d{1,50}]")
+    private val DEFAULT_COLLAPSE_TITLES = setOf("点击显示内容", "点击显示隐藏的内容", "点击显示隐藏内容")
     private val ATTR_REGEX = Regex("(?i)([a-z][a-z0-9_-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'=<>`]+))")
     private val CSS_COLOR_REGEX = Regex("(?i)(?:^|;)\\s*color\\s*:\\s*([^;]+)")
     private val CSS_FONT_SIZE_REGEX = Regex("(?i)(?:^|;)\\s*font-size\\s*:\\s*([^;]+)")
@@ -81,8 +83,20 @@ internal object NgaHtmlNormalizer {
                         out.append(input, pos, blockEnd)
                         pos = blockEnd
                     } else {
-                        out.append(ch)
-                        pos++
+                        val uidOpen = UID_OPEN_REGEX.matchAt(input, pos)
+                        val uidClose = if (uidOpen != null && uidOpen.range.last + 1 <= end) {
+                            input.indexOf("[/uid]", startIndex = uidOpen.range.last + 1, ignoreCase = true)
+                        } else {
+                            -1
+                        }
+                        if (uidOpen != null && uidClose in uidOpen.range.last + 1 until end) {
+                            val blockEnd = (uidClose + 6).coerceAtMost(end)
+                            out.append(input, pos, blockEnd)
+                            pos = blockEnd
+                        } else {
+                            out.append(ch)
+                            pos++
+                        }
                     }
                 }
                 '<' -> {
@@ -119,11 +133,27 @@ internal object NgaHtmlNormalizer {
         "br" -> { out.append('\n'); tag.endPos }
         "hr" -> { out.append("\n[hr]\n"); tag.endPos }
         "img" -> { emitImg(tag.attrs, out); tag.endPos }
+        "a" -> {
+            if (tag.isSelfClosing) return tag.endPos
+            val (bodyEnd, afterClose) = findBalancedClose(input, tag.endPos, end, "a")
+            val inner = normalizeRange(input, tag.endPos, bodyEnd)
+            val href = attrValue(tag.attrs, "href")?.trim()
+            if (!href.isNullOrEmpty() && !UNSAFE_URL_SCHEME_REGEX.containsMatchIn(href)) {
+                if (inner.trim() == href) {
+                    out.append("[url]").append(href).append("[/url]")
+                } else {
+                    out.append("[url=").append(href).append(']').append(inner).append("[/url]")
+                }
+            } else {
+                out.append(inner)
+            }
+            afterClose
+        }
         "div" -> {
             val classes = classTokens(tag.attrs)
             if ("foldbox" in classes) {
                 val (bodyEnd, afterClose) = findBalancedClose(input, tag.endPos, end, "div")
-                emitCollapseBox(input.substring(tag.endPos, bodyEnd), out)
+                emitCollapseBox(input.substring(tag.endPos, bodyEnd), out, needsTrailingBreak(input, afterClose, end))
                 afterClose
             } else {
                 handleDivOpen(tag, classes, stack, out)
@@ -251,12 +281,6 @@ internal object NgaHtmlNormalizer {
                 if (tag.name == "th") { out.append("[b]"); HtmlFrame(tag.name, listOf("[/b]", "[/td]")) }
                 else HtmlFrame(tag.name, listOf("[/td]"))
             }
-            "a" -> {
-                val href = attrValue(tag.attrs, "href")?.trim()
-                if (!href.isNullOrEmpty() && !UNSAFE_URL_SCHEME_REGEX.containsMatchIn(href)) {
-                    out.append("[url=$href]"); HtmlFrame(tag.name, listOf("[/url]"))
-                } else HtmlFrame(tag.name, emptyList())
-            }
             "font" -> {
                 val closes = mutableListOf<String>()
                 attrValue(tag.attrs, "color")?.trim()?.takeIf { it.isNotEmpty() }?.let { out.append("[color=$it]"); closes += "[/color]" }
@@ -271,7 +295,7 @@ internal object NgaHtmlNormalizer {
         return tag.endPos
     }
 
-    private fun emitCollapseBox(boxHtml: String, out: StringBuilder) {
+    private fun emitCollapseBox(boxHtml: String, out: StringBuilder, trailingBreak: Boolean) {
         var title: String? = null
         var body: String? = null
         var pos = 0
@@ -284,15 +308,18 @@ internal object NgaHtmlNormalizer {
             if (!tag.isClosing && tag.name == "div" && "collapse_btn" in classTokens(tag.attrs)) {
                 val (btnEnd, afterBtn) = findBalancedClose(boxHtml, tag.endPos, boxHtml.length, "div")
                 val btnHtml = boxHtml.substring(tag.endPos, btnEnd)
-                val afterAnchor = btnHtml.indexOf("</a>", ignoreCase = true)
-                    .let { if (it >= 0) btnHtml.substring(it + 4) else btnHtml }
-                val cleaned = STRIP_HTML_TAG_REGEX.replace(afterAnchor, "").trim().removeSuffix("...").trim()
-                if (cleaned.isNotEmpty() && cleaned != "点击显示内容") title = cleaned
+                val afterControl = btnHtml.indexOf("</a>", ignoreCase = true)
+                    .takeIf { it >= 0 }?.let { btnHtml.substring(it + 4) }
+                    ?: btnHtml.indexOf("</button>", ignoreCase = true)
+                        .takeIf { it >= 0 }?.let { btnHtml.substring(it + 9) }
+                    ?: btnHtml
+                val cleaned = STRIP_HTML_TAG_REGEX.replace(afterControl, "").trim().removeSuffix("...").trim()
+                if (cleaned.isNotEmpty() && cleaned !in DEFAULT_COLLAPSE_TITLES) title = cleaned
                 pos = afterBtn
                 continue
             }
-            if (!tag.isClosing && tag.name == "span" && "collapse_content" in classTokens(tag.attrs)) {
-                val (contentEnd, afterContent) = findBalancedClose(boxHtml, tag.endPos, boxHtml.length, "span")
+            if (!tag.isClosing && (tag.name == "span" || tag.name == "div") && "collapse_content" in classTokens(tag.attrs)) {
+                val (contentEnd, afterContent) = findBalancedClose(boxHtml, tag.endPos, boxHtml.length, tag.name)
                 body = normalizeRange(boxHtml, tag.endPos, contentEnd)
                 pos = afterContent
                 continue
@@ -301,9 +328,22 @@ internal object NgaHtmlNormalizer {
         }
 
         val resolvedBody = body ?: normalizeRange(boxHtml, 0, boxHtml.length)
-        out.append("\n[collapse")
+        if (out.isNotEmpty() && out.last() != '\n') out.append('\n')
+        out.append("[collapse")
         if (!title.isNullOrEmpty()) out.append('=').append(title.replace("[", "&#91;").replace("]", "&#93;"))
-        out.append(']').append(resolvedBody).append("[/collapse]\n")
+        out.append(']').append(resolvedBody).append("[/collapse]")
+        if (trailingBreak) out.append('\n')
+    }
+
+    private fun needsTrailingBreak(input: String, pos: Int, end: Int): Boolean {
+        if (pos >= end) return false
+        val ch = input[pos]
+        if (ch == '\n' || ch == '\r') return false
+        if (ch == '<') {
+            if (pos + 1 < end && input[pos + 1] == '/') return false
+            if (input.regionMatches(pos, "<br", 0, 3, ignoreCase = true)) return false
+        }
+        return true
     }
 
     private fun emitImg(attrs: String, out: StringBuilder) {

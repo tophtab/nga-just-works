@@ -108,4 +108,31 @@ class ArticleQuoteTest {
         val prefix = ArticleQuote.replyPrefix(hostile)
         assertEquals(1, prefix.split("[quote]").size - 1)
     }
+
+    @Test
+    fun appApiHtmlNormalizesToBbCodeForReplyQuoteAndEdit() {
+        val appHtml =
+            """[quote][pid=12,34,1]Reply[/pid] <b>Post by 甲<span class="gray">(3楼)</span> (2026-12-28 10:00):</b><br/>原话[/quote]<br/>""" +
+                """<div class="foldBox no"><div class="collapse_btn"><a href="javascript:;" onclick="collapse(this);">+</a>[剧透] 细节 ...</div>""" +
+                """<span class="collapse_content" id="foldCnt"><a href="https://nga.178.com/read.php?a=1&amp;b=2">点这里</a> <del class='gray'>划掉</del></span></div>""" +
+                """<br/>&lt;literal&gt;"""
+
+        val quoted = ArticleQuote.replyPrefix(row(appHtml))
+        assertFalse(quoted.contains("<div"))
+        assertFalse(quoted.contains("<a "))
+        assertFalse(quoted.contains("<del"))
+        assertFalse(quoted.contains("<span"))
+        assertFalse(quoted.contains("<b>"))
+        assertTrue(quoted.contains("[collapse=&#91;剧透&#93; 细节][url=https://nga.178.com/read.php?a=1&amp;b=2]点这里[/url] [del]划掉[/del][/collapse]"))
+        assertTrue(quoted.contains("[b]Post by 甲[color=gray](3楼)[/color] (2026-12-28 10:00):[/b]"))
+        assertTrue(quoted.contains("&lt;literal&gt;"))
+
+        val parsed = parsePrefix(quoted)
+        assertTrue(parsed.contains("原话") && parsed.contains("点这里") && parsed.contains("划掉") && parsed.contains("<literal>"))
+
+        val editable = ArticleSourceText.editableContent(appHtml)
+        assertFalse(editable.contains("<div"))
+        assertTrue(editable.contains("[collapse=&#91;剧透&#93; 细节][url=https://nga.178.com/read.php?a=1&b=2]点这里[/url] [del]划掉[/del][/collapse]"))
+        assertTrue(editable.endsWith("\n<literal>"))
+    }
 }
