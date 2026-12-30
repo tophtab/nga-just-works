@@ -50,6 +50,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
+import sp.phone.ui.fragment.SettingsFragment
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlinx.coroutines.flow.filterNotNull
@@ -216,7 +217,9 @@ internal class MiuixPreferenceHost(
                         if (scrim.value > 0f) drawRect(Color.Black, alpha = scrim.value)
                     }
                 } else Modifier
+                val about = fragment is SettingsFragment && snapshot.key == SettingsFragment.CATEGORY_ABOUT
                 MiuixPage(
+                    largeTitle = !about,
                     topBarBlur = MiuixTopBarBlur.Settings,
                     modifier = covered,
                     title = snapshot.title,
@@ -228,13 +231,17 @@ internal class MiuixPreferenceHost(
                         { MiuixSettingsSearchBar(searchBar = bar) }
                     },
                 ) { page ->
-                    MiuixPreferenceScreen(
-                        sections = snapshot.sections,
-                        page = page,
-                        searchBar = snapshot.searchBar,
-                        pageKey = snapshot.key,
-                        onEditText = ::openTextDialog,
-                    )
+                    if (about && activity != null) {
+                        MiuixAboutPage(page, activity, snapshot.sections.flatMap { it.items })
+                    } else {
+                        MiuixPreferenceScreen(
+                            sections = snapshot.sections,
+                            page = page,
+                            searchBar = snapshot.searchBar,
+                            pageKey = snapshot.key,
+                            onEditText = ::openTextDialog,
+                        )
+                    }
                 }
             }
             dialogRequest?.let { request ->

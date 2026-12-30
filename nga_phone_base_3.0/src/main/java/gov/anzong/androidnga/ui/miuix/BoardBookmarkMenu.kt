@@ -7,20 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
@@ -29,12 +25,9 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
 import com.justwen.androidnga.ui.compose.miuix.glassButtonsEnabled
-import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.BookmarkGroup
-import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
-import gov.anzong.androidnga.activity.compose.board.boardId
-import gov.anzong.androidnga.base.util.ToastUtils
+import gov.anzong.androidnga.activity.compose.board.boardBookmarkPicker
 import sp.phone.param.TopicListParam
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -48,50 +41,15 @@ internal fun RowScope.BoardBookmarkMenu(
     target: () -> TopicListParam?,
 ) {
     val star = entries.firstOrNull { it.item.itemId == R.id.menu_add_bookmark || it.item.itemId == R.id.menu_remove_bookmark }
-    val board = if (star != null) target() else null
-    if (star == null || board == null) {
+    val picker = boardBookmarkPicker(activity, star, target)
+    if (star == null || picker == null) {
         MiuixHostMenuActions(activity, entries)
         return
     }
-    val model = ForumBoardViewModel
-    val groups by model.bookmarkGroups.collectAsState()
-    if (groups.items.size == 1) {
-        MiuixHostMenuActions(activity, entries)
-        return
-    }
-    val fid = board.fid
-    val stid = board.stid
-    val boards by model.bookmarkBoardsLiveData.collectAsState()
-    val saved = boards.any { it.fid == fid && it.stid == stid }
-    val selected = if (saved) groups.groupOf("${fid}_$stid") else null
-    val owner = LocalLifecycleOwner.current
-    val currentTarget by rememberUpdatedState(target)
     Row(horizontalArrangement = Arrangement.spacedBy(if (glassButtonsEnabled) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        key(fid, stid) {
-            BookmarkGroupPicker(groups.items, selected, star.enabled) { choice ->
-                val current = currentTarget() ?: return@BookmarkGroupPicker
-                if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || activity.isFinishing ||
-                    activity.isDestroyed || current.fid != fid || current.stid != stid || !star.enabled ||
-                    model.bookmarkGroups.value != groups || model.isBookmarkBoard(fid, stid) != saved
-                ) return@BookmarkGroupPicker
-                if (choice == null) {
-                    if (!saved) return@BookmarkGroupPicker
-                    model.removeBookmarkBoard(fid, stid)
-                    val message = if (model.isBookmarkBoard(fid, stid)) R.string.bookmark_group_save_failed
-                        else R.string.toast_remove_bookmark_board
-                    ToastUtils.info(message)
-                    (activity as? MiuixChromeOwner)?.miuixChrome?.invalidateMenu()
-                } else if (choice.id != selected) {
-                    val name = current.title?.takeIf { it.isNotBlank() }
-                        ?: model.getBoardName(fid, stid).takeIf { it.isNotBlank() }
-                        ?: boardId(fid, stid).orEmpty()
-                    if (model.putInGroup(name, fid, stid, current.boardHead, choice.id)) {
-                        ToastUtils.show(activity.getString(R.string.bookmark_group_saved, choice.name))
-                        (activity as? MiuixChromeOwner)?.miuixChrome?.invalidateMenu()
-                    } else ToastUtils.info(R.string.bookmark_group_save_failed)
-                }
-            }
+        key(picker.board, picker.groups, picker.selected) {
+            BookmarkGroupPicker(picker.groups, picker.selected, star.enabled, picker.onPick)
         }
         MiuixHostMenuActions(activity, entries.filterNot { it === star }, maxActions = 1)
     }

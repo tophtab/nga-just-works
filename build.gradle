@@ -10,7 +10,7 @@ buildscript {
         compose_material_icons_version = '1.7.8'
         compose_activity_version = '1.12.4'
         // Miuix popups need the view-tree NavigationEventDispatcherOwner set by activity >= 1.12.
-        miuix_version = '0.9.5-rc06'
+        miuix_version = '0.9.5-rc08'
         core_ktx_version = '1.7.0'
         appcompat_version = "1.7.1"
         androidx_material_version = '1.12.0'

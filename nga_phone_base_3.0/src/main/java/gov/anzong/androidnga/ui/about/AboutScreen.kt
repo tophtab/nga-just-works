@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.about
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -132,21 +134,22 @@ private fun AboutItemRow(item: AboutItem) {
 }
 
 @Composable
+internal fun AboutAppIcon(@DrawableRes iconRes: Int, size: Dp, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap = remember(context, iconRes, px) {
+        ContextCompat.getDrawable(context, iconRes)?.toBitmap(width = px, height = px)?.asImageBitmap()
+    }
+    if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier.size(size))
+}
+
+@Composable
 private fun AboutItemIcon(item: AboutItem) {
     val colors = LocalClassicColors.current
     val boxSize = if (item.isAppIcon) 48.dp else 36.dp
     Box(modifier = Modifier.size(boxSize), contentAlignment = Alignment.Center) {
         if (item.isAppIcon) {
-            val context = LocalContext.current
-            val sizePx = with(LocalDensity.current) { 48.dp.roundToPx() }
-            val bitmap = remember(item.iconRes, sizePx) {
-                ContextCompat.getDrawable(context, item.iconRes)
-                    ?.toBitmap(width = sizePx, height = sizePx)
-                    ?.asImageBitmap()
-            }
-            if (bitmap != null) {
-                Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(48.dp))
-            }
+            AboutAppIcon(item.iconRes, boxSize)
         } else {
             Icon(
                 painter = painterResource(item.iconRes),

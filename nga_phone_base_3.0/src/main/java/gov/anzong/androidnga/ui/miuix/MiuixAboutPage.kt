@@ -1,54 +1,153 @@
 package gov.anzong.androidnga.ui.miuix
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
-import gov.anzong.androidnga.ui.about.AboutSection
+import gov.anzong.androidnga.BuildConfig
+import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.appAboutSections
+import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.ui.about.AboutAppIcon
+import gov.anzong.androidnga.ui.about.AboutItem
 import gov.anzong.androidnga.ui.about.aboutItemInteraction
+import gov.anzong.androidnga.ui.settings.SettingsItem
+import gov.anzong.androidnga.update.MiuixReleaseNotes
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Renders the About screen's shared [AboutSection] list with Miuix cards so both Classic (M3)
- * and Miuix appearances stay in sync from a single source of truth.
- */
+/** One destination for the Settings category and the old direct About link. */
 @Composable
-fun MiuixAboutPage(
-    page: MiuixPageContent,
-    sections: List<AboutSection>,
-) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(page.scrollModifier),
-        contentPadding = miuixListPadding(page.padding, extraBottom = 24.dp),
-    ) {
-        itemsIndexed(sections, key = { _, section -> section.id }) { index, section ->
-            if (!section.title.isNullOrEmpty()) {
-                SmallTitle(text = section.title)
-            } else if (index == 0) {
-                Box(Modifier.padding(top = 12.dp))
-            }
-            MiuixGroupCard {
-                section.items.forEach { item ->
-                    BasicComponent(
-                        title = item.title,
-                        summary = item.subtitle,
-                        modifier = if (item.onClick != null || item.onLongClick != null) {
-                            Modifier.miuixRowClip().aboutItemInteraction(item)
-                        } else Modifier,
+internal fun MiuixAboutPage(page: MiuixPageContent, activity: FragmentActivity, updates: List<SettingsItem>) {
+    val info = remember(activity) { activity.appAboutSections().flatMap { it.items }.associateBy { it.id } }
+    val app = info.getValue("app_name")
+    val version = info.getValue("version")
+    val automatic = updates.first { it.key == PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES } as SettingsItem.Switch
+    val check = updates.first { it.key == PreferenceKey.KEY_GITHUB_CHECK_UPDATES } as SettingsItem.Action
+    var showChangelog by rememberSaveable { mutableStateOf(false) }
+    val openChangelog = { showChangelog = true }
+    InstalledChangelog(showChangelog) { showChangelog = false }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        AboutFluidBackground(Modifier.matchParentSize())
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().then(page.scrollModifier),
+            contentPadding = miuixListPadding(page.padding, extraBottom = 28.dp),
+        ) {
+            item("identity") { AboutIdentity(app, version, openChangelog) }
+            item("updates") {
+                MiuixGroupCard {
+                    SwitchPreference(
+                        title = automatic.title, summary = automatic.summary, checked = automatic.checked,
+                        enabled = automatic.enabled, onCheckedChange = automatic.onCheckedChange,
                     )
+                    ArrowPreference(
+                        title = stringResource(R.string.about_manual_check), enabled = check.enabled, onClick = check.onClick,
+                    )
+                    ArrowPreference(title = stringResource(R.string.about_changelog), onClick = openChangelog)
+                }
+            }
+            item("project") {
+                SmallTitle(text = "项目与反馈")
+                MiuixGroupCard {
+                    for (id in listOf("source", "issues", "license")) {
+                        val item = info.getValue(id)
+                        ArrowPreference(title = if (id == "license") "开源许可" else item.title,
+                            summary = item.subtitle, onClick = item.onClick)
+                    }
+                }
+            }
+            item("credits") {
+                SmallTitle(text = "开发与致谢")
+                MiuixGroupCard {
+                    for (id in listOf("original_authors", "original_art", "disclaimer")) {
+                        val item = info.getValue(id)
+                        BasicComponent(title = item.title, summary = item.subtitle,
+                            modifier = Modifier.miuixRowClip().aboutItemInteraction(item))
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InstalledChangelog(show: Boolean, onDismiss: () -> Unit) {
+    MiuixBottomDialog(
+        show = show,
+        title = stringResource(R.string.about_changelog_version, BuildConfig.VERSION_NAME),
+        enableNestedScroll = false,
+        onDismissRequest = onDismiss,
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MiuixReleaseNotes(BuildConfig.INSTALLED_RELEASE_NOTES, Modifier.weight(1f, fill = false))
+            MiuixControlTextButton(
+                text = stringResource(android.R.string.ok), onClick = onDismiss, enabled = show,
+                modifier = Modifier.fillMaxWidth(), minHeight = 48.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutIdentity(app: AboutItem, version: AboutItem, onShowChangelog: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(
+            Modifier.squircleClip(22.dp)
+                .clickable(onClickLabel = stringResource(R.string.about_changelog), onClick = onShowChangelog)
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AboutAppIcon(
+                iconRes = R.mipmap.ic_miuix_launcher,
+                size = 88.dp,
+                modifier = Modifier.squircleSurface(colorResource(R.color.ic_miuix_launcher_background), cornerRadius = 24.dp),
+            )
+            Text(app.title, style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
+        }
+        Text(
+            "${version.title} ${version.subtitle}", style = MiuixTheme.textStyles.body2,
+            modifier = Modifier.clip(CircleShape).background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = .66f))
+                .clickable(onClickLabel = "查看发布版本", onClick = requireNotNull(version.onClick))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
 }

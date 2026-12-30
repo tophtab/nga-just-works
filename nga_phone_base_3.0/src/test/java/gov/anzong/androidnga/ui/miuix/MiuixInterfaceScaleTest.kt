@@ -131,13 +131,22 @@ class MiuixInterfaceScaleTest {
                         }.boundsInWindow.center.y
                         assertEquals("percentage aligns with title", textCenter("界面缩放"),
                             textCenter(if (reset) "96%" else "100%"), 2f)
+                        val resetButton = window.semantics().single { node ->
+                            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { "界面缩放" in it } == true
+                        }
+                        val bounds = resetButton.boundsInWindow
+                        val track = slider().boundsInWindow
+                        val scale = bounds.width / 48f
+                        assertEquals("keep the reset touch area inside the card edge", 12f,
+                            (bounds.right - track.right) / scale, 2f)
+                        val percent = window.semantics(true).single { node ->
+                            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.endsWith("%") } == true
+                        }.boundsInWindow
+                        assertEquals("value sits beside reset", bounds.left, percent.right, 2f)
                         if (!reset) {
                             assertTrue(slider().config[SemanticsActions.SetProgress].action!!.invoke(96f))
                         } else {
-                            val button = window.semantics().single { node ->
-                                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { "界面缩放" in it } == true
-                            }
-                            assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
+                            assertTrue(resetButton.config[SemanticsActions.OnClick].action!!.invoke())
                         }
                         window.drawFrames(12)
                         assertEquals(if (reset) 100 else 96, prefs.getInt(key, 0))
