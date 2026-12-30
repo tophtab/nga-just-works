@@ -383,7 +383,7 @@ private fun FloorHeaderRow(
                         .weight(1f, fill = false)
                         .clickable(enabled = hasUser) {
                             if (canClickAuthor) onAuthorClick(authorUid, authorName)
-                            else ToastUtils.showToast("这白痴匿名了,神马都看不到")
+                            else ToastUtils.info("这白痴匿名了,神马都看不到")
                         },
                 )
                 statusBadges.forEach { (label, color) ->
@@ -417,7 +417,7 @@ private fun FloorHeaderRow(
                             modifier = Modifier
                                 .size(13.dp)
                                 .clickable {
-                                    ToastUtils.showToast(formatClientToast(row.fromClient, row.fromClientModel))
+                                    ToastUtils.info(formatClientToast(row.fromClient, row.fromClientModel))
                                 },
                         )
                     }

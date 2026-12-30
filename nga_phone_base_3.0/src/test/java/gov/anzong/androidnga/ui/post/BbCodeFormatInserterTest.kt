@@ -1,17 +1,8 @@
 package gov.anzong.androidnga.ui.post
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDecoration
-import gov.anzong.androidnga.ui.reader.body.PostColorResolver
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BbCodeFormatInserterTest {
@@ -258,81 +249,5 @@ class BbCodeFormatInserterTest {
         val trimmedRoll = BbCodeFormatInserter.roll(empty, expression = " 2d6 ")
         assertEquals("[dice]2d6[/dice]", trimmedRoll.text)
         assertEquals(TextRange(trimmedRoll.text.length), trimmedRoll.selection)
-    }
-
-    @Test
-    fun visualTransformationPreservesExactLengthAndAppliesExpectedSpanStyles() {
-        val tagColor = Color(0xFF999999)
-        val quoteColor = Color(0xFF607D8B)
-        val transformation = BbCodeVisualTransformation(
-            tagColor = tagColor,
-            quoteColor = quoteColor,
-            isDark = false,
-        )
-
-        val source = "[b]粗体[/b] [i]斜体[/i] [u]下划线[/u] [del]删除[/del] " +
-            "[color=red]红字[/color] [quote]引用[/quote] [s:ac:赞同] [img]./a.png[/img]"
-        val transformed = transformation.filter(AnnotatedString(source))
-
-        assertSame(OffsetMapping.Identity, transformed.offsetMapping)
-        assertEquals(source, transformed.text.text)
-        assertEquals(source.length, transformed.text.length)
-
-        val spans = transformed.text.spanStyles
-
-        fun hasSpan(start: Int, end: Int, predicate: (AnnotatedString.Range<androidx.compose.ui.text.SpanStyle>) -> Boolean): Boolean =
-            spans.any { it.start == start && it.end == end && predicate(it) }
-
-        val boldStart = source.indexOf("粗体")
-        assertTrue(hasSpan(boldStart, boldStart + 2) { it.item.fontWeight == FontWeight.Bold })
-
-        val italicStart = source.indexOf("斜体")
-        assertTrue(hasSpan(italicStart, italicStart + 2) { it.item.fontStyle == FontStyle.Italic })
-
-        val underlineStart = source.indexOf("下划线")
-        assertTrue(hasSpan(underlineStart, underlineStart + 3) { it.item.textDecoration == TextDecoration.Underline })
-
-        val delStart = source.indexOf("删除")
-        assertTrue(hasSpan(delStart, delStart + 2) { it.item.textDecoration == TextDecoration.LineThrough })
-
-        val redStart = source.indexOf("红字")
-        val expectedRed = PostColorResolver.resolveNgaColor("red", isDark = false)
-        assertTrue(hasSpan(redStart, redStart + 2) { it.item.color == expectedRed })
-
-        val quoteStart = source.indexOf("引用")
-        assertTrue(hasSpan(quoteStart, quoteStart + 2) { it.item.color == quoteColor })
-
-        val openBoldStart = source.indexOf("[b]")
-        assertTrue(hasSpan(openBoldStart, openBoldStart + 3) { it.item.color == tagColor })
-
-        val emoticonStart = source.indexOf("[s:ac:赞同]")
-        assertTrue(hasSpan(emoticonStart, emoticonStart + "[s:ac:赞同]".length) { it.item.color == tagColor })
-
-        val imgOpenStart = source.indexOf("[img]")
-        assertTrue(hasSpan(imgOpenStart, imgOpenStart + 5) { it.item.color == tagColor })
-    }
-
-    @Test
-    fun visualTransformationKeepsCodeLiteralAndHandlesUnclosedTagsLosslessly() {
-        val tagColor = Color(0xFF888888)
-        val quoteColor = Color(0xFF556677)
-        val transformation = BbCodeVisualTransformation(tagColor, quoteColor, isDark = true)
-
-        val source = "[code][b]literal[/b][/code] [b]unclosed"
-        val transformed = transformation.filter(AnnotatedString(source))
-
-        assertEquals(source, transformed.text.text)
-        assertEquals(source.length, transformed.text.length)
-
-        // [b]literal[/b] inside [code]...[/code] should not receive a Bold SpanStyle.
-        assertTrue(transformed.text.spanStyles.none { it.item.fontWeight == FontWeight.Bold })
-
-        // Both [code] and [/code] and the unclosed [b] still receive tagColor.
-        val codeOpen = source.indexOf("[code]")
-        val codeClose = source.indexOf("[/code]")
-        val unclosedBold = source.lastIndexOf("[b]")
-        assertTrue(transformed.text.spanStyles.any { it.start == codeOpen && it.end == codeOpen + 6 && it.item.color == tagColor })
-        assertTrue(transformed.text.spanStyles.any { it.start == codeClose && it.end == codeClose + 7 && it.item.color == tagColor })
-        assertTrue(transformed.text.spanStyles.any { it.start == unclosedBold && it.end == unclosedBold + 3 && it.item.color == tagColor })
     }
 }

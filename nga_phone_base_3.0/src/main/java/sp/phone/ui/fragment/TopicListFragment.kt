@@ -304,7 +304,7 @@ open class TopicListFragment :
                     }
                     menuItem.isVisible = false
                     action.reverse.get()?.isVisible = true
-                    ToastUtils.showToast(if (adding) R.string.toast_add_bookmark_board else R.string.toast_remove_bookmark_board)
+                    ToastUtils.info(if (adding) R.string.toast_add_bookmark_board else R.string.toast_remove_bookmark_board)
                 }
                 R.id.menu_sub_board -> showSubBoardList()
                 R.id.menu_board_head -> {

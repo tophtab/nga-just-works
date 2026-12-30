@@ -16,7 +16,6 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.util.concurrent.Executor
-import java.util.function.Supplier
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -204,7 +203,7 @@ class AiConfigAndPromptTest {
                 SummaryController.Cancelable.NONE
             },
             Executor(Runnable::run),
-            Supplier { "profile:42" },
+            { "profile:42" },
             object : SummaryController.Listener {
                 override fun onState(state: SummaryController.State) {}
                 override fun onConfigurationRequired() = throw AssertionError("Stored config present")

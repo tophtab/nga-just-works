@@ -63,7 +63,6 @@ import gov.anzong.androidnga.http.OnHttpCallBack
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.SignPostParam
 import sp.phone.task.SignPostTask
-import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
@@ -126,13 +125,12 @@ class SignPostActivity : BaseActivity() {
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun postSign() {
         val bodyText = signText.text
         if (bodyText.isEmpty()) {
-            ToastUtils.showToast("请输入内容")
+            ToastUtils.info("请输入内容")
         } else if (mPostTask?.isRunning() == true) {
-            ToastUtils.showToast(R.string.avoidWindfury)
+            ToastUtils.info(R.string.avoidWindfury)
         } else {
             val task = mPostTask ?: SignPostTask().also { mPostTask = it }
             mPostParam.sign = FunctionUtils.ColorTxtCheck(bodyText)
@@ -142,12 +140,12 @@ class SignPostActivity : BaseActivity() {
                 object : OnHttpCallBack<String> {
                     override fun onError(text: String?) {
                         isPosting = false
-                        ActivityUtils.showToast(text)
+                        text?.let { ToastUtils.info(it) }
                     }
 
                     override fun onSuccess(data: String) {
                         isPosting = false
-                        ActivityUtils.showToast(data)
+                        ToastUtils.info(data)
                         val resultIntent = Intent().apply {
                             putExtra("sign", mPostParam.sign)
                         }

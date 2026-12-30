@@ -313,7 +313,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     private fun openAvatarDialog(floor: ArticleFloorItem) {
         if (floor.isAnonymous) {
-            ToastUtils.showToast("这白痴匿名了,神马都看不到")
+            ToastUtils.info("这白痴匿名了,神马都看不到")
             return
         }
         if (!ArticleRowPresentation.hasUser(floor.row)) return

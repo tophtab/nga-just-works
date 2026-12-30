@@ -45,7 +45,6 @@ import sp.phone.ai.summary.FloorSummaryInput
 import sp.phone.ai.summary.SummaryController
 import sp.phone.ui.fragment.SettingsAiFragment
 import java.util.concurrent.Executor
-import java.util.function.Supplier
 
 /**
  * One transient, scrollable result surface shared by floor and profile menus. Its source page
@@ -56,7 +55,7 @@ class AiSummaryDialog private constructor(
     title: String,
     private val target: String,
     private val input: SummaryController.InputSource,
-    currentTarget: Supplier<String?>,
+    currentTarget: () -> String?,
 ) {
 
     private val classicDialog: ComponentDialog?
@@ -120,7 +119,7 @@ class AiSummaryDialog private constructor(
                 SummaryController.Cancelable { call.cancel() }
             },
             Executor { handler.post(it) },
-            Supplier { if (isShowing()) currentTarget.get() else null },
+            { if (isShowing()) currentTarget() else null },
             object : SummaryController.Listener {
                 override fun onState(state: SummaryController.State) {
                     render(state)
@@ -212,7 +211,7 @@ class AiSummaryDialog private constructor(
         fun showFloor(
             context: Context,
             input: FloorSummaryInput,
-            currentTarget: Supplier<String?>,
+            currentTarget: () -> String?,
         ): AiSummaryDialog {
             val title = if (input.hasFloor()) {
                 context.getString(R.string.ai_summary_floor_title, input.floor)
@@ -230,18 +229,11 @@ class AiSummaryDialog private constructor(
             return result
         }
 
-        @JvmSynthetic
-        fun showFloor(
-            context: Context,
-            input: FloorSummaryInput,
-            currentTarget: () -> String?,
-        ): AiSummaryDialog = showFloor(context, input, Supplier { currentTarget() })
-
         fun showProfile(
             context: Context,
             uid: String?,
             userName: String?,
-            currentTarget: Supplier<String?>,
+            currentTarget: () -> String?,
         ): AiSummaryDialog {
             val result = AiSummaryDialog(
                 context,
@@ -253,14 +245,6 @@ class AiSummaryDialog private constructor(
             result.show()
             return result
         }
-
-        @JvmSynthetic
-        fun showProfile(
-            context: Context,
-            uid: String?,
-            userName: String?,
-            currentTarget: () -> String?,
-        ): AiSummaryDialog = showProfile(context, uid, userName, Supplier { currentTarget() })
     }
 }
 

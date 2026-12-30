@@ -38,7 +38,7 @@ object EmoticonOrderStore {
             savedFileNames = PreferenceUtils.getData(prefKey(categoryId(categoryIndex)), String::class.java)
         } catch (e: Exception) {
             // 损坏的偏好数据不能阻断表情面板，回退到内置顺序即可。
-            LogUtils.e("EmoticonOrderStore", "Unable to read emoticon order: ${e.message}")
+            NLog.e("EmoticonOrderStore", "Unable to read emoticon order: ${e.message}")
         }
         return EmoticonOrderResolver.resolve(defaultFileNames, savedFileNames)
     }

@@ -1,5 +1,6 @@
 package com.justwen.androidnga.ui.compose.miuix
 
+import android.app.Activity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,12 +41,43 @@ interface MiuixChromeOwner {
 }
 
 /** Whether [activity] renders its pages with Miuix; falls back to the global setting. */
-fun isMiuixHost(activity: android.app.Activity?): Boolean =
+fun isMiuixHost(activity: Activity?): Boolean =
     (activity as? MiuixChromeOwner)?.isMiuixStyle ?: NgaUiStyle.isMiuix()
 
 /** Whether [activity] renders its pages with Material 3 Expressive; falls back to the global setting. */
-fun isExpressiveHost(activity: android.app.Activity?): Boolean =
+fun isExpressiveHost(activity: Activity?): Boolean =
     (activity as? MiuixChromeOwner)?.isExpressiveStyle ?: NgaUiStyle.isExpressive()
+
+/**
+ * Recreates this Activity if the global appearance no longer matches the one it was created with.
+ * Returns `true` when [Activity.recreate] was triggered.
+ */
+fun <T> T.recreateIfAppearanceChanged(): Boolean where T : Activity, T : MiuixChromeOwner {
+    if (shouldRecreateForAppearanceChange(
+            isFinishing = isFinishing,
+            appearanceExitInProgress = NgaUiStyle.appearanceExitInProgress,
+            activityIsMiuix = isMiuixStyle,
+            activityIsExpressive = isExpressiveStyle,
+            currentIsMiuix = NgaUiStyle.isMiuix(),
+            currentIsExpressive = NgaUiStyle.isExpressive(),
+        )
+    ) {
+        recreate()
+        return true
+    }
+    return false
+}
+
+internal fun shouldRecreateForAppearanceChange(
+    isFinishing: Boolean,
+    appearanceExitInProgress: Boolean,
+    activityIsMiuix: Boolean,
+    activityIsExpressive: Boolean,
+    currentIsMiuix: Boolean,
+    currentIsExpressive: Boolean,
+): Boolean = !isFinishing &&
+    !appearanceExitInProgress &&
+    (activityIsMiuix != currentIsMiuix || activityIsExpressive != currentIsExpressive)
 
 /**
  * Marker for fragments that draw a complete Miuix page, including its top app bar, while the

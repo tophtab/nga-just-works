@@ -13,8 +13,6 @@ import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.ContextUtils
-import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.util.NLog
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
@@ -224,26 +222,6 @@ class ActivityUtils private constructor() {
         const val REQUEST_CODE_TOPIC_POST: Int = 3
         const val REQUEST_CODE_JUMP_PAGE: Int = 4
         const val REQUEST_CODE_SUB_BOARD: Int = 4
-
-        fun showToast(context: Context?, resId: Int) {
-            if (context != null) {
-                ToastUtils.showToast(resId)
-            }
-        }
-
-        fun showToast(context: Context?, res: String?) {
-            if (context != null && res != null) {
-                ToastUtils.showToast(res)
-            }
-        }
-
-        fun showToast(res: String?) {
-            showToast(ContextUtils.getContext(), res)
-        }
-
-        fun showToast(resId: Int) {
-            showToast(ContextUtils.getContext(), resId)
-        }
 
         fun getInstance(): ActivityUtils {
             if (instance == null) {

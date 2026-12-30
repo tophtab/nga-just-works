@@ -3,12 +3,10 @@ package sp.phone.ai.summary
 import java.util.ArrayDeque
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.function.Consumer
-import java.util.function.LongSupplier
 
 /** One profile collection call at a time, with a quiet interval after its response closes. */
 class ProfileRequestQueue(
-    private val elapsedClock: LongSupplier,
+    private val elapsedClock: () -> Long,
     private val scheduler: Scheduler,
 ) {
 
@@ -27,7 +25,7 @@ class ProfileRequestQueue(
             }
             timer.removeOnCancelPolicy = true
             return ProfileRequestQueue(
-                LongSupplier { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) },
+                { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) },
                 Scheduler { action, delay ->
                     val future = timer.schedule(action, delay, TimeUnit.MILLISECONDS)
                     SummaryController.Cancelable { future.cancel(false) }
@@ -37,7 +35,7 @@ class ProfileRequestQueue(
     }
 
     inner class Ticket internal constructor(
-        internal val start: Consumer<Ticket>,
+        internal val start: (Ticket) -> Unit,
     ) : SummaryController.Cancelable {
 
         /** Call only after the transport callback has finished reading/closing its response. */
@@ -92,7 +90,7 @@ class ProfileRequestQueue(
     private var completedAt = 0L
     private var hasCompleted = false
 
-    fun enqueue(start: Consumer<Ticket>): Ticket {
+    fun enqueue(start: (Ticket) -> Unit): Ticket {
         val ticket = Ticket(start)
         synchronized(this) {
             queue.addLast(ticket)
@@ -108,7 +106,7 @@ class ProfileRequestQueue(
             }
             active = null
             if (completedCall) {
-                completedAt = elapsedClock.asLong
+                completedAt = elapsedClock()
                 hasCompleted = true
             }
         }
@@ -124,7 +122,7 @@ class ProfileRequestQueue(
                 return
             }
             delay = if (hasCompleted) {
-                REQUEST_INTERVAL_MILLIS - (elapsedClock.asLong - completedAt)
+                REQUEST_INTERVAL_MILLIS - (elapsedClock() - completedAt)
             } else {
                 0L
             }
@@ -140,7 +138,7 @@ class ProfileRequestQueue(
         }
         // Neither transport dispatch nor a possibly synchronous scheduler holds the queue lock.
         if (ready != null) {
-            ready.start.accept(ready)
+            ready.start(ready)
         } else if (pending != null) {
             val handle = scheduler.schedule(pending, delay)
             val stale: Boolean

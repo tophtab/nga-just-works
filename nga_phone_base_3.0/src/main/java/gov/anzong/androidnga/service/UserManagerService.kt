@@ -5,7 +5,6 @@ import androidx.appcompat.app.AlertDialog
 import com.justwen.androidnga.base.service.api.IUserManagerService
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
-import java.util.function.IntConsumer
 import sp.phone.common.UserManagerImpl
 import sp.phone.ui.fragment.dialog.LegacyMiuixDialog
 
@@ -31,7 +30,7 @@ class UserManagerService : IUserManagerService {
 
         // Reached by the private-message menu; the profile card already has its own Miuix popup.
         if (LegacyMiuixDialog.showChoice(context, context.getString(R.string.miuix_remaining_account_switch_title),
-                items, index, IntConsumer { which -> if (activate(which)) callback?.invoke() }) != null) return
+                items, index, { which -> if (activate(which)) callback?.invoke() }) != null) return
 
         AlertDialog.Builder(context).setSingleChoiceItems(items, index) { dialog, which ->
             val changed = activate(which)
