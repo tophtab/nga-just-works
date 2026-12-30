@@ -17,13 +17,14 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.RecentNotificationActivity
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
-import gov.anzong.androidnga.http.OnHttpCallBack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import sp.phone.mvp.model.entity.NotificationInfo
 import sp.phone.mvp.model.entity.RecentReplyInfo
 import sp.phone.task.ForumNotificationTask
+import sp.phone.task.TaskCoroutineBridge
 
 class NotificationController private constructor() {
 
@@ -107,14 +108,9 @@ class NotificationController private constructor() {
         syncAccount(UserManagerImpl.getInstance().activeUser)
         val request = mOwnedBadge.begin() ?: return
         val task = mNotificationTask ?: ForumNotificationTask().also { mNotificationTask = it }
-        task.queryNotification(
-            object : OnHttpCallBack<List<NotificationInfo>> {
-                override fun onError(text: String?) {
-                    syncAccount(UserManagerImpl.getInstance().activeUser)
-                    mOwnedBadge.error(request)
-                }
-
-                override fun onSuccess(data: List<NotificationInfo>) {
+        TaskCoroutineBridge.sharedScope.launch {
+            task.queryNotification(request.cookie())
+                .onSuccess { data ->
                     syncAccount(UserManagerImpl.getInstance().activeUser)
                     var unreadReplies = 0
                     for (info in data) {
@@ -127,9 +123,11 @@ class NotificationController private constructor() {
                         showNotification(data)
                     }
                 }
-            },
-            request.cookie(),
-        )
+                .onFailure {
+                    syncAccount(UserManagerImpl.getInstance().activeUser)
+                    mOwnedBadge.error(request)
+                }
+        }
     }
 
     fun checkNotificationDelay() {

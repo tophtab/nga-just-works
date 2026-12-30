@@ -1,8 +1,7 @@
 package sp.phone.profile
 
-import android.os.Handler
-import android.os.Looper
-import gov.anzong.androidnga.http.OnHttpCallBack
+import gov.anzong.androidnga.common.util.suspendRunCatching
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
@@ -19,74 +18,59 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /** Explicit-cookie fetch for a held account. It never uses the currently selected/global cookie jar. */
 class ProfileOwnedTask(
-    private val callback: OnHttpCallBack<ProfileData>?,
+    private val callFactory: Call.Factory = CLIENT,
 ) {
-    private val main = Handler(Looper.getMainLooper())
-    @Volatile
-    private var cancelled: Boolean = false
-    private var call: Call? = null
-
-    fun execute(origin: String?, uid: String?, credential: String?) {
+    suspend fun load(origin: String?, uid: String?, credential: String?): Result<ProfileData> = suspendRunCatching {
         val request = buildRequest(origin, uid, credential)
-        if (request == null) {
-            deliver(null)
-            return
-        }
-        val activeCall = CLIENT.newCall(request)
-        call = activeCall
-        activeCall.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                deliver(null)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                var data: ProfileData? = null
-                try {
-                    response.use { owned ->
-                        val body = owned.body
-                        if (owned.isSuccessful && body != null && body.contentLength() <= MAX_RESPONSE_BYTES) {
-                            val bytes = ByteArrayOutputStream()
-                            body.byteStream().use { input ->
-                                val buffer = ByteArray(8192)
-                                while (true) {
-                                    val read = input.read(buffer)
-                                    if (read == -1) break
-                                    if (bytes.size() + read > MAX_RESPONSE_BYTES) {
-                                        throw IOException("profile too large")
-                                    }
-                                    bytes.write(buffer, 0, read)
-                                }
-                            }
-                            data = parse(String(bytes.toByteArray(), Charset.forName("GBK")))
-                            if (data != null && uid != data!!.uid) data = null
-                        }
-                    }
-                } catch (_: IOException) {
-                    // Do not retain or diagnose a body.
-                } catch (_: RuntimeException) {
-                    // Do not retain or diagnose a body.
+            ?: throw IllegalStateException(LOAD_FAILED_MESSAGE)
+        val data = suspendCancellableCoroutine<ProfileData?> { cont ->
+            val activeCall = callFactory.newCall(request)
+            cont.invokeOnCancellation { activeCall.cancel() }
+            activeCall.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resume(null)
                 }
-                deliver(data)
-            }
-        })
-    }
 
-    private fun deliver(data: ProfileData?) {
-        main.post {
-            if (cancelled || callback == null) return@post
-            if (data == null) callback.onError("资料加载失败") else callback.onSuccess(data)
+                override fun onResponse(call: Call, response: Response) {
+                    var parsed: ProfileData? = null
+                    try {
+                        response.use { owned ->
+                            val body = owned.body
+                            if (owned.isSuccessful && body != null && body.contentLength() <= MAX_RESPONSE_BYTES) {
+                                val bytes = ByteArrayOutputStream()
+                                body.byteStream().use { input ->
+                                    val buffer = ByteArray(8192)
+                                    while (true) {
+                                        val read = input.read(buffer)
+                                        if (read == -1) break
+                                        if (bytes.size() + read > MAX_RESPONSE_BYTES) {
+                                            throw IOException("profile too large")
+                                        }
+                                        bytes.write(buffer, 0, read)
+                                    }
+                                }
+                                parsed = parse(String(bytes.toByteArray(), Charset.forName("GBK")))
+                                if (parsed != null && uid != parsed!!.uid) parsed = null
+                            }
+                        }
+                    } catch (_: IOException) {
+                        // Do not retain or diagnose a body.
+                    } catch (_: RuntimeException) {
+                        // Do not retain or diagnose a body.
+                    }
+                    if (cont.isActive) cont.resume(parsed)
+                }
+            })
         }
-    }
-
-    fun cancel() {
-        cancelled = true
-        call?.cancel()
+        data ?: throw IllegalStateException(LOAD_FAILED_MESSAGE)
     }
 
     companion object {
+        private const val LOAD_FAILED_MESSAGE = "资料加载失败"
         private const val MAX_RESPONSE_BYTES = 512 * 1024
         private val CLIENT: OkHttpClient = OkHttpClient.Builder()
             .cookieJar(CookieJar.NO_COOKIES)

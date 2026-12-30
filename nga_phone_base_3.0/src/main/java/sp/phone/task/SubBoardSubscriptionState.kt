@@ -1,6 +1,5 @@
 package sp.phone.task
 
-import gov.anzong.androidnga.http.OnHttpCallBack
 import sp.phone.mvp.model.entity.SubBoard
 import java.util.IdentityHashMap
 
@@ -66,10 +65,15 @@ class SubBoardSubscriptionState {
         return change?.isTargetChecked() ?: board.isChecked
     }
 
-    fun callbackFor(board: SubBoard, change: Change?): OnHttpCallBack<String> {
+    fun submit(
+        board: SubBoard,
+        change: Change?,
+        task: SubscribeSubBoardTask,
+        subscribed: Boolean,
+    ) {
         val session = mSession
             ?: throw IllegalStateException("Screen must attach its account session before saving")
-        return SubBoardSubscriptionOperations.callback(session, mParentFid, board, change)
+        SubBoardSubscriptionOperations.submit(session, mParentFid, board, change, task, subscribed)
     }
 
     /** Compatibility for local owners; actual network callbacks use the UI-free static factory. */

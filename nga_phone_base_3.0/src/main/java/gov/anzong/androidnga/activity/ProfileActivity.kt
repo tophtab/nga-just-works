@@ -32,16 +32,19 @@ import com.justwent.androidnga.bu.UserManager as AccountUserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
-import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileCancel
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileScreen
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTarget
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTaskLoader
+import androidx.lifecycle.lifecycleScope
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.http.OnHttpCallBack
 import gov.anzong.androidnga.ui.profile.ClassicProfileCallbacks
 import gov.anzong.androidnga.ui.profile.ClassicProfileScreen
 import gov.anzong.androidnga.ui.profile.ClassicProfileUiState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import sp.phone.common.BlacklistPolicy
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.ProfileActionOwner
@@ -82,8 +85,7 @@ class ProfileActivity : BaseActivity() {
     private var blacklistTarget: String? = null
     private var blacklistWasBlocked = false
 
-    private var loadTask: JsonProfileLoadTask? = null
-    private var ownedTask: ProfileOwnedTask? = null
+    private var profileJob: Job? = null
     private var uiState by mutableStateOf(ClassicProfileUiState())
 
     private val isAlive: Boolean get() = !isFinishing && !isDestroyed
@@ -232,17 +234,25 @@ class ProfileActivity : BaseActivity() {
     private fun startProfileNetworkRequest(request: ProfileDataCache.Request) {
         if (!isCurrentProfileRequest(request)) return
         uiState = uiState.copy(isLoading = true, errorMessage = null)
-        val callback = object : OnHttpCallBack<ProfileData> {
-            override fun onSuccess(data: ProfileData) = onProfileLoaded(request, data)
-            override fun onError(text: String?) = onProfileLoadError(request, text)
-            override fun onError(msg: String?, t: Throwable?) = onProfileLoadError(request, msg)
-        }
-        if (request.isSelfRequest && request.login == null) {
-            val held = profileAccounts?.getHeldUser(request.targetUid)
-            if (held == null) { onProfileLoadError(request, getString(R.string.network_error)); return }
-            ownedTask = ProfileOwnedTask(callback).also { it.execute(Utils.getNGAHost(), held.userId, held.cid) }
+        val isOwned = request.isSelfRequest && request.login == null
+        val held = if (isOwned) {
+            profileAccounts?.getHeldUser(request.targetUid) ?: run {
+                onProfileLoadError(request, getString(R.string.network_error))
+                return
+            }
         } else {
-            loadTask = JsonProfileLoadTask(callback, true).also { it.execute(params) }
+            null
+        }
+        profileJob?.cancel()
+        profileJob = lifecycleScope.launch {
+            val result = if (held != null) {
+                ProfileOwnedTask().load(Utils.getNGAHost(), held.userId, held.cid)
+            } else {
+                JsonProfileLoadTask(quiet = true).load(params)
+            }
+            result
+                .onSuccess { data -> onProfileLoaded(request, data) }
+                .onFailure { error -> onProfileLoadError(request, error.message) }
         }
     }
 
@@ -250,8 +260,7 @@ class ProfileActivity : BaseActivity() {
         val request = activeRequest
         activeRequest = null
         profileCache.retire(request)
-        loadTask?.also { loadTask = null; it.cancel() }
-        ownedTask?.also { ownedTask = null; it.cancel() }
+        profileJob?.also { profileJob = null; it.cancel() }
         if (uiState.isLoading) uiState = uiState.copy(isLoading = false)
     }
 
@@ -499,7 +508,7 @@ class ProfileActivity : BaseActivity() {
 
     private fun finishProfileRequest(request: ProfileDataCache.Request?) {
         if (request !== activeRequest) return
-        activeRequest = null; loadTask = null; ownedTask = null
+        activeRequest = null; profileJob = null
         profileCache.retire(request)
         if (uiState.isLoading) uiState = uiState.copy(isLoading = false)
     }
@@ -526,57 +535,28 @@ class ProfileActivity : BaseActivity() {
     }
 
     private fun createSecondaryOwnedMiuixLoader(ownedUid: String): MiuixMyProfileTaskLoader =
-        MiuixMyProfileTaskLoader { _, callback ->
+        MiuixMyProfileTaskLoader(scope = lifecycleScope) { _ ->
             val accounts = profileAccounts
             val identity = accounts?.getOwnedIdentity(ownedUid)
             val cached = if (identity != null) profileCache.getOwned(ownedUid, identity) else null
-            if (cached != null) {
-                callback.onSuccess(cached)
-                return@MiuixMyProfileTaskLoader MiuixMyProfileCancel {}
-            }
-            var cancelled = false
-            var task: ProfileOwnedTask? = null
-            var activeReq: ProfileDataCache.Request? = null
-            val startNetwork: () -> Unit = {
-                if (!cancelled) {
-                    val held = accounts?.getHeldUser(ownedUid)
-                    if (held == null) {
-                        callback.onError(getString(R.string.network_error))
-                    } else {
-                        val req = profileCache.beginOwnedRequest("uid=$ownedUid", ownedUid, accounts.getOwnedIdentity(ownedUid))
-                        activeReq = req
-                        task = ProfileOwnedTask(object : OnHttpCallBack<ProfileData> {
-                            override fun onSuccess(data: ProfileData) {
-                                if (cancelled) return
-                                profileCache.put(req, data)
-                                profileCache.retire(req)
-                                callback.onSuccess(data)
-                            }
-                            override fun onError(text: String?) {
-                                profileCache.retire(req)
-                                if (!cancelled) callback.onError(text)
-                            }
-                            override fun onError(msg: String?, t: Throwable?) {
-                                profileCache.retire(req)
-                                if (!cancelled) callback.onError(msg, t)
-                            }
-                        }).also { it.execute(Utils.getNGAHost(), held.userId, held.cid) }
+            if (cached != null) return@MiuixMyProfileTaskLoader Result.success(cached)
+            if (accounts != null && identity != null) {
+                suspendCancellableCoroutine { cont ->
+                    accounts.restorePersistent(ownedUid, identity) {
+                        if (cont.isActive) cont.resume(Unit)
                     }
                 }
+                val latest = profileCache.getOwned(ownedUid, identity)
+                if (latest != null) return@MiuixMyProfileTaskLoader Result.success(latest)
             }
-            if (accounts != null && identity != null) {
-                accounts.restorePersistent(ownedUid, identity) { _ ->
-                    if (cancelled) return@restorePersistent
-                    val latest = profileCache.getOwned(ownedUid, identity)
-                    if (latest != null) callback.onSuccess(latest) else startNetwork()
-                }
-            } else {
-                startNetwork()
-            }
-            MiuixMyProfileCancel {
-                cancelled = true
-                task?.cancel()
-                profileCache.retire(activeReq)
+            val held = accounts?.getHeldUser(ownedUid)
+                ?: return@MiuixMyProfileTaskLoader Result.failure(IllegalStateException(getString(R.string.network_error)))
+            val req = profileCache.beginOwnedRequest("uid=$ownedUid", ownedUid, accounts.getOwnedIdentity(ownedUid))
+            try {
+                ProfileOwnedTask().load(Utils.getNGAHost(), held.userId, held.cid)
+                    .onSuccess { data -> profileCache.put(req, data) }
+            } finally {
+                profileCache.retire(req)
             }
         }
 

@@ -1,46 +1,50 @@
 package sp.phone.task
 
-import android.os.Handler
-import android.os.Looper
 import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONObject
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.common.util.ForumUtils
-import gov.anzong.androidnga.http.OnHttpCallBack
+import gov.anzong.androidnga.common.util.suspendRunCatching
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.SubBoard
-import java.util.concurrent.Executor
-import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** BOARD.SUBSCRIPTION.SET. One-shot transport; subscription operations own completion lifetime. */
-open class SubscribeSubBoardTask {
-
-    private var mService = SubBoardSubscriptionClient()
+open class SubscribeSubBoardTask(
+    private val service: SubBoardSubscriptionClient = SubBoardSubscriptionClient(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
 
     /** Applies the captured target, independent of a switch's transient UI state. */
-    fun setSubscribed(subBoard: SubBoard, subscribed: Boolean, callBack: OnHttpCallBack<String>) {
-        if (subscribed) {
-            subscribe(subBoard, callBack)
-        } else {
-            unsubscribe(subBoard, callBack)
-        }
-    }
+    suspend fun setSubscribed(subBoard: SubBoard, subscribed: Boolean): Result<String> =
+        if (subscribed) subscribe(subBoard) else unsubscribe(subBoard)
 
-    fun subscribe(subBoard: SubBoard, callBack: OnHttpCallBack<String>) {
-        try {
-            observe(mService.post(getUrl(subBoard, true)), callBack, "取消屏蔽成功，请刷新界面！")
-        } catch (invalid: RuntimeException) {
-            callBack.onError(SubBoardSubscriptionClient.failure(invalid, false).message)
-        }
-    }
+    suspend fun subscribe(subBoard: SubBoard): Result<String> =
+        submit(subBoard, true, "取消屏蔽成功，请刷新界面！")
 
-    fun unsubscribe(subBoard: SubBoard, callBack: OnHttpCallBack<String>) {
-        try {
-            observe(mService.post(getUrl(subBoard, false)), callBack, "屏蔽子板块成功，请刷新界面！")
+    suspend fun unsubscribe(subBoard: SubBoard): Result<String> =
+        submit(subBoard, false, "屏蔽子板块成功，请刷新界面！")
+
+    private suspend fun submit(
+        subBoard: SubBoard,
+        isSubscribe: Boolean,
+        successMessage: String,
+    ): Result<String> = suspendRunCatching {
+        val request = try {
+            getUrl(subBoard, isSubscribe)
         } catch (invalid: RuntimeException) {
-            callBack.onError(SubBoardSubscriptionClient.failure(invalid, false).message)
+            throw SubBoardSubscriptionClient.failure(invalid, false)
         }
+        val text = withContext(ioDispatcher) {
+            awaitSubmission(service.post(request))
+        }
+        parseResponse(text, successMessage)
     }
 
     /** Legacy name retained for the UI boundary; now returns the fully captured HTTPS Request. */
@@ -63,76 +67,41 @@ open class SubscribeSubBoardTask {
     }
 
     companion object {
-        @Volatile
-        private var sIoExecutor: Executor? = null
-
-        @Volatile
-        private var sMainExecutor: Executor? = null
-
         private val CNTRL_REGEX = Regex("[\\p{Cntrl}]")
 
-        private object DefaultExecutors {
-            val IO: Executor = Executors.newCachedThreadPool { runnable ->
-                Thread(runnable, "sub-board-subscription").apply { isDaemon = true }
-            }
-            val MAIN: Executor = object : Executor {
-                @Volatile
-                private var handler: Handler? = null
-
-                override fun execute(command: Runnable) {
-                    var mainHandler = handler
-                    if (mainHandler == null) {
-                        mainHandler = Handler(Looper.getMainLooper())
-                        handler = mainHandler
-                    }
-                    mainHandler.post(command)
-                }
-            }
-        }
-
-        fun setExecutorsForTest(ioExecutor: Executor?, mainExecutor: Executor?) {
-            sIoExecutor = ioExecutor
-            sMainExecutor = mainExecutor
-        }
-
-        private fun ioExecutor(): Executor = sIoExecutor ?: DefaultExecutors.IO
-
-        private fun mainExecutor(): Executor = sMainExecutor ?: DefaultExecutors.MAIN
-
-        private fun observe(
-            submission: SubBoardSubscriptionClient.Submission,
-            callBack: OnHttpCallBack<String>,
-            successMessage: String,
-        ) {
-            val main = mainExecutor()
-            ioExecutor().execute {
-                submission.enqueue(object : SubBoardSubscriptionClient.Listener {
+        private suspend fun awaitSubmission(submission: SubBoardSubscriptionClient.Submission): String =
+            suspendCancellableCoroutine { cont ->
+                val handle = submission.enqueue(object : SubBoardSubscriptionClient.Listener {
                     override fun onError(failure: SubBoardSubscriptionClient.Failure) {
-                        val message = SubBoardSubscriptionClient.failure(failure, true).message
-                        main.execute { callBack.onError(message) }
+                        if (cont.isActive) {
+                            cont.resumeWithException(SubBoardSubscriptionClient.failure(failure, true))
+                        }
                     }
 
                     override fun onSuccess(text: String) {
-                        main.execute {
-                            val envelope = parseEnvelope(text)
-                            if (isSuccessfulResponse(envelope)) {
-                                callBack.onSuccess(successMessage)
-                            } else if (envelope != null && envelope.containsKey("error")) {
-                                callBack.onError(rejectionMessage(envelope["error"]))
-                            } else {
-                                val data = data(envelope)
-                                if (data != null && data.containsKey("error")) {
-                                    callBack.onError(rejectionMessage(data["error"]))
-                                } else {
-                                    // HTTP 200, HTML, malformed/unknown data and incidental text do not
-                                    // confirm this write. Retain the last saved value and release pending.
-                                    callBack.onError(SubBoardSubscriptionClient.UNKNOWN_MESSAGE)
-                                }
-                            }
+                        if (cont.isActive) {
+                            cont.resume(text)
                         }
                     }
                 })
+                cont.invokeOnCancellation { handle.cancel() }
             }
+
+        private fun parseResponse(text: String, successMessage: String): String {
+            val envelope = parseEnvelope(text)
+            if (isSuccessfulResponse(envelope)) {
+                return successMessage
+            }
+            if (envelope != null && envelope.containsKey("error")) {
+                throw IllegalStateException(rejectionMessage(envelope["error"]))
+            }
+            val data = data(envelope)
+            if (data != null && data.containsKey("error")) {
+                throw IllegalStateException(rejectionMessage(data["error"]))
+            }
+            // HTTP 200, HTML, malformed/unknown data and incidental text do not
+            // confirm this write. Retain the last saved value and release pending.
+            throw IllegalStateException(SubBoardSubscriptionClient.UNKNOWN_MESSAGE)
         }
 
         private fun parseEnvelope(response: String?): JSONObject? {

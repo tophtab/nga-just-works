@@ -1,6 +1,5 @@
 package sp.phone.task
 
-import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
@@ -41,25 +40,4 @@ object TaskCoroutineBridge {
         onError: ((Throwable) -> Unit)? = null,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ): Job = launchIo(ioDispatcher, onError, onResult) { work() }
-
-    fun postForm(
-        queryMap: Map<String, String>,
-        fieldMap: Map<String, String>,
-        onSuccess: (String) -> Unit,
-        onError: ((Throwable) -> Unit)? = null,
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = launchIo(ioDispatcher, onError, onSuccess) {
-        RetrofitHelper.getInstance().serviceKt.post(queryMap = queryMap, fieldMap = fieldMap)
-    }
-
-    fun <T> getAndTransform(
-        url: String,
-        headers: Map<String, String>,
-        mapper: (String) -> T,
-        onSuccess: (T) -> Unit,
-        onError: ((Throwable) -> Unit)? = null,
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): Job = launchIo(ioDispatcher, onError, onSuccess) {
-        mapper(RetrofitHelper.getInstance().serviceKt.getString(url, headers))
-    }
 }

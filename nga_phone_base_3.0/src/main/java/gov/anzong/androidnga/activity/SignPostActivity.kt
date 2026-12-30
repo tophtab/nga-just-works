@@ -57,9 +57,11 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton as MiuixIc
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import androidx.lifecycle.lifecycleScope
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.SignPostParam
 import sp.phone.task.SignPostTask
@@ -74,7 +76,9 @@ class SignPostActivity : BaseActivity() {
 
     private lateinit var mPostParam: SignPostParam
 
-    private var mPostTask: SignPostTask? = null
+    private val postTask = SignPostTask()
+
+    private var postJob: Job? = null
 
     private var signText by mutableStateOf(TextFieldValue())
 
@@ -131,31 +135,31 @@ class SignPostActivity : BaseActivity() {
         val bodyText = signText.text
         if (bodyText.isEmpty()) {
             ToastUtils.showToast("请输入内容")
-        } else if (mPostTask?.isRunning() == true) {
+        } else if (postJob?.isActive == true) {
             ToastUtils.showToast(R.string.avoidWindfury)
         } else {
-            val task = mPostTask ?: SignPostTask().also { mPostTask = it }
             mPostParam.sign = FunctionUtils.ColorTxtCheck(bodyText)
             isPosting = true
-            task.execute(
-                mPostParam,
-                object : OnHttpCallBack<String> {
-                    override fun onError(text: String?) {
-                        isPosting = false
-                        ActivityUtils.showToast(text)
-                    }
-
-                    override fun onSuccess(data: String) {
-                        isPosting = false
-                        ActivityUtils.showToast(data)
-                        val resultIntent = Intent().apply {
-                            putExtra("sign", mPostParam.sign)
+            postJob = lifecycleScope.launch {
+                try {
+                    postTask.execute(mPostParam)
+                        .onSuccess { data ->
+                            isPosting = false
+                            ActivityUtils.showToast(data)
+                            val resultIntent = Intent().apply {
+                                putExtra("sign", mPostParam.sign)
+                            }
+                            setResult(Activity.RESULT_OK, resultIntent)
+                            finish()
                         }
-                        setResult(Activity.RESULT_OK, resultIntent)
-                        finish()
-                    }
-                },
-            )
+                        .onFailure { error ->
+                            isPosting = false
+                            ActivityUtils.showToast(error.message ?: "修改失败")
+                        }
+                } finally {
+                    isPosting = false
+                }
+            }
         }
     }
 
@@ -167,7 +171,8 @@ class SignPostActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        mPostTask?.cancel()
+        postJob?.cancel()
+        postJob = null
         isPosting = false
         super.onDestroy()
     }
