@@ -321,4 +321,45 @@ class BookmarkRecoveryTest {
         model.addBookmarkBoard("新增", 10, 0)
         assertTrue(ForumBoardModel().isBookmarkBoard(10, 0))
     }
+
+    @Test fun previousVersionBookmarksWithEmptyNameNumericFieldsAndBomSurviveUpgradeAndAllowAdding() {
+        val raw = "\uFEFF" + """[
+            {"fid":-7,"stid":0,"id":-7,"name":"","head":3593852,"type":0},
+            {"fid":485,"stid":0,"id":"485","name":"篮球","type":0},
+            {"name":"旧子版","boardKey":{"fid":0,"stid":123},"boardHead":99}
+        ]"""
+        file.writeText(raw)
+        val model = ForumBoardModel()
+        assertEquals(listOf("-7_0", "485_0", "0_123"), model.bookmarkSnapshot().map(::bookmarkStableKey))
+        assertEquals(listOf("-7", "篮球", "旧子版"), model.bookmarkSnapshot().map { it.name })
+        assertEquals(listOf("3593852", null, "99"), model.bookmarkSnapshot().map { it.head })
+
+        assertEquals(4, model.addBookmarkBoard("新收藏", 10, 0))
+        val reloaded = ForumBoardModel().bookmarkSnapshot()
+        assertEquals(listOf("-7_0", "485_0", "0_123", "10_0"), reloaded.map(::bookmarkStableKey))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun addingBookmarkWithBlankTitleInTopicListFallsBackToNonBlankName() {
+        val vm = ForumBoardViewModel
+        file.writeText("[]")
+        vm.refreshBookmarkBoards()
+        AppDatabase.init(app)
+        Robolectric.buildActivity(RecoveryHost::class.java).setup().use { owner ->
+            val fragment = OfflineBoard().apply {
+                arguments = Bundle().apply {
+                    putParcelable(ParamKey.KEY_PARAM, TopicListParam().apply { fid = 54321; title = "" })
+                }
+            }
+            owner.get().supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+            val popup = PopupMenu(owner.get(), fragment.requireView())
+            fragment.onCreateOptionsMenu(popup.menu, popup.menuInflater)
+            fragment.onPrepareOptionsMenu(popup.menu)
+            val add = popup.menu.findItem(R.id.menu_add_bookmark)
+            assertTrue(add.isVisible)
+            assertTrue(fragment.onOptionsItemSelected(add))
+            assertTrue(vm.isBookmarkBoard(54321, 0))
+            assertEquals("54321", ForumBoardModel().bookmarkSnapshot().single().name)
+        }
+    }
 }

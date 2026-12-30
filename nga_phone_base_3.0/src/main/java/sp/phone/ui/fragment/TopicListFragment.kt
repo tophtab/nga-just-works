@@ -12,6 +12,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.activity.TopicListActivity
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
+import gov.anzong.androidnga.activity.compose.board.boardId
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -293,7 +294,10 @@ open class TopicListFragment :
                 if (param !== bookmarkTarget() || !item.isVisible || !item.isEnabled) return true
                 val adding = item.itemId == R.id.menu_add_bookmark
                 if (adding) {
-                    ForumBoardViewModel.addBookmarkBoard(param.title.orEmpty(), param.fid, param.stid, param.boardHead)
+                    val title = param.title?.takeIf { it.isNotBlank() }
+                        ?: ForumBoardViewModel.getBoardName(param.fid, param.stid).takeIf { it.isNotBlank() }
+                        ?: boardId(param.fid, param.stid).orEmpty()
+                    ForumBoardViewModel.addBookmarkBoard(title, param.fid, param.stid, param.boardHead)
                 } else {
                     ForumBoardViewModel.removeBookmarkBoard(param.fid, param.stid)
                 }

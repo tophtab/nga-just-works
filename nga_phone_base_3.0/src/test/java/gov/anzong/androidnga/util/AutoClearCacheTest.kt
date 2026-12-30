@@ -156,6 +156,45 @@ class AutoClearCacheTest {
         assertEquals("keep draft", Files.readString(draft)); assertEquals("keep outside", Files.readString(outside))
     }
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    @Test
+    fun residualImageFilesEmptyJournalAndRealCoilDiskCacheClearCleanly() {
+        val root = tempDir.root.toPath().toRealPath()
+        val cache = Files.createDirectory(root.resolve("coil-cache"))
+        val files = Files.createDirectory(root.resolve("coil-files"))
+        val images = Files.createDirectory(cache.resolve(AutoClearCachePolicy.IMAGE_CACHE_DIRECTORY))
+        val orphan = Files.write(images.resolve("$keyA.0.tmp"), ByteArray(16))
+        val emptyJournal = Files.write(images.resolve("journal"), ByteArray(0))
+        assertEquals(16L, AutoClearCachePolicy.safeAppCacheBytes(cache.toFile(), files.toFile()))
+
+        val diskCache = coil.disk.DiskCache.Builder()
+            .directory(images.toFile())
+            .maxSizeBytes(1024L * 1024L)
+            .build()
+        diskCache.openEditor("https://example.invalid/avatar.png")!!.run {
+            Files.writeString(metadata.toNioPath(), "meta")
+            Files.write(data.toNioPath(), ByteArray(32))
+            commit()
+        }
+        val owners = object : AppCacheCoordinator.Owners {
+            override fun prepareImages() = Unit
+            override fun clearProfiles() = Unit
+            override fun clearImages() {
+                diskCache.clear()
+                AutoClearCachePolicy.clearResidualImageCacheFiles(cache.toFile(), files.toFile())
+                AutoClearCachePolicy.clearLegacyImageCache(cache.toFile(), files.toFile())
+            }
+            override fun clearAvatarUrls(): Boolean = true
+        }
+        assertEquals(
+            AppCacheCoordinator.Result.CLEARED,
+            AppCacheCoordinator.clear(cache.toFile(), files.toFile(), owners, { true }, { true }),
+        )
+        assertFalse(Files.exists(orphan))
+        assertTrue(Files.exists(emptyJournal))
+        assertTrue(AutoClearCachePolicy.areOwnedCachesCleared(cache.toFile(), files.toFile()))
+    }
+
     @Test
     fun lifecycle_installTriggersCooldownManualAndRealProfileStore() {
         for (scenario in listOf("install", "defaults", "enable", "disable", "symlink", "throttle", "failures", "legacy", "manual-busy", "manual-executor", "real-profile")) {

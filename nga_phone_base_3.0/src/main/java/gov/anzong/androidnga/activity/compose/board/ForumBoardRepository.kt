@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files as NioFiles
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
@@ -97,7 +98,7 @@ object ForumBoardRepository {
         return JSON.toJSONString(boardList)
     }
 
-    private fun parseBookmarkJson(raw: String): Any = JSONReader.of(raw).use { reader ->
+    private fun parseBookmarkJson(raw: String): Any = JSONReader.of(raw.removePrefix("\uFEFF")).use { reader ->
         require(reader.isArray || reader.isObject)
         val root = requireNotNull(reader.readBookmarkValue(0))
         require(reader.isEnd)
@@ -143,21 +144,37 @@ object ForumBoardRepository {
         }
     }
 
+    private fun JSONObject.optionalBoardString(key: String): String? {
+        if (!containsKey(key)) return null
+        return when (val value = get(key)) {
+            null -> null
+            is String -> value
+            is Int, is Long -> value.toString()
+            else -> throw IllegalArgumentException("Invalid board $key")
+        }
+    }
+
     private fun decodeBoardRows(rows: JSONArray, allowGroups: Boolean = false): MutableList<BoardEntity> =
         rows.map { decodeBoard(it, allowGroups) }.distinctBy(::bookmarkStableKey).toMutableList()
 
     private fun decodeBoard(row: Any?, allowGroups: Boolean): BoardEntity {
         require(row is JSONObject)
         val title = row["name"]
-        require(title is String && title.isNotBlank())
+        require(title is String && (title.isNotBlank() || title.isEmpty()))
         return BoardEntity().apply {
-            name = title
             fid = row.boardNumber("fid")
             stid = row.boardNumber("stid")
+            if (fid == 0 && stid == 0) {
+                (row["boardKey"] as? JSONObject)?.let { legacyKey ->
+                    fid = legacyKey.boardNumber("fid")
+                    stid = legacyKey.boardNumber("stid")
+                }
+            }
             type = row.boardNumber("type")
             val key = boardId(fid, stid)
-            id = row["id"]?.let { requireNotNull(it as? String) } ?: key.orEmpty()
-            head = (row["head"] ?: row["boardHead"])?.let { requireNotNull(it as? String) }
+            name = title.ifEmpty { requireNotNull(key) }
+            id = row.optionalBoardString("id") ?: key.orEmpty()
+            head = row.optionalBoardString("head") ?: row.optionalBoardString("boardHead")
             row["children"]?.let { children ->
                 require(children is JSONArray)
                 this.children = children.mapTo(mutableListOf()) { decodeBoard(it, allowGroups = true) }
@@ -252,10 +269,14 @@ object ForumBoardRepository {
     }
 
     private fun replaceBookmarkFile(source: File, dataFile: File) {
-        // Both paths are siblings. If atomic replacement fails, keep both originals.
-        NioFiles.move(
-            source.toPath(), dataFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
-        )
+        // Both paths are siblings. Prefer atomic move, falling back only when unsupported.
+        try {
+            NioFiles.move(
+                source.toPath(), dataFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            NioFiles.move(source.toPath(), dataFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     private fun bookmarkFile(directory: File): File = File(directory, BOARD_BOOKMARK_FILE_NAME)
