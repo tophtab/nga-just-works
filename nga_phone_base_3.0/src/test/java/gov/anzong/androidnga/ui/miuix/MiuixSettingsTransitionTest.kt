@@ -108,13 +108,18 @@ class MiuixSettingsTransitionTest {
             !node.boundsInRoot.isEmpty && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
         }
         val automatic = row(activity.getString(R.string.github_updater_auto_check))
-        val manual = row("手动检查更新")
+        val manual = row("检查更新")
         val log = row("更新日志")
         assertEquals(automatic.boundsInRoot.left, manual.boundsInRoot.left, 1f)
         assertEquals(manual.boundsInRoot.left, log.boundsInRoot.left, 1f)
-        assertTrue("Manual check belongs below automatic updates", manual.boundsInRoot.top > automatic.boundsInRoot.bottom)
-        assertTrue("Manual check must be the next row", manual.boundsInRoot.bottom < log.boundsInRoot.top)
-        assertTrue(generateSequence(manual) { it.parent }.any { it.config.contains(SemanticsActions.OnClick) })
+        fun target(label: SemanticsNode) = generateSequence(label) { it.parent }
+            .first { it.config.contains(SemanticsActions.OnClick) }
+        val autoRow = target(automatic)
+        val checkRow = target(manual)
+        val logRow = target(log)
+        assertEquals("Both controls share one card", autoRow.parent?.id, checkRow.parent?.id)
+        assertEquals("Check directly follows the switch", autoRow.boundsInRoot.bottom, checkRow.boundsInRoot.top, 1f)
+        assertEquals("Changelog directly follows check", checkRow.boundsInRoot.bottom, logRow.boundsInRoot.top, 1f)
         val key = PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES
         val preferences = PreferenceUtils.getDefaultPreferences()
         val initial = preferences.all[key] as? Boolean

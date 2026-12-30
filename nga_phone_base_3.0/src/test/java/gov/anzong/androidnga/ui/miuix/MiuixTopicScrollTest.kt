@@ -77,6 +77,19 @@ class MiuixTopicScrollTest {
                         val node = window.semantics(true).first { n ->
                             n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == subject } == true
                         }
+                        val list = scrollNode().layoutInfo
+                        val wrappers = generateSequence(node.layoutInfo.parentInfo) { it.parentInfo }
+                            .takeWhile { it !== list }.count()
+                        assertEquals("Measure the card and click target as one row", 1, wrappers)
+                        val rowLabels = window.semantics(true).filter { n ->
+                            n.config.getOrNull(SemanticsProperties.Text)?.any {
+                                it.text == state.rows[index].people || it.text == state.rows[index].replies
+                            } == true
+                        }
+                        assertEquals(2, rowLabels.size)
+                        assertTrue("Decoration must not require a second measured metadata row",
+                            rowLabels[0].layoutInfo.parentInfo === rowLabels[1].layoutInfo.parentInfo)
+                        assertTrue(rowLabels[0].boundsInRoot.right < rowLabels[1].boundsInRoot.left)
                         val styled: AnnotatedString = node.config[SemanticsProperties.Text].first()
                         assertEquals(index % 3 == 2, styled.spanStyles.isNotEmpty())
                         assertTrue(node.boundsInWindow.height > 0f)

@@ -51,13 +51,13 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
+import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.miuix.miuixActionPill
 import com.justwen.androidnga.ui.compose.miuix.miuixFabIconColor
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -300,7 +300,6 @@ private fun MiuixPostSendFab(
 
 @Composable
 private fun MiuixPostEditorModeButton(isWysiwyg: Boolean, onClick: () -> Unit) {
-    val targetLabel = stringResource(if (isWysiwyg) R.string.editor_source else R.string.editor_visual)
     val description = stringResource(if (isWysiwyg) R.string.editor_switch_source else R.string.editor_switch_visual)
     MiuixControlIconButton(
         onClick = onClick,
@@ -308,7 +307,12 @@ private fun MiuixPostEditorModeButton(isWysiwyg: Boolean, onClick: () -> Unit) {
         minWidth = 48.dp,
         minHeight = 44.dp,
     ) {
-        MiuixText(targetLabel, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onBackground)
+        MiuixIcon(
+            imageVector = if (isWysiwyg) NgaMiuixIcons.SourceCode else NgaSymbolIcons.Show,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = MiuixTheme.colorScheme.onBackground,
+        )
     }
 }
 

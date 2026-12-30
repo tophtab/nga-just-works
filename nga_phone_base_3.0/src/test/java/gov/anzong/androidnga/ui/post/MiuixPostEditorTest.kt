@@ -326,18 +326,23 @@ class MiuixPostEditorTest {
             val editor = bodyEditor()
             assertEquals("draft tail", editor.text.toString())
 
-            assertTrue(nodes(label(R.string.editor_switch_source)).single()
-                .config[SemanticsActions.OnClick].action!!.invoke())
-            window.drawFrames(8)
+            fun switchTo(target: Int) {
+                val button = nodes(label(target)).single()
+                if (appearance == Appearance.Miuix) {
+                    assertTrue("Mode icons keep their action label without a text caption",
+                        button.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+                }
+                assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
+                window.drawFrames(8)
+            }
+            switchTo(R.string.editor_switch_source)
             assertFalse(state.isWysiwyg)
             assertEquals(raw, editor.text.toString())
             assertEquals(draft.selection.start, editor.selectionStart)
             assertEquals(draft.selection.end, editor.selectionEnd)
             assertSame(editor, bodyEditor())
 
-            assertTrue(nodes(label(R.string.editor_switch_visual)).single()
-                .config[SemanticsActions.OnClick].action!!.invoke())
-            window.drawFrames(8)
+            switchTo(R.string.editor_switch_visual)
             assertTrue(state.isWysiwyg)
             assertEquals("draft tail", editor.text.toString())
             assertSame(editor, bodyEditor())

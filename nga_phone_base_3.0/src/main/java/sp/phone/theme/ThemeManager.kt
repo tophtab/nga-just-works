@@ -106,8 +106,8 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
         }
     }
 
-    /** No home has been mounted yet. Publish its initial style before the preference
-     * listener runs; an ordinary settings edit must still use the task-exit sequence. */
+    /** Initial and replayed onboarding both rebuild home after confirmation. Publish its style
+     * before the preference listener runs; ordinary settings still use the task-exit sequence. */
     @androidx.annotation.MainThread
     internal fun applyWelcomePreferences(style: String, changes: SharedPreferences.Editor) {
         val changed = mUiStyle != style

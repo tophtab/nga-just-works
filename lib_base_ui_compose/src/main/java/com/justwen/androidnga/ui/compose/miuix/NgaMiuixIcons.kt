@@ -46,6 +46,16 @@ object NgaMiuixIcons {
         }
     }
 
+    val SourceCode: ImageVector by lazy {
+        strokeIcon("NgaSourceCode") {
+            moveTo(7f, 7.5f); lineTo(3f, 11.5f)
+            quadTo(2.5f, 12f, 3f, 12.5f); lineTo(7f, 16.5f)
+            moveTo(14f, 5f); lineTo(10f, 19f)
+            moveTo(17f, 7.5f); lineTo(21f, 11.5f)
+            quadTo(21.5f, 12f, 21f, 12.5f); lineTo(17f, 16.5f)
+        }
+    }
+
     val Appearance: ImageVector by lazy {
         strokeIcon("NgaAppearance") {
             moveTo(8.5f, 4f)

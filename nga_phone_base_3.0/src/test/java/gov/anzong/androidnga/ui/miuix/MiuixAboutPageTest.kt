@@ -2,6 +2,9 @@ package gov.anzong.androidnga.ui.miuix
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -17,12 +20,14 @@ import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.update.GithubReleaseNotes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -34,6 +39,48 @@ import kotlin.math.roundToInt
 @Config(sdk = [32, 35], application = Application::class, qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiuixAboutPageTest {
+    @Test fun onlyFiveConsecutiveIconTapsOpenOneInternalPage() {
+        ContextUtils.setApplication(RuntimeEnvironment.getApplication())
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
+            val activity = owner.get()
+            MiuixComposeTestWindow(activity).use { window ->
+                window.setContent {
+                    NgaMiuixTheme {
+                        MiuixPage("关于", largeTitle = false) { MiuixAboutPage(it, activity, activity.updatePreferences {}) }
+                    }
+                }
+                window.drawFrames(24)
+                val logo = window.semantics().single { node ->
+                    node.config.contains(SemanticsActions.OnClick) &&
+                        node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.start_title)) == true
+                }.boundsInWindow
+                val point = logo.center
+                fun tap() {
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { window.decor.dispatchTouchEvent(event) } finally { event.recycle() }
+                        window.drawFrames(3)
+                    }
+                }
+                tap()
+                window.drawDialogs(70)
+                assertFalse("A logo tap must not open release notes", dialogNodes().any { (_, node) ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("更新日志 ·") } == true
+                })
+                repeat(4) { tap() }
+                assertNull(shadowOf(activity).peekNextStartedActivity())
+                tap()
+                val target = requireNotNull(shadowOf(activity).nextStartedActivity)
+                val info = activity.packageManager.getActivityInfo(requireNotNull(target.component), 0)
+                assertEquals("开发者模式", info.loadLabel(activity.packageManager).toString())
+                assertFalse(info.exported)
+                assertNull(shadowOf(activity).peekNextStartedActivity())
+            }
+        }
+    }
+
     @Test fun changelogOpensInstalledVersionOnlyAndDismissesWithoutCheckingForUpdates() {
         ContextUtils.setApplication(RuntimeEnvironment.getApplication())
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
@@ -79,7 +126,7 @@ class MiuixAboutPageTest {
                     assertTrue(content.any { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) })
                     click(host.getString(android.R.string.ok))
                     assertFalse(hasText(title))
-                    assertTrue(hasText("手动检查更新"))
+                    assertTrue(hasText("检查更新"))
                 }
             }
         }
@@ -116,7 +163,7 @@ class MiuixAboutPageTest {
                     val after = window.capture()
                     // Compare the rendered logo to this app's Miuix launcher, ignoring the system corner mask.
                     val identity = window.semantics().single { node ->
-                        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == activity.getString(R.string.start_title) } == true
+                        node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.start_title)) == true
                     }.boundsInWindow
                     val side = (88 * activity.resources.displayMetrics.density).roundToInt()
                     val icon = requireNotNull(activity.getDrawable(R.mipmap.ic_miuix_launcher)).toBitmap(side, side)
@@ -130,7 +177,7 @@ class MiuixAboutPageTest {
                     // Sample clear background beside the logo, away from the input and top bar.
                     val changed = (100..180 step 8).any { y -> before.getPixel(40, y) != after.getPixel(40, y) }
                     assertEquals("Respect system motion settings", speed > 0, changed)
-                    val label = "手动检查更新"
+                    val label = "检查更新"
                     val button = window.semantics().single { node ->
                         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
                     }

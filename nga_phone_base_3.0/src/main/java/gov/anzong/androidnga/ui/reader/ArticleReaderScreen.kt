@@ -52,7 +52,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -135,7 +138,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.view.rememberLoadingTip
@@ -159,20 +161,19 @@ private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
 
 internal val EmptyAuthorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = MutableStateFlow(emptyMap())
 
+// The pager collects once. Each visible header observes just its own page and author,
+// without starting and cancelling a new coroutine as each floor enters or leaves the list.
 @Composable
-internal fun rememberAuthorLocation(
-    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
+private fun rememberAuthorLocation(
+    locations: State<Map<Int, Map<Int, String>>>,
     pageNumber: Int,
     floor: ArticleFloorItem,
 ): String? {
     val authorId = floor.row.authorid
     if (floor.isAnonymous || authorId <= 0) return null
-    val locationFlow = remember(authorLocationsFlow, pageNumber, authorId) {
-        authorLocationsFlow
-            .map { it[pageNumber]?.get(authorId) }
-            .distinctUntilChanged()
+    val location by remember(locations, pageNumber, authorId) {
+        derivedStateOf(structuralEqualityPolicy()) { locations.value[pageNumber]?.get(authorId) }
     }
-    val location by locationFlow.collectAsState(initial = authorLocationsFlow.value[pageNumber]?.get(authorId))
     return location
 }
 
@@ -551,6 +552,7 @@ private fun ArticleReaderPagerContent(
         }
     }
 
+    val authorLocations = authorLocationsFlow.collectAsState()
     val isSinglePidMode = uiState.requestParam.pid != 0
     MiuixHorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
         val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
@@ -558,7 +560,7 @@ private fun ArticleReaderPagerContent(
             pageNumber = pageNum,
             isActivePage = pageNum == uiState.currentPage,
             pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
-            authorLocationsFlow = authorLocationsFlow,
+            authorLocations = authorLocations,
             pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
             hasQuoteReturn = uiState.canReturnFromQuote,
             showImages = uiState.showImages,
@@ -586,7 +588,7 @@ private fun ArticleReaderPageBody(
     pageNumber: Int,
     isActivePage: Boolean,
     pageState: ArticlePageState,
-    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
+    authorLocations: State<Map<Int, Map<Int, String>>>,
     pendingAnchor: ArticleScrollAnchor?,
     hasQuoteReturn: Boolean,
     showImages: Boolean,
@@ -731,8 +733,7 @@ private fun ArticleReaderPageBody(
                                 isSingleReplyMode = isSinglePidMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
-                                pageNumber = pageNumber,
-                                authorLocationsFlow = authorLocationsFlow,
+                                authorLocation = rememberAuthorLocation(authorLocations, pageNumber, floor),
                             )
                         }
                     } else {
@@ -755,8 +756,7 @@ private fun ArticleReaderPageBody(
                                 isSingleReplyMode = isSinglePidMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
-                                pageNumber = pageNumber,
-                                authorLocationsFlow = authorLocationsFlow,
+                                authorLocation = rememberAuthorLocation(authorLocations, pageNumber, floor),
                             )
                         }
                     }

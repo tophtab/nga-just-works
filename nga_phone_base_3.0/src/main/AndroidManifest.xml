@@ -260,6 +260,12 @@
             android:name=".activity.AboutActivity"
             android:label="@string/title_about" />
 
+        <activity
+            android:name=".activity.DeveloperModeActivity"
+            android:exported="false"
+            android:label="@string/developer_mode"
+            android:launchMode="singleTop" />
+
         <activity android:name=".activity.TopicCacheActivity" android:label="我的缓存" />
         <activity android:name=".activity.ArticleCacheActivity" />
 
