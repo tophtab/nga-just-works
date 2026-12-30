@@ -125,19 +125,16 @@ class HomeDrawerMenuLayoutTest {
     }
 
     @Test
-    fun miuixHomeMenuRemainsIsolatedFromClassicDrawerMigration() {
-        val menus = buildMiuixHomeOptionMenus(
-            onSearch = {},
-            onTopics = {},
-            onReplies = {},
-            onCache = {},
-            onMessages = {},
-            onFavorites = {},
-        )
-
-        assertEquals(
-            listOf("搜索用户", "我的主题", "我的回复", "我的缓存", "短消息", "收藏夹"),
-            menus.map { it.title },
-        )
+    fun miuixSettingsIsDirectAndOnlySearchMovesToTheBottomBar() {
+        var settings = 0
+        var searches = 0
+        for (bottomSearch in listOf(false, true)) {
+            val actions = miuixHomeActions(bottomSearch, { searches++ }, { settings++ })
+            assertEquals(if (bottomSearch) listOf("设置") else listOf("搜索用户", "设置"), actions.map { it.title })
+            assertTrue(actions.all { it.alwaysShow && it.icon != null })
+            actions.forEach { it.onClick() }
+        }
+        assertEquals(1, searches)
+        assertEquals(2, settings)
     }
 }

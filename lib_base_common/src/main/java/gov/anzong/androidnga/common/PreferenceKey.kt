@@ -55,6 +55,7 @@ object PreferenceKey {
     const val KEY_MIUIX_UI_SCALE = "key_miuix_ui_scale"
     const val KEY_MIUIX_PAGER_GESTURE = "key_miuix_pager_gesture"
     const val KEY_MIUIX_BOTTOM_BAR_STYLE = "key_miuix_bottom_bar_style"
+    const val KEY_MIUIX_PROFILE_STYLE = "key_miuix_profile_style"
 
     const val CHECK_IN_LAST_TIME = "check_in_last_time"
 

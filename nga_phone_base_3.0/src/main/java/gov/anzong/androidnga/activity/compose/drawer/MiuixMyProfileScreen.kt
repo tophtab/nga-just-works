@@ -8,19 +8,24 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,21 +37,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.compose.AsyncImage
+import com.justwen.androidnga.ui.compose.miuix.MiuixAction
+import com.justwen.androidnga.ui.compose.miuix.MiuixActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
+import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileActionFence.Action
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import com.justwent.androidnga.bu.UserManager
@@ -54,7 +60,6 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.profile.ProfileSignatureBody
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
-import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.justwen.androidnga.ui.compose.miuix.MiuixButtonSurface
 import top.yukonga.miuix.kmp.basic.Card
@@ -70,7 +75,9 @@ internal fun MiuixMyProfileScreen(
     active: Boolean = true,
     contentBottomPadding: Dp = 0.dp,
     profileTarget: MiuixMyProfileTarget? = null,
-    showAccountMenu: Boolean = true,
+    onBack: (() -> Unit)? = null,
+    profileStyle: MiuixProfileStyle = MiuixProfileStyle.Classic,
+    onProfileLink: ((MiuixProfileLink) -> Unit)? = null,
     customLoader: MiuixMyProfileLoader? = null,
 ) {
     val isOther = profileTarget != null
@@ -100,6 +107,8 @@ internal fun MiuixMyProfileScreen(
         val controller = MiuixMyProfileController(customLoader ?: MiuixMyProfileTaskLoader(), target = profileTarget) {
             stateHolder.value = it
         }
+        // Seed the very first composition from the account cache, never from disk or network here.
+        if (!isOther) controller.select(readOwner())
         MiuixMyProfileSession(controller, readOwner) { work ->
             val runnable = Runnable(work)
             handler.post(runnable)
@@ -165,7 +174,7 @@ internal fun MiuixMyProfileScreen(
             fence.setHost(currentActive, true)
             session.setActive(currentActive)
             session.start()
-            if (isOther && stateHolder.value.ownerKey !== previousOwnerKey) inlineEntries = emptyList()
+            if (stateHolder.value.ownerKey !== previousOwnerKey) inlineEntries = emptyList()
             actions.publish()
         }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
@@ -194,12 +203,15 @@ internal fun MiuixMyProfileScreen(
     }
 
     val state by stateHolder
+    val isSelfDetail = !isOther && onBack != null
+    val refresh = inlineEntries.firstOrNull { it.action == Action.REFRESH }
     val renderBody: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
         MiuixProfileContentList(
             state = state,
-            target = profileTarget,
             visible = effectiveActive && started.value,
-            showAccountMenu = showAccountMenu,
+            profileStyle = profileStyle,
+            onProfileLink = onProfileLink,
+            selfDetail = isSelfDetail,
             inlineEntries = inlineEntries,
             actions = actions,
             fence = fence,
@@ -209,21 +221,31 @@ internal fun MiuixMyProfileScreen(
         )
     }
 
-    if (profileTarget != null) {
-        val pageTitle = state.details?.name ?: profileTarget.username ?: profileTarget.uid?.let { "UID $it" }.orEmpty()
+    if (profileTarget != null || isSelfDetail) {
+        val pageTitle = if (isSelfDetail) "资料详情" else state.details?.name ?: profileTarget?.username
+            ?: profileTarget?.uid?.let { "UID $it" }.orEmpty()
         MiuixPage(
             title = pageTitle,
             modifier = modifier,
             navIcon = MiuixNavIcon.Back,
-            onNavigationClick = { activity?.finish() },
+            largeTitle = !isSelfDetail,
+            captureContentForBlur = !isSelfDetail,
+            onNavigationClick = onBack ?: activity?.let { it::finish },
+            actions = {
+                if (isSelfDetail && refresh != null) {
+                    MiuixActions(listOf(MiuixAction(refresh.title, icon = refresh.icon, alwaysShow = true, onClick = refresh.onClick)))
+                }
+            },
         ) { page ->
+            val bottom = page.padding.calculateBottomPadding()
+            val safeBottom = if (isSelfDetail) maxOf(bottom, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) else bottom
             renderBody(
                 Modifier.fillMaxSize().then(page.scrollModifier),
                 PaddingValues(
                     start = 12.dp,
                     top = page.padding.calculateTopPadding() + 12.dp,
                     end = 12.dp,
-                    bottom = page.padding.calculateBottomPadding() + 12.dp + contentBottomPadding,
+                    bottom = safeBottom + 12.dp + contentBottomPadding,
                 ),
             )
         }
@@ -243,9 +265,10 @@ internal fun MiuixMyProfileScreen(
 @Composable
 private fun MiuixProfileContentList(
     state: MiuixMyProfileState,
-    target: MiuixMyProfileTarget?,
     visible: Boolean,
-    showAccountMenu: Boolean,
+    profileStyle: MiuixProfileStyle,
+    onProfileLink: ((MiuixProfileLink) -> Unit)?,
+    selfDetail: Boolean,
     inlineEntries: List<MiuixDrawerEntry>,
     actions: MiuixMyProfileActions,
     fence: MiuixMyProfileActionFence,
@@ -255,9 +278,19 @@ private fun MiuixProfileContentList(
 ) {
     val owner = state.owner
     val details = state.details
-    val isOther = target != null
-    key(state.ownerKey) {
-        val motion = rememberProfileMotion(visible = visible, ready = details != null)
+    val isOther = state.target != null
+    val home = !isOther && !selfDetail && owner != null && onProfileLink != null
+    val grouped = home && profileStyle == MiuixProfileStyle.Grouped
+    val avatar = inlineEntries.firstOrNull { it.action == Action.AVATAR }
+    val tools = remember(inlineEntries, isOther, selfDetail, home) {
+        if (isOther) inlineEntries else inlineEntries.filterNot {
+            it.action == Action.AVATAR || (home && (it.action == Action.TOPICS || it.action == Action.REPLIES)) ||
+                (selfDetail && it.action == Action.REFRESH)
+        }
+    }
+    key(state.ownerKey, grouped) {
+        val motion = if (isOther) rememberProfileMotion(visible, details != null) else ProfileMotion(Modifier, Modifier)
+        val openLink = fence.bindHomeLinks(state, onProfileLink)
         LazyColumn(
             modifier = modifier,
             state = rememberLazyListState(),
@@ -266,48 +299,8 @@ private fun MiuixProfileContentList(
         ) {
             item(key = if (isOther) "profile-header" else "account") {
                 Card(Modifier.fillMaxWidth().then(motion.account)) {
-                    val title = if (isOther) {
-                        details?.name ?: target.username ?: target.uid?.let { "UID $it" } ?: "个人资料"
-                    } else {
-                        details?.name ?: owner?.name ?: "未登录"
-                    }
-                    val summary = if (isOther) {
-                        details?.uid?.let { "UID $it" } ?: "正在读取服务器资料"
-                    } else {
-                        owner?.let { "UID ${it.uid}" }.orEmpty()
-                    }
-                    BasicComponent(
-                        title = title,
-                        summary = summary,
-                        startAction = {
-                            val fallbackRes = if (!isOther && owner == null) {
-                                R.drawable.drawerdefaulticon
-                            } else {
-                                com.justwen.androidnga.module.message.R.drawable.default_avatar
-                            }
-                            val fallback = painterResource(fallbackRes)
-                            val avatar = remember(details?.avatarUrl, owner?.avatarUrl, isOther) {
-                                val raw = if (isOther) details?.avatarUrl else details?.avatarUrl?.takeIf(String::isNotBlank) ?: owner?.avatarUrl
-                                FunctionUtils.parseAvatarUrl(raw)
-                            }
-                            AsyncImage(
-                                model = avatar,
-                                placeholder = fallback,
-                                error = fallback,
-                                fallback = fallback,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.padding(end = 16.dp).size(64.dp).clip(CircleShape),
-                            )
-                        },
-                        endActions = {
-                            if (!isOther && showAccountMenu) {
-                                MiuixButtonSurface(onGray = false) {
-                                    MiuixProfileAccountMenu(onLogin = onLogin, enabled = visible)
-                                }
-                            }
-                        },
-                    )
+                    ProfileHeader(state, !selfDetail, visible, onLogin, avatar?.onClick, grouped || selfDetail)
+                    if (grouped) ProfileStats(details) else if (home) ProfileShortcuts(openLink)
                 }
             }
             if (!isOther && owner == null) {
@@ -316,9 +309,13 @@ private fun MiuixProfileContentList(
                         BasicComponent(title = "个人资料", summary = "登录后可在这里查看账号资料。")
                     }
                 }
+                if (!selfDetail && onProfileLink != null) {
+                    profileGroup(null, listOf(MiuixProfileLink.Cache), openLink)
+                }
                 return@LazyColumn
             }
-            if (state.loading || state.failed || (isOther && details == null)) {
+            if (home) profileLinks(grouped, openLink)
+            if (state.failed || (isOther && (state.loading || details == null))) {
                 item(key = "load-state") {
                     Card(Modifier.fillMaxWidth().then(motion.account)) {
                         when {
@@ -337,13 +334,8 @@ private fun MiuixProfileContentList(
                     }
                 }
             }
-            if (inlineEntries.isNotEmpty()) {
-                item(key = "profile-actions") {
-                    Card(Modifier.fillMaxWidth().then(motion.account).animateItem(fadeOutSpec = null)) {
-                        MiuixButtonSurface(onGray = false) { MiuixMyProfileActionGrid(inlineEntries) }
-                    }
-                }
-            }
+            if (grouped) return@LazyColumn
+            if (!home) profileTools(tools, motion)
             if (details != null) {
                 item(key = "basic-info") { Card(Modifier.fillMaxWidth().then(motion.details)) { MiuixMyProfileInfo(details) } }
                 if (details.adminForums.isNotEmpty()) {
@@ -362,9 +354,17 @@ private fun MiuixProfileContentList(
                 item(key = "reputation") { Card(Modifier.fillMaxWidth().then(motion.details)) { MiuixMyProfileReputation(details) } }
                 item(key = "signature") {
                     Card(Modifier.fillMaxWidth().then(motion.details)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("签名", style = MiuixTheme.textStyles.body1)
-                            Spacer(Modifier.height(8.dp))
+                        Column(Modifier.padding(horizontal = 16.dp).padding(top = if (isOther) 16.dp else 4.dp, bottom = 16.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("签名", style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
+                                if (!isOther) actions.signatureAction()?.let { edit ->
+                                    Box(Modifier.heightIn(min = 48.dp).miuixRowClip().clickable(role = Role.Button, onClick = edit),
+                                        contentAlignment = Alignment.Center) {
+                                        Text("更改签名", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            if (isOther) Spacer(Modifier.height(8.dp))
                             val lease = if (visible) fence.capture() else null
                             MiuixMyProfileSignature(details.signature) {
                                 if (isOther) {
@@ -374,14 +374,19 @@ private fun MiuixProfileContentList(
                                 }
                             }
                         }
-                        if (!isOther) {
-                            actions.signatureAction()?.let { edit ->
-                                BasicComponent(title = "更改签名", modifier = Modifier.miuixRowClip(), onClick = edit)
-                            }
-                        }
                     }
                 }
             }
+            if (home) profileTools(tools, motion)
+        }
+    }
+}
+
+private fun LazyListScope.profileTools(entries: List<MiuixDrawerEntry>, motion: ProfileMotion) {
+    if (entries.isEmpty()) return
+    item(key = "profile-actions") {
+        Card(Modifier.fillMaxWidth().then(motion.account)) {
+            MiuixButtonSurface(onGray = false) { MiuixMyProfileActionGrid(entries) }
         }
     }
 }

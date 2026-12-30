@@ -19,6 +19,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Replace
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Send
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -42,5 +43,6 @@ object NgaSymbolIcons {
     val Reply by lazy { MiuixIcons.Symbol.Messages.toImageVector() }
     val Search by lazy { MiuixIcons.Symbol.Search.toImageVector() }
     val Send by lazy { MiuixIcons.Symbol.Send.toImageVector() }
+    val Settings by lazy { MiuixIcons.Symbol.Settings.toImageVector() }
     val Show by lazy { MiuixIcons.Symbol.Show.toImageVector() }
 }

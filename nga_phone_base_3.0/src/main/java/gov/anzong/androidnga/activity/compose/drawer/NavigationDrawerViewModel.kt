@@ -59,6 +59,11 @@ class NavigationDrawerViewModel : ViewModel() {
     }
 
 
+    fun startSelfProfilePage(activity: Activity) {
+        // No target UID: ProfileActivity follows the active login instead of opening a public profile.
+        AppRouter.build(ARouterConstants.ACTIVITY_PROFILE).navigation(activity)
+    }
+
     fun startNotificationActivity(activity: Activity) {
         ARouterUtils
             .build(ARouterConstants.ACTIVITY_NOTIFICATION)

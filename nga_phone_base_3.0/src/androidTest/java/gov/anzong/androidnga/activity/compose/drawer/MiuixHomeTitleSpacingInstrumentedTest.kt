@@ -1,7 +1,6 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import android.graphics.RectF
-import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -51,13 +48,13 @@ class MiuixHomeTitleSpacingInstrumentedTest {
     @Test fun nativeAndNarrowHomeTitleFitsSafeAreaWithoutOverlappingActions() {
         for (width in listOf(320.dp, Dp.Infinity)) {
             for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
-                assertTitleGeometry("NGA Just Works", width, 1f, direction)
-                assertTitleGeometry("NGA Just Works — 较长的主页标题验证", width, 2f, direction)
+                assertTitleGeometry("收藏板块", width, 1f, direction)
+                assertTitleGeometry("收藏板块", width, 2f, direction)
             }
         }
     }
 
-    @Test fun liveMenuChoiceOnlyDispatchesOncePerOpening() {
+    @Test fun directSettingsOpensWithoutOverflowAcrossControlStyles() {
         val prefs = PreferenceUtils.getDefaultPreferences()
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val saved = prefs.getString(key, null)
@@ -68,9 +65,7 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                 scenario.onActivity { activity ->
                     activity.setContentView(ComposeView(activity).apply {
                         setContent {
-                            MiuixHomeScreen("NGA Just Works", emptyList(), ForumBoardViewModel,
-                                listOf(MiuixDrawerEntry("验证工具", Icons.Default.Search) { count.incrementAndGet() }),
-                                {}, {})
+                            MiuixHomeScreen(ForumBoardViewModel, {}, {}, {}, { count.incrementAndGet() }, {})
                         }
                     })
                 }
@@ -78,21 +73,13 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                     if (style != null) prefs.edit().putString(key, style).commit()
                     frames(scenario)
                     scenario.onActivity {
-                        val more = windowNodes().single { node -> node.config
-                            .getOrNull(SemanticsProperties.ContentDescription)?.contains("更多选项") == true }
-                        assertTrue(more.config[SemanticsActions.OnClick].action!!.invoke())
-                    }
-                    awaitRow(scenario, present = true)
-                    scenario.onActivity {
                         val nodes = windowNodes()
-                        assertEquals(style != MiuixControls.STANDARD, nodes.any { node ->
-                            node.config.getOrNull(SemanticsProperties.TestTag) == "miuix_glass_popup"
-                        })
-                        val pick = nodes.first(::isTestItem).config[SemanticsActions.OnClick].action!!
-                        pick()
-                        pick() // A second tap can arrive before the exit animation's first frame.
+                        assertFalse(nodes.any { node -> node.config
+                            .getOrNull(SemanticsProperties.ContentDescription)?.contains("更多选项") == true })
+                        val settings = nodes.single { node -> node.config
+                            .getOrNull(SemanticsProperties.ContentDescription)?.contains("设置") == true }
+                        assertTrue(settings.config[SemanticsActions.OnClick].action!!.invoke())
                     }
-                    awaitRow(scenario, present = false)
                     assertEquals(index + 1, count.get())
                 }
             }
@@ -103,20 +90,6 @@ class MiuixHomeTitleSpacingInstrumentedTest {
 
     private fun windowNodes() = WindowInspector.getGlobalWindowViews().filter { it.isAttachedToWindow }
         .flatMap(::roots).flatMap { flatten(it.semanticsOwner.rootSemanticsNode) }
-
-    private fun isTestItem(node: SemanticsNode): Boolean = node.config.getOrNull(SemanticsProperties.Text)
-        ?.any { it.text == "验证工具" } == true
-
-    private fun awaitRow(scenario: ActivityScenario<ReaderFixtureActivity>, present: Boolean) {
-        val until = SystemClock.uptimeMillis() + 4000
-        while (SystemClock.uptimeMillis() < until) {
-            frames(scenario)
-            var found = false
-            scenario.onActivity { found = windowNodes().any(::isTestItem) }
-            if (found == present) return
-        }
-        throw AssertionError("Menu row presence did not become $present")
-    }
 
     private fun assertTitleGeometry(title: String, width: Dp, fontScale: Float, direction: LayoutDirection) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -132,9 +105,7 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                         ) {
                             Box(Modifier.widthIn(max = width).fillMaxWidth().fillMaxHeight()
                                 .testTag("home_title_spacing_viewport")) {
-                                MiuixHomeScreen(title, emptyList(), ForumBoardViewModel,
-                                    listOf(MiuixDrawerEntry("验证工具", Icons.Default.Search) { }),
-                                    {}, {})
+                                MiuixHomeScreen(ForumBoardViewModel, {}, {}, {}, {}, {})
                             }
                         }
                     }
@@ -150,7 +121,8 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                 val owner = roots.single()
                 val all = flatten(owner.semanticsOwner.rootSemanticsNode)
                 val titles = all.filter {
-                    it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == title } == true
+                    it.positionInRoot.y < 100f * view.resources.displayMetrics.density &&
+                        it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == title } == true
                 }
                 assertEquals("The native title slot owns one title", 1, titles.size)
                 val viewport = all.single {
@@ -169,14 +141,14 @@ class MiuixHomeTitleSpacingInstrumentedTest {
                 assertTrue("Title clears horizontal end safe area: $titleBounds",
                     titleBounds.right <= viewportBounds.right - insets.right - margin + 2f)
                 val actions = all.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
-                assertTrue("The actual notification and overflow controls are present", actions.size >= 2)
+                assertTrue("The actual notification and settings controls are present", actions.size >= 2)
                 val bell = bounds(actions.single {
                     it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("最近被喷") == true
                 })
-                val more = bounds(actions.single {
-                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("更多选项") == true
+                val gear = bounds(actions.single {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("设置") == true
                 })
-                val (leading, trailing) = if (direction == LayoutDirection.Ltr) bell to more else more to bell
+                val (leading, trailing) = if (direction == LayoutDirection.Ltr) bell to gear else gear to bell
                 assertTrue("Actions flank the title", leading.right <= titleBounds.left && titleBounds.right <= trailing.left)
                 assertEquals("Match start and end gutters", leading.centerX() - viewportBounds.left - insets.left,
                     viewportBounds.right - insets.right - trailing.centerX(), 2f)

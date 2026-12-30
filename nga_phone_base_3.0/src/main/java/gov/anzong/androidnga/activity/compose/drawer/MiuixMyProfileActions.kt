@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.justwent.androidnga.bu.UserManager
 import androidx.fragment.app.FragmentActivity
 import gov.anzong.androidnga.R
@@ -19,6 +20,8 @@ import sp.phone.ui.fragment.dialog.AiSummaryDialog
 import sp.phone.util.FunctionUtils
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileActionFence.Action
+
+internal class MiuixDrawerEntry(val action: Action, val title: String, val icon: ImageVector, val onClick: () -> Unit)
 
 /** Android routes only. Neither the pure state nor a saved menu closure owns an Activity. */
 internal class MiuixMyProfileActions(
@@ -110,7 +113,7 @@ internal class MiuixMyProfileActions(
                 Action.COPY -> NgaSymbolIcons.Copy
                 else -> NgaSymbolIcons.Info
             }
-            MiuixDrawerEntry(title = title, icon = icon, onClick = fence.guard(lease, action, banned) {
+            MiuixDrawerEntry(action = action, title = title, icon = icon, onClick = fence.guard(lease, action, banned) {
                 dispatch(lease, action, it)
             })
         }
@@ -208,7 +211,7 @@ internal class MiuixMyProfileActions(
                 }
                 launchSignature(ticket, intent)
             }
-            Action.AVATAR -> if (details != null) withHost {
+            Action.AVATAR -> withHost {
                 val hostActivity = this as? FragmentActivity ?: return@withHost
                 val ticket = fence.beginEdit(lease, action) ?: return@withHost
                 AvatarChangeFlow.start(hostActivity) {

@@ -210,7 +210,7 @@ internal class MiuixMyProfileController(
         // A disk lookup is in flight for cancellation purposes but has no network progress UI.
         fun beforeNetwork(): Boolean {
             if (requestGeneration != generation || !inFlight) return false
-            if (!silent) publish(state.copy(loading = true, failed = false))
+            if (!silent && (force || ownCache == null)) publish(state.copy(loading = true, failed = false))
             // Publication can synchronously stop this owner or switch accounts.
             return requestGeneration == generation && inFlight && state.owner?.sameSession(owner) == true
         }
@@ -248,6 +248,12 @@ internal class MiuixMyProfileController(
         }
         // The adapter may complete synchronously in tests or fail before returning a handle.
         if (requestGeneration == generation && inFlight) pending = request else request?.cancel()
+    }
+
+    fun clearFailedWarmup() {
+        if (hasSelfProfileCache && !inFlight && state.failed && state.details == null) {
+            publish(state.copy(failed = false))
+        }
     }
 
     /** Manual refresh coalesces with an already visible request; edits always retire it. */

@@ -45,8 +45,7 @@ class MiuixUpgradeInstrumentedTest {
                         setContent {
                             Box(Modifier.fillMaxSize()) {
                                 Box(Modifier.width(width.value.dp)) {
-                                    MiuixHomeScreen("Miuix lifecycle regression", emptyList(), model, emptyList(),
-                                        {}, {})
+                                    MiuixHomeScreen(model, {}, {}, {}, {}, {})
                                 }
                             }
                         }

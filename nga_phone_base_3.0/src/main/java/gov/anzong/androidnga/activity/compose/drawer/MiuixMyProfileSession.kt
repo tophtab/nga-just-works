@@ -13,13 +13,16 @@ internal class MiuixMyProfileSession(
     private var scheduled: MiuixMyProfileCancel? = null
     private var forcedOwnerKey: Any? = null
 
-    /** Visibility and STOP both retire requests while retaining this owner's successful snapshot. */
+    /** Pre-composed home tabs share one owner request. Visibility fences actions, not the warm-up. */
+    private val canLoad get() = started && (active || controller.hasSelfProfileCache)
+
     fun setActive(value: Boolean) {
         if (disposed || active == value) return
         active = value
         if (value) {
+            controller.clearFailedWarmup()
             accountsChanged()
-        } else {
+        } else if (!controller.hasSelfProfileCache) {
             cancelScheduled()
             controller.deactivate()
         }
@@ -46,20 +49,19 @@ internal class MiuixMyProfileSession(
 
     private fun settle(force: Boolean) {
         cancelScheduled()
-        if (!started || !active) return
+        if (!canLoad) return
         val ticket = generation
         var delivered = false
         val request = enqueue {
             delivered = true
-            if (ticket == generation && started && active && !disposed) {
+            if (ticket == generation && canLoad && !disposed) {
                 scheduled = null
                 // active-index may have fired before activeUser was assigned; re-read the
                 // independent list/index snapshot only after that notification batch settles.
                 controller.select(readOwner())
                 val requested = forcedOwnerKey === controller.state.ownerKey
                 forcedOwnerKey = null
-                // A shared own-profile hit is synchronous; only an expired/missing success may
-                // revalidate on entry. Other-profile routes retain their existing page behavior.
+                // A self hit remains valid until explicit invalidation; public routes are never warmed.
                 if (force || requested || controller.state.details == null || controller.hasSelfProfileCache)
                     controller.load(force || requested)
             }

@@ -74,7 +74,6 @@ import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
-import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.PagerInteractionState
@@ -127,26 +126,26 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         // Wait until after the first frame draws so cold start does not initialize Retrofit/OkHttp.
         LaunchedEffect(users.map { it.userId to it.avatarUrl }) {
             withFrameNanos { }
-            DrawerAvatarLoader.loadMissing()
-        }
-        val menu = remember(activity, viewModel) { getMiuixOptionMenuData() }
-        val drawerEntries = remember(activity, viewModel) {
-            listOf(MiuixDrawerEntry("设置", NgaSymbolIcons.Info) { viewModel.startSettingsPage(activity) })
-        }
-        val onNotifications: () -> Unit = remember(activity, viewModel) {
-            { viewModel.startNotificationActivity(activity) }
-        }
-        val onLogin: () -> Unit = remember(activity, viewModel) {
-            { viewModel.startLoginPage(activity) }
+            // The pre-composed profile already restores or fetches the active account.
+            DrawerAvatarLoader.loadMissing(excludeUid = UserManager.getActiveUser()?.userId)
         }
         MiuixHomeScreen(
-            title = activity.title.toString(),
-            menu = menu,
             forumBoardViewModel = forumBoardViewModel,
-            entries = drawerEntries,
-            onNotifications = onNotifications,
+            onNotifications = { viewModel.startNotificationActivity(activity) },
             notificationCount = notificationCount,
-            onLogin = onLogin,
+            onLogin = { viewModel.startLoginPage(activity) },
+            onSearch = { viewModel.startSearchActivity(activity) },
+            onSettings = { viewModel.startSettingsPage(activity) },
+            onProfileLink = { link ->
+                when (link) {
+                    MiuixProfileLink.Topics -> viewModel.startPostPage(activity, false)
+                    MiuixProfileLink.Replies -> viewModel.startPostPage(activity, true)
+                    MiuixProfileLink.Favorites -> viewModel.startFavoriteTopicPage(activity)
+                    MiuixProfileLink.Cache -> viewModel.startCacheTopicPage(activity)
+                    MiuixProfileLink.Messages -> viewModel.startMessagePage(activity)
+                    MiuixProfileLink.Details -> viewModel.startSelfProfilePage(activity)
+                }
+            },
         )
     }
 
@@ -170,15 +169,6 @@ class NavigationDrawerFragment : BaseComposeFragment() {
         onAddBoard = { viewModel.showAddBoardDialog(this@NavigationDrawerFragment) },
         onReadUrl = { viewModel.forwardWithUrl(this@NavigationDrawerFragment) },
         onClearFavorites = { viewModel.showClearFavoriteBoards(this@NavigationDrawerFragment) },
-    )
-
-    private fun getMiuixOptionMenuData(): List<OptionMenuData> = buildMiuixHomeOptionMenus(
-        onSearch = { viewModel.startSearchActivity(requireActivity()) },
-        onTopics = { viewModel.startPostPage(requireContext(), false) },
-        onReplies = { viewModel.startPostPage(requireContext(), true) },
-        onCache = { viewModel.startCacheTopicPage(requireContext()) },
-        onMessages = { viewModel.startMessagePage(requireContext()) },
-        onFavorites = { viewModel.startFavoriteTopicPage(requireContext()) },
     )
 
     @Composable
@@ -637,24 +627,3 @@ internal fun buildClassicTopAppBarMenus(
     onNewBookmarkGroup?.let { add(OptionMenuData(title = newGroupTitle, action = it)) }
     add(OptionMenuData(title = clearFavoritesTitle, action = onClearFavorites))
 }
-
-internal fun buildMiuixHomeOptionMenus(
-    onSearch: () -> Unit,
-    onTopics: () -> Unit,
-    onReplies: () -> Unit,
-    onCache: () -> Unit,
-    onMessages: () -> Unit,
-    onFavorites: () -> Unit,
-): List<OptionMenuData> = listOf(
-    OptionMenuData(
-        title = "搜索用户",
-        action = onSearch,
-        type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
-        icon = R.drawable.btn_ic_search,
-    ),
-    OptionMenuData(title = "我的主题", icon = R.drawable.ic_drawer_topics, action = onTopics),
-    OptionMenuData(title = "我的回复", icon = R.drawable.ic_drawer_replies, action = onReplies),
-    OptionMenuData(title = "我的缓存", icon = R.drawable.ic_drawer_cache, action = onCache),
-    OptionMenuData(title = "短消息", icon = R.drawable.ic_drawer_messages, action = onMessages),
-    OptionMenuData(title = "收藏夹", icon = R.drawable.ic_drawer_favorites, action = onFavorites),
-)

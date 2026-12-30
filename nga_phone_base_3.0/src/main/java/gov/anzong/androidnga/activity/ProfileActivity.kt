@@ -7,23 +7,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
-import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
-import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
@@ -31,7 +21,6 @@ import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import com.justwent.androidnga.bu.UserManager as AccountUserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
-import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileScreen
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTarget
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileTaskLoader
@@ -123,7 +112,7 @@ class ProfileActivity : BaseActivity() {
                             customLoader = secondaryLoader,
                         )
                     } else {
-                        MiuixSelfProfilePage(
+                        MiuixMyProfileScreen(
                             onBack = { onBackPressedDispatcher.onBackPressed() },
                             onLogin = { AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(this) },
                         )
@@ -571,25 +560,6 @@ class ProfileActivity : BaseActivity() {
             if (intent.hasExtra("uid")) return "uid=${intent.getStringExtra("uid")}"
             val userName = intent.getStringExtra("username") ?: return null
             return if (userName.startsWith("UID")) "uid=${userName.substring(3)}" else "username=${StringUtils.encodeUrl(userName, "gbk")}"
-        }
-    }
-}
-
-@Composable
-private fun MiuixSelfProfilePage(onBack: () -> Unit, onLogin: () -> Unit) {
-    val accountState by AccountUserManager.accountState.collectAsState()
-    val pageTitle = accountState.activeUser?.nickName?.takeIf(String::isNotBlank) ?: "个人资料"
-    MiuixPage(title = pageTitle, navIcon = MiuixNavIcon.Back, onNavigationClick = onBack, captureContentForBlur = false) { page ->
-        val bottomPadding = maxOf(page.padding.calculateBottomPadding(), WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
-        CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides page.padding.calculateTopPadding()) {
-            MiuixMyProfileScreen(
-                modifier = page.scrollModifier,
-                onLogin = onLogin,
-                active = true,
-                contentBottomPadding = bottomPadding,
-                profileTarget = null,
-                showAccountMenu = false,
-            )
         }
     }
 }

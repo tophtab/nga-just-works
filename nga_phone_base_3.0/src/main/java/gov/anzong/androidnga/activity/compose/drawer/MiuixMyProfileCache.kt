@@ -129,6 +129,9 @@ internal object MiuixMyProfileAccountCache {
 
     fun shared(): MiuixMyProfileCache {
         if (!observing) {
+            // Register the account bridge before the page, even if home starts as a guest.
+            // Its selection must settle before the page's queued disk lookup runs.
+            ProfileDataCacheAccounts.getInstance()
             observing = true
             ProfileDataCache.getInstance().addInvalidationListener(invalidateSnapshots)
             ProfileCacheStore.registerMemoryClearer(clearMemory)
