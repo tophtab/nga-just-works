@@ -62,7 +62,7 @@ class MiuixProfileCompactContentInstrumentedTest {
         for ((dark, fontScale) in listOf(false to 1f, true to 2f)) {
             val calls = List(titles.size) { AtomicInteger() }
             val entries = titles.mapIndexed { index, title ->
-                MiuixDrawerEntry(title = title, icon = NgaSymbolIcons.Info, onClick = { calls[index].incrementAndGet() })
+                MiuixDrawerEntry(action = MiuixMyProfileActionFence.Action.entries[index], title = title, icon = NgaSymbolIcons.Info, onClick = { calls[index].incrementAndGet() })
             }
             val shown = mutableStateOf(entries)
             withFixture(dark, fontScale, content = { MiuixMyProfileActionGrid(entries = shown.value) }) { root, density ->

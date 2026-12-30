@@ -128,7 +128,7 @@ class BookmarkDragTest {
 
     @Test fun homeDragAndCancelKeepThePageUntilAnOrdinarySwipe() {
         for (mode in MiuixPagerGesture.entries) withGrid(mode = mode) {
-            setContent { MiuixHomeScreen("收藏板块", emptyList(), vm, emptyList(), {}, {}) }
+            setContent { MiuixHomeScreen(vm, {}, {}, {}, {}, {}) }
             drawFrames(28)
             val initial = order()
             val moved = listOf(3, 1, 2, 4, 5, 6)
@@ -158,7 +158,7 @@ class BookmarkDragTest {
     }
 
     @Test fun longListStaysUnderFinger() = withGrid(count = 45) {
-        setContent { MiuixHomeScreen("收藏板块", emptyList(), vm, emptyList(), {}, {}) }
+        setContent { MiuixHomeScreen(vm, {}, {}, {}, {}, {}) }
         drawFrames(28)
         val destination = center(12)
         drag(1, 12, framesPerMove = 2) {

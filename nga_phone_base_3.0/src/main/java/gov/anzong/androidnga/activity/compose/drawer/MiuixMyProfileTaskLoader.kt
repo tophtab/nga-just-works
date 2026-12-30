@@ -52,16 +52,14 @@ internal class MiuixMyProfileTaskLoader(
                         return@restorePersistent
                     }
                     val job = scope.launch {
-                        loadProfile("uid=${owner.uid}")
-                            .onSuccess { data ->
-                                if (!cancelled && data.uid == owner.uid && owner.sameSession(readOwner())) {
-                                    val accepted = MiuixMyProfileAccountCache.persist(request, data)
-                                    callback(if (accepted) map(data) else null)
-                                }
+                        val data = loadProfile("uid=${owner.uid}").getOrNull()
+                        if (!cancelled) {
+                            val accepted = data?.takeIf {
+                                it.uid == owner.uid && owner.sameSession(readOwner()) &&
+                                    MiuixMyProfileAccountCache.persist(request, it)
                             }
-                            .onFailure {
-                                if (!cancelled) callback(null)
-                            }
+                            callback(accepted?.let(::map))
+                        }
                     }
                     pending = MiuixMyProfileCancel(job::cancel)
                 } else {

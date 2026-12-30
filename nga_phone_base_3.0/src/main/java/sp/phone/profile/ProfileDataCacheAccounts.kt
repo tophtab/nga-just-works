@@ -48,6 +48,9 @@ class ProfileDataCacheAccounts private constructor() {
             if (pending) return false
             val heldChanged = syncHeldAccounts()
             val current = readSnapshot(true)
+            // setAvatarUrl publishes a new User without a login event. Keep the warmed summary
+            // only for that metadata change, not a new selection or a changed login.
+            if (snapshot.isAvatarUpdate(current)) snapshot = current
             if (!snapshot.sameSession(current)) {
                 cache.invalidate(cache.login)
                 accountSignal(true) // Even an unnotified global-cookie contradiction retires this login.
@@ -182,13 +185,13 @@ class ProfileDataCacheAccounts private constructor() {
         val cid: String?,
         val coherent: Boolean,
     ) {
-        fun sameSession(other: Snapshot?): Boolean =
-            other != null &&
-                user === other.user &&
-                coherent == other.coherent &&
-                Objects.equals(origin, other.origin) &&
-                Objects.equals(uid, other.uid) &&
-                Objects.equals(cid, other.cid)
+        private fun sameLogin(other: Snapshot) = coherent == other.coherent &&
+            origin == other.origin && uid == other.uid && cid == other.cid
+
+        fun sameSession(other: Snapshot?) = other != null && user === other.user && sameLogin(other)
+
+        fun isAvatarUpdate(other: Snapshot) = coherent && user != null && other.user != null &&
+            sameLogin(other) && user.nickName == other.user.nickName && user.avatarUrl != other.user.avatarUrl
     }
 
     companion object {

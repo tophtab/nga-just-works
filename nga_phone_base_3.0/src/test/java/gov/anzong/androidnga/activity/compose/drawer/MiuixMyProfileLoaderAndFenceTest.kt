@@ -138,6 +138,51 @@ class MiuixMyProfileLoaderAndFenceTest {
     }
 
     @Test
+    fun guestCacheIsBoundToTheCurrentGuestVisitOnly() {
+        var state = MiuixMyProfileState()
+        var owner: MiuixMyProfileOwner? = null
+        val fence = MiuixMyProfileActionFence({ state }, { owner }).also { it.setHost(true, true) }
+        val opened = mutableListOf<MiuixProfileLink>()
+        fun links() = fence.bindHomeLinks(state) { opened += it }
+        val first = links()
+        MiuixProfileLink.entries.forEach(first)
+        assertEquals(listOf(MiuixProfileLink.Cache), opened)
+        opened.clear()
+        fence.setHost(false, true)
+        first(MiuixProfileLink.Cache)
+        fence.setHost(true, true)
+        first(MiuixProfileLink.Cache)
+        val beforeLogin = links()
+        owner = a
+        beforeLogin(MiuixProfileLink.Cache)
+        owner = null
+        state = MiuixMyProfileState()
+        beforeLogin(MiuixProfileLink.Cache)
+        assertTrue(opened.isEmpty())
+        links()(MiuixProfileLink.Cache)
+        assertEquals(listOf(MiuixProfileLink.Cache), opened)
+    }
+
+    @Test
+    fun homeLinksBelongToOneVisitEvenWhenTheOwnerDoesNotChange() {
+        val state = MiuixMyProfileState(owner = a)
+        val fence = MiuixMyProfileActionFence({ state }, { a }).also { it.setHost(true, true) }
+        val opened = mutableListOf<MiuixProfileLink>()
+        fun links() = fence.bindHomeLinks(state) { opened += it }
+        for ((active, started) in listOf(false to true, true to false)) {
+            val old = links()
+            fence.setHost(active, started)
+            old(MiuixProfileLink.Cache)
+            fence.setHost(true, true)
+            old(MiuixProfileLink.Favorites)
+            assertTrue(opened.isEmpty())
+            links()(MiuixProfileLink.Topics)
+            assertEquals(listOf(MiuixProfileLink.Topics), opened)
+            opened.clear()
+        }
+    }
+
+    @Test
     fun actionFence_guardsActionsSelectionsAndOneShotEditTickets() {
         val baseDetails = MiuixMyProfileDetails("101", "A", null, "会员", "1", "2020", "1", "正常", "[b]s[/b]", null)
         var owner: MiuixMyProfileOwner? = a
@@ -148,7 +193,7 @@ class MiuixMyProfileLoaderAndFenceTest {
         val selfActions = MiuixMyProfileActionFence.selection(state)
         assertTrue(selfActions.containsAll(listOf(Action.AI, Action.TOPICS, Action.REPLIES, Action.AVATAR, Action.SIGNATURE)))
         assertFalse(Action.BLACKLIST in selfActions)
-        assertEquals(listOf(Action.BROWSER, Action.COPY, Action.REFRESH), MiuixMyProfileActionFence.selection(state.copy(details = null)))
+        assertEquals(listOf(Action.AVATAR, Action.BROWSER, Action.COPY, Action.REFRESH), MiuixMyProfileActionFence.selection(state.copy(details = null)))
         assertEquals(listOf(Action.BROWSER, Action.COPY), MiuixMyProfileActionFence.selection(state.copy(loading = true)))
 
         // Guarded closure fires for active owner and is revoked across host stop/leave/dispose/credential change.

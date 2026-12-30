@@ -26,6 +26,7 @@ import gov.anzong.androidnga.activity.SettingsActivity
 import gov.anzong.androidnga.activity.updatePreferences
 import gov.anzong.androidnga.activity.compose.TemplateComposeActivity
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository
+import gov.anzong.androidnga.activity.compose.drawer.MiuixProfileStyle
 import gov.anzong.androidnga.activity.compose.filter.FilterWordFragment
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
@@ -390,6 +391,18 @@ class SettingsFragment : BasePreferenceFragment(),
                                     MiuixHomeNavigationRepository.selectStyle(value)
                                     refreshRows()
                                 })
+                                add(SettingsItem.Choice(
+                                    key = PreferenceKey.KEY_MIUIX_PROFILE_STYLE,
+                                    title = "个人资料样式",
+                                    entries = MiuixProfileStyle.entries.map { it.title },
+                                    values = MiuixProfileStyle.entries.map { it.value },
+                                    selectedValue = MiuixHomeNavigationRepository.profileStyle().value,
+                                    keywords = listOf("个人资料", "经典", "分组"),
+                                    onValueSelected = { value ->
+                                        MiuixHomeNavigationRepository.selectProfileStyle(value)
+                                        refreshRows()
+                                    },
+                                ))
                                 add(SettingsItem.Switch(
                                     key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE,
                                     title = getString(R.string.setting_miuix_controls),

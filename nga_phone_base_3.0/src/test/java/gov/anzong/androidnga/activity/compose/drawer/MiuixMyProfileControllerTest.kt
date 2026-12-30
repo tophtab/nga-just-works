@@ -115,13 +115,15 @@ class MiuixMyProfileControllerTest {
         val controller = MiuixMyProfileController(loader, cache = cache) {}
         val session = MiuixMyProfileSession(controller, { current }, queue::enqueue)
 
-        // Inactive or guest never preloads.
+        // Home prepares the authenticated owner before the tab is selected, without a loading row.
         session.setActive(false); session.start(); queue.drain()
-        assertEquals(0, loader.requests.size)
-
-        // Active loads once, caches across controller reconstruction, and retains on stop/reentry.
+        assertEquals(listOf(a.uid), loader.requests.map { it.uid })
+        assertFalse(controller.state.loading)
         session.setActive(true); queue.drain()
+        session.setActive(false); queue.drain()
+        assertFalse(loader.requests.single().cancelled)
         loader.reply(0)
+        assertNotNull(controller.state.details)
         val loaded = controller.state.details
         session.setActive(false); session.stop(); session.start(); session.setActive(true); queue.drain()
         assertEquals(1, loader.requests.size)
@@ -152,6 +154,57 @@ class MiuixMyProfileControllerTest {
         session.start(); queue.drain()
         assertNull(controller.state.owner)
         assertEquals(2, loader.requests.size)
+    }
+
+    @Test
+    fun failedWarmupRetriesOnlyWhenEnteringWithoutASnapshot() {
+        val loader = FakeLoader()
+        val queue = Queue()
+        val controller = MiuixMyProfileController(loader, cache = MiuixMyProfileCache()) {}
+        val session = MiuixMyProfileSession(controller, { a }, queue::enqueue)
+        session.setActive(false); session.start(); queue.drain()
+        loader.requests.single().callback(null)
+        assertTrue(controller.state.failed)
+        session.accountsChanged(); queue.drain()
+        assertEquals(1, loader.requests.size)
+
+        session.setActive(true); queue.drain()
+        assertEquals(2, loader.requests.size)
+        assertFalse(controller.state.failed || controller.state.loading)
+        session.setActive(false); session.setActive(true); queue.drain()
+        assertEquals(2, loader.requests.size)
+        assertFalse(loader.requests.last().cancelled)
+        loader.reply(1)
+        session.setActive(false); session.setActive(true); queue.drain()
+        assertEquals(a.uid, controller.state.details?.uid)
+        assertEquals(2, loader.requests.size)
+    }
+
+    @Test
+    fun warmupSkipsGuestAndRejectsPreviousOwnerWhileOffscreen() {
+        var current: MiuixMyProfileOwner? = null
+        val loader = FakeLoader()
+        val queue = Queue()
+        val controller = MiuixMyProfileController(loader, cache = MiuixMyProfileCache()) {}
+        val session = MiuixMyProfileSession(controller, { current }, queue::enqueue)
+        session.setActive(false); session.start(); queue.drain()
+        assertTrue(loader.requests.isEmpty())
+        current = a; session.accountsChanged(); queue.drain()
+        current = b; session.accountsChanged(); queue.drain()
+        assertEquals(listOf(a.uid, b.uid), loader.requests.map { it.uid })
+        assertTrue(loader.requests.first().cancelled)
+        loader.reply(0)
+        assertNull(controller.state.details)
+        loader.reply(1)
+        val cached = controller.state.details
+        assertEquals(b.uid, cached?.uid)
+        repeat(3) {
+            session.setActive(true); queue.drain(); session.setActive(false)
+            assertSame(cached, controller.state.details)
+        }
+        assertEquals(2, loader.requests.size)
+        current = null; session.accountsChanged(); queue.drain()
+        assertNull(controller.state.details)
     }
 
     @Test

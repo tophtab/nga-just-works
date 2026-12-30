@@ -1,5 +1,9 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+
 /** UI action generations are separate from request generations and editor-return identity. */
 internal class MiuixMyProfileActionFence(
     private val readState: () -> MiuixMyProfileState,
@@ -21,7 +25,7 @@ internal class MiuixMyProfileActionFence(
     private var active = false
     private var started = false
     private var disposed = false
-    private var generation = 0L
+    private var generation by mutableLongStateOf(0L)
     private var editGeneration = 0L
     var onRevoked: () -> Unit = {}
 
@@ -60,6 +64,30 @@ internal class MiuixMyProfileActionFence(
             !disposed && active && started && lease.fence === this && generation == lease.generation &&
                 state.ownerKey === lease.ownerKey && lease.owner.sameSession(state.owner) &&
                 validCurrentOwner
+        }
+    }
+
+    fun bindHomeLinks(
+        state: MiuixMyProfileState,
+        onProfileLink: ((MiuixProfileLink) -> Unit)?,
+    ): (MiuixProfileLink) -> Unit {
+        if (state.target != null || onProfileLink == null) return {}
+        if (state.owner == null) {
+            // Observe even offscreen: guests publish no inline entries to trigger a rebind on activation.
+            val visit = generation
+            val ownerKey = state.ownerKey
+            return { link ->
+                val current = readState()
+                if (link == MiuixProfileLink.Cache && !disposed && active && started && generation == visit &&
+                    current.ownerKey === ownerKey && current.owner == null && current.target == null && readOwner() == null
+                ) {
+                    onProfileLink(link)
+                }
+            }
+        }
+        val lease = capture()?.takeIf { it.ownerKey === state.ownerKey } ?: return {}
+        return { link ->
+            current(lease)?.takeIf { it.target == null }?.let { onProfileLink(link) }
         }
     }
 
@@ -121,8 +149,9 @@ internal class MiuixMyProfileActionFence(
                     if (state.target != null && !self) add(Action.MESSAGE)
                     if (!self || alreadyBlocked) add(Action.BLACKLIST)
                     addAll(listOf(Action.TOPICS, Action.REPLIES))
-                    if (state.target == null) add(Action.AVATAR)
                 }
+                // Editing the account avatar needs a valid login, not a completed profile fetch.
+                if (owner.authenticated && state.target == null && !state.loading) add(Action.AVATAR)
                 addAll(listOf(Action.BROWSER, Action.COPY))
                 if (!state.loading) add(Action.REFRESH)
                 if (loaded && state.target == null) add(Action.SIGNATURE) // Inline, not a second Shell menu entry.

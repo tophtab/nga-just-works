@@ -10,7 +10,18 @@ internal const val LEGACY_HOME_ORDER_KEY = "key_home_board_order"
 internal val MIUIX_HOME_NAV_IDS = listOf("bookmark", "all", "profile")
 internal val MIUIX_BOTTOM_BAR_STYLES = listOf("classic", "floating", "os4", "liquid")
 
-internal data class MiuixHomeNavigationConfig(val style: String = "classic")
+internal enum class MiuixProfileStyle(val value: String, val title: String) {
+    Classic("classic", "经典"), Grouped("grouped", "分组");
+
+    companion object {
+        fun from(value: String?) = entries.firstOrNull { it.value == value } ?: Classic
+    }
+}
+
+internal data class MiuixHomeNavigationConfig(
+    val style: String = "classic",
+    val profileStyle: MiuixProfileStyle = MiuixProfileStyle.Classic,
+)
 
 /** Fixed top-level destinations; original board categories remain content of the All page. */
 internal object MiuixHomeNavigationPolicy {

@@ -19,9 +19,9 @@ object DrawerAvatarLoader {
 
     private val requested = HashSet<String>()
 
-    fun loadMissing() {
+    fun loadMissing(excludeUid: String? = null) {
         val users = UserManager.getUserList()
-        users.filter { it.userId.isNotEmpty() && it.avatarUrl.isNullOrEmpty() }
+        users.filter { it.userId.isNotEmpty() && it.userId != excludeUid && it.avatarUrl.isNullOrEmpty() }
             .forEach { user ->
                 if (!requested.add(user.userId)) return@forEach
                 TaskCoroutineBridge.sharedScope.launch {

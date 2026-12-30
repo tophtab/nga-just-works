@@ -34,10 +34,12 @@ class MiuixThreeTabsInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val preferences = gov.anzong.androidnga.base.util.PreferenceUtils.getDefaultPreferences()
         val styleBefore = preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null)
+        val profileKey = gov.anzong.androidnga.common.PreferenceKey.KEY_MIUIX_PROFILE_STYLE
+        val profileBefore = preferences.getString(profileKey, null)
         val legacyBefore = preferences.getString(MIUIX_HOME_NAV_KEY, null)
         val classicBefore = preferences.getString(LEGACY_HOME_ORDER_KEY, null)
         try {
-            assertTrue(preferences.edit().remove(MIUIX_BOTTOM_BAR_STYLE_KEY)
+            assertTrue(preferences.edit().remove(MIUIX_BOTTOM_BAR_STYLE_KEY).remove(profileKey)
                 .putString(MIUIX_HOME_NAV_KEY, """{"v":1,"style":"floating","hidden":["bookmark"],"order":["club"]}""").commit())
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
@@ -55,6 +57,12 @@ class MiuixThreeTabsInstrumentedTest {
                         assertEquals(listOf(MIUIX_BOTTOM_BAR_STYLE_KEY), results.flatMap { it.items }.map { it.key })
                     }
                     val style = requireNotNull(fragment.findSettingItem(MIUIX_BOTTOM_BAR_STYLE_KEY) as? gov.anzong.androidnga.ui.settings.SettingsItem.Choice)
+                    val profile = fragment.findSettingItem(profileKey) as gov.anzong.androidnga.ui.settings.SettingsItem.Choice
+                    assertEquals("个人资料样式", profile.title)
+                    assertEquals(listOf("经典", "分组"), profile.entries)
+                    assertEquals("经典", profile.selectedEntry)
+                    profile.onValueSelected("grouped")
+                    assertEquals(MiuixProfileStyle.Grouped, MiuixHomeNavigationRepository.config.value.profileStyle)
                     assertEquals("floating", style.selectedValue)
                     assertEquals(listOf("classic", "floating", "os4", "liquid"), style.values)
                     assertNull(fragment.findSettingItem(MIUIX_HOME_NAV_KEY))
@@ -80,10 +88,12 @@ class MiuixThreeTabsInstrumentedTest {
                 assertEquals("liquid", MiuixHomeNavigationRepository.config.value.style)
                 assertEquals("liquid", MiuixHomeNavigationRepository.initialStyle())
                 assertEquals(classicBefore, preferences.getString(LEGACY_HOME_ORDER_KEY, null))
+                assertEquals("grouped", preferences.getString(profileKey, null))
+                assertEquals(MiuixProfileStyle.Grouped, MiuixHomeNavigationRepository.config.value.profileStyle)
             }
         } finally {
             assertTrue(preferences.edit().putString(MIUIX_BOTTOM_BAR_STYLE_KEY, styleBefore)
-                .putString(MIUIX_HOME_NAV_KEY, legacyBefore).commit())
+                .putString(profileKey, profileBefore).putString(MIUIX_HOME_NAV_KEY, legacyBefore).commit())
         }
     }
 
@@ -117,8 +127,7 @@ class MiuixThreeTabsInstrumentedTest {
                 activity.setContentView(ComposeView(activity).apply {
                     setContent {
                         Box(Modifier.fillMaxSize()) {
-                            MiuixHomeScreen("NGA Just Works", emptyList(), ForumBoardViewModel,
-                                emptyList(), {}, {})
+                            MiuixHomeScreen(ForumBoardViewModel, {}, {}, {}, {}, {})
                         }
                     }
                 })
@@ -128,9 +137,15 @@ class MiuixThreeTabsInstrumentedTest {
             val device = instrumentation.uiAutomation
             device.waitForIdle(150, 3_000)
             val root = requireNotNull(device.rootInActiveWindow)
+            val activityDensity = instrumentation.targetContext.resources.displayMetrics.density
+            val rootWidth = android.graphics.Rect().also { root.getBoundsInScreen(it) }.width()
             val candidates = buildList {
                 fun visit(node: android.view.accessibility.AccessibilityNodeInfo) {
-                    if (node.text?.toString() == "NGA Just Works") add(node)
+                    if (node.text?.toString() == "收藏板块") {
+                        val bounds = android.graphics.Rect()
+                        node.getBoundsInScreen(bounds)
+                        if (bounds.top < 100 * activityDensity && bounds.centerX() > rootWidth / 3) add(node)
+                    }
                     for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
                 }
                 visit(root)
@@ -206,6 +221,8 @@ class MiuixThreeTabsInstrumentedTest {
         }
         val preferences = gov.anzong.androidnga.base.util.PreferenceUtils.getDefaultPreferences()
         val styleBefore = preferences.getString(MIUIX_BOTTOM_BAR_STYLE_KEY, null)
+        val profileKey = gov.anzong.androidnga.common.PreferenceKey.KEY_MIUIX_PROFILE_STYLE
+        val profileBefore = preferences.getString(profileKey, null)
         try {
             assertTrue(preferences.edit().putString(MIUIX_BOTTOM_BAR_STYLE_KEY, "floating").commit())
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
@@ -213,8 +230,7 @@ class MiuixThreeTabsInstrumentedTest {
                     activity.setContentView(ComposeView(activity).apply {
                         setContent {
                             Box(Modifier.fillMaxSize()) {
-                                MiuixHomeScreen("NGA swipe regression", emptyList(), ForumBoardViewModel,
-                                    emptyList(), {}, {})
+                                MiuixHomeScreen(ForumBoardViewModel, {}, {}, {}, {}, {})
                             }
                         }
                     })
@@ -244,9 +260,8 @@ class MiuixThreeTabsInstrumentedTest {
             it.text?.toString() == label || it.contentDescription?.toString() == label
         }
         assertTrue("Missing real destination node: $label", labels.isNotEmpty())
-        val clickable = labels.map { labelNode ->
+        val clickable = labels.mapNotNull { labelNode ->
             generateSequence(labelNode) { it.parent }.firstOrNull { it.isClickable }
-                ?: error("Destination has no clickable semantics: $label")
         }.distinctBy { node -> android.graphics.Rect().also(node::getBoundsInScreen).toShortString() }
         assertEquals("Destination must have one real clickable owner: $label", 1, clickable.size)
         return clickable.single()

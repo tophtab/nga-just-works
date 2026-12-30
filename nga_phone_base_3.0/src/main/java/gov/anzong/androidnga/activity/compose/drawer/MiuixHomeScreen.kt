@@ -44,7 +44,6 @@ import androidx.compose.runtime.withFrameNanos
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -57,10 +56,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.glassButtonsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixPagerGesture
-import com.justwen.androidnga.ui.compose.miuix.toMiuixAction
-import com.justwen.androidnga.ui.compose.widget.OptionMenuData
+import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
-import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardContent
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.activity.compose.board.MiuixForumBoardCategories
@@ -73,8 +70,6 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal class MiuixDrawerEntry(val title: String, val icon: ImageVector, val onClick: () -> Unit)
-
 /** Scrollable bodies reserve this inside contentPadding, never by shrinking the viewport. */
 internal val LocalMiuixHomeContentTopPadding = staticCompositionLocalOf { 0.dp }
 
@@ -84,12 +79,12 @@ private val MIUIX_HOME_TITLE_START_PADDING = 24.dp
 /** Fixed three destinations share one host across phone/rail/style changes. */
 @Composable
 internal fun MiuixHomeScreen(
-    title: String,
-    menu: List<OptionMenuData>,
     forumBoardViewModel: ForumBoardViewModel,
-    entries: List<MiuixDrawerEntry>,
     onNotifications: () -> Unit,
     onLogin: () -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onProfileLink: (MiuixProfileLink) -> Unit,
     notificationCount: Int = 0,
 ) {
     NgaMiuixTheme {
@@ -165,22 +160,9 @@ internal fun MiuixHomeScreen(
         val navigationSurface = miuixHomeNavigationSurface(config.style)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val persistentRail = MiuixHomeNavigationPolicy.rail(tablet, maxWidth.value, MIUIX_HOME_RAIL_WIDTH_DP)
-            // Move the existing action only when the glass bottom bar is actually on screen.
-            val bottomSearch = if (!persistentRail && navigationSurface.supportsBottomSearch) {
-                menu.firstOrNull { it.icon == R.drawable.btn_ic_search && it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW }
-            } else null
-            // Pager motion invalidates the home shell frequently. Keep the action model stable
-            // until its source menu, destination policy, or callback entries actually change.
-            val homeMenu = remember(menu, bottomSearch, profileActive) {
-                menu.filter {
-                    it !== bottomSearch && (!profileActive || (it.title != "我的主题" && it.title != "我的回复"))
-                }
-            }
-            val homeActions = remember(homeMenu, entries) {
-                buildList {
-                    homeMenu.forEach { add(it.toMiuixAction()) }
-                    entries.forEach { entry -> add(MiuixAction(entry.title, icon = entry.icon, onClick = entry.onClick)) }
-                }
+            val bottomSearch = !persistentRail && navigationSurface.supportsBottomSearch
+            val homeActions = remember(bottomSearch, onSearch, onSettings) {
+                miuixHomeActions(bottomSearch, onSearch, onSettings)
             }
             val notificationActions = remember(notificationCount, onNotifications) {
                 listOf(MiuixAction("最近被喷", icon = MiuixNotificationBell,
@@ -191,10 +173,10 @@ internal fun MiuixHomeScreen(
                 containerColor = MiuixTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    MiuixHomeTopBar(title, navigationSurface.chrome, tablet, notificationActions, homeActions)
+                    MiuixHomeTopBar(miuixHomeCategoryTitle(selectedId), navigationSurface.chrome, tablet, notificationActions, homeActions)
                 },
                 bottomBar = {
-                    if (!persistentRail) navigationSurface.bottomBar(selectedId, bottomSearch?.action, select)
+                    if (!persistentRail) navigationSurface.bottomBar(selectedId, if (bottomSearch) onSearch else null, select)
                 },
             ) { padding ->
                 val behindBar = !persistentRail && navigationSurface.drawsBehindBar
@@ -232,8 +214,7 @@ internal fun MiuixHomeScreen(
                         // stream. Keep it attached: the grid consumes drag moves before the pager.
                         userScrollEnabled = crossAxis || !favoriteReordering,
                         onCrossAxisSwipeStarted = ::takeOverNavigation,
-                        // Three lightweight fixed hosts stay mounted after the first frame. Profile
-                        // network work remains gated by settled visibility, not composition/preloading.
+                        // Warm the profile after first draw; only the settled tab accepts actions.
                         beyondViewportPageCount = beyondViewportPageCount,
                     ) { page ->
                         when (ids[page]) {
@@ -251,6 +232,8 @@ internal fun MiuixHomeScreen(
                                 active = profileActive,
                                 contentBottomPadding = listBottomPadding,
                                 onLogin = onLogin,
+                                onProfileLink = onProfileLink,
+                                profileStyle = config.profileStyle,
                             )
                         }
                     }
@@ -259,6 +242,11 @@ internal fun MiuixHomeScreen(
             }
         }
     }
+}
+
+internal fun miuixHomeActions(bottomSearch: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) = buildList {
+    if (!bottomSearch) add(MiuixAction("搜索用户", icon = NgaSymbolIcons.Search, alwaysShow = true, onClick = onSearch))
+    add(MiuixAction("设置", icon = NgaSymbolIcons.Settings, alwaysShow = true, badgeCount = 0, onClick = onSettings))
 }
 
 /** The title slot only takes the space left by the two action groups. */
@@ -283,7 +271,7 @@ internal fun MiuixHomeTopBar(
             actions = {
                 val gap = if (tablet && glassButtonsEnabled) 12.dp else 0.dp
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-                    MiuixActions(actions, fitAllItems = true, showOverflowIcons = false)
+                    MiuixActions(actions)
                 }
             },
         )
