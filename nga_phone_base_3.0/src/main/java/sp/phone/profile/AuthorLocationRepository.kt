@@ -16,6 +16,7 @@ class AuthorLocationRepository(
     private val scheduler: Scheduler,
     private val persist: (List<AuthorLocationCache.Entry>) -> Unit,
     private val interval: () -> Long = { ThreadLocalRandom.current().nextLong(200L, 501L) },
+    private val persistDelayMillis: Long = 2_000L,
 ) {
     fun interface Cancellation {
         fun cancel()
@@ -52,6 +53,8 @@ class AuthorLocationRepository(
                     }
                 }
                 if (onlineDemand) dispatch()
+            } else {
+                flushPersist()
             }
         }
 
@@ -61,6 +64,7 @@ class AuthorLocationRepository(
             for (subscription in subscriptions.toList()) {
                 if (subscription.owner === this) subscription.close()
             }
+            flushPersist()
         }
     }
 
@@ -138,6 +142,7 @@ class AuthorLocationRepository(
             listener = null
             subscriptions.remove(this)
             pruneQueue()
+            flushPersist()
         }
     }
 
@@ -160,6 +165,15 @@ class AuthorLocationRepository(
         }
     }
 
+    private inner class PersistFlush : Runnable {
+        var cancellation: Cancellation? = null
+        override fun run() {
+            if (persistFlush !== this) return
+            persistFlush = null
+            flushPersist()
+        }
+    }
+
     private val cache = AuthorLocationCache()
     private val subscriptions = LinkedHashSet<Subscription>()
     private val queue = LinkedHashMap<AuthorLocationCache.Key, Job>()
@@ -169,6 +183,8 @@ class AuthorLocationRepository(
     private var currentEpoch = Epoch()
     private var inFlight: Job? = null
     private var wakeup: DispatchWakeup? = null
+    private var persistFlush: PersistFlush? = null
+    private var dirty: Boolean = false
     private var nextRequestAt: Long = 0L
     private var loaded: Boolean = false
 
@@ -208,6 +224,7 @@ class AuthorLocationRepository(
 
     /** Called synchronously on an account signal, before its values are safe to capture. */
     fun invalidateSession() {
+        flushPersist()
         currentEpoch.valid = false
         queue.clear()
         rounds.clear()
@@ -273,6 +290,28 @@ class AuthorLocationRepository(
         pending.cancellation?.cancel()
     }
 
+    private fun markDirty() {
+        dirty = true
+        if (persistFlush == null) {
+            val pending = PersistFlush()
+            persistFlush = pending
+            pending.cancellation = scheduler.schedule(pending, persistDelayMillis)
+        }
+    }
+
+    private fun cancelPersistFlush() {
+        val pending = persistFlush ?: return
+        persistFlush = null
+        pending.cancellation?.cancel()
+    }
+
+    private fun flushPersist() {
+        cancelPersistFlush()
+        if (!dirty) return
+        dirty = false
+        persist(cache.snapshot())
+    }
+
     private fun dispatch() {
         synchronizeSession()
         val activeSession = session
@@ -317,6 +356,7 @@ class AuthorLocationRepository(
             return
         }
         cancelWakeup()
+        flushPersist()
     }
 
     private fun complete(job: Job, result: ProfileLocationResult) {
@@ -328,7 +368,8 @@ class AuthorLocationRepository(
         val now = clock()
         if (result.kind == ProfileLocationResult.Kind.RATE_LIMIT) {
             cache.pause(job.session, now, result.retryAt)
-            persist(cache.snapshot())
+            dirty = true
+            flushPersist()
         } else if (result.kind == ProfileLocationResult.Kind.SESSION_REJECTED) {
             rejectedSessions.add(job.session)
         }
@@ -370,7 +411,7 @@ class AuthorLocationRepository(
             result.kind == ProfileLocationResult.Kind.FAILURE ||
             (result.kind == ProfileLocationResult.Kind.NETWORK_FAILURE && job.networkFailures >= 2)
         ) {
-            persist(cache.snapshot())
+            markDirty()
         }
         for (subscription in subscriptions.toList()) {
             if (job.key.author in subscription.authors) subscription.publish()
