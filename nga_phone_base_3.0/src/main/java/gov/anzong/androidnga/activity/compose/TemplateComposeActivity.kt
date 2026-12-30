@@ -13,6 +13,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
+import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
 import sp.phone.theme.ThemeManager
 
 class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
@@ -55,11 +56,7 @@ class TemplateComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing &&
-            !NgaUiStyle.appearanceExitInProgress &&
-            (isMiuixStyle != NgaUiStyle.isMiuix() || isExpressiveStyle != NgaUiStyle.isExpressive())
-        ) {
-            recreate()
+        if (recreateIfAppearanceChanged()) {
             return
         }
         edgeSwipeBackHelper?.setContentBackgroundColor(resolveContainerBackgroundArgb())

@@ -44,7 +44,6 @@ import sp.phone.theme.ThemeManager
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.function.BooleanSupplier
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -333,8 +332,8 @@ class MiuixRecommendationFloatingWindowInstrumentedTest {
 
         fun create(activity: ReaderFixtureActivity): ComposeView = MiuixRecommendationUi.createView(
             activity, state,
-            BooleanSupplier { optOutWrites++; acceptOptOut },
-            BooleanSupplier { confirmWrites++; acceptConfirm },
+            { optOutWrites++; acceptOptOut },
+            { confirmWrites++; acceptConfirm },
             Runnable {
                 finished++
                 host?.let { view -> (view.parent as? ViewGroup)?.removeView(view) }

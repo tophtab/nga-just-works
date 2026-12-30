@@ -4,28 +4,26 @@ import sp.phone.param.AvatarPostAction
 import sp.phone.param.HttpPostClient
 import java.io.IOException
 import java.nio.charset.Charset
-import java.util.function.BooleanSupplier
-import java.util.function.Consumer
 
-/** Extracted avatar-setting continuation of AvatarPostActivity's ArticlePostTask. */
+/** Posts an uploaded avatar URL to NGA's avatar endpoint. */
 class AvatarSetTask(
     endpoint: String?,
     cookie: String?,
     private val avatarUrl: String?,
-    private val allowed: BooleanSupplier,
-    private val completion: Consumer<Boolean>,
+    private val allowed: () -> Boolean,
+    private val completion: (Boolean) -> Unit,
     connections: AvatarPostClient.ConnectionFactory? = null,
 ) {
     @Volatile
     private var cancelled = false
 
     private val client: AvatarPostClient = if (connections == null) {
-        AvatarPostClient(endpoint, cookie, BooleanSupplier { mayContinue() })
+        AvatarPostClient(endpoint, cookie, { mayContinue() })
     } else {
-        AvatarPostClient(endpoint, cookie, BooleanSupplier { mayContinue() }, connections)
+        AvatarPostClient(endpoint, cookie, { mayContinue() }, connections)
     }
 
-    private fun mayContinue(): Boolean = !cancelled && allowed.asBoolean
+    private fun mayContinue(): Boolean = !cancelled && allowed()
 
     fun cancelPost() {
         cancelled = true
@@ -57,6 +55,6 @@ class AvatarSetTask(
     }
 
     fun onPostExecute(result: Boolean) {
-        if (!cancelled) completion.accept(mayContinue() && result)
+        if (!cancelled) completion(mayContinue() && result)
     }
 }

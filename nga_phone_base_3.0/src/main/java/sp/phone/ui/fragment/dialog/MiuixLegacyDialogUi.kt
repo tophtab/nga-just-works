@@ -48,7 +48,6 @@ import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.R
-import java.util.function.IntConsumer
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -66,7 +65,7 @@ object LegacyMiuixDialog {
         }
 
     fun showChoice(context: Context, title: String, items: Array<out CharSequence>, selectedIndex: Int,
-                   onSelect: IntConsumer): MiuixLegacyDialogSurface? = inMiuixHost(context) { activity ->
+                   onSelect: (Int) -> Unit): MiuixLegacyDialogSurface? = inMiuixHost(context) { activity ->
         MiuixLegacyDialogSurface(activity, title, null, null, null,
             null, null, choices = items.map(CharSequence::toString), selectedIndex = selectedIndex,
             onSelect = onSelect)
@@ -133,7 +132,7 @@ class MiuixLegacyDialogSurface internal constructor(
     private val onConfirm: Runnable?, private val onCancel: Runnable?,
     private val content: View? = null,
     private val choices: List<String>? = null, private val selectedIndex: Int = -1,
-    private val onSelect: IntConsumer? = null,
+    private val onSelect: ((Int) -> Unit)? = null,
     cancelable: Boolean = true,
     private val onFinished: Runnable? = null,
     private val observeActivity: Boolean = true,
@@ -159,7 +158,7 @@ class MiuixLegacyDialogSurface internal constructor(
                     state = state, progressEnabled = progressEnabled, horizontal = horizontal,
                     onConfirm = { state.confirm(onConfirm) },
                     onCancel = { state.cancel(onCancel) },
-                    onSelect = { index -> state.confirm(Runnable { onSelect?.accept(index) }) },
+                    onSelect = { index -> state.confirm(Runnable { onSelect?.invoke(index) }) },
                     onDismissFinished = { finishDismiss() },
                 )
             }

@@ -11,12 +11,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.function.BooleanSupplier
-import java.util.function.Consumer
-import java.util.function.LongSupplier
 
 /** Shared owned-account summaries. Session tickets are process-local; disk keys are stable. */
-class ProfileDataCache(clock: LongSupplier?, ttlMillis: Long) {
+class ProfileDataCache(clock: (() -> Long)?, ttlMillis: Long) {
 
     val processInstanceId: String = UUID.randomUUID().toString()
     private val entries = HashMap<String, ProfileData>()
@@ -184,7 +181,7 @@ class ProfileDataCache(clock: LongSupplier?, ttlMillis: Long) {
                 diskStore.saveIfEpoch(
                     summary,
                     epoch,
-                    BooleanSupplier {
+                    {
                         revision == revision(key) &&
                             writeVersion == (writeVersions[key] ?: 0L) &&
                             held[summaryUid] == key
@@ -217,7 +214,7 @@ class ProfileDataCache(clock: LongSupplier?, ttlMillis: Long) {
         return copy(entries[identity])
     }
 
-    fun restorePersistent(uid: String?, identity: String?, callback: Consumer<ProfileData?>?) {
+    fun restorePersistent(uid: String?, identity: String?, callback: ((ProfileData?) -> Unit)?) {
         val epoch = ProfileCacheStore.captureEpoch()
         val (diskStore, generation, revision) = synchronized(this) {
             Triple(store, loginGeneration, revision(identity))
@@ -238,7 +235,7 @@ class ProfileDataCache(clock: LongSupplier?, ttlMillis: Long) {
                     null
                 }
             }
-            callback?.accept(result)
+            callback?.invoke(result)
         }
     }
 
@@ -325,7 +322,7 @@ class ProfileDataCache(clock: LongSupplier?, ttlMillis: Long) {
             Thread(runnable, "own-profile-cache").apply { isDaemon = true }
         }
 
-        private val INSTANCE = ProfileDataCache(LongSupplier { SystemClock.elapsedRealtime() }, DEFAULT_TTL_MILLIS)
+        private val INSTANCE = ProfileDataCache({ SystemClock.elapsedRealtime() }, DEFAULT_TTL_MILLIS)
 
         fun getInstance(): ProfileDataCache = INSTANCE
 

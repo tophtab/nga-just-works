@@ -116,7 +116,7 @@ fun ClassicArticleFloorItem(
             avatarSizePx = tokens.avatarSizePx,
             onAuthorClick = {
                 if (floor.isAnonymous) {
-                    ToastUtils.showToast("这白痴匿名了,神马都看不到")
+                    ToastUtils.info("这白痴匿名了,神马都看不到")
                 } else if (ArticleRowPresentation.hasUser(floor.row)) {
                     callbacks.onAuthorClick(floor.authorId, floor.authorName)
                 }
@@ -310,7 +310,7 @@ private fun ClassicFloorHeader(
                             .padding(end = 2.dp)
                             .size(12.dp)
                             .clickable {
-                                ToastUtils.showToast(formatClientToast(row.fromClient, row.fromClientModel))
+                                ToastUtils.info(formatClientToast(row.fromClient, row.fromClientModel))
                             },
                     )
                 }

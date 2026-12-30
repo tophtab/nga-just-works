@@ -13,14 +13,13 @@ import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.UUID
-import java.util.function.BooleanSupplier
 
 /** One confirmed preview. Keep account-bound preflight separate from the attachment upload. */
 internal class AvatarAttachmentUpload(
     private val origin: String?,
     private val cookie: String?,
     private val agent: String?,
-    private val allowed: BooleanSupplier,
+    private val allowed: () -> Boolean,
     private val connections: Connections,
 ) {
     fun interface Connections {
@@ -40,7 +39,7 @@ internal class AvatarAttachmentUpload(
     }
 
     private fun active(): Boolean =
-        !cancelled && allowed.asBoolean && CookieHandler.getDefault() == null
+        !cancelled && allowed() && CookieHandler.getDefault() == null
 
     fun send(png: ByteArray?): String? {
         if (png == null || png.isEmpty() || png.size > AvatarImagePolicy.MAX_BYTES) return null

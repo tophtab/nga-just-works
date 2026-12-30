@@ -2,7 +2,6 @@ package sp.phone.ai.summary
 
 import sp.phone.ai.AiConfig
 import java.util.concurrent.Executor
-import java.util.function.Supplier
 
 /**
  * Owns one summary request. Public actions run on the UI executor; all callbacks are marshalled
@@ -12,7 +11,7 @@ class SummaryController(
     private val configs: ConfigSource,
     private val model: Model,
     private val executor: Executor,
-    private val currentTarget: Supplier<out String?>,
+    private val currentTarget: () -> String?,
     private val listener: Listener,
 ) {
 
@@ -256,7 +255,7 @@ class SummaryController(
         if (active !== request || generation != request.generation || request.complete) {
             return false
         }
-        if (request.target != currentTarget.get()) {
+        if (request.target != currentTarget()) {
             cancel()
             return false
         }

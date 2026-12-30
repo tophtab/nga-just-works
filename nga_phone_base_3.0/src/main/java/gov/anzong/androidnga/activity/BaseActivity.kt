@@ -5,23 +5,17 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
-import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.OneShotPreDrawListener
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
-import com.google.android.material.appbar.AppBarLayout
+import com.justwen.androidnga.ui.attachClassicEdgeToEdgeInsets
+import com.justwen.androidnga.ui.buildToolbarTemplateView
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.expressive.expressiveViewShell
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
@@ -30,6 +24,9 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import com.justwen.androidnga.ui.compose.miuix.miuixViewShell
+import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
+import com.justwen.androidnga.ui.configureNavigationBar
+import com.justwen.androidnga.ui.setupClassicToolbar
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.StartupTiming
 import gov.anzong.androidnga.base.util.ContextUtils
@@ -38,7 +35,6 @@ import gov.anzong.androidnga.ui.TabletSplit
 import sp.phone.common.NotificationController
 import sp.phone.common.PhoneConfiguration
 import sp.phone.theme.ThemeManager
-import java.util.function.BooleanSupplier
 
 /**
  * Created by liuboyu on 16/6/28.
@@ -133,7 +129,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             mNativeSplitTransition,
             Build.VERSION.SDK_INT,
             Runnable { onBackPressedDispatcher.onBackPressed() },
-            BooleanSupplier { isFinishing },
+            { isFinishing },
             Runnable {
                 if (isMiuixStyle) {
                     MiuixTransitions.applyClose(this)
@@ -147,19 +143,13 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
      * legacy window color and the decor background so transparent gesture/IME
      * navigation areas still use the active NGA theme instead of white.
      */
-    @Suppress("DEPRECATION")
     private fun configureSystemBars() {
-        val backgroundColor = ContextUtils.getColor(pageBackgroundColor())
-        window.navigationBarColor = backgroundColor
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-        }
-        if (mEdgeSwipeBackHelper == null) {
-            window.decorView.setBackgroundColor(backgroundColor)
-        }
-
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightNavigationBars = !ThemeManager.getInstance().isNightMode()
+        configureNavigationBar(
+            window = window,
+            backgroundColor = ContextUtils.getColor(pageBackgroundColor()),
+            lightNavigationBars = !ThemeManager.getInstance().isNightMode(),
+            applyDecorBackground = mEdgeSwipeBackHelper == null,
+        )
     }
 
     /**
@@ -179,56 +169,13 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
      * Builds the programmatic classic toolbar template (AppBarLayout + Toolbar + FrameLayout)
      * without inflating any layout XML.
      */
-    protected open fun createToolbarTemplateView(contentId: Int = R.id.main_content): View {
-        val root = CoordinatorLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-        val appBarContext = ContextThemeWrapper(this, R.style.AppTheme_AppBarOverlay)
-        val actionBarSize = TypedValue().let { tv ->
-            if (theme.resolveAttribute(androidx.appcompat.R.attr.actionBarSize, tv, true)) {
-                TypedValue.complexToDimensionPixelSize(tv.data, resources.displayMetrics)
-            } else {
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-        }
-        val toolbar = Toolbar(appBarContext).apply {
-            id = R.id.toolbar
-            popupTheme = R.style.AppTheme_PopupOverlay
-        }
-        val appBar = AppBarLayout(appBarContext).apply {
-            id = R.id.appbar
-            addView(
-                toolbar,
-                AppBarLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    actionBarSize,
-                ),
-            )
-        }
-        val content = FrameLayout(this).apply {
-            id = contentId
-        }
-        root.addView(
-            appBar,
-            CoordinatorLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+    protected open fun createToolbarTemplateView(contentId: Int = R.id.main_content): View =
+        buildToolbarTemplateView(
+            context = this,
+            contentId = contentId,
+            appBarThemeOverlayRes = R.style.AppTheme_AppBarOverlay,
+            toolbarPopupThemeRes = R.style.AppTheme_PopupOverlay,
         )
-        root.addView(
-            content,
-            CoordinatorLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ).apply {
-                behavior = AppBarLayout.ScrollingViewBehavior()
-            },
-        )
-        return root
-    }
 
     /**
      * Sets a programmatic toolbar template as content, wrapping [contentId] inside Miuix chrome
@@ -259,42 +206,13 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     private fun enableEdge2Edge() {
-        val contentView = findViewById<View>(android.R.id.content)
-        if (mToolbarEnabled && !mComposeEnabled && !isMiuixPage() && !isExpressiveStyle && contentView != null) {
-            val initialPaddingLeft = contentView.paddingLeft
-            val initialPaddingTop = contentView.paddingTop
-            val initialPaddingRight = contentView.paddingRight
-            val initialPaddingBottom = contentView.paddingBottom
-            ViewCompat.setOnApplyWindowInsetsListener(contentView) { _, insets ->
-                val stateBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-                var statusView = window.decorView.findViewById<View?>(R.id.status_bar)
-                if (statusView == null) {
-                    val parent = contentView.parent as ViewGroup
-                    statusView = View(contentView.context).apply {
-                        id = R.id.status_bar
-                    }
-                    parent.addView(statusView, 0)
-                }
-                val statusLayoutParams = statusView.layoutParams?.apply {
-                    height = stateBars.top
-                } ?: ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    stateBars.top,
-                )
-                statusView.layoutParams = statusLayoutParams
-                statusView.setBackgroundColor(
-                    ThemeManager.getInstance().getPrimaryColor(contentView.context),
-                )
-
-                val navaBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-                contentView.setPadding(
-                    initialPaddingLeft,
-                    initialPaddingTop,
-                    initialPaddingRight,
-                    initialPaddingBottom + navaBars.bottom,
-                )
-                insets
-            }
+        if (mToolbarEnabled && !mComposeEnabled && !isMiuixPage() && !isExpressiveStyle) {
+            attachClassicEdgeToEdgeInsets(
+                activity = this,
+                statusBarColorProvider = { context ->
+                    ThemeManager.getInstance().getPrimaryColor(context)
+                },
+            )
         }
     }
 
@@ -305,16 +223,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     open fun setupToolbar(toolbar: Toolbar?) {
         // Miuix / Expressive pages draw their own Compose top app bar from MiuixChromeState;
         // the classic toolbar is only kept (hidden) for view bindings.
-        if (isMiuixPage() || isExpressiveStyle) {
-            return
-        }
-        if (toolbar != null && supportActionBar == null) {
-            setSupportActionBar(toolbar)
-            supportActionBar?.apply {
-                setDisplayHomeAsUpEnabled(true)
-                setHomeButtonEnabled(true)
-            }
-        }
+        setupClassicToolbar(toolbar, isModernChromeActive = isMiuixPage() || isExpressiveStyle)
     }
 
     open fun setupToolbar() {
@@ -397,13 +306,8 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             }
         }
         // 外观在别的页面被切换时，返回栈里的页面回到前台再按新外观重建。
-        val tm = ThemeManager.getInstance()
-        if (!isFinishing &&
-            !NgaUiStyle.appearanceExitInProgress &&
-            (isMiuixStyle != tm.isMiuixStyle() || isExpressiveStyle != tm.isExpressiveStyle())
-        ) {
-            recreate()
-        } else if (!isFinishing &&
+        if (!recreateIfAppearanceChanged() &&
+            !isFinishing &&
             !NgaUiStyle.appearanceExitInProgress &&
             isMiuixStyle &&
             TabletSplit.ownsPageTransition(this) != mNativeSplitTransition

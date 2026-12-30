@@ -55,7 +55,6 @@ import sp.phone.task.JsonProfileLoadTask
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
 import sp.phone.ui.fragment.dialog.AvatarDialogFragment
 import sp.phone.ui.fragment.dialog.BaseDialogFragment
-import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
 
@@ -494,7 +493,7 @@ class ProfileActivity : BaseActivity() {
         finishProfileRequest(request)
         val message = text?.takeIf(String::isNotBlank) ?: getString(R.string.network_error)
         uiState = uiState.copy(isLoading = false, errorMessage = message)
-        ActivityUtils.showToast(message)
+        ToastUtils.info(message)
     }
 
     private fun finishProfileRequest(request: ProfileDataCache.Request?) {

@@ -9,11 +9,11 @@ import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.ui.fragment.TopicListSimpleFragment
 import sp.phone.param.ParamKey
 import sp.phone.param.TopicListParam
 import sp.phone.ui.fragment.TopicFavoriteFragment
 import sp.phone.ui.fragment.TopicListFragment
+import sp.phone.ui.fragment.TopicSearchFragment
 import sp.phone.util.ActivityUtils
 import sp.phone.util.StringUtils
 
@@ -90,13 +90,16 @@ open class TopicListActivity : BaseActivity() {
         val param = mRequestParam ?: return
         val fm = supportFragmentManager
         if (fm.findFragmentById(android.R.id.content) == null) {
+            val bundle = Bundle().apply {
+                putParcelable(ParamKey.KEY_PARAM, param)
+            }
             val fragment: Fragment = when {
                 param.favor != 0 -> TopicFavoriteFragment()
                 isBoardTopicList(param) -> TopicListFragment()
-                else -> TopicListSimpleFragment()
-            }
-            val bundle = Bundle().apply {
-                putParcelable(ParamKey.KEY_PARAM, param)
+                else -> {
+                    bundle.putBoolean(TopicSearchFragment.ARG_ALWAYS_SHOW_DIVIDER, true)
+                    TopicSearchFragment()
+                }
             }
             fragment.arguments = bundle
             fm.beginTransaction().replace(android.R.id.content, fragment).commit()

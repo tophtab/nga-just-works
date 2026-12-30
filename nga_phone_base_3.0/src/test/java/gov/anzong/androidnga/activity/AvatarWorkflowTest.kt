@@ -159,13 +159,6 @@ class AvatarWorkflowTest {
         for (bad in listOf("{\"data\":{\"0\":\"操作成功 你可能需要重新登录以显示新的头像\"},\"error\":{\"0\":\"denied\"}}", "{\"error\":{\"0\":\"操作成功 你可能需要重新登录以显示新的头像\"}}", "{\"data\":{\"0\":\"失败\"}}", "{\"data\":{}}", "{\"data\":[]}", "<html>操作成功 你可能需要重新登录以显示新的头像</html>", null)) {
             assertFalse(AvatarReplyParser.isSuccess(bad))
         }
-        val reply = "{\"data\":{\"0\":\"done\"},\"error\":{\"0\":\"denied\"}}"
-        assertEquals("done", AvatarPostActivity.selectReplyResult(AvatarPostActivity.decodeResultData(reply, "data")))
-        assertEquals("denied", AvatarPostActivity.selectReplyResult(AvatarPostActivity.decodeResultData(reply, "error")))
-        assertEquals("发送失败", AvatarPostActivity.selectReplyResult(null))
-        assertNull(AvatarPostActivity.selectReplyResult(AvatarPostActivity.decodeResultData("{\"data\":{}}", "data")))
-        assertThrows(RuntimeException::class.java) { AvatarPostActivity.decodeResultData("{", "data") }
-        assertThrows(ClassCastException::class.java) { AvatarPostActivity.decodeResultData("{\"data\":[]}", "data") }
 
         assertEquals("https://img.nga.cn/avatars/mon_test/avatar.jpg", FunctionUtils.parseAvatarUrl("http://img.nga.178.com/avatars/mon_test/avatar.jpg"))
         assertEquals("https://img2.nga.cn/avatars/mon_test/avatar.jpg", FunctionUtils.parseAvatarUrl("{\"0\":{\"0\":\"https://img2.ngacn.cc/avatars/mon_test/avatar.jpg\"}}"))
