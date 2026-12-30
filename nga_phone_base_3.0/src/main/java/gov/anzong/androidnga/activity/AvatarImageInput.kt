@@ -11,23 +11,22 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.function.BooleanSupplier
 
 /** Snapshot a granted content URI once; the confirmed upload never reopens a mutable provider. */
 object AvatarImageInput {
     @Throws(IOException::class)
-    fun prepare(context: Context?, uri: Uri?, allowed: BooleanSupplier): Prepared =
+    fun prepare(context: Context?, uri: Uri?, allowed: () -> Boolean): Prepared =
         prepare(context, uri, allowed, Reader())
 
     @Throws(IOException::class)
-    fun prepare(context: Context?, uri: Uri?, allowed: BooleanSupplier, reader: Reader): Prepared {
+    fun prepare(context: Context?, uri: Uri?, allowed: () -> Boolean, reader: Reader): Prepared {
         val authority = uri?.authority
         if (context == null || uri == null || "content" != uri.scheme
             || authority.isNullOrEmpty() || authority.contains("@")
         ) {
             throw IOException("Unsupported image URI")
         }
-        if (!allowed.asBoolean) throw IOException("Cancelled")
+        if (!allowed()) throw IOException("Cancelled")
         val type = context.contentResolver.getType(uri)
         if (type != null && !AvatarImagePolicy.isRasterMime(type)) {
             throw IOException("Unsupported image type")
@@ -47,7 +46,7 @@ object AvatarImageInput {
             ) {
                 throw IOException("Image is invalid or exceeds the limits")
             }
-            if (!allowed.asBoolean) throw IOException("Cancelled")
+            if (!allowed()) throw IOException("Cancelled")
             val options = BitmapFactory.Options().apply {
                 inSampleSize = AvatarImagePolicy.sampleSize(bounds.outWidth, bounds.outHeight)
             }
@@ -78,7 +77,7 @@ object AvatarImageInput {
             }
             val png = ByteArrayOutputStream()
             if (!decoded.compress(Bitmap.CompressFormat.PNG, 100, png) || png.size() <= 0
-                || png.size() > AvatarImagePolicy.MAX_BYTES || !allowed.asBoolean
+                || png.size() > AvatarImagePolicy.MAX_BYTES || !allowed()
             ) {
                 throw IOException("Cancelled or invalid image")
             }
@@ -99,8 +98,8 @@ object AvatarImageInput {
         private var input: InputStream? = null
 
         @Throws(IOException::class)
-        fun read(context: Context, uri: Uri, allowed: BooleanSupplier): ByteArray {
-            if (signal.isCanceled || !allowed.asBoolean) throw IOException("Cancelled")
+        fun read(context: Context, uri: Uri, allowed: () -> Boolean): ByteArray {
+            if (signal.isCanceled || !allowed()) throw IOException("Cancelled")
             try {
                 val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r", signal)
                     ?: throw IOException("Image is unavailable")
@@ -108,7 +107,7 @@ object AvatarImageInput {
                     val stream = afd.createInputStream()
                     input = stream
                     AvatarImagePolicy.readBounded(stream, AvatarImagePolicy.MAX_BYTES.toLong()) {
-                        !signal.isCanceled && allowed.asBoolean
+                        !signal.isCanceled && allowed()
                     }
                 }
             } finally {

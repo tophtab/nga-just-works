@@ -13,7 +13,6 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModelProvider
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.BaseActivity
-import gov.anzong.androidnga.base.util.ToastUtils
 import sp.phone.common.PhoneConfiguration
 import sp.phone.util.ActivityUtils
 
@@ -33,18 +32,6 @@ abstract class BaseFragment : Fragment() {
     private var mTitleStr: CharSequence? = null
 
     private var mActivityViewModelProvider: ViewModelProvider? = null
-
-    @Deprecated("Use ToastUtils directly")
-    open fun showToast(res: Int) {
-        val str = getString(res)
-        @Suppress("DEPRECATION")
-        showToast(str)
-    }
-
-    @Deprecated("Use ToastUtils directly")
-    open fun showToast(res: String?) {
-        ToastUtils.info(res)
-    }
 
     open fun finish() {
         mActivity?.finish()

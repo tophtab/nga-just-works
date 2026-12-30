@@ -9,9 +9,9 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.logger.Logger
 import gov.anzong.androidnga.base.util.ContextUtils
+import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.common.util.suspendRunCatching
-import gov.anzong.androidnga.util.ToastUtils
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -124,7 +124,7 @@ class TopicPostModel(
             }
             if (response.compressRequired) {
                 withContext(Dispatchers.Main.immediate) {
-                    ToastUtils.showShortToast("附件过大，无法上传，重新进行压缩并上传")
+                    ToastUtils.info("附件过大，无法上传，重新进行压缩并上传")
                 }
                 return@suspendRunCatching uploadFileInternal(uri, postParam, compress = true).getOrThrow()
             }

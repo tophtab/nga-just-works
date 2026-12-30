@@ -14,8 +14,6 @@ import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import java.io.IOException
-import java.util.function.BooleanSupplier
-import java.util.function.Consumer
 import kotlinx.coroutines.Job
 import sp.phone.common.ProfileActionOwner
 import sp.phone.common.UserManagerImpl
@@ -167,7 +165,7 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
             work = {
                 var image: AvatarImageInput.Prepared? = null
                 try {
-                    image = AvatarImageInput.prepare(context, uri, BooleanSupplier { mayContinue() }, reader)
+                    image = AvatarImageInput.prepare(context, uri, { mayContinue() }, reader)
                 } catch (_: IOException) {
                 } catch (_: RuntimeException) {
                 } catch (_: OutOfMemoryError) {
@@ -236,7 +234,7 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
                 this,
                 selectedUri,
                 currentPrepared,
-                BooleanSupplier { mayContinue() },
+                { mayContinue() },
                 forum,
                 cookie,
             )
@@ -263,18 +261,18 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
             endpoint,
             cookie,
             picUrl,
-            BooleanSupplier { mayContinue() },
-            Consumer { success ->
-                if (!session.isPosting()) return@Consumer
+            { mayContinue() },
+            { success ->
+                if (!session.isPosting()) return@AvatarSetTask
                 if (!mayContinue() || !isResumed) {
                     fail(R.string.avatar_change_account_changed)
-                    return@Consumer
+                    return@AvatarSetTask
                 }
                 if (!success) {
                     fail(R.string.avatar_change_apply_failed)
-                    return@Consumer
+                    return@AvatarSetTask
                 }
-                if (!session.succeed()) return@Consumer
+                if (!session.succeed()) return@AvatarSetTask
                 // Use the captured UID, never whichever account is active in a late callback.
                 // A local cache error does not revoke a confirmed server success; the callback refreshes it.
                 try {

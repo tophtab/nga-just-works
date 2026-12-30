@@ -86,23 +86,6 @@ object ToastUtils {
         }
     }
 
-    @Deprecated("")
-    fun showShortToast(text: String?) {
-        info(text)
-    }
-
-    @Deprecated("")
-    fun showShortToast(@StringRes strId: Int) {
-        @Suppress("DEPRECATION")
-        showShortToast(ContextUtils.getString(strId))
-    }
-
-    @Deprecated("")
-    fun showToast(text: String?) {
-        @Suppress("DEPRECATION")
-        showShortToast(text)
-    }
-
     fun show(text: String?) {
         show(text, Toast.LENGTH_SHORT)
     }
@@ -114,12 +97,6 @@ object ToastUtils {
             }
             Toast.makeText(ContextUtils.getContext(), text ?: "", duration).show()
         }
-    }
-
-    @Deprecated("")
-    fun showToast(@StringRes strId: Int) {
-        @Suppress("DEPRECATION")
-        showShortToast(strId)
     }
 
     fun success(@StringRes id: Int) {

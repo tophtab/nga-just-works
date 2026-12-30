@@ -65,7 +65,6 @@ import kotlinx.coroutines.launch
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.SignPostParam
 import sp.phone.task.SignPostTask
-import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
@@ -130,13 +129,12 @@ class SignPostActivity : BaseActivity() {
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun postSign() {
         val bodyText = signText.text
         if (bodyText.isEmpty()) {
-            ToastUtils.showToast("请输入内容")
+            ToastUtils.info("请输入内容")
         } else if (postJob?.isActive == true) {
-            ToastUtils.showToast(R.string.avoidWindfury)
+            ToastUtils.info(R.string.avoidWindfury)
         } else {
             mPostParam.sign = FunctionUtils.ColorTxtCheck(bodyText)
             isPosting = true
@@ -145,7 +143,7 @@ class SignPostActivity : BaseActivity() {
                     postTask.execute(mPostParam)
                         .onSuccess { data ->
                             isPosting = false
-                            ActivityUtils.showToast(data)
+                            ToastUtils.info(data)
                             val resultIntent = Intent().apply {
                                 putExtra("sign", mPostParam.sign)
                             }
@@ -154,7 +152,7 @@ class SignPostActivity : BaseActivity() {
                         }
                         .onFailure { error ->
                             isPosting = false
-                            ActivityUtils.showToast(error.message ?: "修改失败")
+                            ToastUtils.info(error.message ?: "修改失败")
                         }
                 } finally {
                     isPosting = false

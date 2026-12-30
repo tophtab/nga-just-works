@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
 import gov.anzong.androidnga.arouter.ARouterConstants
+import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.topic.TopicListChromeConfig
 import gov.anzong.androidnga.ui.topic.TopicListEvent
 import gov.anzong.androidnga.ui.topic.TopicListScreenCallbacks
@@ -65,6 +66,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
                 isReplyList = isReplyList,
                 refreshEnabled = isRefreshEnabled(),
                 showTopBar = shouldShowTopBar(),
+                alwaysShowDivider = shouldAlwaysShowDivider(),
             )
         }
         setTitle()
@@ -73,6 +75,9 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
     protected open fun isRefreshEnabled(): Boolean = true
 
     protected open fun shouldShowTopBar(): Boolean = true
+
+    protected open fun shouldAlwaysShowDivider(): Boolean =
+        arguments?.getBoolean(ARG_ALWAYS_SHOW_DIVIDER, false) == true
 
     protected open fun initialLoadOnViewCreated(): Boolean = true
 
@@ -131,6 +136,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
                 isReplyList = isReplyList,
                 refreshEnabled = isRefreshEnabled(),
                 showTopBar = shouldShowTopBar(),
+                alwaysShowDivider = shouldAlwaysShowDivider(),
             )
         }
         val fabAction = onFabClick()
@@ -227,7 +233,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     protected open fun onTopicEvent(event: TopicListEvent) {
         when (event) {
-            is TopicListEvent.Toast -> showToast(event.message)
+            is TopicListEvent.Toast -> ToastUtils.info(event.message)
             is TopicListEvent.RemovalResult -> Unit
         }
     }
@@ -296,6 +302,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     companion object {
         const val REQUEST_IMPORT_CACHE = 0
+        const val ARG_ALWAYS_SHOW_DIVIDER = "always_show_divider"
 
         fun handleClickEvent(context: Context?, info: ThreadPageInfo?, requestParam: TopicListParam?) {
             if (context == null || info == null) return

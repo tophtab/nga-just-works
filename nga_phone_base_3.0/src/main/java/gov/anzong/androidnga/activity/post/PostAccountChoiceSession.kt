@@ -1,7 +1,5 @@
 package gov.anzong.androidnga.activity.post
 
-import java.util.function.IntConsumer
-
 /** One selection or cancellation per mounted account chooser; never stores credentials. */
 class PostAccountChoiceSession(private val count: Int) {
     private enum class Phase { OPEN, CLOSING, CLOSED }
@@ -15,10 +13,10 @@ class PostAccountChoiceSession(private val count: Int) {
     val isOpen: Boolean
         get() = phase == Phase.OPEN
 
-    fun choose(index: Int, apply: IntConsumer): Boolean {
+    fun choose(index: Int, apply: (Int) -> Unit): Boolean {
         if (!isOpen || index < 0 || index >= count) return false
         phase = Phase.CLOSING
-        apply.accept(index)
+        apply(index)
         return true
     }
 

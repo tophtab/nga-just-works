@@ -12,7 +12,6 @@ import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import sp.phone.common.Constants
 import sp.phone.theme.ThemeManager
-import java.util.function.BooleanSupplier
 
 /** A classic-only, non-restorable recommendation rendered by the official Miuix window. */
 class MiuixRecommendationDialog : DialogFragment() {
@@ -37,8 +36,8 @@ class MiuixRecommendationDialog : DialogFragment() {
         return MiuixRecommendationUi.createView(
             requireActivity(),
             mSheetState,
-            BooleanSupplier { dontRemind() },
-            BooleanSupplier { confirmMiuix() },
+            { dontRemind() },
+            { confirmMiuix() },
             Runnable { dismissAllowingStateLoss() },
         )
     }

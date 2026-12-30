@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
 import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ToastUtils
 
 /** Classic appearance keeps an M3 confirmation; no mutation happens while opening it. */
 class ClearFavoriteBoardsDialogFragment : BaseDialogFragment() {
@@ -36,7 +37,9 @@ class ClearFavoriteBoardsDialogFragment : BaseDialogFragment() {
             submitted = true
             return true
         }
-        showToast(getString(R.string.board_tools_write_failed))
+        if (context != null) {
+            ToastUtils.info(getString(R.string.board_tools_write_failed))
+        }
         return false
     }
 

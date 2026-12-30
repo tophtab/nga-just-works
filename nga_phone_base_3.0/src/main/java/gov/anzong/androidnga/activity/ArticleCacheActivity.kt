@@ -129,7 +129,7 @@ class ArticleCacheActivity : BaseActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
                     when (event) {
-                        is ArticleReaderEvent.ShowMessage -> ToastUtils.showToast(event.message)
+                        is ArticleReaderEvent.ShowMessage -> ToastUtils.info(event.message)
                         else -> Unit
                     }
                 }
@@ -228,7 +228,7 @@ class ArticleCacheActivity : BaseActivity() {
 
     private fun openAvatarDialog(floor: ArticleFloorItem) {
         if (floor.isAnonymous) {
-            ToastUtils.showToast("这白痴匿名了,神马都看不到")
+            ToastUtils.info("这白痴匿名了,神马都看不到")
             return
         }
         if (!ArticleRowPresentation.hasUser(floor.row)) return

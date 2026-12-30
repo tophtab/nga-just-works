@@ -8,18 +8,11 @@ import androidx.appcompat.app.AppCompatDialogFragment
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import gov.anzong.androidnga.common.util.NLog
-import gov.anzong.androidnga.util.ToastUtils
 
 /**
  * Created by Justwen on 2018/2/16.
  */
 abstract class BaseDialogFragment : AppCompatDialogFragment(), View.OnClickListener {
-
-    open fun showToast(toast: String?) {
-        if (context != null) {
-            ToastUtils.showToast(toast)
-        }
-    }
 
     open fun show(fm: FragmentManager) {
         show(fm, javaClass.simpleName)

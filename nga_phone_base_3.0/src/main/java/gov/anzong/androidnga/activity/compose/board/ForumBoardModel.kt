@@ -5,7 +5,7 @@ import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.utils.ThreadProvider
 import gov.anzong.androidnga.common.PreferenceKey
-import gov.anzong.androidnga.common.util.LogUtils
+import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.core.board.data.BoardEntity
 import java.io.File
 
@@ -62,7 +62,7 @@ class ForumBoardModel {
 
         fun logError(message: String) {
             try {
-                LogUtils.e(TAG, message)
+                NLog.e(TAG, message)
             } catch (_: Throwable) {
                 // Persistence semantics must not depend on the logger being
                 // available (notably in local JVM tests).

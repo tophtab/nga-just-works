@@ -25,6 +25,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
+import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
@@ -110,11 +111,7 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing &&
-            !NgaUiStyle.appearanceExitInProgress &&
-            (isMiuixStyle != NgaUiStyle.isMiuix() || isExpressiveStyle != NgaUiStyle.isExpressive())
-        ) {
-            recreate()
+        if (recreateIfAppearanceChanged()) {
             return
         }
         edgeSwipeBackHelper?.setContentBackgroundColor(resolveContainerBackgroundArgb())

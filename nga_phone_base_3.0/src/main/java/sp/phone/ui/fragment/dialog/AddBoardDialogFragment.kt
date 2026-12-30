@@ -28,6 +28,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ToastUtils
 
 /** Classic add-board form. Miuix presentation is selected by BoardSettingsActions. */
 class AddBoardDialogFragment : BaseDialogFragment() {
@@ -204,7 +205,9 @@ class AddBoardDialogFragment : BaseDialogFragment() {
         if (listener != null) {
             listener.onClick(value.name, value.fid.toString(), value.stid.toString())
         } else if (!BoardSettingsActions.addBoard(name, fid, stid)) {
-            showToast(getString(R.string.board_tools_write_failed))
+            if (context != null) {
+                ToastUtils.info(getString(R.string.board_tools_write_failed))
+            }
             return false
         }
         submitted = true

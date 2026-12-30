@@ -15,7 +15,6 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.UUID
-import java.util.function.Supplier
 
 /** A validated cache handle, never an arbitrary caller-supplied filesystem path. */
 data class ArticleCacheEntry(val tid: Int, val owner: String?, val layoutId: String?) {
@@ -197,11 +196,11 @@ class ArticleCacheStore(filesDir: File) {
         else ArticleCacheCodec.decode(text, entry, page)
     }
 
-    fun write(write: ArticleCacheWrite, ownerNow: Supplier<String?>): ArticleCacheEntry = synchronized(lock) {
+    fun write(write: ArticleCacheWrite, ownerNow: () -> String?): ArticleCacheEntry = synchronized(lock) {
         validateTopic(write.topicInfo, write.entry.tid)
-        val directory = directory(write.entry, ownerNow.get())
+        val directory = directory(write.entry, ownerNow())
         if (!write.entry.isLegacy() && write.entry.pageSize() == null &&
-            pages(write.entry, ownerNow.get()).any { it != write.page }) throw IOException("A cache window cannot merge pages")
+            pages(write.entry, ownerNow()).any { it != write.page }) throw IOException("A cache window cannot merge pages")
         val topic = File(directory, if (write.entry.isLegacy()) "${write.entry.tid}.json" else "topic.json")
         val page = File(directory, if (write.entry.isLegacy()) "${write.page}.json" else "pages/${write.page}.json")
         val pageText = if (write.entry.isLegacy()) write.raw else ArticleCacheCodec.encode(write)
@@ -209,7 +208,7 @@ class ArticleCacheStore(filesDir: File) {
         var temporaryPage: File? = null
         try {
             temporaryPage = stage(page, pageText, MAX_PAGE_BYTES)
-            directory(write.entry, ownerNow.get())
+            directory(write.entry, ownerNow())
             replace(temporaryPage, page)
             replace(temporaryTopic, topic)
         } finally {

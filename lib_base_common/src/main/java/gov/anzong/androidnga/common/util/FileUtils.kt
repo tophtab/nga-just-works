@@ -41,7 +41,7 @@ object FileUtils {
                 return true
             }
         } catch (e: IOException) {
-            LogUtils.print(e)
+            NLog.print(e)
         }
         return false
     }
@@ -106,7 +106,7 @@ object FileUtils {
                 }
             }
         } catch (e: IOException) {
-            LogUtils.print(e)
+            NLog.print(e)
         }
     }
 }
