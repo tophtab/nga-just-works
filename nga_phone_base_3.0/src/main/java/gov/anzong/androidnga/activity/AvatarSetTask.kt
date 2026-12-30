@@ -7,7 +7,7 @@ import java.nio.charset.Charset
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
-/** Extracted avatar-setting continuation of AvatarPostActivity's ArticlePostTask. */
+/** Posts an uploaded avatar URL to NGA's avatar endpoint. */
 class AvatarSetTask(
     endpoint: String?,
     cookie: String?,
