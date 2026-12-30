@@ -106,12 +106,28 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
         }
     }
 
+    /** No home has been mounted yet. Publish its initial style before the preference
+     * listener runs; an ordinary settings edit must still use the task-exit sequence. */
+    @androidx.annotation.MainThread
+    internal fun applyWelcomePreferences(style: String, changes: SharedPreferences.Editor) {
+        val changed = mUiStyle != style
+        mUiStyle = style
+        mMiuixStyle = style == Constants.UI_STYLE_MIUIX
+        changes.putString(PreferenceKey.KEY_UI_STYLE, style).apply()
+        if (changed) notifyAppearanceChanged()
+        // Launcher aliases reconcile on process start. Don't disable the running task's alias.
+    }
+
     /** Called after the old UI has left, or reconciled on the next process start. */
     fun applySavedAppearance() {
         mUiStyle = readUiStyle(
             mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE),
         )
         mMiuixStyle = mUiStyle == Constants.UI_STYLE_MIUIX
+        notifyAppearanceChanged()
+    }
+
+    private fun notifyAppearanceChanged() {
         TabletSplit.apply(mContext)
         AppearanceStatisticsReporter.onEffectiveAppearanceChanged()
     }

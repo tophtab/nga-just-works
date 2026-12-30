@@ -116,7 +116,6 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
         setContent {
             NgaMiuixTheme {
                 val chrome = (activity as? MiuixChromeOwner)?.miuixChrome
-                val draft = remember(items) { MiuixSizeDraft(items) }
                 MiuixPage(
                     topBarBlur = MiuixTopBarBlur.Settings,
                     title = chrome?.title.orEmpty(),
@@ -125,23 +124,31 @@ fun miuixSizeSettingsView(activity: Activity, items: List<MiuixSizeItem>): View 
                         (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish()
                     },
                 ) { page ->
-                    SizeSettingsLayout(
-                        draft = draft,
-                        modifier = page.scrollModifier,
-                        contentPadding = miuixListPadding(page.padding, extraBottom = 24.dp),
-                    ) { sample ->
-                        MiuixGroupCard(Modifier.padding(top = 12.dp)) {
-                            Column(Modifier.fillMaxWidth()) {
-                                MiuixSizePreview(sample)
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                items.forEach { SizeRow(it, draft) }
-                            }
-                        }
-                    }
+                    MiuixSizeSettingsContent(
+                        items, page.scrollModifier, miuixListPadding(page.padding, extraBottom = 24.dp),
+                    )
                 }
             }
         }
     }
+
+@Composable
+internal fun MiuixSizeSettingsContent(
+    items: List<MiuixSizeItem>,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val draft = remember(items) { MiuixSizeDraft(items) }
+    SizeSettingsLayout(draft, modifier, contentPadding) { sample ->
+        MiuixGroupCard(Modifier.padding(top = 12.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                MiuixSizePreview(sample)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                items.forEach { SizeRow(it, draft) }
+            }
+        }
+    }
+}
 
 /** Keep one scrolling parent at every height, including while the app bar collapses. */
 @Composable

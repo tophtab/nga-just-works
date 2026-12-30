@@ -71,3 +71,11 @@ endorsed by NGA or the upstream author.
 
 No credentials, cookies, keystores, local Android SDKs, build output, or user
 content are part of the imported source.
+
+## First-run guide artwork
+
+- `nga_phone_base_3.0/src/main/res/drawable-nodpi/welcome_*.webp`:
+  exported from the NGA Just Works onboarding design v5. The welcome illustration
+  uses the project's own launcher footprint; the static appearance, navigation and
+  floating menu samples are offline renders of this app with sample board data.
+  No remote assets, account data, API keys or additional SDKs are required.

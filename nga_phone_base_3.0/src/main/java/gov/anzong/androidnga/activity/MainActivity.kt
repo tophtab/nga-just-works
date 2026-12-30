@@ -6,7 +6,10 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.OneShotPreDrawListener
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
@@ -22,12 +25,18 @@ import gov.anzong.androidnga.appearance.MiuixRecommendationPolicy
 import gov.anzong.androidnga.base.util.PermissionUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThemeUtils
+import gov.anzong.androidnga.ui.welcome.WelcomeFlow
+import gov.anzong.androidnga.ui.welcome.WelcomeScreen
 import gov.anzong.androidnga.update.GithubUpdateDialog
 import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.VersionUpgradeDialogFragment
 import sp.phone.util.ActivityUtils
 
 open class MainActivity : BaseActivity() {
+
+    private val onboarding by viewModels<WelcomeFlow>()
+    internal var showingWelcome = false
+        private set
 
     private var mMiuixRecommendationPending = false
     private var mGithubUpdateAttached = false
@@ -57,9 +66,24 @@ open class MainActivity : BaseActivity() {
         enableEdgeToEdge()
         installStartupExitTransition()
         super.onCreate(savedInstanceState)
+        if (!isTaskRoot) {
+            finish()
+            return
+        }
+        if (onboarding.visible) {
+            showingWelcome = true
+            setContent {
+                WelcomeScreen(onboarding)
+                LaunchedEffect(onboarding.entered) {
+                    // Rebuild the same root with the chosen theme. No intermediate page or back stack entry.
+                    if (onboarding.entered && !isFinishing && !isDestroyed) recreate()
+                }
+            }
+            return
+        }
         val tm = ThemeManager.getInstance()
         mMiuixRecommendationPending = MIUIX_RECOMMENDATION_POLICY.onMainCreated(
-            savedInstanceState != null,
+            savedInstanceState != null || onboarding.entered,
             tm.isMiuixStyle() || tm.isExpressiveStyle(),
             PreferenceUtils.getData(MiuixRecommendationPolicy.KEY_DONT_REMIND, false),
         )
@@ -68,15 +92,16 @@ open class MainActivity : BaseActivity() {
         }
         StartupTiming.observeFirstMainDraw(this)
         ThemeUtils.init(this)
-        checkPermission()
-        checkNewVersion()
+        if (!onboarding.entered) {
+            checkPermission()
+            checkNewVersion()
+        }
         initView()
         mIsNightMode = tm.isNightMode()
         mThemeIndex = tm.getThemeIndex()
         mExpressiveDynamicColor = tm.isExpressiveDynamicColor()
         setTitle(R.string.start_title)
-        fixMultiMainActivityIssue()
-        scheduleGithubUpdateAttach()
+        if (!onboarding.entered) scheduleGithubUpdateAttach()
     }
 
     private fun scheduleGithubUpdateAttach() {
@@ -88,6 +113,7 @@ open class MainActivity : BaseActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        if (showingWelcome || isFinishing) return
         StartupTiming.observeMainInteractiveReady(this) {
             val home = supportFragmentManager.findFragmentByTag(NavigationDrawerFragment::class.java.simpleName)
             val homeView = home?.view
@@ -136,12 +162,6 @@ open class MainActivity : BaseActivity() {
         super.onDestroy()
     }
 
-    private fun fixMultiMainActivityIssue() {
-        if (!isTaskRoot) {
-            finish()
-        }
-    }
-
     private fun checkPermission() {
         // With target 33+, WRITE_EXTERNAL_STORAGE grants no additional access.
         // Requesting it still launches a permission Activity during every cold start.
@@ -173,6 +193,10 @@ open class MainActivity : BaseActivity() {
     }
 
     override fun onResume() {
+        if (showingWelcome || isFinishing) {
+            super.onResume()
+            return
+        }
         val tm = ThemeManager.getInstance()
         if (mIsNightMode != tm.isNightMode() ||
             mThemeIndex != tm.getThemeIndex() ||
