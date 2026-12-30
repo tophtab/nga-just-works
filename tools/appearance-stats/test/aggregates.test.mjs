@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../src/index.mjs';
+import worker, { resetPruneState } from '../src/index.mjs';
 import { BASE, ID, OTHER_ID, accessContext, fixture, post, report } from './local-d1.mjs';
 
 const names = ['versions', 'bottom_bar', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates'];
@@ -18,8 +18,8 @@ const defaults = {
 };
 const details = (changes = {}) => ({ version: '8.0', bottom_bar: 'floating', tablet_mode: 'phone', tablet_split: 'not_applicable', home_layout: 'not_applicable', predictive_back: 'enabled', auto_clear_cache: '100', board_tabs: 'enabled', auto_check_updates: 'disabled', ...changes });
 const v2 = (sequence = 1, changes = {}, appearance = 'miuix', installation_id = ID) => ({ ...report(sequence, appearance, installation_id), details: details(changes) });
-const requestStats = env => worker.fetch(new Request(BASE + '/admin/api/stats'), env, accessContext());
-async function stats(env) { const response = await requestStats(env); assert.equal(response.status, 200); return response.json(); }
+const requestStats = (env, ctx = accessContext()) => worker.fetch(new Request(BASE + '/admin/api/stats'), env, ctx);
+async function stats(env, ctx = accessContext()) { const response = await requestStats(env, ctx); assert.equal(response.status, 200); return response.json(); }
 function totals(data) {
   assert.equal(data.total, data.classic + data.expressive + data.miuix);
   for (const name of names) {
@@ -80,6 +80,7 @@ test('profile-only changes move distributions without growing total and delayed 
 });
 
 test('all distributions keep exact 30-day cutoff and exclude retained tombstones and expired legacy rows', async t => {
+  resetPruneState();
   const { env, sqlite } = fixture(t);
   const now = 1_800_000_000_000; const cutoff = now - 30 * 24 * 60 * 60 * 1000;
   t.mock.method(Date, 'now', () => now);
@@ -89,8 +90,10 @@ test('all distributions keep exact 30-day cutoff and exclude retained tombstones
   insert.run('c'.repeat(64), null, 1, cutoff, 1);
   insert.run('d'.repeat(64), null, 1, cutoff - 1, 1);
   await worker.fetch(post('/v1/appearance', v2()), env, {});
-  const data = await stats(env); totals(data); assert.equal(data.total, 2);
+  const ctx = accessContext();
+  const data = await stats(env, ctx); totals(data); assert.equal(data.total, 2);
   for (const name of names) assert.equal(get(data, name, null), 1);
+  await ctx.flush();
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 3);
 });
 

@@ -68,7 +68,15 @@ export const ID = 'd35e784a-205b-4ff4-8ce7-e7333e5b0320';
 export const OTHER_ID = 'ac8ffd5b-aedd-45bc-bd78-d130a7a94adb';
 // Public test fixture, never a deployment secret.
 export const TEST_SALT = 'local-test-only-salt-not-for-deployment-32bytes';
-export const accessContext = () => ({ access: { aud: 'local-test-only', getIdentity: async () => ({ email: 'owner@example.test' }) } });
+export const accessContext = () => {
+  const pending = [];
+  return {
+    access: { aud: 'local-test-only', getIdentity: async () => ({ email: 'owner@example.test' }) },
+    waitUntil(promise) { pending.push(Promise.resolve(promise)); },
+    pending,
+    async flush() { await Promise.all(pending.splice(0)); },
+  };
+};
 export function fixture(t) {
   const local = localD1();
   t.after(() => local.close());

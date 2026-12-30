@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { BASE, ID, OTHER_ID, TEST_SALT, accessContext, fixture, post, report } from './local-d1.mjs';
 
 // The initial RED is an explicit missing-feature assertion, not an import error.
-const { default: worker = {} } = await import('../src/index.mjs').catch(error => {
+const { default: worker = {}, resetPruneState = () => {} } = await import('../src/index.mjs').catch(error => {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return {};
   throw error;
 });
@@ -148,8 +148,8 @@ function unknownStats(now, total, classic, miuix, expressive = 0, newToday = 0) 
     daily_new_install_window_days: 30, daily_new_installs: dates.map((date, index) => ({ date, count: index === dates.length - 1 ? newToday : 0 })) };
 }
 
-async function legacyStats(env) {
-  const { cohorts, ...data } = await stats(env);
+async function legacyStats(env, ctx = accessContext()) {
+  const { cohorts, ...data } = await stats(env, ctx);
   const { window_days, as_of, daily_new_install_window_days, daily_new_installs, ...stock } = data;
   assert.deepEqual(cohorts.stock, stock);
   assert.ok(Number.isSafeInteger(cohorts.new.total));
@@ -295,6 +295,7 @@ test('Access aud-only and service-token contexts work without calling or exposin
 });
 
 test('stats exclude expired server last_seen even before cron; exact 30-day boundary remains', async t => {
+  resetPruneState();
   const { env, sqlite } = fixture(t);
   const now = 1_800_000_000_000;
   const cutoff = now - 30 * 24 * 60 * 60 * 1000;
@@ -304,9 +305,11 @@ test('stats exclude expired server last_seen even before cron; exact 30-day boun
   insert.run('b'.repeat(64), 'miuix', 1, cutoff, 0);
   insert.run('c'.repeat(64), 'classic', 1, now, 0);
   insert.run('d'.repeat(64), null, 1, now, 1);
-  assert.deepEqual(await legacyStats(env), unknownStats(now, 2, 1, 1, 0, 0));
-  // Expired physical rows are pruned on this first dashboard read, even though
-  // the aggregate independently enforces the strict 30-day cutoff.
+  const ctx = accessContext();
+  assert.deepEqual(await legacyStats(env, ctx), unknownStats(now, 2, 1, 1, 0, 0));
+  // Expired physical rows are pruned in the background on this first dashboard read,
+  // while the aggregate independently enforces the strict 30-day cutoff.
+  await ctx.flush();
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 3);
 });
 
