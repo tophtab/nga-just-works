@@ -12,7 +12,7 @@ import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel.BOARD_RE
 import gov.anzong.androidnga.activity.compose.board.data.ForumsListBean
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.utils.Files
-import gov.anzong.androidnga.common.util.LogUtils
+import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.board.data.BoardEntity
 import kotlinx.coroutines.currentCoroutineContext
@@ -261,7 +261,7 @@ object ForumBoardRepository {
 
     private fun unreadable(error: Exception): BookmarkData {
         try {
-            LogUtils.e("ForumBoardRepository", "Unable to read bookmark data: ${error.message}")
+            NLog.e("ForumBoardRepository", "Unable to read bookmark data: ${error.message}")
         } catch (_: Throwable) {
             // Local JVM tests do not provide android.util.Log.
         }
