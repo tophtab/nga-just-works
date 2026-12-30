@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.appcompat.widget.PopupMenu
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.semantics.SemanticsActions
@@ -83,9 +84,11 @@ class SubBoardBookmarkTest {
         }
         fun target() = bookmarkTarget()
         fun popup(prepare: Boolean = true) = PopupMenu(requireContext(), requireView()).also {
-            onCreateOptionsMenu(it.menu, it.menuInflater)
-            if (prepare) onPrepareOptionsMenu(it.menu)
+            requireActivity().onCreatePanelMenu(Window.FEATURE_OPTIONS_PANEL, it.menu)
+            if (prepare) requireActivity().onPreparePanel(Window.FEATURE_OPTIONS_PANEL, null, it.menu)
         }
+        fun selectMenuItem(item: MenuItem): Boolean =
+            requireActivity().onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, item)
         fun actions() = popup().menu.let { (0 until it.size()).map(it::getItem).filter(MenuItem::isVisible) }
         fun star(added: Boolean): MenuItem {
             val action = actions().single { it.itemId == R.id.menu_add_bookmark || it.itemId == R.id.menu_remove_bookmark }
@@ -144,7 +147,7 @@ class SubBoardBookmarkTest {
         val change = requireNotNull(SubBoardSubscriptionOperations.begin(session, 186, child))
         try {
             assertEquals(home, menuIds())
-            assertTrue(onOptionsItemSelected(star(false)))
+            assertTrue(selectMenuItem(star(false)))
             star(true)
             assertTrue(SubBoardSubscriptionOperations.pending(session, 186, child))
             assertTrue(SubBoardSubscriptionOperations.complete(session, 186, child, change, true))
@@ -198,17 +201,17 @@ class SubBoardBookmarkTest {
     }
 
     @Test fun newlyVisibleChildRemoveCannotReplayOnParent() = withBoard {
-        assertTrue(onOptionsItemSelected(star(false)))
+        assertTrue(selectMenuItem(star(false)))
         select("stid=22")
         val child = popup().menu
         val remove = child.findItem(R.id.menu_remove_bookmark)
         assertFalse(remove.isVisible)
-        assertTrue(onOptionsItemSelected(child.findItem(R.id.menu_add_bookmark)))
+        assertTrue(selectMenuItem(child.findItem(R.id.menu_add_bookmark)))
         assertTrue(remove.isVisible)
         assertTrue(vm.isBookmarkBoard(186, 22))
         select("fid=186")
         val parent = star(true)
-        assertTrue(onOptionsItemSelected(remove))
+        assertTrue(selectMenuItem(remove))
         vm.refreshBookmarkBoards()
         assertTrue("Replayed child remove deleted parent", vm.isBookmarkBoard(186, 0))
         assertTrue(vm.isBookmarkBoard(186, 22))
@@ -220,11 +223,11 @@ class SubBoardBookmarkTest {
         val add = menu.findItem(R.id.menu_add_bookmark)
         val remove = menu.findItem(R.id.menu_remove_bookmark)
         val other = popup().menu
-        assertTrue(onOptionsItemSelected(add))
+        assertTrue(selectMenuItem(add))
         assertTrue(vm.isBookmarkBoard(186, 0))
         assertFalse(other.findItem(R.id.menu_remove_bookmark).isVisible)
         assertTrue(remove.isVisible && !add.isVisible)
-        assertTrue(onOptionsItemSelected(remove))
+        assertTrue(selectMenuItem(remove))
         assertFalse(vm.isBookmarkBoard(186, 0))
         assertTrue(add.isVisible && !remove.isVisible)
     }
@@ -234,28 +237,28 @@ class SubBoardBookmarkTest {
         unbound.isVisible = true
         val add = star(false)
         add.isEnabled = false
-        assertTrue(onOptionsItemSelected(add))
+        assertTrue(selectMenuItem(add))
         assertFalse(vm.isBookmarkBoard(186, 0))
         add.isEnabled = true
         add.isVisible = false
-        assertTrue(onOptionsItemSelected(add))
+        assertTrue(selectMenuItem(add))
         assertFalse(vm.isBookmarkBoard(186, 0))
-        assertTrue(onOptionsItemSelected(unbound))
+        assertTrue(selectMenuItem(unbound))
         assertFalse("Unprepared star added parent", vm.isBookmarkBoard(186, 0))
     }
 
     @Test fun previousTabMenuCannotRemoveTheParentAfterSwitchingHome() = withBoard {
-        assertTrue(onOptionsItemSelected(star(false)))
+        assertTrue(selectMenuItem(star(false)))
         select("stid=22")
-        assertTrue(onOptionsItemSelected(star(false)))
+        assertTrue(selectMenuItem(star(false)))
         val staleRemove = star(true)
         select("fid=186")
         star(true)
-        assertTrue(onOptionsItemSelected(staleRemove))
+        assertTrue(selectMenuItem(staleRemove))
         vm.refreshBookmarkBoards()
         assertTrue("An old child action must not remove the parent", vm.isBookmarkBoard(186, 0))
         assertTrue(vm.isBookmarkBoard(186, 22))
-        assertTrue(onOptionsItemSelected(star(true)))
+        assertTrue(selectMenuItem(star(true)))
         assertTrue(vm.isBookmarkBoard(186, 22))
         assertFalse(vm.isBookmarkBoard(186, 0))
     }
@@ -264,7 +267,7 @@ class SubBoardBookmarkTest {
         select("fid=-18")
         val add = star(false)
         assertEquals(-18, target()?.fid)
-        assertTrue(onOptionsItemSelected(add))
+        assertTrue(selectMenuItem(add))
         vm.refreshBookmarkBoards()
         val child = vm.bookmarkBoardsLiveData.value.single()
         assertEquals("独立子版", child.name)
@@ -273,16 +276,16 @@ class SubBoardBookmarkTest {
         assertFalse(vm.isBookmarkBoard(186, 0))
         star(true)
         select("fid=186")
-        assertTrue(onOptionsItemSelected(star(false)))
+        assertTrue(selectMenuItem(star(false)))
         select("stid=22")
         assertEquals(186 to 22, requireNotNull(target()).let { it.fid to it.stid })
-        assertTrue(onOptionsItemSelected(star(false)))
+        assertTrue(selectMenuItem(star(false)))
         select("stid=23")
-        assertTrue(onOptionsItemSelected(star(false)))
+        assertTrue(selectMenuItem(star(false)))
         select("fid=186")
-        assertTrue(onOptionsItemSelected(star(true)))
+        assertTrue(selectMenuItem(star(true)))
         select("stid=22")
-        assertTrue(onOptionsItemSelected(star(true)))
+        assertTrue(selectMenuItem(star(true)))
         star(false)
         vm.refreshBookmarkBoards()
         assertEquals(listOf(-18 to 0, 0 to 23), vm.bookmarkBoardsLiveData.value.map { it.fid to it.stid })
