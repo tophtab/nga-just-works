@@ -638,4 +638,91 @@ class ForumAstParserTest {
             assertEquals("Input: $raw", expected, ForumAstParser.decodeHtmlEntities(raw))
         }
     }
+
+    @Test
+    fun preservesAstParityForQuoteBalanceBracketedAttributesAndStyleWrappers() {
+        val cases: List<Pair<String, (PostDocument) -> Unit>> = listOf(
+            // Nested replies inside [quote] are not double-wrapped
+            ("[quote][b]Reply to [pid=10,20,1]R[/pid] Post by [uid=1]A[/uid] (2026-01-01 00:00)[/b]\n" +
+                "[quote][b]Reply to [tid=20]T[/tid] Post by [uid=2]B[/uid] (2026-01-01 00:00)[/b]\nInner[/quote]\nOuter[/quote]") to { doc ->
+                val outer = doc.blocks.single() as PostBlock.Quote
+                assertEquals("10", outer.header?.pid)
+                assertEquals("A", outer.header?.author)
+                val inner = outer.children[0] as PostBlock.Quote
+                assertEquals("20", inner.header?.tid)
+                assertEquals("B", inner.header?.author)
+            },
+            // Stray [/quote] before [quote] yields signed balance 0 (<= 0), so reply is wrapped
+            "[/quote][quote]Prefix\n[b]Reply to [pid=10,20,1]R[/pid] Post by [uid=1]A[/uid] (2026-01-01 00:00)[/b]\nBody[/quote]" to { doc ->
+                val outer = doc.blocks.single() as PostBlock.Quote
+                assertNull(outer.header)
+                val wrapped = outer.children.filterIsInstance<PostBlock.Quote>().single()
+                assertEquals("10", wrapped.header?.pid)
+                assertEquals("A", wrapped.header?.author)
+            },
+            // Stray [/quote] before two [quote]s yields signed balance +1 (> 0), so reply is not wrapped
+            "[/quote][quote][quote]Prefix\n[b]Reply to [pid=10,20,1]R[/pid] Post by [uid=1]A[/uid] (2026-01-01 00:00)[/b]\nBody[/quote][/quote]" to { doc ->
+                val outer = doc.blocks.single() as PostBlock.Quote
+                val inner = outer.children.single() as PostBlock.Quote
+                assertTrue(inner.children.none { it is PostBlock.Quote })
+            },
+            // Mixed standalone and case-insensitive [QUOTE] replies
+            ("[b]Reply to [pid=1,2,1]R1[/pid][/b]\n" +
+                "[QUOTE][b]Reply to [pid=3,2,1]R2[/pid][/b]\nInQuote[/QUOTE]\n" +
+                "[b]Reply to [pid=4,2,1]R3[/pid][/b]") to { doc ->
+                val quotes = doc.blocks.filterIsInstance<PostBlock.Quote>()
+                assertEquals(listOf("1", "3", "4"), quotes.map { it.header?.pid })
+                assertEquals(1, quotes[1].children.size)
+            },
+            // Unclosed style tags before block tags and close tag outside block slice boundary
+            "[collapse=T][b]inside[/collapse][/b]\n[b][i]unclosed\n[collapse=T2]body[/collapse]\ntrailing" to { doc ->
+                val collapses = doc.blocks.filterIsInstance<PostBlock.Collapse>()
+                assertEquals(listOf("T", "T2"), collapses.map { it.title })
+                val trailing = doc.blocks.last() as PostBlock.Paragraph
+                assertTrue(trailing.inlines.filterIsInstance<PostInline.Styled>().none { it.style.bold })
+            },
+            // Bracketed attribute containing a block tag name must not trigger style-wrapper block parsing
+            "[b]prefix [url=https://example.com/?a=[quote]]link[/url] suffix[/b]" to { doc ->
+                val para = doc.blocks.single() as PostBlock.Paragraph
+                assertTrue(para.inlines.any { it is PostInline.Styled && it.style.bold })
+            },
+            // Nested style wrappers around block tags propagate all styles cleanly
+            "[b][color=#ff0000][align=center]Styled[/align][/color][/b]" to { doc ->
+                val align = doc.blocks.single() as PostBlock.Align
+                assertEquals(TextAlignMode.Center, align.alignment)
+                val para = align.children.single() as PostBlock.Paragraph
+                val outerStyled = para.inlines.single() as PostInline.Styled
+                val innerStyled = outerStyled.children.single() as PostInline.Styled
+                assertTrue(outerStyled.style.bold)
+                assertEquals("#ff0000", innerStyled.style.color)
+            },
+        )
+        cases.forEach { (raw, verify) ->
+            verify(ForumAstParser.parse(raw, imageBaseUrl = testImageBase))
+        }
+    }
+
+    @Test
+    fun scalesLinearlyWithManyUnclosedStyleTagsAndRepeatedReplies() {
+        val unclosedStyleCount = 600
+        val replyCount = 250
+        val payload = buildString {
+            repeat(replyCount) { i ->
+                append("[b]Reply to [pid=${1000 + i},200,1]R[/pid] Post by [uid=1]U[/uid] (2026-01-01 00:00)[/b]\nbody $i\n")
+            }
+            repeat(unclosedStyleCount) { i ->
+                append(if (i % 2 == 0) "[i]x\n[collapse=S$i]ok[/collapse]\n" else "[color=#ff0000]y\n[collapse=S$i]ok[/collapse]\n")
+            }
+        }
+        // Warm up JIT/regex tables
+        ForumAstParser.parse("[b]warmup[/b]\n[b]Reply to [pid=1,2,1]R[/pid][/b]", imageBaseUrl = testImageBase)
+
+        val startNs = System.nanoTime()
+        val doc = ForumAstParser.parse(payload, imageBaseUrl = testImageBase)
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+        assertEquals(replyCount, doc.blocks.count { it is PostBlock.Quote })
+        assertEquals(unclosedStyleCount, doc.blocks.count { it is PostBlock.Collapse })
+        assertTrue("Expected linear parse time (< 2000ms), took ${elapsedMs}ms", elapsedMs < 2_000L)
+    }
 }

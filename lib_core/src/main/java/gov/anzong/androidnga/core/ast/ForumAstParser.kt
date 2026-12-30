@@ -6,6 +6,7 @@ import gov.anzong.androidnga.core.data.AttachmentData
 import gov.anzong.androidnga.core.data.CommentData
 import gov.anzong.androidnga.core.data.HtmlData
 import java.net.URI
+import java.util.IdentityHashMap
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -78,6 +79,7 @@ object ForumAstParser {
     private val STYLE_WRAPPER_TAGS = setOf(
         "b", "i", "u", "del", "s", "strike", "color", "size", "sup", "sub", "font", "item", "hip",
     )
+    private val INDEXED_CLOSE_TAGS = BLOCK_TAGS + STYLE_WRAPPER_TAGS
     private val ALL_KNOWN_TAGS = BLOCK_TAGS + INLINE_TAGS + setOf("tr", "td")
     private val ATTR_SPACE_TAGS = setOf(
         "td", "tr", "table", "collapse", "code", "align", "color", "size", "font",
@@ -155,13 +157,45 @@ object ForumAstParser {
             }
         }
         content = NgaHtmlNormalizer.normalize(content)
-        if (STANDALONE_REPLY_REGEX.containsMatchIn(content)) {
-            content = STANDALONE_REPLY_REGEX.replace(content) { match ->
-                val before = content.substring(0, match.range.first)
-                val openQuotes = Regex("(?i)\\[quote]").findAll(before).count()
-                val closeQuotes = Regex("(?i)\\[/quote]").findAll(before).count()
-                if (openQuotes > closeQuotes) match.value else "[quote]${match.value}[/quote]"
+        var match = STANDALONE_REPLY_REGEX.find(content)
+        if (match != null) {
+            val out = StringBuilder(content.length + 32)
+            var appendPos = 0
+            var quoteScanPos = 0
+            var quoteBalance = 0
+            while (match != null) {
+                val matchStart = match.range.first
+                val matchEnd = match.range.last + 1
+                while (quoteScanPos < matchStart) {
+                    if (content[quoteScanPos] == '[') {
+                        if (quoteScanPos + 7 <= matchStart &&
+                            content.regionMatches(quoteScanPos, "[quote]", 0, 7, ignoreCase = true)
+                        ) {
+                            quoteBalance++
+                            quoteScanPos += 7
+                            continue
+                        }
+                        if (quoteScanPos + 8 <= matchStart &&
+                            content.regionMatches(quoteScanPos, "[/quote]", 0, 8, ignoreCase = true)
+                        ) {
+                            quoteBalance--
+                            quoteScanPos += 8
+                            continue
+                        }
+                    }
+                    quoteScanPos++
+                }
+                out.append(content, appendPos, matchStart)
+                if (quoteBalance > 0) {
+                    out.append(content, matchStart, matchEnd)
+                } else {
+                    out.append("[quote]").append(content, matchStart, matchEnd).append("[/quote]")
+                }
+                appendPos = matchEnd
+                match = match.next()
             }
+            out.append(content, appendPos, content.length)
+            content = out.toString()
         }
         return content
     }
@@ -449,12 +483,77 @@ object ForumAstParser {
         }
     }
 
+    private class TagIndex(
+        private val closeMatches: HashMap<Int, Long>,
+        private val blockTagStarts: IntArray,
+        private val blockTagEnds: IntArray,
+    ) {
+        fun findCloseTag(bodyStart: Int, end: Int): Pair<Int, Int>? {
+            val packed = closeMatches[bodyStart] ?: return null
+            val closeEnd = packed.toInt()
+            if (closeEnd > end) return null
+            return (packed ushr 32).toInt() to closeEnd
+        }
+
+        fun containsBlockTag(start: Int, end: Int): Boolean {
+            if (blockTagStarts.isEmpty()) return false
+            var lo = 0
+            var hi = blockTagStarts.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (blockTagStarts[mid] < start) lo = mid + 1 else hi = mid
+            }
+            return lo < blockTagStarts.size && blockTagEnds[lo] <= end
+        }
+    }
+
     private class ParserContext(
         private val imageBaseUrl: String,
         private val ngaHost: String,
         private val diceState: DiceState,
         private val imageCollector: MutableList<String>?,
     ) {
+        private val tagIndexCache = IdentityHashMap<String, TagIndex>()
+
+        private fun getTagIndex(input: String): TagIndex =
+            tagIndexCache.getOrPut(input) { buildTagIndex(input) }
+
+        private fun buildTagIndex(input: String): TagIndex {
+            val len = input.length
+            val stacks = HashMap<String, ArrayDeque<Int>>()
+            val closeMatches = HashMap<Int, Long>()
+            val blockStarts = mutableListOf<Int>()
+            val blockEnds = mutableListOf<Int>()
+            var pos = 0
+            while (pos < len) {
+                val bracket = input.indexOf('[', pos)
+                if (bracket < 0) break
+                val tag = parseTagAt(input, bracket, len)
+                if (tag != null) {
+                    val name = tag.nameLower
+                    if (!tag.isClosing && name in BLOCK_TAGS) {
+                        blockStarts.add(bracket)
+                        blockEnds.add(tag.endPos)
+                    }
+                    if (name in INDEXED_CLOSE_TAGS) {
+                        if (tag.isClosing) {
+                            val stack = stacks[name]
+                            if (stack != null && stack.isNotEmpty()) {
+                                val openBodyStart = stack.removeLast()
+                                closeMatches[openBodyStart] =
+                                    (bracket.toLong() shl 32) or (tag.endPos.toLong() and 0xFFFFFFFFL)
+                            }
+                        } else {
+                            stacks.getOrPut(name) { ArrayDeque() }.addLast(tag.endPos)
+                        }
+                    }
+                    pos = tag.endPos
+                } else {
+                    pos = bracket + 1
+                }
+            }
+            return TagIndex(closeMatches, blockStarts.toIntArray(), blockEnds.toIntArray())
+        }
 
         fun parseBlocksRange(input: String, start: Int, end: Int, depth: Int): List<PostBlock> {
             if (start >= end) return emptyList()
@@ -1058,17 +1157,8 @@ object ForumAstParser {
             else buffer.add(PostInline.Text(decoded))
         }
 
-        private fun containsBlockTag(input: String, start: Int, end: Int): Boolean {
-            var pos = start
-            while (pos < end) {
-                val bracket = input.indexOf('[', pos)
-                if (bracket < 0 || bracket >= end) return false
-                val tag = parseTagAt(input, bracket, end)
-                if (tag != null && !tag.isClosing && tag.nameLower in BLOCK_TAGS) return true
-                pos = tag?.endPos ?: (bracket + 1)
-            }
-            return false
-        }
+        private fun containsBlockTag(input: String, start: Int, end: Int): Boolean =
+            getTagIndex(input).containsBlockTag(start, end)
 
         private fun styleForTag(openTag: TagToken): InlineStyle? {
             val attr = openTag.attr?.trim()
@@ -1197,26 +1287,8 @@ object ForumAstParser {
         private fun findMatchingCloseTag(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int> =
             findMatchingCloseTagOrNull(input, bodyStart, end, tagName) ?: (end to end)
 
-        private fun findMatchingCloseTagOrNull(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int>? {
-            var pos = bodyStart
-            var nesting = 1
-            while (pos < end) {
-                val bracket = input.indexOf('[', pos)
-                if (bracket < 0 || bracket >= end) break
-                val tag = parseTagAt(input, bracket, end)
-                if (tag != null && tag.nameLower == tagName) {
-                    if (tag.isClosing) {
-                        if (--nesting == 0) return bracket to tag.endPos
-                    } else {
-                        nesting++
-                    }
-                    pos = tag.endPos
-                } else {
-                    pos = bracket + 1
-                }
-            }
-            return null
-        }
+        private fun findMatchingCloseTagOrNull(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int>? =
+            getTagIndex(input).findCloseTag(bodyStart, end)
 
         private fun findLiteralCloseTag(input: String, bodyStart: Int, end: Int, tagName: String): Pair<Int, Int> {
             val closePattern = "[/$tagName]"
