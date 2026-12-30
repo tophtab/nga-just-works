@@ -121,6 +121,21 @@ android {
 }
 
 androidComponents {
+    // Keep the installed build's notes available offline; never substitute a newer GitHub release.
+    onVariants(selector().all()) { variant ->
+        def installed = variant.outputs.first().versionName.get()
+        def notesFor = { name ->
+            providers.fileContents(rootProject.layout.projectDirectory.file("release-notes/${name}.md")).asText
+        }
+        def notes = notesFor(installed).orNull
+        if (notes == null && installed != project.appVersionName) {
+            def baseNotes = notesFor(project.appVersionName).orNull
+            if (baseNotes) notes = "## 基于 ${project.appVersionName} 正式版\n\n${baseNotes}".toString()
+        }
+        variant.buildConfigFields.put('INSTALLED_RELEASE_NOTES', new com.android.build.api.variant.BuildConfigField(
+                'String', groovy.json.JsonOutput.toJson(notes ?: ''), 'Version-matched release notes'))
+    }
+
     onVariants(selector().withBuildType('release')) { variant ->
         variant.outputs.each { output ->
             output.outputFileName.set("nga_phone_${project.appVersionName}_${getDate()}.apk")

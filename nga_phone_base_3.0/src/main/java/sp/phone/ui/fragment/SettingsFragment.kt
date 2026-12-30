@@ -23,6 +23,7 @@ import gov.anzong.androidnga.activity.AboutActivity
 import gov.anzong.androidnga.activity.BaseActivity
 import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.activity.SettingsActivity
+import gov.anzong.androidnga.activity.updatePreferences
 import gov.anzong.androidnga.activity.compose.TemplateComposeActivity
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository
 import gov.anzong.androidnga.activity.compose.filter.FilterWordFragment
@@ -47,7 +48,6 @@ import gov.anzong.androidnga.ui.settings.SettingsSection
 import gov.anzong.androidnga.ui.settings.buildHubSections
 import gov.anzong.androidnga.ui.settings.findSettingInCategories
 import gov.anzong.androidnga.ui.settings.searchSettingsCategories
-import gov.anzong.androidnga.update.GithubUpdateDialog
 import gov.anzong.androidnga.util.AppCacheCoordinator
 import gov.anzong.androidnga.util.AutoClearCache
 import gov.anzong.androidnga.util.AutoClearCachePolicy
@@ -176,7 +176,7 @@ class SettingsFragment : BasePreferenceFragment(),
         CATEGORY_BOARD -> "版面与屏蔽"
         CATEGORY_READING -> "看帖与回帖"
         CATEGORY_NETWORK -> "网络与存储"
-        CATEGORY_ABOUT -> "关于与更新"
+        CATEGORY_ABOUT -> if (isMiuixHost(activity)) getString(R.string.about) else "关于与更新"
         else -> null
     }
 
@@ -596,7 +596,7 @@ class SettingsFragment : BasePreferenceFragment(),
             ),
             SettingsCategory(
                 id = CATEGORY_ABOUT,
-                title = "关于与更新",
+                title = requireNotNull(categoryTitleForId(CATEGORY_ABOUT)),
                 summary = aboutSummary,
                 icon = NgaMiuixIcons.Info,
                 groupIndex = 2,
@@ -604,15 +604,19 @@ class SettingsFragment : BasePreferenceFragment(),
                 sections = listOf(
                     SettingsSection(
                         title = null,
-                        items = listOf(
-                            prefSwitch(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, getString(R.string.github_updater_auto_check), true, getString(R.string.github_updater_auto_check_summary), keywords = listOf("版本", "升级", "GitHub", "自动")),
-                            SettingsItem.Action(PreferenceKey.KEY_GITHUB_CHECK_UPDATES, getString(R.string.github_updater_check), keywords = listOf("版本", "升级", "GitHub", "最新版")) {
-                                GithubUpdateDialog.checkManually(requireActivity())
-                            },
-                            SettingsItem.Action(PreferenceKey.KEY_ABOUT, getString(R.string.about), showChevron = true, keywords = listOf("版本", "更新日志", "开源", "许可", "调试")) {
-                                startActivity(Intent(requireContext(), AboutActivity::class.java))
-                            },
-                        ),
+                        items = buildList {
+                            addAll(requireActivity().updatePreferences(::refreshRows))
+                            // In Miuix the category itself is About. Search can still jump to it.
+                            if (!isMiuixHost(activity) || searchQuery.isNotBlank()) {
+                                add(SettingsItem.Action(
+                                    PreferenceKey.KEY_ABOUT, getString(R.string.about), showChevron = true,
+                                    keywords = listOf("版本", "更新日志", "开源", "许可", "调试", "项目声明", "问题反馈", "源代码"),
+                                ) {
+                                    if (isMiuixHost(activity)) openCategory(CATEGORY_ABOUT)
+                                    else startActivity(Intent(requireContext(), AboutActivity::class.java))
+                                })
+                            }
+                        },
                     ),
                 ),
             ),

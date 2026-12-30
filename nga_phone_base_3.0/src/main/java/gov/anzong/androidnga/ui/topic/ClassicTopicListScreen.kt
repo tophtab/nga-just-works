@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +102,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicOverflowDropdownMenu
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowIconButton
 import com.justwen.androidnga.ui.compose.classic.ClassicOverflowMenuItem
 import com.justwen.androidnga.ui.compose.classic.ClassicPullRefreshBox
+import com.justwen.androidnga.ui.compose.classic.ClassicRadioOptionRow
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTabBar
@@ -117,9 +119,12 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
 import com.justwen.androidnga.ui.compose.miuix.performHostMenuItem
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.compose.board.BoardBookmarkPicker
+import gov.anzong.androidnga.activity.compose.board.boardBookmarkPicker
 import gov.anzong.androidnga.ui.miuix.MiuixTopicRow
 import gov.anzong.androidnga.ui.miuix.MiuixTopicRows
 import gov.anzong.androidnga.ui.miuix.rememberTopicFabScrollConnection
+import sp.phone.param.TopicListParam
 import kotlinx.coroutines.flow.StateFlow
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.entity.ThreadPageInfo
@@ -443,6 +448,7 @@ fun ClassicTopicListScreen(
                                             ?: activity.finish()
                                     },
                                     onTitleClick = callbacks.onTitleClick,
+                                    bookmarkTarget = callbacks.bookmarkTarget,
                                 )
                             }
                             if (hasSubTabs) {
@@ -566,6 +572,7 @@ private fun ClassicTopicTopAppBar(
     modifier: Modifier = Modifier,
     onNavigateUp: () -> Unit,
     onTitleClick: () -> Unit,
+    bookmarkTarget: () -> TopicListParam?,
 ) {
     val colors = LocalClassicColors.current
     val menuEntries = rememberHostOptionsMenu(activity)
@@ -590,7 +597,10 @@ private fun ClassicTopicTopAppBar(
         },
         actions = {
             promoted.forEach { entry ->
-                if (entry.icon != null) {
+                val picker = boardBookmarkPicker(activity, entry, bookmarkTarget)
+                if (picker != null) {
+                    ClassicBoardStar(entry, picker)
+                } else if (entry.icon != null) {
                     ClassicHostActionIconButton(entry) { activity.performHostMenuItem(entry.item) }
                 } else {
                     Box(
@@ -656,6 +666,36 @@ private fun ClassicSwipeToDeleteRow(
         },
         content = { content() },
     )
+}
+
+@Composable
+private fun ClassicBoardStar(entry: MiuixMenuEntry, picker: BoardBookmarkPicker) {
+    key(picker.board, picker.groups, picker.selected) {
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            ClassicHostActionIconButton(entry) { expanded = true }
+            ClassicOverflowDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                overlapAnchor = false,
+            ) {
+                picker.groups.forEach { group ->
+                    ClassicRadioOptionRow(
+                        text = group.name,
+                        selected = group.id == picker.selected,
+                        modifier = Modifier.padding(horizontal = ClassicDimens.spaceMD),
+                        onClick = { expanded = false; picker.onPick(group) },
+                    )
+                }
+                if (picker.selected != null) {
+                    ClassicOverflowMenuItem(
+                        text = stringResource(R.string.menu_remove_bookmark_board),
+                        onClick = { expanded = false; picker.onPick(null) },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

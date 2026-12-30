@@ -72,26 +72,36 @@ class BookmarkDragTest {
         }
     }
 
-    private fun MiuixComposeTestWindow.center(id: Int) = semantics().single {
+    private fun MiuixComposeTestWindow.bounds(id: Int) = semantics().single {
         it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "版$id" } == true
-    }.boundsInWindow.center
+    }.boundsInWindow
+    private fun MiuixComposeTestWindow.center(id: Int) = bounds(id).center
 
     private fun MiuixComposeTestWindow.page() = semantics().mapNotNull {
         it.config.getOrNull(MiuixHomePagerObservationKey)
     }.single().invoke()
 
-    private fun MiuixComposeTestWindow.drag(
-        from: Int, to: Int, framesPerMove: Int = 1, cancel: Boolean = false, hold: Boolean = true,
-        beforeRelease: () -> Unit = {},
-    ) {
-        val start = center(from)
-        val end = center(to)
+    private fun MiuixComposeTestWindow.pointer(): (Int, Offset) -> Unit {
         val down = SystemClock.uptimeMillis()
-        fun send(action: Int, point: Offset) {
+        return { action, point ->
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try { decor.dispatchTouchEvent(event) } finally { event.recycle() }
         }
+    }
+
+    private fun MiuixComposeTestWindow.drag(
+        from: Int, to: Int, framesPerMove: Int = 1, cancel: Boolean = false, hold: Boolean = true,
+        beforeRelease: () -> Unit = {},
+    ) {
+        dragTo(center(from), center(to), framesPerMove, cancel, hold, beforeRelease)
+    }
+
+    private fun MiuixComposeTestWindow.dragTo(
+        start: Offset, end: Offset, framesPerMove: Int = 1, cancel: Boolean = false, hold: Boolean = true,
+        beforeRelease: () -> Unit = {},
+    ) {
+        val send = pointer()
         send(MotionEvent.ACTION_DOWN, start)
         drawFrames(if (hold) ViewConfiguration.getLongPressTimeout() / 16 + 5 else 1)
         for (step in 1..10) {
@@ -176,13 +186,134 @@ class BookmarkDragTest {
         assertEquals(hidden, vm.bookmarkGroups.value.groupOf("4_0"))
     }
 
+    private fun MiuixComposeTestWindow.showHome(expressive: Boolean) {
+        setContent {
+            if (expressive) ExpressiveTheme(darkTheme = false, dynamicColor = false) { ForumBoardView(vm) }
+            else ClassicTheme(darkTheme = false) { ForumBoardView(vm) }
+        }
+        drawFrames(26)
+    }
+
+    @Test fun classicAndExpressiveTransferOnlyOnDropAndCanFillAnEmptyGroup() {
+        for (expressive in listOf(false, true)) withGrid {
+            val one = vm.bookmarkGroups.value
+            val two = requireNotNull(one.create("游戏"))
+            val game = two.items.last().id
+            val three = requireNotNull(two.create("空组")).assign("5_0", game).assign("6_0", game)
+            val empty = three.items.last().id
+            assertTrue(vm.editGroups(one, three))
+            showHome(expressive)
+            fun members(id: String) = vm.bookmarkGroups.value.visible(vm.bookmarkBoardsLiveData.value, id).map { it.fid }
+            fun header(text: String) = semantics().single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { line -> line.text == text } == true
+            }.boundsInWindow.center
+            drag(2, 6, cancel = true)
+            assertEquals(three, vm.bookmarkGroups.value)
+            assertEquals((1..6).toList(), order())
+            drag(2, 6) {
+                assertEquals(three, vm.bookmarkGroups.value)
+                assertEquals(three, ForumBoardRepository.readBookmarkData(app.filesDir).groups)
+            }
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(1, 3, 4), members(one.firstId))
+            assertEquals(listOf(5, 2, 6), members(game))
+            drawFrames(12)
+            dragTo(center(2), header("空组"))
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(2), members(empty))
+            assertEquals(listOf(5, 6), members(game))
+            drawFrames(12)
+            dragTo(center(2), header(one.items.first().name))
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(1, 3, 4, 2), members(one.firstId))
+            assertTrue(members(empty).isEmpty())
+            assertEquals((1..6).toList(), order().sorted())
+        }
+    }
+
+    @Test fun crossGroupDragKeepsScrollingWhileHeldNearTheEdge() = withGrid(count = 42) {
+        val original = vm.bookmarkGroups.value
+        val two = requireNotNull(original.create("末尾分组"))
+        assertTrue(vm.editGroups(original, two))
+        showHome(expressive = false)
+        val send = pointer()
+        val from = center(1)
+        val edge = Offset(from.x, decor.height - 18f)
+        send(MotionEvent.ACTION_DOWN, from)
+        drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 5)
+        send(MotionEvent.ACTION_MOVE, edge)
+        drawFrames(120)
+        val header = semantics().firstOrNull {
+            !it.boundsInWindow.isEmpty && it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == "末尾分组" } == true
+        }?.boundsInWindow?.center
+        if (header == null) send(MotionEvent.ACTION_CANCEL, edge)
+        val to = requireNotNull(header) { "Holding the bottom edge should reveal the last group" }
+        send(MotionEvent.ACTION_MOVE, to)
+        drawFrames(2)
+        send(MotionEvent.ACTION_UP, to)
+        drawFrames(20)
+        vm.refreshBookmarkBoards()
+        assertEquals(two.items.last().id, vm.bookmarkGroups.value.groupOf("1_0"))
+        assertEquals((1..42).toList(), order().sorted())
+    }
+
+    @Test fun newClassicSectionBelowTheFoldComesIntoView() = withGrid(count = 48) {
+        setContent { ClassicTheme(darkTheme = false) { ForumBoardView(vm) } }
+        drawFrames(30)
+        fun visible(name: String) = semantics().any { node ->
+            !node.boundsInWindow.isEmpty && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true
+        }
+        assertTrue(visible("版1"))
+        assertFalse(visible("版48"))
+        val one = vm.bookmarkGroups.value
+        assertTrue(vm.editGroups(one, requireNotNull(one.create("新分组"))))
+        drawFrames(80)
+        assertTrue("The newly created section should be visible even in a long list", visible("新分组"))
+    }
+
+    @Test fun classicSectionsReorderInsideTheirOwnSlots() {
+        for (expressive in listOf(false, true)) withGrid {
+            val one = vm.bookmarkGroups.value
+            val two = requireNotNull(one.create("常用"))
+            val id = two.items.last().id
+            assertTrue(vm.editGroups(one, two.assign("2_0", id).assign("4_0", id)))
+            showHome(expressive)
+            assertTrue(center(2).y > center(6).y)
+            drag(2, 4, cancel = true)
+            assertEquals((1..6).toList(), order())
+            drag(4, 2)
+            assertSaved(listOf(1, 4, 3, 2, 5, 6))
+            assertEquals(id, vm.bookmarkGroups.value.groupOf("4_0"))
+        }
+    }
+
+    @Test fun miuixLiftsReflowsAndSettlesInsteadOfJumping() = withGrid {
+        setContent { NgaMiuixTheme { ForumBoardBookmarkContent(false, vm, false) } }
+        drawFrames(24)
+        val origin = center(1)
+        val peer = center(2)
+        val end = origin + (peer - origin) * 0.78f
+        val normal = bounds(1).width
+        val send = pointer()
+        send(MotionEvent.ACTION_DOWN, origin)
+        drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 12)
+        assertTrue("held tile should lift", bounds(1).width > normal + 1f)
+        send(MotionEvent.ACTION_MOVE, end)
+        drawFrames(4)
+        assertEquals(end.x, center(1).x, 2f)
+        assertTrue("neighbor should still be moving", center(2).x in (origin.x + 1f)..(peer.x - 1f))
+        send(MotionEvent.ACTION_UP, end)
+        drawFrames(4)
+        assertTrue("release should settle", center(1).x in (end.x + 0.1f)..(peer.x - 0.1f))
+        drawFrames(36)
+        assertEquals(peer.x, center(1).x, 1f)
+        assertEquals(normal, bounds(1).width, 0.2f)
+        assertSaved(listOf(2, 1, 3, 4, 5, 6))
+    }
+
     @Test fun classicAndExpressiveRetainHorizontalReordering() {
         for (expressive in listOf(false, true)) withGrid {
-            setContent {
-                if (expressive) ExpressiveTheme(darkTheme = false, dynamicColor = false) { ForumBoardView(vm) }
-                else ClassicTheme(darkTheme = false) { ForumBoardView(vm) }
-            }
-            drawFrames(26)
+            showHome(expressive)
             drag(3, 1, framesPerMove = 0)
             assertSaved(listOf(3, 1, 2, 4, 5, 6))
         }

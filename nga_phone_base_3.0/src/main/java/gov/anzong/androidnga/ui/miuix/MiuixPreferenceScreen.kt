@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.ui.miuix
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -318,24 +320,26 @@ private fun InterfaceScalePreference(item: SettingsItem.Choice) {
         onValueChange = { draft = it },
         onValueChangeFinished = { commit(draft.roundToInt()) },
         endActions = {
-            Text(
-                text = "${draft.roundToInt()}%",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                modifier = Modifier.align(Alignment.CenterVertically),
-            )
-            IconButton(
-                onClick = { commit(MiuixUiScale.DEFAULT) },
-                enabled = item.enabled,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
-            ) {
-                Icon(
-                    imageVector = NgaSymbolIcons.Refresh,
-                    contentDescription = stringResource(R.string.miuix_size_reset, item.title),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(20.dp),
+            // The icon already has a 48dp hit target. Keep 4dp at the edge without shortening the track.
+            Row(Modifier.offset(x = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${draft.roundToInt()}%",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                 )
+                IconButton(
+                    onClick = { commit(MiuixUiScale.DEFAULT) },
+                    enabled = item.enabled,
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                ) {
+                    Icon(
+                        imageVector = NgaSymbolIcons.Refresh,
+                        contentDescription = stringResource(R.string.miuix_size_reset, item.title),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         },
     )

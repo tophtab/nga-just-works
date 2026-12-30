@@ -44,9 +44,11 @@ endorsed by NGA or the upstream author.
   existing `lib_core_data` models and ARouter routes, and both the default
   Compose and Miuix appearances share one ViewModel.
 - An optional Miuix appearance is built on
-  [compose-miuix-ui](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc01`
+  [compose-miuix-ui](https://github.com/compose-miuix-ui/miuix/tree/v0.9.5-rc08) `0.9.5-rc08`
   (Apache License 2.0), declared as the `miuix-ui`, `miuix-preference`,
-  `miuix-icons` and `miuix-glass` Maven modules. The OS4 glass host is API33-gated;
+  `miuix-icons-symbol` and `miuix-glass` Maven modules. The About backdrop adapts
+  the [OS3 example](https://github.com/compose-miuix-ui/miuix/tree/14a5fe7c8f897f65f3041bc3348b19a1b7fc89cd/example/shared/src/commonMain/kotlin/component/effect)
+  with a dedicated shader and a software fallback. The OS4 glass host is API33-gated;
   older platforms retain the basic floating navigation bar. The earlier monolithic
   `miuix-android` dependency
   is no longer used. Vector drawables named

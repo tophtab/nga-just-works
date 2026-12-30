@@ -344,6 +344,30 @@ class ForumBoardModel {
     private fun generateBoardId(fid: Int, stid: Int, parentId: String? = null): String? =
         boardId(fid, stid)
 
+    /** Persist membership and position together; intermediate moves in the source group are previews. */
+    @Synchronized
+    internal fun transferBookmark(
+        expected: BookmarkGroups,
+        snapshot: List<BoardEntity>,
+        candidate: List<BoardEntity>,
+        key: String,
+        drop: BookmarkDrop,
+    ): Boolean {
+        if (!bookmarksWritable || groups != expected || !BookmarkOrder.hasSameOrder(bookmarkSnapshot(), candidate) ||
+            groups.items.none { it.id == drop.groupId } || groups.groupOf(key) == drop.groupId
+        ) return false
+        val next = groups.assign(key, drop.groupId)
+        val order = snapshot.toMutableList()
+        val members = next.visible(order, drop.groupId)
+        val from = members.indexOfFirst { bookmarkStableKey(it) == key }
+        val to = drop.slot ?: members.lastIndex
+        if (from < 0 || to !in members.indices) return false
+        if (from != to) next.move(order, drop.groupId, from, to)
+        if (!persistBookmarkOrder(order, next)) return false
+        restoreBookmarkOrder(order)
+        return true
+    }
+
     @Synchronized
     fun moveBookmark(from: Int, to: Int, groupId: String? = null): Boolean {
         return bookmarksWritable && groups.move(bookmarkBoard.children!!, groupId, from, to)

@@ -10,10 +10,12 @@ import android.content.SharedPreferences
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,7 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -44,21 +45,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,14 +67,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
@@ -277,15 +278,15 @@ private fun homeFillsScreen(): Boolean {
 }
 
 @Composable
-fun ForumBoardGroupView(board: BoardEntity) {
+private fun ForumBoardGroupView(title: String, modifier: Modifier = Modifier) {
     if (isMiuixComposition) {
-        SmallTitle(text = board.name)
+        SmallTitle(text = title)
         return
     }
     if (isExpressiveComposition) {
         val scheme = MaterialTheme.colorScheme
         Row(
-            modifier = Modifier
+            modifier = modifier
                 .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
                 .clip(ExpressiveShapes.pill)
                 .background(scheme.tertiaryContainer)
@@ -298,7 +299,7 @@ fun ForumBoardGroupView(board: BoardEntity) {
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = board.name,
+                text = title,
                 color = scheme.onTertiaryContainer,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
@@ -307,10 +308,10 @@ fun ForumBoardGroupView(board: BoardEntity) {
         }
         return
     }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+    Row(modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
         Image(painterResource(R.drawable.default_board_icon), contentDescription = "", modifier = Modifier.size(24.dp))
         Text(
-            text = board.name,
+            text = title,
             color = LocalClassicColors.current.textPrimary,
             modifier = Modifier.padding(start = 8.dp),
         )
@@ -323,6 +324,7 @@ private fun ForumBoardGridItemView(
     forumBoardViewModel: ForumBoardViewModel,
     modifier: Modifier = Modifier,
     clickEnabled: Boolean = true,
+    drag: BookmarkDrag? = null,
 ) {
     val miuix = isMiuixComposition
     val expressive = !miuix && isExpressiveComposition
@@ -338,7 +340,7 @@ private fun ForumBoardGridItemView(
             .fillMaxWidth()
             .then(
                 when {
-                    miuix -> Modifier.miuixBoardTile()
+                    miuix -> Modifier.miuixBoardTile(drag)
                     expressive -> Modifier
                         .clip(ExpressiveShapes.card)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -402,25 +404,37 @@ private fun getResId(board: BoardEntity): Int {
     }
 }
 
-internal fun bookmarkDropHit(
-    index: Int,
-    count: Int,
-    offset: IntOffset,
-    size: IntSize,
-    x: Float,
-    y: Float,
-): Boolean = index in 0 until count &&
-    x >= offset.x && x <= offset.x + size.width &&
-    y >= offset.y && y <= offset.y + size.height
+internal data class BookmarkSection(val group: BookmarkGroup, val boards: List<BoardEntity>, val firstTile: Int)
 
-private fun bookmarkDropTarget(
-    visible: List<LazyGridItemInfo>,
-    gridItemOffset: Int,
-    bookmarkCount: Int,
-    x: Float,
-    y: Float,
-): LazyGridItemInfo? = visible.firstOrNull {
-    bookmarkDropHit(it.index - gridItemOffset, bookmarkCount, it.offset, it.size, x, y)
+/** Miuix shows one tab. Classic and Expressive share a single grid with full-span headings. */
+private fun BookmarkGroups.sections(
+    boards: List<BoardEntity>, selectedId: String?, inlineHint: Boolean,
+): List<BookmarkSection> {
+    if (selectedId != null) {
+        val selected = items.first { it.id == selectedId }
+        return listOf(BookmarkSection(selected, visible(boards, selectedId), if (inlineHint) 1 else 0))
+    }
+    val byGroup = boards.groupBy { groupOf(bookmarkStableKey(it)) }
+    var slot = 0
+    return items.map { group ->
+        val members = byGroup[group.id].orEmpty()
+        val section = BookmarkSection(group, members, slot + 1)
+        slot += 1 + members.size
+        section
+    }
+}
+
+@Composable
+private fun BookmarkHeading(group: BookmarkGroup, modifier: Modifier = Modifier, onEdit: (BookmarkGroup) -> Unit) {
+    val label = stringResource(R.string.bookmark_group_edit)
+    val edit by rememberUpdatedState(onEdit)
+    ForumBoardGroupView(
+        group.name,
+        modifier.semantics(mergeDescendants = true) {
+            heading()
+            onLongClick(label) { edit(group); true }
+        }.pointerInput(group) { detectTapGestures(onLongPress = { edit(group) }) },
+    )
 }
 
 /** Only the group switcher needs a pinned surface and an extra grid inset. */
@@ -476,71 +490,89 @@ internal fun ForumBoardBookmarkContent(
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
     var originalName by rememberSaveable { mutableStateOf("") }
-    val groupId = if (miuix) groups.items.firstOrNull { it.id == selection }?.id ?: groups.firstId else null
-    val bookmarks = remember(allBookmarks, groups, groupId) { groups.visible(allBookmarks, groupId) }
-    val gridState = key(groupId) { rememberLazyGridState() }
+    val selectedId = if (miuix) groups.items.firstOrNull { it.id == selection }?.id ?: groups.firstId else null
+    val gridState = key(selectedId) { rememberLazyGridState() }
     val coroutineScope = rememberCoroutineScope()
     val edgeSize = with(LocalDensity.current) { 72.dp.toPx() }
-    var draggedKey by remember { mutableStateOf<String?>(null) }
-    var draggedIndex by remember { mutableStateOf(-1) }
-    var draggedOffset by remember { mutableStateOf(Offset.Zero) }
-    var reorderSnapshot by remember { mutableStateOf<List<BoardEntity>?>(null) }
-    var dragCandidate by remember { mutableStateOf<List<BoardEntity>?>(null, referentialEqualityPolicy()) }
+    var lifted by remember { mutableStateOf<BookmarkDrag?>(null) }
+    val draggedKey = lifted?.takeUnless { it.released }?.key
     var suppressClickKey by remember { mutableStateOf<String?>(null) }
+    val notifyReordering by rememberUpdatedState(onReorderActiveChanged)
 
-    fun finishReorder(commit: Boolean) {
-        val snapshot = reorderSnapshot ?: return
-        val candidate = dragCandidate
-        reorderSnapshot = null
-        dragCandidate = null
-        if (candidate == null || candidate !== forumBoardViewModel.bookmarkBoardsLiveData.value) return
-        if (BookmarkOrder.hasSameOrder(snapshot, candidate)) return
-        if (commit) forumBoardViewModel.commitBookmarkReorder(snapshot)
-        else forumBoardViewModel.cancelBookmarkReorder(snapshot, candidate)
+    LaunchedEffect(lifted, draggedKey) {
+        val tile = lifted ?: return@LaunchedEffect
+        if (tile.released) {
+            tile.settle()
+            if (lifted === tile) lifted = null
+        } else if (miuix) tile.animateLift()
+        else tile.followEdge(gridState, edgeSize)
     }
 
     fun finishDrag(commit: Boolean) {
-        finishReorder(commit)
-        val completedKey = draggedKey
-        draggedKey = null
-        draggedIndex = -1
-        draggedOffset = Offset.Zero
-        onReorderActiveChanged(false)
+        val tile = lifted?.takeUnless { it.released } ?: return
+        tile.finish(commit)
+        if (!miuix) lifted = null
+        notifyReordering(false)
         coroutineScope.launch {
             withFrameNanos { }
-            if (suppressClickKey == completedKey) suppressClickKey = null
+            if (suppressClickKey == tile.key) suppressClickKey = null
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            finishReorder(commit = false)
-            onReorderActiveChanged(false)
+            lifted?.finish(commit = false)
+            notifyReordering(false)
         }
     }
 
     val expressive = !miuix && isExpressiveComposition
     val inlineAccountHint = miuix && singleAccount
-    val gridItemOffset = if (inlineAccountHint) 1 else 0
-
-    if (miuix) editor?.let { id ->
-        val original = if (id.isEmpty()) null else BookmarkGroup(id, originalName)
-        // The model must compare against the exact snapshot used to build the edit,
-        // not a newer value of the delegated state when the callback runs.
-        val expected = groups
-        BookmarkGroupSheet(expected, original, onSave = { updated, target ->
-            forumBoardViewModel.editGroups(expected, updated).also { saved ->
-                if (saved && (original == null || original.id == groupId)) selection = target
-            }
-        }, onClosed = { editor = null })
+    val sections = remember(allBookmarks, groups, selectedId, inlineAccountHint) {
+        groups.sections(allBookmarks, selectedId, inlineAccountHint)
     }
-    BookmarkPage(groups, groupId, onSelect = { if (draggedKey == null) selection = it },
-        onEdit = { group ->
-            if (draggedKey == null && editor == null) {
-                editor = group.id
-                originalName = group.name
+
+    if (!miuix) {
+        // Only follow a newly appended section, never a rename, regroup or initial load.
+        var previousGroups by remember { mutableStateOf(groups.items) }
+        LaunchedEffect(groups.items) {
+            val before = previousGroups
+            previousGroups = groups.items
+            val last = sections.last()
+            if (last.boards.isEmpty() && groups.items.size == before.size + 1 && groups.items.dropLast(1) == before) {
+                gridState.animateScrollToItem(last.firstTile - 1)
             }
-        }) {
+        }
+    }
+
+    val currentSections by rememberUpdatedState(sections)
+    val drop = lifted?.destination
+    val highlight = if (!miuix && drop != null) {
+        val color = if (expressive) MaterialTheme.colorScheme.primary else LocalClassicColors.current.accent
+        Modifier.background(color.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+    } else Modifier
+
+    fun editGroup(group: BookmarkGroup) {
+        if (draggedKey == null && editor == null) {
+            editor = group.id
+            originalName = group.name
+        }
+    }
+
+    editor?.let { id ->
+        val original = if (id.isEmpty()) null else BookmarkGroup(id, originalName)
+        if (miuix) {
+            val expected = groups
+            BookmarkGroupSheet(expected, original, onSave = { updated, target ->
+                forumBoardViewModel.editGroups(expected, updated).also { saved ->
+                    if (saved && (original == null || original.id == selectedId)) selection = target
+                }
+            }, onClosed = { editor = null })
+        } else {
+            ClassicBookmarkGroupDialog(editing = original, onClosed = { editor = null })
+        }
+    }
+    BookmarkPage(groups, selectedId, onSelect = { if (draggedKey == null) selection = it }, onEdit = ::editGroup) {
         if (!miuix && singleAccount) {
             if (expressive) {
                 Surface(
@@ -579,94 +611,77 @@ internal fun ForumBoardBookmarkContent(
                     Text(MULTI_ACCOUNT_HINT, color = miuixBoardHintColor(), modifier = Modifier.padding(16.dp))
                 }
             }
-            itemsIndexed(bookmarks, key = { _, board -> bookmarkStableKey(board) }) { index, child ->
-                val stableKey = bookmarkStableKey(child)
-                val latestIndex by rememberUpdatedState(index)
-                val isDragging = draggedKey == stableKey
-                val accessibilityActions = listOf(
-                    "上移" to (latestIndex - 1),
-                    "下移" to (latestIndex + 1),
-                    "置顶" to 0,
-                    "置底" to bookmarks.lastIndex,
-                ).map { (label, target) ->
-                    CustomAccessibilityAction(label) { moveBookmarkWithPersistence(forumBoardViewModel, groupId, latestIndex, target) }
+            sections.forEach { section ->
+                val groupId = section.group.id
+                val gridItemOffset = section.firstTile
+                val bookmarks = section.boards
+                if (!miuix) {
+                    item(key = "heading:$groupId", span = { GridItemSpan(maxLineSpan) }) {
+                        BookmarkHeading(section.group, if (drop?.groupId == groupId) highlight else Modifier, ::editGroup)
+                    }
                 }
-
-                ForumBoardGridItemView(
-                    child = child,
-                    forumBoardViewModel = forumBoardViewModel,
-                    clickEnabled = draggedKey == null && suppressClickKey != stableKey,
-                    modifier = Modifier
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer {
-                            if (isDragging) {
-                                translationX = draggedOffset.x
-                                translationY = draggedOffset.y
-                                shadowElevation = 12.dp.toPx()
-                                alpha = 0.92f
-                            }
+                itemsIndexed(bookmarks, key = { _, board -> bookmarkStableKey(board) }) { index, child ->
+                    val stableKey = bookmarkStableKey(child)
+                    val latestIndex by rememberUpdatedState(index)
+                    val drag = lifted?.takeIf { it.key == stableKey }
+                    if (drag != null && !miuix) {
+                        val container = LocalPinnableContainer.current
+                        DisposableEffect(container) {
+                            val handle = container?.pin()
+                            onDispose { handle?.release() }
                         }
-                        .semantics { customActions = accessibilityActions }
-                        .pointerInput(stableKey, gridItemOffset, edgeSize, groupId, groups) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    reorderSnapshot = forumBoardViewModel.beginBookmarkReorder()
-                                    dragCandidate = forumBoardViewModel.bookmarkBoardsLiveData.value
-                                    draggedKey = stableKey
-                                    draggedIndex = latestIndex
-                                    draggedOffset = Offset.Zero
-                                    suppressClickKey = stableKey
-                                    onReorderActiveChanged(true)
-                                },
-                                onDragCancel = { finishDrag(commit = false) },
-                                onDragEnd = { finishDrag(commit = true) },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val boards = forumBoardViewModel.bookmarkBoardsLiveData.value
-                                    if (dragCandidate !== boards) return@detectDragGesturesAfterLongPress
-                                    val visible = groups.visible(boards, groupId)
-                                    val source = visible.getOrNull(draggedIndex)
-                                    if (source == null || source.fid != child.fid || source.stid != child.stid) return@detectDragGesturesAfterLongPress
-                                    draggedOffset += dragAmount
+                    }
+                    val movement = when {
+                        drag != null -> {
+                            val card = if (expressive) ExpressiveShapes.card else RoundedCornerShape(12.dp)
+                            val fill = if (expressive) MaterialTheme.colorScheme.surfaceContainerLow else LocalClassicColors.current.surface
+                            Modifier.zIndex(1f).graphicsLayer {
+                                translationX = drag.offset.x
+                                translationY = drag.offset.y
+                                if (!miuix) {
+                                    shape = card
+                                    shadowElevation = 6.dp.toPx()
+                                }
+                            }.then(if (miuix) Modifier else Modifier.background(fill, card))
+                        }
+                        miuix -> Modifier.animateItem(fadeInSpec = null, placementSpec = BookmarkPlacement, fadeOutSpec = null)
+                        drop?.groupId == groupId && drop.slot == index -> highlight
+                        else -> Modifier
+                    }
+                    val accessibilityActions = listOf(
+                        "上移" to (latestIndex - 1),
+                        "下移" to (latestIndex + 1),
+                        "置顶" to 0,
+                        "置底" to bookmarks.lastIndex,
+                    ).map { (label, target) ->
+                        CustomAccessibilityAction(label) { moveBookmarkWithPersistence(forumBoardViewModel, groupId, latestIndex, target) }
+                    }
 
-                                    val layoutInfo = gridState.layoutInfo
-                                    // Several moves can arrive before the grid lays out the new order.
-                                    // The drag offset is relative to the new slot, not the old key position.
-                                    val draggedItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == draggedIndex + gridItemOffset }
-                                        ?: return@detectDragGesturesAfterLongPress
-                                    val origin = draggedItem.offset
-                                    val offsetBeforeScroll = draggedOffset
-                                    val centerX = origin.x + draggedItem.size.width / 2f + draggedOffset.x
-                                    val centerY = origin.y + draggedItem.size.height / 2f + draggedOffset.y
-
-                                    val scrollDelta = when {
-                                        centerY < layoutInfo.viewportStartOffset + edgeSize ->
-                                            -((layoutInfo.viewportStartOffset + edgeSize - centerY).coerceAtMost(edgeSize))
-                                        centerY > layoutInfo.viewportEndOffset - edgeSize ->
-                                            (centerY - (layoutInfo.viewportEndOffset - edgeSize)).coerceAtMost(edgeSize)
-                                        else -> 0f
-                                    }
-                                    if (scrollDelta != 0f) draggedOffset += Offset(0f, gridState.dispatchRawDelta(scrollDelta))
-
-                                    val target = bookmarkDropTarget(gridState.layoutInfo.visibleItemsInfo, gridItemOffset, visible.size, centerX, centerY)
-                                    val targetIndex = target?.index?.minus(gridItemOffset) ?: return@detectDragGesturesAfterLongPress
-                                    if (targetIndex != draggedIndex && forumBoardViewModel.moveBookmark(draggedIndex, targetIndex, groupId)) {
-                                        // Anchor the viewport to its row instead of following a moved first key.
-                                        val first = gridState.firstVisibleItemIndex
-                                        if (draggedItem.index == first || target.index == first) {
-                                            gridState.requestScrollToItem(first, gridState.firstVisibleItemScrollOffset)
-                                        }
-                                        dragCandidate = forumBoardViewModel.bookmarkBoardsLiveData.value
-                                        draggedOffset = offsetBeforeScroll + Offset(
-                                            (origin.x - target.offset.x).toFloat(),
-                                            (origin.y - target.offset.y).toFloat(),
-                                        )
-                                        draggedIndex = targetIndex
-                                    }
-                                },
-                            )
-                        },
-                )
+                    ForumBoardGridItemView(
+                        child = child,
+                        forumBoardViewModel = forumBoardViewModel,
+                        clickEnabled = draggedKey == null && suppressClickKey != stableKey,
+                        drag = drag,
+                        modifier = movement
+                            .semantics { customActions = accessibilityActions }
+                            .pointerInput(stableKey, gridItemOffset, edgeSize, groupId, groups) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { grab ->
+                                        lifted = BookmarkDrag(stableKey, latestIndex, gridItemOffset, groupId,
+                                            forumBoardViewModel, currentSections, grab)
+                                        suppressClickKey = stableKey
+                                        notifyReordering(true)
+                                    },
+                                    onDragCancel = { finishDrag(commit = false) },
+                                    onDragEnd = { finishDrag(commit = true) },
+                                    onDrag = { change, delta ->
+                                        change.consume()
+                                        lifted?.move(delta, gridState, edgeSize)
+                                    },
+                                )
+                            },
+                    )
+                }
             }
             if (miuix) {
                 // Positional key: an empty grid must not keep this footer pinned after the first add.
@@ -722,7 +737,7 @@ fun ForumBoardContent(
     ) {
         boardList.forEach { group ->
             if (group.board.type == BoardEntity.BoardType.GROUP) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ForumBoardGroupView(group.board) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ForumBoardGroupView(group.board.name) }
                 items(group.children.size) { i -> ForumBoardGridItemView(group.children[i], forumBoardViewModel) }
             } else {
                 item { ForumBoardGridItemView(group.board, forumBoardViewModel) }

@@ -17,6 +17,8 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ContextUtils
+import gov.anzong.androidnga.base.util.PreferenceUtils
+import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.db.AppDatabase
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -91,6 +93,51 @@ class MiuixSettingsTransitionTest {
         for (scale in listOf(1f, 0.5f)) withSettings((10 * scale).toLong(), scale) { host, fragment, view, _, _ ->
             check(host, fragment, view)
         }
+    }
+
+    @Test fun aboutUnifiesVersionUpdateControlsAndProjectLinks() = withSettings { activity, fragment, view, _, _ ->
+        val about = SettingsFragment.CATEGORY_ABOUT
+        val category = fragment.currentCategories().single { it.id == about }
+        assertEquals("关于", category.title)
+        assertFalse(category.sections.flatMap { it.items }.any { it.title == "关于" })
+        fragment.openCategory(about)
+        drawFrames(55)
+        assertEquals("关于", activity.miuixChrome.title)
+        assertTrue(view.shows(activity.getString(R.string.start_title)))
+        fun row(label: String) = view.nodes().single { node ->
+            !node.boundsInRoot.isEmpty && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+        }
+        val automatic = row(activity.getString(R.string.github_updater_auto_check))
+        val manual = row("手动检查更新")
+        val log = row("更新日志")
+        assertEquals(automatic.boundsInRoot.left, manual.boundsInRoot.left, 1f)
+        assertEquals(manual.boundsInRoot.left, log.boundsInRoot.left, 1f)
+        assertTrue("Manual check belongs below automatic updates", manual.boundsInRoot.top > automatic.boundsInRoot.bottom)
+        assertTrue("Manual check must be the next row", manual.boundsInRoot.bottom < log.boundsInRoot.top)
+        assertTrue(generateSequence(manual) { it.parent }.any { it.config.contains(SemanticsActions.OnClick) })
+        val key = PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES
+        val preferences = PreferenceUtils.getDefaultPreferences()
+        val initial = preferences.all[key] as? Boolean
+        try {
+            val toggle = view.nodes().single { it.config.contains(SemanticsProperties.ToggleableState) }
+            val click = generateSequence(toggle) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()
+            assertTrue(click())
+            drawFrames(8)
+            assertEquals(!(initial ?: true), preferences.getBoolean(key, true))
+            val list = view.nodes().first { it.config.contains(SemanticsActions.ScrollBy) }
+            assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 900f))
+            drawFrames(40)
+            for (label in listOf("源代码", "问题反馈", "开源许可", "原项目代码", "原项目美工", "项目声明")) {
+                assertTrue("Missing about entry: $label", view.shows(label))
+            }
+            assertTrue(view.nodes().any { it.config.contains(SemanticsActions.OnLongClick) })
+        } finally {
+            preferences.edit().apply { if (initial == null) remove(key) else putBoolean(key, initial) }.commit()
+        }
+        activity.onBackPressedDispatcher.onBackPressed()
+        drawFrames(55)
+        assertEquals(null, fragment.activeCategoryId())
+        assertFalse(activity.isFinishing)
     }
 
     @Test fun onlyTheCoveredSettingsPageDarkensAndRestores() = atBothScales { activity, fragment, view ->

@@ -145,7 +145,7 @@ fun MiuixControlIconButton(
         modifier = modifier.semantics { role = Role.Button },
         backdrop = LocalButtonChrome.current.recording(),
         size = diameter,
-        shape = remember(diameter) { GlassShape(diameter / 2, smoothing = 0f) },
+        shape = remember(diameter) { GlassShape(diameter / 2, extension = 1f) },
         shadow = GlassShadows.Float,
         content = content,
     )
@@ -163,7 +163,7 @@ fun MiuixControlFab(onClick: () -> Unit, modifier: Modifier = Modifier, content:
         GlassFloatingActionButton(onClick = onClick, modifier = modifier.semantics { role = Role.Button },
             backdrop = LocalButtonChrome.current.recording(), shadow = GlassShadows.Float,
             material = GlassTopAppBarDefaults.buttonMaterial(), fill = MiuixTheme.colorScheme.surfaceContainer,
-            size = 60.dp, shape = remember { GlassShape(30.dp, smoothing = 0f) }, content = content)
+            size = 60.dp, shape = remember { GlassShape(30.dp, extension = 1f) }, content = content)
     } else {
         FloatingActionButton(onClick = onClick, modifier = modifier, content = content)
     }
@@ -173,7 +173,7 @@ fun MiuixControlFab(onClick: () -> Unit, modifier: Modifier = Modifier, content:
 @Composable
 fun Modifier.miuixActionPill(source: MutableInteractionSource, radius: Dp): Modifier {
     if (!glassButtonsEnabled) return this
-    val shape = remember(radius) { GlassShape(radius, smoothing = 0f) }
+    val shape = remember(radius) { GlassShape(radius, extension = 1f) }
     return glassPress(source, true).glassPanel(
         backdrop = LocalButtonChrome.current.recording(),
         shape = shape,
@@ -191,7 +191,7 @@ fun MiuixGlassRepeatFab(
     interactionSource: MutableInteractionSource,
     content: @Composable () -> Unit,
 ) {
-    val shape = remember { GlassShape(30.dp, smoothing = 0f) }
+    val shape = remember { GlassShape(30.dp, extension = 1f) }
     Box(
         modifier = modifier.size(60.dp).glassPress(interactionSource, true).glassPanel(
             backdrop = LocalButtonChrome.current.recording(),

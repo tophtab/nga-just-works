@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
@@ -160,6 +161,21 @@ object ForumBoardViewModel : ViewModel() {
     fun cancelBookmarkReorder(snapshot: List<BoardEntity>, candidate: List<BoardEntity>) {
         if (forumBoardModel.restoreBookmarkOrderIfCurrent(candidate, snapshot)) {
             publishBookmarkBoards()
+        }
+    }
+
+    internal fun transferBookmark(
+        groups: BookmarkGroups,
+        snapshot: List<BoardEntity>,
+        candidate: List<BoardEntity>,
+        key: String,
+        target: BookmarkDrop,
+    ) {
+        if (forumBoardModel.transferBookmark(groups, snapshot, candidate, key, target)) {
+            publishBookmarkBoards()
+        } else {
+            cancelBookmarkReorder(snapshot, candidate)
+            ToastUtils.error(R.string.bookmark_group_save_failed)
         }
     }
 

@@ -12,7 +12,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.Window
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.semantics.SemanticsActions
@@ -29,14 +29,20 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.compose.drawer.NavigationDrawerFragment
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.db.AppDatabase
 import gov.anzong.androidnga.ui.miuix.MiuixComposeTestWindow
 import gov.anzong.androidnga.ui.miuix.MiuixTopicListCallbacks
 import gov.anzong.androidnga.ui.miuix.MiuixTopicListPage
 import gov.anzong.androidnga.ui.miuix.MiuixTopicListState
 import gov.anzong.androidnga.ui.miuix.dialogNodes
 import gov.anzong.androidnga.ui.miuix.drawDialogs
+import gov.anzong.androidnga.ui.topic.ClassicTopicListScreen
+import gov.anzong.androidnga.ui.topic.TopicListChromeConfig
+import gov.anzong.androidnga.ui.topic.TopicListScreenCallbacks
+import gov.anzong.androidnga.ui.topic.TopicListUiState
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -197,30 +203,88 @@ class BookmarkGroupsRenderTest {
         }
     }
 
+    private fun icon(text: String) = dialogNodes().single { (_, node) ->
+        !node.boundsInRoot.isEmpty && node.config.contains(SemanticsActions.OnClick) &&
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(text) == true
+    }
+
+    // The real home reads UserManager on first composition. Isolate it from account startup tests.
+    @Config(instrumentedPackages = ["gov.anzong.androidnga.activity.compose.board"])
     @Test fun classicAndExpressiveGroupDialogsCreateInSharedModel() {
-        for (expressive in listOf(false, true)) withWindow(false) {
-            val shown = mutableStateOf(true)
+        for (expressive in listOf(false, true)) withWindow(false) { host ->
+            AppDatabase.init(RuntimeEnvironment.getApplication())
+            vm.addBookmarkBoard("旧板块", 321, 0)
+            val drawer = NavigationDrawerFragment()
+            host.supportFragmentManager.beginTransaction().add(drawer, "home").commitNow()
             setContent {
-                if (shown.value) {
-                    if (expressive) {
-                        ExpressiveTheme(darkTheme = false, dynamicColor = false) {
-                            ClassicBookmarkGroupDialog(onClosed = { shown.value = false })
-                        }
-                    } else {
-                        ClassicTheme(darkTheme = false) {
-                            ClassicBookmarkGroupDialog(onClosed = { shown.value = false })
-                        }
-                    }
-                }
+                if (expressive) ExpressiveTheme(darkTheme = false, dynamicColor = false) { drawer.NavigationDrawerView() }
+                else ClassicTheme(darkTheme = false) { drawer.NavigationDrawerView() }
             }
             drawDialogs()
+            touch(icon("更多选项"))
+            touch(label("新建收藏分组"))
             enter("常用")
             touch(label("确认"))
             vm.refreshBookmarkBoards()
             assertEquals(listOf("我的收藏", "常用"), vm.bookmarkGroups.value.items.map { it.name })
-            assertFalse(shown.value)
             drawDialogs()
             assertTrue(nodes("新建收藏分组").isEmpty())
+            val old = label("旧板块").second.boundsInRoot
+            assertTrue("Empty section must appear below the first grid", label("常用").second.boundsInRoot.top >= old.bottom)
+            val id = vm.bookmarkGroups.value.items.last().id
+            assertTrue(vm.putInGroup("新板块", 322, 0, null, id))
+            drawDialogs()
+            assertTrue(label("新板块").second.boundsInRoot.top >= label("常用").second.boundsInRoot.bottom)
+            touch(label("常用"), hold = true)
+            assertEquals("常用", field().config[SemanticsProperties.EditableText].text)
+            enter("常看")
+            touch(label("确认"))
+            vm.refreshBookmarkBoards()
+            drawDialogs()
+            touch(label("常看"), hold = true)
+            touch(label(host.getString(R.string.delete)))
+            vm.refreshBookmarkBoards()
+            drawDialogs()
+            assertEquals(1, vm.bookmarkGroups.value.items.size)
+            assertTrue(nodes("常看").isEmpty())
+            assertEquals(1, nodes("旧板块").size)
+            assertEquals(1, nodes("新板块").size)
+        }
+    }
+
+    @Test fun classicAndExpressiveStarsSelectMoveAndRemove() {
+        for (expressive in listOf(false, true)) withWindow(false) { activity ->
+            val host = activity as BoardHost
+            val callbacks = TopicListScreenCallbacks(bookmarkTarget = { host.board })
+            val screen: @Composable () -> Unit = {
+                ClassicTopicListScreen(host, TopicListUiState(), TopicListChromeConfig(), false, callbacks)
+            }
+            setContent {
+                if (expressive) ExpressiveTheme(darkTheme = false, dynamicColor = false, content = screen)
+                else ClassicTheme(darkTheme = false, content = screen)
+            }
+            drawDialogs()
+            touch(icon("添加至收藏板块"))
+            touch(icon("取消收藏"))
+            assertEquals(2, host.direct)
+            val one = vm.bookmarkGroups.value
+            val two = requireNotNull(one.create("常用"))
+            assertTrue(vm.editGroups(one, two))
+            drawDialogs()
+            touch(icon("添加至收藏板块"))
+            assertEquals("Wait for a group choice", 2, host.direct)
+            assertFalse(vm.isBookmarkBoard(186, 24))
+            touch(label("常用"))
+            vm.refreshBookmarkBoards()
+            assertEquals(two.items.last().id, vm.bookmarkGroups.value.groupOf("186_24"))
+            touch(icon("取消收藏"))
+            touch(label("我的收藏"))
+            assertEquals(1, vm.bookmarkBoardsLiveData.value.size)
+            assertEquals(one.firstId, vm.bookmarkGroups.value.groupOf("186_24"))
+            touch(icon("取消收藏"))
+            touch(label("取消收藏"))
+            vm.refreshBookmarkBoards()
+            assertFalse(vm.isBookmarkBoard(186, 24))
         }
     }
 
@@ -305,19 +369,15 @@ class BookmarkGroupsRenderTest {
             val state = MiuixTopicListState()
             setContent { NgaMiuixTheme { MiuixTopicListPage(host, state, callbacks) } }
             drawDialogs()
-            fun star(title: String) = dialogNodes().single { (_, node) ->
-                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(title) == true &&
-                    node.config.contains(SemanticsActions.OnClick) && !node.boundsInRoot.isEmpty
-            }
-            touch(star("添加至收藏板块"))
+            touch(icon("添加至收藏板块"))
             assertEquals(1, host.direct)
-            touch(star("取消收藏"))
+            touch(icon("取消收藏"))
             assertEquals(2, host.direct)
             val one = vm.bookmarkGroups.value
             val two = requireNotNull(one.create("硬件"))
             assertTrue(vm.editGroups(one, two))
             drawDialogs()
-            val anchor = star("添加至收藏板块")
+            val anchor = icon("添加至收藏板块")
             touch(anchor)
             assertEquals("A group must be selected before adding", 2, host.direct)
             assertFalse(vm.isBookmarkBoard(186, 24))
@@ -328,12 +388,12 @@ class BookmarkGroupsRenderTest {
             assertTrue(vm.isBookmarkBoard(186, 24))
             vm.refreshBookmarkBoards()
             assertEquals(two.items.last().id, vm.bookmarkGroups.value.groupOf("186_24"))
-            touch(star("取消收藏"))
+            touch(icon("取消收藏"))
             assertTrue(label("硬件").second.config[SemanticsProperties.Selected])
             touch(label("我的收藏"))
             assertEquals(1, vm.bookmarkBoardsLiveData.value.size)
             assertEquals(one.firstId, vm.bookmarkGroups.value.groupOf("186_24"))
-            touch(star("取消收藏"))
+            touch(icon("取消收藏"))
             touch(label("取消收藏"))
             assertFalse(vm.isBookmarkBoard(186, 24))
         } }

@@ -194,7 +194,7 @@ internal fun MiuixGithubUpdateSheet(
 }
 
 @Composable
-private fun MiuixReleaseNotes(notes: String, modifier: Modifier) {
+internal fun MiuixReleaseNotes(notes: String, modifier: Modifier) {
     val emptyNotes = stringResource(R.string.github_updater_empty_notes)
     val lines = remember(notes, emptyNotes) { GithubReleaseNotes.parse(notes.ifBlank { emptyNotes }) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
