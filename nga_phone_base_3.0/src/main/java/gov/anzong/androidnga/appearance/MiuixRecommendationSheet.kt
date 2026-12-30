@@ -33,7 +33,6 @@ import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import gov.anzong.androidnga.R
-import java.util.function.BooleanSupplier
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -65,8 +64,8 @@ object MiuixRecommendationUi {
     fun createView(
         activity: FragmentActivity,
         state: MiuixRecommendationSheetState,
-        onDontRemind: BooleanSupplier,
-        onConfirm: BooleanSupplier,
+        onDontRemind: () -> Boolean,
+        onConfirm: () -> Boolean,
         onDismissFinished: Runnable,
     ): ComposeView = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -108,8 +107,8 @@ object MiuixRecommendationUi {
                             MiuixDialogButtons(
                                 dismissText = stringResource(R.string.miuix_recommendation_dont_remind),
                                 confirmText = stringResource(R.string.miuix_recommendation_confirm),
-                                onDismiss = { state.performAction(onDontRemind::getAsBoolean) },
-                                onConfirm = { state.performAction(onConfirm::getAsBoolean) },
+                                onDismiss = { state.performAction(onDontRemind) },
+                                onConfirm = { state.performAction(onConfirm) },
                                 confirmEnabled = state.show,
                             )
                         }

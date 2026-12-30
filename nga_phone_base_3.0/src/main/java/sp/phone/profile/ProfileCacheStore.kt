@@ -17,7 +17,6 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
-import java.util.function.BooleanSupplier
 
 /**
  * Whitelisted profile-summary files under cacheDir/own-profiles-v1.
@@ -41,7 +40,7 @@ class ProfileCacheStore(cacheDir: File?) {
     fun saveIfEpoch(
         summary: ProfileSummary?,
         expectedEpoch: Long,
-        stillCurrent: BooleanSupplier = BooleanSupplier { true },
+        stillCurrent: () -> Boolean = { true },
     ): Boolean {
         if (summary == null || !ProfileDataCache.validUid(summary.uid) ||
             !validIdentityKey(summary.identityKey) || !bounded(summary)
@@ -49,7 +48,7 @@ class ProfileCacheStore(cacheDir: File?) {
             return false
         }
         synchronized(LOCK) {
-            if (expectedEpoch != epoch || !stillCurrent.asBoolean) return false
+            if (expectedEpoch != epoch || !stillCurrent()) return false
             return withRoot(false) { root ->
                 val identityKey = summary.identityKey!!
                 val target = targetFile(root, identityKey)
@@ -59,7 +58,7 @@ class ProfileCacheStore(cacheDir: File?) {
                         return@withRoot false
                     }
                     write(temp, summary)
-                    if (expectedEpoch != epoch || !stillCurrent.asBoolean ||
+                    if (expectedEpoch != epoch || !stillCurrent() ||
                         !isDirectChild(root, temp) || !isDirectChild(root, target) ||
                         !temp.renameTo(target)
                     ) {

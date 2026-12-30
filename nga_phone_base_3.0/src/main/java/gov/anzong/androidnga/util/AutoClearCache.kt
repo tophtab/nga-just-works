@@ -13,8 +13,6 @@ import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThreadUtils
 import sp.phone.common.UserManagerImpl
 import sp.phone.profile.ProfileCacheStore
-import java.util.function.BooleanSupplier
-import java.util.function.Consumer
 
 /**
  * Opportunistic, background-only cleanup of rebuildable app caches plus Coil images.
@@ -83,14 +81,14 @@ class AutoClearCache private constructor(
         ) return
         clearOnWorker(
             application,
-            BooleanSupplier {
+            {
                 setting == preferences.getString(AutoClearCachePolicy.PREFERENCE_KEY, "0") &&
                     AutoClearCachePolicy.shouldClear(
                         setting,
                         AutoClearCachePolicy.safeAppCacheBytes(cacheRoot, filesDirectory),
                     )
             },
-            BooleanSupplier {
+            {
                 setting == preferences.getString(AutoClearCachePolicy.PREFERENCE_KEY, "0")
             },
         )
@@ -127,7 +125,7 @@ class AutoClearCache private constructor(
         }
 
         /** Manual clearing ignores the automatic threshold, but shares its single-flight gate/owners. */
-        fun clearManually(context: Context?, completion: Consumer<AppCacheCoordinator.Result>?) {
+        fun clearManually(context: Context?, completion: ((AppCacheCoordinator.Result) -> Unit)?) {
             if (!RUN_GATE.tryAcquire()) {
                 reportResult(completion, AppCacheCoordinator.Result.BUSY)
                 return
@@ -135,7 +133,7 @@ class AutoClearCache private constructor(
             try {
                 ThreadUtils.postOnSubThread {
                     val result = try {
-                        clearOnWorker(context, BooleanSupplier { true }, BooleanSupplier { true })
+                        clearOnWorker(context, { true }, { true })
                     } catch (_: RuntimeException) {
                         AppCacheCoordinator.Result.FAILED
                     } finally {
@@ -150,19 +148,19 @@ class AutoClearCache private constructor(
         }
 
         private fun reportResult(
-            completion: Consumer<AppCacheCoordinator.Result>?,
+            completion: ((AppCacheCoordinator.Result) -> Unit)?,
             result: AppCacheCoordinator.Result,
         ) {
             if (completion != null) {
-                ThreadUtils.postOnMainThread { completion.accept(result) }
+                ThreadUtils.postOnMainThread { completion(result) }
             }
         }
 
         @OptIn(ExperimentalCoilApi::class)
         private fun clearOnWorker(
             context: Context?,
-            canStart: BooleanSupplier,
-            canContinue: BooleanSupplier,
+            canStart: () -> Boolean,
+            canContinue: () -> Boolean,
         ): AppCacheCoordinator.Result {
             if (context == null || ThreadUtils.isMainThread()) return AppCacheCoordinator.Result.FAILED
             val app = context.applicationContext ?: context

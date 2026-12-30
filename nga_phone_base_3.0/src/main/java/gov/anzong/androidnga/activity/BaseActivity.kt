@@ -41,7 +41,6 @@ import gov.anzong.androidnga.ui.TabletSplit
 import sp.phone.common.NotificationController
 import sp.phone.common.PhoneConfiguration
 import sp.phone.theme.ThemeManager
-import java.util.function.BooleanSupplier
 
 /**
  * Created by liuboyu on 16/6/28.
@@ -136,7 +135,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             mNativeSplitTransition,
             Build.VERSION.SDK_INT,
             Runnable { onBackPressedDispatcher.onBackPressed() },
-            BooleanSupplier { isFinishing },
+            { isFinishing },
             Runnable {
                 if (isMiuixStyle) {
                     MiuixTransitions.applyClose(this)

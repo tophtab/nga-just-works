@@ -10,7 +10,6 @@ import sp.phone.http.bean.ProfileData
 import sp.phone.util.StringUtils
 import java.lang.ref.WeakReference
 import java.util.Objects
-import java.util.function.Consumer
 
 /**
  * App-only login-generation adapter for ProfileActivity's cache. It observes account mutations even
@@ -101,9 +100,9 @@ class ProfileDataCacheAccounts private constructor() {
         return null
     }
 
-    fun restorePersistent(uid: String?, identity: String?, callback: Consumer<ProfileData?>?) {
+    fun restorePersistent(uid: String?, identity: String?, callback: ((ProfileData?) -> Unit)?) {
         cache.restorePersistent(uid, identity) { data ->
-            main.post { callback?.accept(data) }
+            main.post { callback?.invoke(data) }
         }
     }
 

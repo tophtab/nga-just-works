@@ -2,14 +2,13 @@ package sp.phone.ui.fragment.dialog
 
 import org.junit.Assert.*
 import org.junit.Test
-import java.util.function.BooleanSupplier
 
 /** Executes the actual state holder with cached Compose runtime/foundation, not a replacement. */
 class MiuixInputDialogStateTest {
     @Test fun acceptedConfirmRunsOnceAndCloses() {
         val state = MiuixInputDialogState()
         var count = 0
-        val action = BooleanSupplier { count++; true }
+        val action: () -> Boolean = { count++; true }
         state.performAction(true, action)
         state.performAction(true, action)
         assertEquals(1, count)
@@ -18,17 +17,17 @@ class MiuixInputDialogStateTest {
 
     @Test fun invalidDraftStaysOpenAndCanBeCorrected() {
         val state = MiuixInputDialogState()
-        state.performAction(true, BooleanSupplier { false })
+        state.performAction(true) { false }
         assertTrue(state.show)
         assertFalse(state.busy)
-        state.performAction(true, BooleanSupplier { true })
+        state.performAction(true) { true }
         assertFalse(state.show)
     }
 
     @Test fun asyncSendWaitsForResultAndFailureCanRetry() {
         val state = MiuixInputDialogState()
         var sends = 0
-        val send = BooleanSupplier { sends++; true }
+        val send: () -> Boolean = { sends++; true }
         state.performAction(false, send)
         state.performAction(false, send)
         assertTrue(state.show)

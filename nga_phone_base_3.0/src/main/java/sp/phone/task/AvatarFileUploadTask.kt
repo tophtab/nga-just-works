@@ -16,14 +16,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.function.BooleanSupplier
 
 /** Upload precisely the confirmed preview. No legacy URL entry or external image host. */
 class AvatarFileUploadTask(
     private val notifier: onFileUploaded,
     private val uri: Uri?,
     prepared: AvatarImageInput.Prepared,
-    private val allowed: BooleanSupplier,
+    private val allowed: () -> Boolean,
     forum: String?,
     cookie: String?,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -43,7 +42,7 @@ class AvatarFileUploadTask(
     @Volatile
     private var activeJob: Job? = null
 
-    private fun mayContinue(): Boolean = !cancelled.get() && allowed.asBoolean
+    private fun mayContinue(): Boolean = !cancelled.get() && allowed()
 
     fun execute() {
         if (!started.compareAndSet(false, true)) return
