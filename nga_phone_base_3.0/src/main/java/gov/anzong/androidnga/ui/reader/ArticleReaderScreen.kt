@@ -127,14 +127,15 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.miuix.MiuixReaderPageTabs
 import gov.anzong.androidnga.ui.miuix.ReaderPaginationSelection
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
-import gov.anzong.androidnga.ui.reader.body.canHostNativeVideo
 import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import sp.phone.common.PhoneConfiguration
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.view.rememberLoadingTip
@@ -156,10 +157,30 @@ private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
     else -> null
 }
 
+internal val EmptyAuthorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = MutableStateFlow(emptyMap())
+
+@Composable
+internal fun rememberAuthorLocation(
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
+    pageNumber: Int,
+    floor: ArticleFloorItem,
+): String? {
+    val authorId = floor.row.authorid
+    if (floor.isAnonymous || authorId <= 0) return null
+    val locationFlow = remember(authorLocationsFlow, pageNumber, authorId) {
+        authorLocationsFlow
+            .map { it[pageNumber]?.get(authorId) }
+            .distinctUntilChanged()
+    }
+    val location by locationFlow.collectAsState(initial = authorLocationsFlow.value[pageNumber]?.get(authorId))
+    return location
+}
+
 fun articleReaderComposeView(
     context: Context,
     activity: Activity,
     stateFlow: StateFlow<ArticleReaderUiState>,
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = EmptyAuthorLocationsFlow,
     currentUserIdProvider: () -> String?,
     callbacks: ArticleReaderCallbacks,
 ): ComposeView = ComposeView(context).apply {
@@ -170,7 +191,13 @@ fun articleReaderComposeView(
         val bookmark by rememberUpdatedState(uiState.bookmark)
         val readerCallbacks = remember(callbacks) { callbacks.copy(bookmarkState = { bookmark }) }
         CompositionLocalProvider(LocalArticleHostActivity provides activity) {
-            ArticleReaderScreen(uiState, uiState.isDark, currentUserIdProvider(), readerCallbacks)
+            ArticleReaderScreen(
+                uiState = uiState,
+                isDark = uiState.isDark,
+                currentUserId = currentUserIdProvider(),
+                callbacks = readerCallbacks,
+                authorLocationsFlow = authorLocationsFlow,
+            )
         }
     }
 }
@@ -183,6 +210,7 @@ fun ArticleReaderScreen(
     currentUserId: String?,
     callbacks: ArticleReaderCallbacks,
     modifier: Modifier = Modifier,
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = EmptyAuthorLocationsFlow,
 ) {
     val activity = LocalArticleHostActivity.current ?: LocalContext.current.findActivityOrNull()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -230,7 +258,7 @@ fun ArticleReaderScreen(
             // out of the recorded layer; ForumWebFragment stays in its non-recording shell.
             val canCapturePageContent = remember(uiState.pages) {
                 uiState.pages.values.none { page ->
-                    page is ArticlePageState.Content && page.floors.any { it.document.canHostNativeVideo() }
+                    page is ArticlePageState.Content && page.hasNativeVideo
                 }
             }
             val pageLabels = remember(pageNumbers) { pageNumbers.map(Int::toString) }
@@ -282,6 +310,7 @@ fun ArticleReaderScreen(
             ) { page ->
                 ArticleReaderPagerContent(
                     uiState = uiState,
+                    authorLocationsFlow = authorLocationsFlow,
                     tokens = tokens,
                     currentUserId = currentUserId,
                     scrollToTopTrigger = scrollToTopTrigger,
@@ -395,6 +424,7 @@ fun ArticleReaderScreen(
                         content = {
                             ArticleReaderPagerContent(
                                 uiState = uiState,
+                                authorLocationsFlow = authorLocationsFlow,
                                 tokens = tokens,
                                 currentUserId = currentUserId,
                                 scrollToTopTrigger = scrollToTopTrigger,
@@ -464,6 +494,7 @@ fun ArticleReaderScreen(
 @Composable
 private fun ArticleReaderPagerContent(
     uiState: ArticleReaderUiState,
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
     tokens: PostBodyTokens,
     currentUserId: String?,
     scrollToTopTrigger: Int,
@@ -527,6 +558,7 @@ private fun ArticleReaderPagerContent(
             pageNumber = pageNum,
             isActivePage = pageNum == uiState.currentPage,
             pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
+            authorLocationsFlow = authorLocationsFlow,
             pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
             hasQuoteReturn = uiState.canReturnFromQuote,
             showImages = uiState.showImages,
@@ -554,6 +586,7 @@ private fun ArticleReaderPageBody(
     pageNumber: Int,
     isActivePage: Boolean,
     pageState: ArticlePageState,
+    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
     pendingAnchor: ArticleScrollAnchor?,
     hasQuoteReturn: Boolean,
     showImages: Boolean,
@@ -698,6 +731,8 @@ private fun ArticleReaderPageBody(
                                 isSingleReplyMode = isSinglePidMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
+                                pageNumber = pageNumber,
+                                authorLocationsFlow = authorLocationsFlow,
                             )
                         }
                     } else {
@@ -720,6 +755,8 @@ private fun ArticleReaderPageBody(
                                 isSingleReplyMode = isSinglePidMode,
                                 isCurrentUser = !currentUserId.isNullOrBlank() && !floor.isAnonymous && floor.authorId.isNotBlank() && floor.authorId == currentUserId,
                                 callbacks = callbacks,
+                                pageNumber = pageNumber,
+                                authorLocationsFlow = authorLocationsFlow,
                             )
                         }
                     }

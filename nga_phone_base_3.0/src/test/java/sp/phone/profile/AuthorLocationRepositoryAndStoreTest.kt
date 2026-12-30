@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -210,6 +211,7 @@ class AuthorLocationRepositoryAndStoreTest {
             // Still backgrounded before onReaderResumed -> no network requests yet.
             assertTrue(h.calls.isEmpty())
 
+            val pagesBeforeLocations = vm.uiState.value.pages
             vm.onReaderResumed()
             // Page 1 (101) and prefetched page 2 (202) both delivered -> single-flight fetches 101 then 202.
             assertEquals(listOf(101), h.calls.map { it.author })
@@ -218,15 +220,16 @@ class AuthorLocationRepositoryAndStoreTest {
             assertEquals(202, h.calls.last().author)
             h.calls.last().finish(ProfileLocationResult.success("上海"))
 
-            val p1 = vm.uiState.value.pages[1] as ArticlePageState.Content
-            val p2 = vm.uiState.value.pages[2] as ArticlePageState.Content
-            assertEquals("北京", p1.floors.single().authorLocation)
-            assertEquals("上海", p2.floors.single().authorLocation)
+            // Delivering author locations must not emit a new uiState.pages map.
+            assertSame(pagesBeforeLocations, vm.uiState.value.pages)
+            assertEquals("北京", vm.authorLocations.value[1]?.get(101))
+            assertEquals("上海", vm.authorLocations.value[2]?.get(202))
 
-            // Account invalidation immediately clears displayed author locations.
+            // Account invalidation immediately clears displayed author locations without touching uiState.pages.
             h.repo.invalidateSession()
-            assertNull((vm.uiState.value.pages[1] as ArticlePageState.Content).floors.single().authorLocation)
-            assertNull((vm.uiState.value.pages[2] as ArticlePageState.Content).floors.single().authorLocation)
+            assertSame(pagesBeforeLocations, vm.uiState.value.pages)
+            assertNull(vm.authorLocations.value[1]?.get(101))
+            assertNull(vm.authorLocations.value[2]?.get(202))
 
             // Offline cache mode shows cached location without issuing any network call.
             h.repo.synchronizeSession()
@@ -236,7 +239,7 @@ class AuthorLocationRepositoryAndStoreTest {
             repeat(8) { yield() }
             cacheVm.onReaderResumed()
             assertEquals(callsBeforeCache, h.calls.size)
-            assertEquals("北京", (cacheVm.uiState.value.pages[1] as ArticlePageState.Content).floors.single().authorLocation)
+            assertEquals("北京", cacheVm.authorLocations.value[1]?.get(101))
             assertNotNull(cacheVm.uiState.value.pages[1])
         } finally {
             scope.cancel()

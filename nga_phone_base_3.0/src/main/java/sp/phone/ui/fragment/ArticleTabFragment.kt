@@ -155,7 +155,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         articleReaderComposeView(
-            requireContext(), requireActivity(), readerViewModel.uiState,
+            requireContext(), requireActivity(), readerViewModel.uiState, readerViewModel.authorLocations,
             { UserManagerImpl.getInstance().activeUser?.userId }, buildCallbacks(),
         )
 

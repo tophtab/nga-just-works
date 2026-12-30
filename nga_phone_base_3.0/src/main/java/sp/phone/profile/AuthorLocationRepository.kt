@@ -77,6 +77,17 @@ class AuthorLocationRepository(
             return if (epoch.valid && entry != null && entry.isFresh(now)) entry.location else null
         }
 
+        fun resolvedLocations(now: Long): Map<Int, String> {
+            if (!epoch.valid || entries.isEmpty()) return emptyMap()
+            val resolved = LinkedHashMap<Int, String>(entries.size)
+            for ((author, entry) in entries) {
+                if (entry.isFresh(now)) {
+                    entry.location?.let { resolved[author] = it }
+                }
+            }
+            return resolved
+        }
+
         companion object {
             fun empty(): Snapshot = Snapshot(Epoch(), emptyMap())
         }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import gov.anzong.androidnga.common.util.NgaImageHost
 import gov.anzong.androidnga.core.ast.ForumAstParser
 import gov.anzong.androidnga.core.data.HtmlData
+import gov.anzong.androidnga.ui.reader.body.canHostNativeVideo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.common.Constants
 import sp.phone.http.bean.ThreadData
+import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.convert.ArticleConvertFactory
 import sp.phone.mvp.model.thread.ArticleAccount
 import sp.phone.mvp.model.thread.ArticleAnchor
@@ -68,6 +70,8 @@ class ArticleReaderViewModel(
     private val coroutineScope: CoroutineScope get() = externalScope ?: viewModelScope
     private val _uiState = MutableStateFlow(ArticleReaderUiState())
     val uiState: StateFlow<ArticleReaderUiState> = _uiState.asStateFlow()
+    private val _authorLocations = MutableStateFlow<Map<Int, Map<Int, String>>>(emptyMap())
+    val authorLocations: StateFlow<Map<Int, Map<Int, String>>> = _authorLocations.asStateFlow()
     private val _events = MutableSharedFlow<ArticleReaderEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<ArticleReaderEvent> = _events.asSharedFlow()
 
@@ -86,7 +90,6 @@ class ArticleReaderViewModel(
     private val enrichmentJobs = mutableMapOf<String, Job>()
     private val locationOwner: AuthorLocationOwner = locationClient.openOwner()
     private val locationPages = mutableMapOf<Int, AuthorLocationPageHandle>()
-    private val locationSnapshots = mutableMapOf<Int, AuthorLocationRepository.Snapshot>()
     private val resolvedReplyContexts = mutableMapOf<Int, Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent>>()
     private val unverifiedReplyContextPages = mutableSetOf<Int>()
     private var topicOwnerName: String? = null
@@ -483,31 +486,58 @@ class ArticleReaderViewModel(
         if (banned == floor.isInBlackList) return
         val expectedGeneration = generation
         val state = _uiState.value
-        val contentPages = state.pages.filterValues { it is ArticlePageState.Content }
+        val affectedPages = state.pages.entries.mapNotNull { (pageNum, pageState) ->
+            val content = pageState as? ArticlePageState.Content ?: return@mapNotNull null
+            if (content.floors.any { !it.isAnonymous && it.authorId == authorId }) pageNum to content else null
+        }
         val ngaHost = repository.origin().trimEnd('/') + "/"
         val cachedContexts = resolvedReplyContexts.toMap()
         coroutineScope.launch {
             val rebuilt = withContext(defaultDispatcher) {
-                contentPages.mapValues { (pageNum, pageState) ->
-                    val content = pageState as ArticlePageState.Content
-                    content.pageData.rowList?.forEach { row ->
-                        if (row.authorid.toString() == authorId) row.isInBlackList = banned
-                    }
-                    val baseFloors = buildFloorItems(content.pageData, state.showImages, state.showSignatures, isDarkMode, pageNum)
+                voteStore.setAccountOwner(environment.currentOwner())
+                affectedPages.associate { (pageNum, content) ->
+                    val resolvedOwner = topicOwnerName ?: resolveOwnerName(content.pageData)
+                    val effectivePage = content.pageData.pagingInfo?.effectivePage ?: pageNum
+                    val pageTid = content.pageData.pagingInfo?.resolvedTid?.takeIf { it > 0 }
+                        ?: content.pageData.threadInfo?.tid?.takeIf { it > 0 } ?: state.tid
+                    val attachmentsPrefix = content.pageData.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
                     val resolved = cachedContexts[pageNum]
-                    val floors = if (!resolved.isNullOrEmpty()) {
-                        attachResolvedReplyContexts(baseFloors, resolved, isDarkMode, state.showImages, ngaHost)
-                    } else {
-                        baseFloors
+                    val floors = content.floors.map { existing ->
+                        if (existing.isAnonymous || existing.authorId != authorId) {
+                            existing
+                        } else {
+                            existing.row.isInBlackList = banned
+                            val base = buildFloorItem(
+                                row = existing.row,
+                                pageTid = pageTid,
+                                resolvedOwner = resolvedOwner,
+                                effectivePage = effectivePage,
+                                attachmentsPrefix = attachmentsPrefix,
+                                ngaHost = ngaHost,
+                                showImages = state.showImages,
+                                showSignatures = state.showSignatures,
+                                isDark = isDarkMode,
+                            )
+                            if (!resolved.isNullOrEmpty()) {
+                                attachResolvedReplyContext(base, resolved, isDarkMode, state.showImages, ngaHost)
+                            } else {
+                                base
+                            }
+                        }
                     }
-                    content.copy(floors = floors, replyContextEnriched = resolved != null || !content.replyContextEnriched)
+                    pageNum to content.copy(
+                        floors = floors,
+                        hasNativeVideo = floors.any { it.hasNativeVideo },
+                    )
                 }
             }
             if (expectedGeneration != generation) return@launch
-            _uiState.update { current ->
-                val merged = current.pages.toMutableMap()
-                rebuilt.forEach { (p, next) -> if (merged[p] is ArticlePageState.Content) merged[p] = next }
-                current.copy(pages = merged)
+            if (rebuilt.isNotEmpty()) {
+                _uiState.update { current ->
+                    val merged = current.pages.toMutableMap()
+                    rebuilt.forEach { (p, next) -> if (merged[p] is ArticlePageState.Content) merged[p] = next }
+                    current.copy(pages = merged)
+                }
             }
             val label = floor.authorName.ifBlank { authorId }
             _events.tryEmit(ArticleReaderEvent.ShowMessage(if (banned) "已屏蔽 $label" else "已取消屏蔽 $label"))
@@ -664,7 +694,7 @@ class ArticleReaderViewModel(
                     } else {
                         baseFloors
                     }
-                    content.copy(floors = floors)
+                    content.copy(floors = floors, hasNativeVideo = floors.any { it.hasNativeVideo })
                 }
             }
             if (expectedGeneration != generation) return@launch
@@ -687,63 +717,82 @@ class ArticleReaderViewModel(
         if (rows.isEmpty()) return emptyList()
         val resolvedOwner = topicOwnerName ?: resolveOwnerName(data)
         val effectivePage = data.pagingInfo?.effectivePage ?: page
-        val origin = repository.origin()
-        val accountKey = environment.currentOwner()
-        voteStore.setAccountOwner(accountKey)
+        val ngaHost = repository.origin().trimEnd('/') + "/"
+        voteStore.setAccountOwner(environment.currentOwner())
         val pageTid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 }
             ?: data.threadInfo?.tid?.takeIf { it > 0 } ?: _uiState.value.tid
-        val pageSnapshot = locationSnapshots[effectivePage]
-        val now = locationClient.now()
+        val attachmentsPrefix = data.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
 
         return rows.map { row ->
-            val rowTid = row.tid.takeIf { it > 0 } ?: pageTid
-            val persistedVote = if (rowTid > 0) voteStore.choice(rowTid, row.pid) else 0
-            row.voteState = persistedVote
-            val rawBody = ArticleSourceText.renderBody(row)
-            val htmlData = HtmlData(rawBody).apply {
-                attachmentsPrefix = data.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
-                isDarkMode = isDark; isShowImage = showImages; isInBackList = row.isInBlackList
-                alertInfo = row.alterinfo; signature = if (showSignatures) row.signature else null
-                vote = row.vote; subject = row.subject
-                pid = row.pid.toString(); tid = rowTid.toString(); uid = row.authorid.toString()
-                setNGAHost(origin.trimEnd('/') + "/")
-                row.attachs?.let { attachmentList = ArticleConvertFactory.buildAttachmentData(it) }
-                row.comments?.let { commentList = ArticleConvertFactory.buildCommentData(it) }
-            }
-            val deviceSummary = formatDeviceSummary(row.fromClient, row.fromClientModel)
-            val document = ForumAstParser.buildFromHtmlData(rawBody, htmlData, deviceSummary.ifBlank { null })
-            val allImageUrls = buildList {
-                addAll(document.imageUrls)
-                document.attachments.filter { it.isImage }.forEach { add(it.fullUrl) }
-                addAll(row.imageUrls)
-            }.filter { it.isNotBlank() }.distinct()
-            val hasFloor = ArticleRowPresentation.hasFloor(row)
-            val floorLabel = when {
-                hasFloor && row.lou == 0 -> "主楼"
-                hasFloor -> "${row.lou}楼"
-                row.presentation?.kind == ArticleRowKind.COMMENT -> "评论"
-                else -> ""
-            }
-            val cachedLoc = if (!row.isanonymous && row.authorid > 0) {
-                pageSnapshot?.location(row.authorid, now)
-            } else null
-            ArticleFloorItem(
-                row = row, lou = row.lou, pid = row.pid, tid = rowTid,
-                authorName = row.author?.takeIf { it.isNotBlank() } ?: "未知用户",
-                authorId = row.authorid.toString(), isAnonymous = row.isanonymous,
-                isOp = ArticleRowPresentation.isThreadAuthor(row, resolvedOwner),
-                postDate = row.postdate.orEmpty(), floorLabel = floorLabel,
-                score = row.score, voteState = row.voteState,
-                deviceSummary = deviceSummary,
-                avatarUrl = FunctionUtils.parseAvatarUrl(row.js_escap_avatar)?.takeIf { it.isNotBlank() },
-                authorLocation = cachedLoc,
-                isInBlackList = row.isInBlackList,
-                document = document, allImageUrls = allImageUrls,
-                isSignatureVisible = showSignatures && document.signature.isNotEmpty(),
-                isPinned = hasFloor && row.lou == 0 && effectivePage > 1,
-                hasAlterInfo = !row.alterinfo.isNullOrBlank(),
+            buildFloorItem(
+                row = row,
+                pageTid = pageTid,
+                resolvedOwner = resolvedOwner,
+                effectivePage = effectivePage,
+                attachmentsPrefix = attachmentsPrefix,
+                ngaHost = ngaHost,
+                showImages = showImages,
+                showSignatures = showSignatures,
+                isDark = isDark,
             )
         }
+    }
+
+    private fun buildFloorItem(
+        row: ThreadRowInfo,
+        pageTid: Int,
+        resolvedOwner: String?,
+        effectivePage: Int,
+        attachmentsPrefix: String,
+        ngaHost: String,
+        showImages: Boolean,
+        showSignatures: Boolean,
+        isDark: Boolean,
+    ): ArticleFloorItem {
+        val rowTid = row.tid.takeIf { it > 0 } ?: pageTid
+        val persistedVote = if (rowTid > 0) voteStore.choice(rowTid, row.pid) else 0
+        row.voteState = persistedVote
+        val rawBody = ArticleSourceText.renderBody(row)
+        val htmlData = HtmlData(rawBody).apply {
+            this.attachmentsPrefix = attachmentsPrefix
+            isDarkMode = isDark; isShowImage = showImages; isInBackList = row.isInBlackList
+            alertInfo = row.alterinfo; signature = if (showSignatures) row.signature else null
+            vote = row.vote; subject = row.subject
+            pid = row.pid.toString(); tid = rowTid.toString(); uid = row.authorid.toString()
+            setNGAHost(ngaHost)
+            row.attachs?.let { attachmentList = ArticleConvertFactory.buildAttachmentData(it) }
+            row.comments?.let { commentList = ArticleConvertFactory.buildCommentData(it) }
+        }
+        val deviceSummary = formatDeviceSummary(row.fromClient, row.fromClientModel)
+        val document = ForumAstParser.buildFromHtmlData(rawBody, htmlData, deviceSummary.ifBlank { null })
+        val allImageUrls = buildList {
+            addAll(document.imageUrls)
+            document.attachments.filter { it.isImage }.forEach { add(it.fullUrl) }
+            addAll(row.imageUrls)
+        }.filter { it.isNotBlank() }.distinct()
+        val hasFloor = ArticleRowPresentation.hasFloor(row)
+        val floorLabel = when {
+            hasFloor && row.lou == 0 -> "主楼"
+            hasFloor -> "${row.lou}楼"
+            row.presentation?.kind == ArticleRowKind.COMMENT -> "评论"
+            else -> ""
+        }
+        return ArticleFloorItem(
+            row = row, lou = row.lou, pid = row.pid, tid = rowTid,
+            authorName = row.author?.takeIf { it.isNotBlank() } ?: "未知用户",
+            authorId = row.authorid.toString(), isAnonymous = row.isanonymous,
+            isOp = ArticleRowPresentation.isThreadAuthor(row, resolvedOwner),
+            postDate = row.postdate.orEmpty(), floorLabel = floorLabel,
+            score = row.score, voteState = row.voteState,
+            deviceSummary = deviceSummary,
+            avatarUrl = FunctionUtils.parseAvatarUrl(row.js_escap_avatar)?.takeIf { it.isNotBlank() },
+            isInBlackList = row.isInBlackList,
+            document = document, allImageUrls = allImageUrls,
+            isSignatureVisible = showSignatures && document.signature.isNotEmpty(),
+            isPinned = hasFloor && row.lou == 0 && effectivePage > 1,
+            hasAlterInfo = !row.alterinfo.isNullOrBlank(),
+            hasNativeVideo = document.canHostNativeVideo(),
+        )
     }
 
     private fun resolveOwnerName(data: ThreadData): String? =
@@ -1184,7 +1233,13 @@ class ArticleReaderViewModel(
         retireOtherPages: Boolean,
     ): ArticleReaderUiState {
         val resolvedTitle = data.threadInfo?.subject?.takeIf { it.isNotBlank() }?.let { StringUtils.unEscapeHtml(it) ?: it } ?: state.title
-        val content = ArticlePageState.Content(effectivePage, data, floors, isRefreshing = false)
+        val content = ArticlePageState.Content(
+            page = effectivePage,
+            pageData = data,
+            floors = floors,
+            isRefreshing = false,
+            hasNativeVideo = floors.any { it.hasNativeVideo },
+        )
         val updatedPages = if (retireOtherPages) {
             mapOf(effectivePage to content)
         } else {
@@ -1340,21 +1395,16 @@ class ArticleReaderViewModel(
     }
 
     private fun applyPageLocationSnapshot(page: Int, snapshot: AuthorLocationRepository.Snapshot) {
-        locationSnapshots[page] = snapshot
-        val now = locationClient.now()
-        _uiState.update { state ->
-            val content = state.pages[page] as? ArticlePageState.Content ?: return@update state
-            var changed = false
-            val updated = content.floors.map { floor ->
-                val resolved = if (!floor.isAnonymous && floor.row.authorid > 0) {
-                    snapshot.location(floor.row.authorid, now)
-                } else null
-                if (floor.authorLocation != resolved) {
-                    changed = true
-                    floor.copy(authorLocation = resolved)
-                } else floor
+        val resolved = snapshot.resolvedLocations(locationClient.now())
+        _authorLocations.update { current ->
+            val existing = current[page]
+            if (resolved.isEmpty()) {
+                if (existing.isNullOrEmpty()) current else current - page
+            } else if (existing == resolved) {
+                current
+            } else {
+                current + (page to resolved)
             }
-            if (!changed) state else state.copy(pages = state.pages + (page to content.copy(floors = updated)))
         }
     }
 
@@ -1362,14 +1412,17 @@ class ArticleReaderViewModel(
         val others = locationPages.keys.filter { it != keepPage }
         for (page in others) {
             locationPages.remove(page)?.close()
-            locationSnapshots.remove(page)
+        }
+        _authorLocations.update { current ->
+            val retained = current[keepPage]
+            if (retained != null) mapOf(keepPage to retained) else emptyMap()
         }
     }
 
     private fun closeAllLocationPages() {
         val pages = locationPages.values.toList()
         locationPages.clear()
-        locationSnapshots.clear()
+        _authorLocations.value = emptyMap()
         pages.forEach { it.close() }
     }
 
@@ -1380,21 +1433,33 @@ class ArticleReaderViewModel(
         showImages: Boolean,
         ngaHost: String,
     ): List<ArticleFloorItem> = floors.map { floor ->
+        attachResolvedReplyContext(floor, resolved, isDark, showImages, ngaHost)
+    }
+
+    private fun attachResolvedReplyContext(
+        floor: ArticleFloorItem,
+        resolved: Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent>,
+        isDark: Boolean,
+        showImages: Boolean,
+        ngaHost: String,
+    ): ArticleFloorItem {
         val target = ReplyContextResolver.findTarget(
             ArticleSourceText.renderBody(floor.row),
             floor.tid,
             floor.pid,
-        ) ?: return@map floor
-        val parent = resolved[target] ?: return@map floor
+        ) ?: return floor
+        val parent = resolved[target] ?: return floor
         val extraImages = mutableListOf<String>()
         val newBlocks = ReplyContextResolver.attachToAstBlocks(
             floor.document.blocks, parent, isDark, showImages, ngaHost, extraImages,
         )
-        if (newBlocks === floor.document.blocks) return@map floor
+        if (newBlocks === floor.document.blocks) return floor
         val mergedImages = (floor.allImageUrls + extraImages).filter { it.isNotBlank() }.distinct()
-        floor.copy(
-            document = floor.document.copy(blocks = newBlocks, imageUrls = mergedImages),
+        val updatedDocument = floor.document.copy(blocks = newBlocks, imageUrls = mergedImages)
+        return floor.copy(
+            document = updatedDocument,
             allImageUrls = mergedImages,
+            hasNativeVideo = updatedDocument.canHostNativeVideo(),
         )
     }
 
@@ -1412,9 +1477,10 @@ class ArticleReaderViewModel(
             if (next != currentContent.floors) next else null
         } ?: return
         if (expectedGeneration != generation) return
+        val pageHasNativeVideo = updatedFloors.any { it.hasNativeVideo }
         _uiState.update { state ->
             val content = state.pages[page] as? ArticlePageState.Content ?: return@update state
-            state.copy(pages = state.pages + (page to content.copy(floors = updatedFloors)))
+            state.copy(pages = state.pages + (page to content.copy(floors = updatedFloors, hasNativeVideo = pageHasNativeVideo)))
         }
     }
 

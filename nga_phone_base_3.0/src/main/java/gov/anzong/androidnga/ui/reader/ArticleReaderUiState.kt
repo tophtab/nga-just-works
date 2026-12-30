@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.ui.reader
 
 import gov.anzong.androidnga.core.ast.PostDocument
+import java.util.concurrent.atomic.AtomicReference
 import sp.phone.common.Constants
 import sp.phone.http.bean.ThreadData
 import sp.phone.http.bean.ThreadRowInfo
@@ -35,13 +36,13 @@ data class ArticleFloorItem(
     val voteState: Int = 0,
     val deviceSummary: String,
     val avatarUrl: String?,
-    val authorLocation: String? = null,
     val isInBlackList: Boolean = false,
     val document: PostDocument,
     val allImageUrls: List<String>,
     val isSignatureVisible: Boolean,
     val isPinned: Boolean,
     val hasAlterInfo: Boolean,
+    val hasNativeVideo: Boolean = false,
 )
 
 sealed interface ArticlePageState {
@@ -55,6 +56,7 @@ sealed interface ArticlePageState {
         val floors: List<ArticleFloorItem>,
         val isRefreshing: Boolean = false,
         val replyContextEnriched: Boolean = false,
+        val hasNativeVideo: Boolean = false,
     ) : ArticlePageState
 
     data class Error(
@@ -98,8 +100,18 @@ data class ArticleReaderUiState(
         get() = !isCacheMode && !isSingleReplyMode && pendingAnchor == null &&
             quoteReturnAnchors.isNotEmpty() && pages[currentPage] is ArticlePageState.Content
 
-    val resolvedPageNumbers: List<Int>
-        get() = if (pageNumbers.isNotEmpty()) pageNumbers else (1..totalPages.coerceAtLeast(1)).toList()
+    val resolvedPageNumbers: List<Int> =
+        if (pageNumbers.isNotEmpty()) pageNumbers else cachedPageRange(totalPages.coerceAtLeast(1))
+
+    companion object {
+        private val lastPageRange = AtomicReference(listOf(1))
+
+        private fun cachedPageRange(count: Int): List<Int> {
+            val current = lastPageRange.get()
+            if (current.size == count) return current
+            return List(count) { it + 1 }.also { lastPageRange.set(it) }
+        }
+    }
 }
 
 sealed interface ArticleReaderEvent {
