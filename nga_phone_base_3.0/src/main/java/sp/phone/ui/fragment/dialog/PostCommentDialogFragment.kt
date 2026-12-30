@@ -28,8 +28,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.ClassicUnderlineTextField
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.util.NLog
-import gov.anzong.androidnga.util.ToastUtils
 import sp.phone.param.PostParam
 import sp.phone.task.PostCommentTask
 
@@ -157,8 +157,7 @@ class PostCommentDialogFragment :
         if (sending || currentActivity == null || args == null) return false
         if (!InputDialogPolicy.isCommentLengthValid(value)) {
             invalidLength = true
-            @Suppress("DEPRECATION")
-            ToastUtils.showShortToast("贴条内容长度必须在6~650字节范围内")
+            ToastUtils.info("贴条内容长度必须在6~650字节范围内")
             return false
         }
         val tid = args.getInt("tid", 0)
@@ -174,8 +173,7 @@ class PostCommentDialogFragment :
     override fun OnPostCommentFinished(result: String?, success: Boolean) {
         sending = false
         miuixDialogState.finishRequest()
-        @Suppress("DEPRECATION")
-        ToastUtils.showShortToast(result)
+        ToastUtils.info(result)
         if (activity != null && success) {
             NLog.i("TAG", "SUCCESS")
             val tid = arguments?.getInt("tid", 0) ?: 0

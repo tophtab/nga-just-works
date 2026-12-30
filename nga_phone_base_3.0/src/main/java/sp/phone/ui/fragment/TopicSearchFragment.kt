@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
 import gov.anzong.androidnga.arouter.ARouterConstants
+import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.topic.TopicListChromeConfig
 import gov.anzong.androidnga.ui.topic.TopicListEvent
 import gov.anzong.androidnga.ui.topic.TopicListScreenCallbacks
@@ -227,7 +228,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     protected open fun onTopicEvent(event: TopicListEvent) {
         when (event) {
-            is TopicListEvent.Toast -> showToast(event.message)
+            is TopicListEvent.Toast -> ToastUtils.info(event.message)
             is TopicListEvent.RemovalResult -> Unit
         }
     }

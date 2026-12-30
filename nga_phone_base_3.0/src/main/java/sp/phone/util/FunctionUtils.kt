@@ -13,6 +13,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.fragment.app.FragmentManager
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.util.NgaImageHost
 import sp.phone.common.PhoneConfiguration
 import sp.phone.http.bean.ThreadRowInfo
@@ -72,7 +73,7 @@ object FunctionUtils {
     fun copyToClipboard(context: Context?, text: String?) {
         val clipboard = context?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText(text, text))
-        ActivityUtils.showToast(R.string.copied_to_clipboard)
+        ToastUtils.info(R.string.copied_to_clipboard)
     }
 
     fun parseAvatarUrl(jsEscapAvatar: String?): String? {
