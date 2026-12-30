@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -39,9 +40,16 @@ object VoteDialogHost {
     private const val MIUIX_STYLE_MARKER = "<style id=\"miuix-vote-theme\">"
     private val HEAD_END = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
     private val RGB_HEX = Regex("[0-9a-fA-F]{6}")
+    private val VOTE_IDS_REGEX = Regex("^\\d+(,\\d+)*$")
+
+    internal enum class VoteAction(val wireValue: String) {
+        VOTE("vote"),
+        SETTLE("settle"),
+    }
 
     private val submitScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    @Suppress("DEPRECATION")
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun show(context: Context, row: ThreadRowInfo) {
         val miuix = LegacyMiuixDialog.isMiuix(context)
@@ -53,18 +61,26 @@ object VoteDialogHost {
 
         val webView = WebView(context).apply {
             settings.javaScriptEnabled = true
-            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             settings.defaultFontSize = PhoneConfiguration.getInstance().topicContentSize
             setBackgroundColor(Color.TRANSPARENT)
             isLongClickable = false
             setOnLongClickListener { true }
-            addJavascriptInterface(VoteProxyBridge(context, submitScope), "ProxyBridge")
+            addJavascriptInterface(VoteProxyBridge(context, row.tid, submitScope), "ProxyBridge")
             isFocusableInTouchMode = true
             isFocusable = true
             isHapticFeedbackEnabled = true
             isClickable = true
             requestFocusFromTouch()
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+
+                @Suppress("OVERRIDE_DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: WebView, url: String?): Boolean = true
+            }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     super.onProgressChanged(view, newProgress)
@@ -165,12 +181,48 @@ object VoteDialogHost {
 
     internal fun buildVoteHtml(row: ThreadRowInfo, fgColorHex: String, bgColorHex: String): String {
         val vote = row.vote?.takeIf { it.isNotBlank() } ?: return "本楼没有投票/投注内容"
-        val args = "${row.tid},'$vote'"
+        val safeFg = fgColorHex.takeIf { RGB_HEX.matches(it) } ?: "000000"
+        val safeBg = bgColorHex.takeIf { RGB_HEX.matches(it) } ?: "FFFFFF"
+        val encodedVote = encodeJsStringForScript(vote)
         return "<!DOCTYPE html><html><head><meta http-equiv=Content-Type content=\"text/html;charset=utf-8\">" +
             "<script type=\"text/javascript\" src=\"file:///android_asset/vote/vote.js\"></script>" +
             "<link rel=\"stylesheet\" type=\"text/css\" href=\"file:///android_asset/vote/vote.css\" />" +
-            "</head><body style=\"color:#$fgColorHex\" bgcolor='#$bgColorHex'><span id='votec'></span>" +
-            "<script>vote($args)</script></body></html>"
+            "</head><body style=\"color:#$safeFg\" bgcolor='#$safeBg'><span id='votec'></span>" +
+            "<script>vote(${row.tid},$encodedVote)</script></body></html>"
+    }
+
+    internal fun encodeJsStringForScript(raw: String): String = buildString(raw.length + 2) {
+        append('"')
+        for (ch in raw) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\'' -> append("\\u0027")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '<' -> append("\\u003C")
+                '>' -> append("\\u003E")
+                '&' -> append("\\u0026")
+                '\u2028' -> append("\\u2028")
+                '\u2029' -> append("\\u2029")
+                else -> if (ch.code < 0x20) {
+                    append("\\u%04X".format(ch.code))
+                } else {
+                    append(ch)
+                }
+            }
+        }
+        append('"')
+    }
+
+    internal fun buildVoteRequestBody(action: VoteAction, tid: Int, voteIds: String?): String? {
+        if (tid <= 0) return null
+        val normalized = voteIds?.trim().orEmpty()
+        if (!VOTE_IDS_REGEX.matches(normalized)) return null
+        return "__lib=vote&raw=3&lite=js&__act=${action.wireValue}&tid=$tid&voteid=$normalized"
     }
 
     internal fun applyMiuixVoteTheme(html: String, foreground: String, background: String, dark: Boolean): String {
@@ -208,14 +260,24 @@ object VoteDialogHost {
 
     private class VoteProxyBridge(
         private val context: Context,
+        private val tid: Int,
         private val scope: CoroutineScope,
     ) {
         @JavascriptInterface
-        fun postURL(url: String?) {
+        fun submitVote(voteIds: String?) {
+            dispatch(VoteAction.VOTE, voteIds)
+        }
+
+        @JavascriptInterface
+        fun submitSettle(voteIds: String?) {
+            dispatch(VoteAction.SETTLE, voteIds)
+        }
+
+        private fun dispatch(action: VoteAction, voteIds: String?) {
             scope.launch {
                 ActivityUtils.getInstance().noticeSaying("正在提交...", context)
                 val result = try {
-                    withContext(Dispatchers.IO) { submitVote(context, url.orEmpty()) }
+                    withContext(Dispatchers.IO) { submitVote(context, action, tid, voteIds) }
                 } finally {
                     ActivityUtils.getInstance().dismiss()
                 }
@@ -229,8 +291,8 @@ object VoteDialogHost {
         }
     }
 
-    internal fun submitVote(context: Context, body: String): String {
-        if (body.isBlank()) return "选择错误"
+    internal fun submitVote(context: Context, action: VoteAction, tid: Int, voteIds: String?): String {
+        val body = buildVoteRequestBody(action, tid, voteIds) ?: return "选择错误"
         val result = runCatching {
             val client = HttpPostClient("${Utils.getNGAHost()}nuke.php?$body")
             client.cookie = PhoneConfiguration.getInstance().cookie
