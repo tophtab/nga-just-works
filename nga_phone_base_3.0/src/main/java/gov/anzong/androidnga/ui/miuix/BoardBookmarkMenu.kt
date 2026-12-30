@@ -33,6 +33,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.board.BookmarkGroup
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
+import gov.anzong.androidnga.activity.compose.board.boardId
 import gov.anzong.androidnga.base.util.ToastUtils
 import sp.phone.param.TopicListParam
 import top.yukonga.miuix.kmp.basic.Icon
@@ -82,7 +83,9 @@ internal fun RowScope.BoardBookmarkMenu(
                     ToastUtils.showToast(message)
                     (activity as? MiuixChromeOwner)?.miuixChrome?.invalidateMenu()
                 } else if (choice.id != selected) {
-                    val name = current.title ?: model.getBoardName(fid, stid)
+                    val name = current.title?.takeIf { it.isNotBlank() }
+                        ?: model.getBoardName(fid, stid).takeIf { it.isNotBlank() }
+                        ?: boardId(fid, stid).orEmpty()
                     if (model.putInGroup(name, fid, stid, current.boardHead, choice.id)) {
                         ToastUtils.show(activity.getString(R.string.bookmark_group_saved, choice.name))
                         (activity as? MiuixChromeOwner)?.miuixChrome?.invalidateMenu()

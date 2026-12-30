@@ -7,6 +7,7 @@ import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
@@ -110,19 +111,26 @@ object AutoClearCachePolicy {
             var bytes = 0L
             for (entry in entries) {
                 val path = entry.toPath().toAbsolutePath().normalize()
-                if (cachePath != path.parent || Files.isSymbolicLink(path) ||
-                    !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
-                ) return -1L
-                val canonicalEntry = entry.canonicalFile.toPath()
-                if (canonicalCache != canonicalEntry.parent) return -1L
-                val size = Files.size(path)
-                val name = entry.name
-                if ("journal" == name || "journal.bkp" == name) {
-                    // DiskLruCache may open a journal before clearing. Never allow it to reconstruct
-                    // a ../ path from a corrupt key, even though the journal file itself is safe.
-                    if (!safeJournal(path, size, expectedValueCount)) return -1L
-                } else if ("journal.tmp" != name && !entryPattern.matcher(name).matches()) {
+                if (cachePath != path.parent || Files.isSymbolicLink(path)) return -1L
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) continue
                     return -1L
+                }
+                val size = try {
+                    val canonicalEntry = entry.canonicalFile.toPath()
+                    if (canonicalCache != canonicalEntry.parent) return -1L
+                    val entrySize = Files.size(path)
+                    val name = entry.name
+                    if ("journal" == name || "journal.bkp" == name) {
+                        // DiskLruCache may open a journal before clearing. Never allow it to reconstruct
+                        // a ../ path from a corrupt key, even though the journal file itself is safe.
+                        if (!safeJournal(path, entrySize, expectedValueCount)) return -1L
+                    } else if ("journal.tmp" != name && !entryPattern.matcher(name).matches()) {
+                        return -1L
+                    }
+                    entrySize
+                } catch (_: NoSuchFileException) {
+                    continue
                 }
                 if (size < 0L || Long.MAX_VALUE - bytes < size) return -1L
                 bytes += size
@@ -139,6 +147,39 @@ object AutoClearCachePolicy {
             -1L
         } catch (_: UnsupportedOperationException) {
             -1L
+        }
+    }
+
+    /**
+     * Reclaims orphaned allowlisted Coil image payload files (e.g. untracked .0/.1/.tmp remnants)
+     * left behind after DiskLruCache.evictAll(), using the same fail-closed boundary as scanning.
+     */
+    fun clearResidualImageCacheFiles(cacheRoot: File?, filesDirectory: File?) {
+        if (cacheRoot == null || filesDirectory == null) return
+        try {
+            val imageCache = File(cacheRoot, IMAGE_CACHE_DIRECTORY)
+            val imagePath = imageCache.toPath().toAbsolutePath().normalize()
+            if (!Files.exists(imagePath, LinkOption.NOFOLLOW_LINKS)) return
+            if (safeCacheBytes(imageCache, cacheRoot, filesDirectory) < 0L) return
+            val canonicalImage = imageCache.canonicalFile.toPath()
+            val entries = imageCache.listFiles() ?: return
+            for (entry in entries) {
+                val path = entry.toPath().toAbsolutePath().normalize()
+                if (imagePath != path.parent ||
+                    Files.isSymbolicLink(path) ||
+                    !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
+                    canonicalImage != entry.canonicalFile.toPath().parent
+                ) continue
+                if (IMAGE_FILE.matcher(entry.name).matches()) {
+                    Files.deleteIfExists(path)
+                }
+            }
+        } catch (_: IOException) {
+            // Post-clear verification catches any remnant and reports failure.
+        } catch (_: SecurityException) {
+            // Post-clear verification catches any remnant and reports failure.
+        } catch (_: UnsupportedOperationException) {
+            // Post-clear verification catches any remnant and reports failure.
         }
     }
 
@@ -328,6 +369,7 @@ object AutoClearCachePolicy {
     @Throws(IOException::class)
     private fun safeJournal(path: Path, bytes: Long, expectedValueCount: Int): Boolean {
         if (bytes < 0L || bytes > MAX_JOURNAL_BYTES) return false
+        if (bytes == 0L) return true
         val operationPattern = if (expectedValueCount == 2) JOURNAL_OPERATION_V2 else JOURNAL_OPERATION_V1
         BufferedReader(
             InputStreamReader(

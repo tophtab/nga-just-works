@@ -184,6 +184,7 @@ class AutoClearCache private constructor(
                         val loader = imageLoader ?: Coil.imageLoader(app)
                         loader.memoryCache?.clear()
                         loader.diskCache?.clear()
+                        AutoClearCachePolicy.clearResidualImageCacheFiles(app.cacheDir, app.filesDir)
                         AutoClearCachePolicy.clearLegacyImageCache(app.cacheDir, app.filesDir)
                     }
 
