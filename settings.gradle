@@ -6,7 +6,6 @@ pluginManagement {
     }
 }
 
-include ':lib_bu_statistics'
 include ':nga_phone_base_3.0'
 include ':lib_core'
 include ':lib_base_logger'
