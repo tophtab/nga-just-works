@@ -64,13 +64,13 @@ internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PreviewChoice(Modifier.weight(1f).testTag("welcome_miuix"), stringResource(R.string.setting_ui_style_miuix),
-                miuixPreview(draft.bar, dark, draft.glass, false), draft.style == Constants.UI_STYLE_MIUIX) {
-                draft.style = Constants.UI_STYLE_MIUIX
-            }
             PreviewChoice(Modifier.weight(1f).testTag("welcome_classic"), stringResource(R.string.setting_ui_style_classic),
                 classicPreview(draft.color, dark), draft.style == Constants.UI_STYLE_CLASSIC) {
                 draft.style = Constants.UI_STYLE_CLASSIC
+            }
+            PreviewChoice(Modifier.weight(1f).testTag("welcome_miuix"), stringResource(R.string.setting_ui_style_miuix),
+                miuixPreview(draft.bar, dark, draft.glass, false), draft.style == Constants.UI_STYLE_MIUIX) {
+                draft.style = Constants.UI_STYLE_MIUIX
             }
             PreviewChoice(Modifier.weight(1f).testTag("welcome_expressive"), stringResource(R.string.welcome_expressive),
                 expressivePreview(draft.preset, dark), draft.style == Constants.UI_STYLE_EXPRESSIVE) {

@@ -24,7 +24,7 @@ import sp.phone.ai.AiProfilePrompt
 import sp.phone.common.Constants
 import sp.phone.theme.ThemeManager
 
-/** Stable across upgrades, login and launcher aliases. Only the root home ever consumes it. */
+/** Stable across upgrades, login and launcher aliases. Controls automatic entry only. */
 internal const val WELCOME_SHOWN = "welcome_guide_shown"
 
 internal enum class WelcomeToggle(val key: String, val initial: Boolean) {
@@ -89,8 +89,10 @@ internal class WelcomeDraft(private val prefs: SharedPreferences, val signKey: S
 /** Only the activity's retained owner holds a draft. No credential is saved to a Bundle. */
 internal class WelcomeFlow(app: Application) : AndroidViewModel(app) {
     private val prefs = PreferenceUtils.getDefaultPreferences()
-    var visible = !prefs.getBoolean(WELCOME_SHOWN, false)
+    private val firstVisit = !prefs.getBoolean(WELCOME_SHOWN, false)
+    var replaying by mutableStateOf(false)
         private set
+    val visible get() = !entered && (firstVisit || replaying)
     var entered by mutableStateOf(false)
         private set
     var page by mutableIntStateOf(0)
@@ -105,6 +107,9 @@ internal class WelcomeFlow(app: Application) : AndroidViewModel(app) {
     var model by mutableStateOf("")
     var secret by mutableStateOf("")
     var error by mutableStateOf<String?>(null)
+
+    // Manual entry belongs to this activity only. Never re-arm automatic onboarding.
+    fun replay() { replaying = true }
 
     fun markShown() {
         if (!prefs.getBoolean(WELCOME_SHOWN, false)) prefs.edit { putBoolean(WELCOME_SHOWN, true) }
@@ -154,7 +159,6 @@ internal class WelcomeFlow(app: Application) : AndroidViewModel(app) {
 
     private fun finish() {
         omitAi()
-        visible = false
         entered = true
     }
 }

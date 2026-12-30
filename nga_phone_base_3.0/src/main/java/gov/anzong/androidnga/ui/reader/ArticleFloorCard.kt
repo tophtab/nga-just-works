@@ -7,6 +7,8 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +19,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +56,8 @@ import androidx.compose.ui.graphics.lerp
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -290,8 +293,7 @@ fun ArticleFloorCard(
     isCurrentUser: Boolean,
     callbacks: ArticleReaderCallbacks,
     modifier: Modifier = Modifier,
-    pageNumber: Int = 1,
-    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = EmptyAuthorLocationsFlow,
+    authorLocation: String? = null,
 ) {
     val currentFloor by rememberUpdatedState(floor)
     val bodyCallbacks = remember(callbacks) {
@@ -311,7 +313,7 @@ fun ArticleFloorCard(
             .then(if (isHighlighted) Modifier.border(1.5.dp, primary.copy(alpha = 0.75f), cardShape) else Modifier)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        FloorHeaderRow(floor, pageNumber, authorLocationsFlow, tokens, showAvatars, callbacks.onAuthorClick, callbacks.onAvatarClick)
+        FloorHeaderRow(floor, authorLocation, tokens, showAvatars, callbacks.onAuthorClick, callbacks.onAvatarClick)
         Spacer(Modifier.height(10.dp))
         PostDocumentRenderer(
             document = floor.document,
@@ -329,8 +331,7 @@ fun ArticleFloorCard(
 @Composable
 private fun FloorHeaderRow(
     floor: ArticleFloorItem,
-    pageNumber: Int,
-    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
+    authorLocation: String?,
     tokens: PostBodyTokens,
     showAvatars: Boolean,
     onAuthorClick: (uid: String?, username: String?) -> Unit,
@@ -352,7 +353,6 @@ private fun FloorHeaderRow(
             if (row.isanonymous) add("匿名" to MiuixWarningRed)
         }
     }
-    val authorLocation = rememberAuthorLocation(authorLocationsFlow, pageNumber, floor)
     val metadata = remember(floor.postDate, row.postCount, authorLocation, row.fromClientModel, hasUser) {
         miuixPostMetadata(row, authorLocation)
     }
@@ -502,19 +502,9 @@ private fun FloorActionRow(
     val addressable = floor.tid > 0 && (floor.pid > 0 || (hasFloor && floor.lou == 0))
     val scoreKnown = row.presentation?.scoreKnown ?: true
     val canReply = !isCacheMode && ArticleRowPresentation.canReply(row)
-    val hasUser = ArticleRowPresentation.hasUser(row)
-    val hasSource = ArticleRowPresentation.hasSource(row)
 
     val isUpvoted = floor.voteState > 0
     val isDownvoted = floor.voteState < 0
-    val overflowActions = rememberFloorOverflowActions(
-        floor = floor,
-        isCacheMode = isCacheMode,
-        isSingleReplyMode = isSingleReplyMode,
-        isCurrentUser = isCurrentUser,
-        callbacks = callbacks,
-    )
-    val rollMs = 260
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -534,24 +524,7 @@ private fun FloorActionRow(
             )
         }
         if (scoreKnown) {
-            AnimatedContent(
-                targetState = floor.score,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (slideInVertically(tween(rollMs)) { dir * it / 2 } + fadeIn(tween(rollMs - 30)))
-                        .togetherWith(slideOutVertically(tween(rollMs)) { -dir * it / 2 } + fadeOut(tween(rollMs - 60)))
-                        .using(SizeTransform(clip = false))
-                },
-                label = "floorScore",
-            ) { scoreValue ->
-                Text(
-                    text = scoreValue.toString(),
-                    color = if (isUpvoted || isDownvoted) tokens.accentColor else tokens.secondaryTextColor,
-                    fontSize = 12.sp,
-                    fontWeight = if (isUpvoted || isDownvoted) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+            FloorScore(floor.pid, floor.score, isUpvoted || isDownvoted, tokens)
         }
         if (!isCacheMode && post && addressable) {
             MiuixVoteThumbAction(
@@ -573,7 +546,45 @@ private fun FloorActionRow(
                 onClick = { callbacks.onReplyFloor(floor) },
             )
         }
-        FloorOverflowButton(tokens, overflowActions, callbacks.onOverflowOpen)
+        FloorOverflowButton(tokens, callbacks.onOverflowOpen) {
+            rememberFloorOverflowActions(floor, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks)
+        }
+    }
+}
+
+// New and recycled floors need only the final label. Create a transition for a live update,
+// keeping it mounted across reversals, then release its layout and layers once settled.
+@Composable
+private fun FloorScore(floorKey: Int, score: Int, voted: Boolean, tokens: PostBodyTokens) {
+    var settled by remember(floorKey) { mutableStateOf<Int?>(score) }
+    val label: @Composable (Int) -> Unit = { value ->
+        Text(
+            text = value.toString(),
+            color = if (voted) tokens.accentColor else tokens.secondaryTextColor,
+            fontSize = 12.sp,
+            fontWeight = if (voted) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+    if (settled == score) {
+        label(score)
+        return
+    }
+    val state = remember(floorKey) { MutableTransitionState(checkNotNull(settled)) }
+    state.targetState = score
+    val transition = rememberTransition(state, label = "floorScore")
+    transition.AnimatedContent(
+        transitionSpec = {
+            val dir = if (targetState > initialState) 1 else -1
+            (slideInVertically(tween(260)) { dir * it / 2 } + fadeIn(tween(230)))
+                .togetherWith(slideOutVertically(tween(260)) { -dir * it / 2 } + fadeOut(tween(200)))
+                .using(SizeTransform(clip = false))
+        },
+    ) { label(it) }
+    LaunchedEffect(state, score) {
+        settled = null
+        snapshotFlow { state.isIdle && state.currentState == score }.first { it }
+        settled = score
     }
 }
 
@@ -598,48 +609,58 @@ private fun MiuixVoteThumbAction(
     inactiveTint: Color,
     onClick: () -> Unit,
 ) {
-    val scale = remember(floorKey) { Animatable(1f) }
-    val rotation = remember(floorKey) { Animatable(0f) }
-    val fillAlpha = remember(floorKey) { Animatable(if (active) 1f else 0f) }
-    val ringProgress = remember(floorKey) { Animatable(0f) }
-    var previousActive by remember(floorKey) { mutableStateOf(active) }
-
-    LaunchedEffect(floorKey, active) {
-        if (active == previousActive) return@LaunchedEffect
-        previousActive = active
-        if (active) {
-            launch { fillAlpha.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
-            launch {
-                ringProgress.snapTo(0f)
-                scale.snapTo(1f)
-                rotation.snapTo(0f)
-                val dipScale = launch { scale.animateTo(0.7f, tween(160, easing = LinearOutSlowInEasing)) }
-                val dipRot = launch { rotation.animateTo(-14f, tween(160, easing = LinearOutSlowInEasing)) }
-                dipScale.join()
-                dipRot.join()
-                launch { scale.animateTo(1f, tween(460, easing = MiuixVoteOvershootEasing)) }
-                launch { rotation.animateTo(0f, tween(460, easing = MiuixVoteOvershootEasing)) }
-                ringProgress.animateTo(1f, tween(480, easing = LinearOutSlowInEasing))
-                ringProgress.snapTo(0f)
-            }
-        } else {
-            launch { fillAlpha.animateTo(0f, tween(220, easing = LinearOutSlowInEasing)) }
-            launch {
-                ringProgress.snapTo(0f)
-                rotation.snapTo(0f)
-                scale.animateTo(0.8f, tween(160, easing = LinearOutSlowInEasing))
-                scale.animateTo(1f, tween(300, easing = LinearOutSlowInEasing))
-            }
-        }
-    }
-
-    val ringFraction = ringProgress.value
-    val filled = fillAlpha.value
+    // Null only while the effect is running. A reversal cancels it and keeps the live values.
+    var settled by remember(floorKey) { mutableStateOf<Boolean?>(active) }
     FloorIconButton(onClick, vote = true) {
+        if (settled == active) {
+            Icon(
+                painter = painterResource(if (active) filledIconRes else outlineIconRes),
+                contentDescription = contentDescription,
+                tint = if (active) activeTint else inactiveTint,
+                modifier = Modifier.size(18.dp),
+            )
+            return@FloorIconButton
+        }
+        val scale = remember { Animatable(1f) }
+        val rotation = remember { Animatable(0f) }
+        val fillAlpha = remember { Animatable(if (active) 0f else 1f) }
+        val ringProgress = remember { Animatable(0f) }
+        LaunchedEffect(active) {
+            settled = null
+            coroutineScope {
+                if (active) {
+                    launch { fillAlpha.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
+                    launch {
+                        ringProgress.snapTo(0f)
+                        scale.snapTo(1f)
+                        rotation.snapTo(0f)
+                        val dipScale = launch { scale.animateTo(0.7f, tween(160, easing = LinearOutSlowInEasing)) }
+                        val dipRot = launch { rotation.animateTo(-14f, tween(160, easing = LinearOutSlowInEasing)) }
+                        dipScale.join()
+                        dipRot.join()
+                        launch { scale.animateTo(1f, tween(460, easing = MiuixVoteOvershootEasing)) }
+                        launch { rotation.animateTo(0f, tween(460, easing = MiuixVoteOvershootEasing)) }
+                        ringProgress.animateTo(1f, tween(480, easing = LinearOutSlowInEasing))
+                        ringProgress.snapTo(0f)
+                    }
+                } else {
+                    launch { fillAlpha.animateTo(0f, tween(220, easing = LinearOutSlowInEasing)) }
+                    launch {
+                        ringProgress.snapTo(0f)
+                        rotation.snapTo(0f)
+                        scale.animateTo(0.8f, tween(160, easing = LinearOutSlowInEasing))
+                        scale.animateTo(1f, tween(300, easing = LinearOutSlowInEasing))
+                    }
+                }
+            }
+            settled = active
+        }
+        val filled = fillAlpha.value
         Box(
             modifier = Modifier
                 .size(18.dp)
                 .drawBehind {
+                    val ringFraction = ringProgress.value
                     if (ringFraction > 0f && ringFraction < 1f) {
                         val radius = size.minDimension * 0.4f * (1f + 0.8f * ringFraction)
                         drawCircle(
@@ -680,7 +701,7 @@ private fun MiuixVoteThumbAction(
 private fun FloorIconButton(onClick: () -> Unit, vote: Boolean = false, content: @Composable () -> Unit) {
     // Inline floor actions keep their compact hit areas and vote animation in both styles.
     val click = if (vote) {
-        Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+        Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
     } else {
         Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
     }
@@ -705,8 +726,11 @@ private fun FloorIconAction(
 }
 
 @Composable
-private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverflowAction>, onOpen: () -> Unit) {
-    if (actions.isEmpty()) return
+private fun FloorOverflowButton(
+    tokens: PostBodyTokens,
+    onOpen: () -> Unit,
+    menuActions: @Composable () -> List<FloorOverflowAction>,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
@@ -719,6 +743,8 @@ private fun FloorOverflowButton(tokens: PostBodyTokens, actions: List<FloorOverf
             alignment = PopupPositionProvider.Align.TopEnd,
             onDismissRequest = { expanded = false },
         ) {
+            // Both hosts mount this content only while showing or dismissing the menu.
+            val actions = menuActions()
             val dismiss = LocalDismissState.current
             MiuixMenuColumn {
                 actions.forEachIndexed { index, action ->

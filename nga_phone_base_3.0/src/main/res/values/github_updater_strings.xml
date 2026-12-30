@@ -3,7 +3,8 @@
     <string name="github_updater_auto_check">自动检查更新</string>
     <string name="github_updater_auto_check_summary">每次启动检查一次正式版本</string>
     <string name="github_updater_check">检查更新</string>
-    <string name="about_manual_check">手动检查更新</string>
+    <string name="developer_mode">开发者模式</string>
+    <string name="developer_replay_welcome">重新进入欢迎引导页</string>
     <string name="about_changelog">更新日志</string>
     <string name="about_changelog_version">更新日志 · %1$s</string>
     <string name="github_updater_latest">当前已是最新版本</string>

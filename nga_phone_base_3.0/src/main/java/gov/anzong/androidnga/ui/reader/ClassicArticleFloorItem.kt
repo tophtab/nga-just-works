@@ -57,7 +57,6 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
-import kotlinx.coroutines.flow.StateFlow
 import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.util.FunctionUtils
@@ -84,8 +83,7 @@ fun ClassicArticleFloorItem(
     isCurrentUser: Boolean,
     callbacks: ArticleReaderCallbacks,
     modifier: Modifier = Modifier,
-    pageNumber: Int = 1,
-    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>> = EmptyAuthorLocationsFlow,
+    authorLocation: String? = null,
 ) {
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
@@ -110,8 +108,7 @@ fun ClassicArticleFloorItem(
     val floorContent: @Composable () -> Unit = {
         ClassicFloorHeader(
             floor = floor,
-            pageNumber = pageNumber,
-            authorLocationsFlow = authorLocationsFlow,
+            authorLocation = authorLocation,
             showAvatars = showAvatars,
             avatarSizePx = tokens.avatarSizePx,
             onAuthorClick = {
@@ -174,8 +171,7 @@ fun ClassicArticleFloorItem(
 @Composable
 private fun ClassicFloorHeader(
     floor: ArticleFloorItem,
-    pageNumber: Int,
-    authorLocationsFlow: StateFlow<Map<Int, Map<Int, String>>>,
+    authorLocation: String?,
     showAvatars: Boolean,
     avatarSizePx: Int,
     onAuthorClick: () -> Unit,
@@ -195,7 +191,7 @@ private fun ClassicFloorHeader(
         resolveClassicNickname(row, floor.isOp, floor.isInBlackList, colors.accent, colors.titleRed)
     }
     val count = row.postCount?.takeIf { it.isNotBlank() } ?: "N/A"
-    val loc = rememberAuthorLocation(authorLocationsFlow, pageNumber, floor)?.takeIf { it.isNotBlank() }
+    val loc = authorLocation?.takeIf { it.isNotBlank() }
     val postsText = if (loc != null) stringResource(R.string.article_author_location_posts, loc, count)
         else stringResource(R.string.article_author_posts, count)
     val clientIconRes = remember(row.fromClientModel) { resolveClientIconRes(row.fromClientModel) }

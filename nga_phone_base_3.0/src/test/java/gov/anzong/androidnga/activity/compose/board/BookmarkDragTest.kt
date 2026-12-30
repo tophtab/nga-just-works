@@ -169,6 +169,25 @@ class BookmarkDragTest {
         assertSaved((2..12).toList() + 1 + (13..45))
     }
 
+    @Test fun miuixDefaultGroupLeavesEightDpBelowTheBar() = withGrid {
+        setContent { NgaMiuixTheme {
+            CompositionLocalProvider(LocalMiuixHomeContentTopPadding provides 68.dp) {
+                ForumBoardBookmarkContent(false, vm, false)
+            }
+        } }
+        drawFrames(18)
+        val density = app.resources.displayMetrics.density
+        assertEquals(8f, bounds(1).top / density - 68f, 0.6f)
+        val original = vm.bookmarkGroups.value
+        val grouped = requireNotNull(original.create("游戏"))
+        assertTrue(vm.editGroups(original, grouped))
+        drawFrames(22)
+        assertTrue(bounds(1).top / density > 90f)
+        assertTrue(vm.editGroups(grouped, original))
+        drawFrames(22)
+        assertEquals(8f, bounds(1).top / density - 68f, 0.6f)
+    }
+
     @Test fun groupedGridWithAccountHintReordersOnlyVisibleBoards() = withGrid {
         val one = vm.bookmarkGroups.value
         val two = requireNotNull(one.create("游戏"))

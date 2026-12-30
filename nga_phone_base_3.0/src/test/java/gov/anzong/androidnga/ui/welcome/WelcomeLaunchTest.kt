@@ -14,6 +14,9 @@ import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
+import gov.anzong.androidnga.R
+import gov.anzong.androidnga.activity.AboutActivity
+import gov.anzong.androidnga.activity.DeveloperModeActivity
 import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.activity.MiuixMainActivity
 import gov.anzong.androidnga.activity.compose.drawer.NavigationDrawerFragment
@@ -95,6 +98,14 @@ class WelcomeLaunchTest {
         draw()
     }
 
+    private fun assertAppearanceChoices(expected: String) {
+        val styles = listOf("welcome_classic", "welcome_miuix", "welcome_expressive")
+        val options = tags().filter { it.config.getOrNull(SemanticsProperties.TestTag) in styles }
+        val selected = options.single { it.config[SemanticsProperties.Selected] }
+        assertEquals("welcome_$expected", selected.config[SemanticsProperties.TestTag])
+        assertEquals(styles, options.map { it.config[SemanticsProperties.TestTag] })
+    }
+
     private fun assertHome(activity: MainActivity) {
         activity.supportFragmentManager.executePendingTransactions()
         assertFalse(activity.showingWelcome)
@@ -114,6 +125,12 @@ class WelcomeLaunchTest {
             val labels = tags().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
             assertTrue("Upgrade must show the first-launch actions", "跳过" in labels && "开始设置" in labels)
             assertTrue(prefs.getBoolean(WELCOME_SHOWN, false))
+            click("welcome_primary")
+            assertAppearanceChoices("expressive")
+            click("welcome_classic")
+            assertAppearanceChoices("classic")
+            owner.get().onBackPressedDispatcher.onBackPressed()
+            draw()
             click("welcome_skip")
             assertHome(owner.get())
             initial.forEach { (key, value) -> assertEquals(key, value, prefs.all[key]) }
@@ -158,6 +175,7 @@ class WelcomeLaunchTest {
             assertFalse(flow.draft.checked(WelcomeToggle.TABS))
             assertFalse(flow.draft.checked(WelcomeToggle.ATTACHMENTS))
             click("welcome_primary")
+            assertAppearanceChoices("classic")
             click("welcome_miuix")
             click("welcome_bar_liquid")
             click("welcome_primary")
@@ -176,6 +194,7 @@ class WelcomeLaunchTest {
         launch().use { owner ->
             val flow = ViewModelProvider(owner.get())[WelcomeFlow::class.java]
             click("welcome_primary")
+            assertAppearanceChoices("miuix")
             click("welcome_bar_os4")
             flow.draft.glass = false
             click("welcome_primary")
@@ -203,6 +222,7 @@ class WelcomeLaunchTest {
         launch().use { owner ->
             val draft = ViewModelProvider(owner.get())[WelcomeFlow::class.java].draft
             click("welcome_primary")
+            assertAppearanceChoices("expressive")
             assertTrue(draft.dynamic)
             click("蔚海蓝")
             assertFalse(draft.dynamic)
@@ -243,6 +263,61 @@ class WelcomeLaunchTest {
             click("welcome_ai")
             assertTrue(isProtected())
         }
+    }
+
+    @Test fun reopeningWelcomeIsExplicitAndDoesNotResetTheFirstRunFlag() = withFrames {
+        prefs.edit().putBoolean(WELCOME_SHOWN, true)
+            .putInt(PreferenceKey.PREVIOUS_VERSION_CODE, 70013000)
+            .putString(PreferenceKey.KEY_UI_STYLE, "miuix").apply()
+        ThemeManager.getInstance().applySavedAppearance()
+        Robolectric.buildActivity(AboutActivity::class.java).setup().use { about ->
+            draw()
+            repeat(5) { click(app.getString(R.string.start_title)) }
+            val intent = requireNotNull(shadowOf(about.get()).nextStartedActivity)
+            assertEquals(DeveloperModeActivity::class.java.name, intent.component?.className)
+            Robolectric.buildActivity(DeveloperModeActivity::class.java, intent).setup().use { mode ->
+                draw()
+                assertTrue(tags().any { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == "开发者模式" } == true })
+                click("重新进入欢迎引导页")
+                assertTrue(tags().any { it.config.getOrNull(SemanticsProperties.TestTag) == "welcome_page_0" })
+                assertTrue(prefs.getBoolean(WELCOME_SHOWN, false))
+                click("welcome_primary")
+                assertAppearanceChoices("miuix")
+                click("welcome_classic")
+                mode.recreate()
+                draw()
+                assertAppearanceChoices("classic")
+                mode.get().onBackPressedDispatcher.onBackPressed()
+                draw()
+                click("welcome_skip")
+                assertEquals("miuix", prefs.getString(PreferenceKey.KEY_UI_STYLE, null))
+                assertTrue(prefs.getBoolean(WELCOME_SHOWN, false))
+                assertEquals(MiuixMainActivity::class.java.name, shadowOf(mode.get()).nextStartedActivity.component?.className)
+            }
+        }
+        launch(MiuixMainActivity::class.java).use { assertHome(it.get()) }
+    }
+
+    @Test fun replayAppliesTheNewChoiceAndReturnsToTheMatchingHome() = withFrames {
+        prefs.edit().putBoolean(WELCOME_SHOWN, true)
+            .putString(PreferenceKey.KEY_UI_STYLE, "miuix").apply()
+        ThemeManager.getInstance().applySavedAppearance()
+        Robolectric.buildActivity(DeveloperModeActivity::class.java).setup().use { mode ->
+            draw()
+            click("重新进入欢迎引导页")
+            click("welcome_primary")
+            assertAppearanceChoices("miuix")
+            click("welcome_classic")
+            assertAppearanceChoices("classic")
+            assertEquals("miuix", prefs.getString(PreferenceKey.KEY_UI_STYLE, null))
+            repeat(3) { click("welcome_primary") }
+            val home = requireNotNull(shadowOf(mode.get()).nextStartedActivity)
+            assertEquals(MainActivity::class.java.name, home.component?.className)
+            assertTrue(home.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK != 0)
+            assertEquals("classic", prefs.getString(PreferenceKey.KEY_UI_STYLE, null))
+            assertTrue(mode.get().isFinishing)
+        }
+        launch().use { assertHome(it.get()) }
     }
 
     @Test fun interruptedFirstVisitIsNotOfferedOnNextLaunch() = withFrames {

@@ -12,23 +12,27 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,8 +50,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -58,6 +67,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -67,6 +78,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
@@ -90,15 +102,16 @@ import com.justwen.androidnga.ui.compose.miuix.miuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.rememberHostOptionsMenu
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.topic.TopicListPrefetch
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import sp.phone.ui.fragment.BoardSubTabs
 import sp.phone.view.rememberLoadingTip
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Immutable
@@ -451,13 +464,29 @@ private fun TopicLazyList(
     listState: LazyListState,
     onRequestDelete: (MiuixTopicRow, String) -> Unit,
 ) {
-    // Each cell paints the same two 15dp vectors. Keep their painter caches across slot reuse.
-    val person = rememberVectorPainter(NgaMiuixIcons.Person)
-    val reply = rememberVectorPainter(NgaMiuixIcons.Reply)
+    val colors = MiuixTheme.colorScheme
     val body = MiuixTheme.textStyles.body1
     val titleSize = state.titleSizeSp.sp
-    val titleStyle = remember(body, titleSize) {
-        body.copy(fontSize = titleSize, lineHeight = titleSize * 1.32f)
+    val titleColor = colors.onSurfaceContainer
+    val titleStyle = remember(body, titleSize, titleColor) {
+        body.copy(color = titleColor, fontSize = titleSize, lineHeight = titleSize * 1.32f)
+    }
+    val footnote = MiuixTheme.textStyles.footnote1
+    val summaryColor = colors.onSurfaceVariantSummary
+    val metaStyle = remember(footnote, summaryColor) { footnote.copy(color = summaryColor) }
+    val person = rememberVectorPainter(NgaMiuixIcons.Person)
+    val reply = rememberVectorPainter(NgaMiuixIcons.Reply)
+    val personIcon = remember(person, summaryColor) { Modifier.metaIcon(person, summaryColor) }
+    val replyCount = remember(reply, summaryColor) {
+        Modifier.widthIn(min = 56.dp).wrapContentWidth(Alignment.End).metaIcon(reply, summaryColor).padding(start = 4.dp)
+    }
+    // Keep the Miuix outline and press clipping, but don't allocate a masked offscreen
+    // surface and two nested card layouts for every row entering the viewport.
+    val shape = rememberSquircleShape(RoundedCornerShape(CardDefaults.CornerRadius))
+    val surface = MiuixTheme.colorScheme.surfaceContainer
+    val card = remember(shape, surface) {
+        Modifier.padding(horizontal = MiuixCardHorizontalMargin).padding(bottom = 10.dp)
+            .fillMaxWidth().clip(shape).background(surface).semantics { isTraversalGroup = true }
     }
     val fabScroll = rememberTopicFabScrollConnection(listState, callbacks.onScroll)
     TopicListPrefetch(
@@ -474,13 +503,11 @@ private fun TopicLazyList(
             item(key = "first-load-error") { TopicLoadError(state, callbacks, Modifier.testTag("topic-first-error")) }
         }
         itemsIndexed(state.rows, key = { _, row -> row.key }, contentType = { _, _ -> "topic" }) { _, row ->
-            Card(modifier = Modifier.padding(horizontal = MiuixCardHorizontalMargin).padding(bottom = 10.dp)) {
-                val onClick = remember(row, callbacks) { { callbacks.onClick(row) } }
-                val onLongClick: (() -> Unit)? = if (state.removalActionText.isNotEmpty()) {
-                    callbacks.deleteConfirmText?.let { confirm -> { confirm(row)?.let { onRequestDelete(row, it) }; Unit } }
-                } else null
-                TopicRowContent(row, titleStyle, person, reply, onClick, onLongClick)
-            }
+            val onClick = remember(row, callbacks) { { callbacks.onClick(row) } }
+            val onLongClick: (() -> Unit)? = if (state.removalActionText.isNotEmpty()) {
+                callbacks.deleteConfirmText?.let { confirm -> { confirm(row)?.let { onRequestDelete(row, it) }; Unit } }
+            } else null
+            TopicRowContent(row, titleStyle, metaStyle, card, personIcon, replyCount, onClick, onLongClick)
         }
         item(key = "footer") {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -519,32 +546,33 @@ private fun TopicLoadError(state: MiuixTopicListState, callbacks: MiuixTopicList
 private fun TopicRowContent(
     row: MiuixTopicRow,
     titleStyle: TextStyle,
-    person: Painter,
-    reply: Painter,
+    metaStyle: TextStyle,
+    modifier: Modifier,
+    personIcon: Modifier,
+    replyCount: Modifier,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
 ) {
     val colors = MiuixTheme.colorScheme
     val summaryColor = colors.onSurfaceVariantSummary
     Column(
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         if (row.title is String && row.titleTagRanges.isEmpty()) {
             // The String overload without onTextLayout uses Compose's plain-text layout path.
-            Text(
+            BasicText(
                 text = row.title,
                 style = titleStyle,
-                color = colors.onSurfaceContainer,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         } else {
             val tagged = row.titleTagRanges.isNotEmpty()
             val layout = if (tagged) remember(row, titleStyle) { mutableStateOf<TextLayoutResult?>(null) } else null
-            Text(
+            // TopicTitleHelper yields visual spans only, never LinkAnnotations to restyle.
+            BasicText(
                 text = row.styledTitle(summaryColor, colors.primary),
                 style = titleStyle,
-                color = colors.onSurfaceContainer,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.miuixTitleTagBackgrounds(
@@ -564,30 +592,29 @@ private fun TopicRowContent(
             )
         }
         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (row.author != null) {
-                Icon(person, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
-            }
-            MetaText(row.people, Modifier.weight(1f).padding(start = 4.dp, end = 12.dp))
+            val author = Modifier.weight(1f).then(if (row.author != null) personIcon else Modifier)
+            BasicText(
+                row.people, modifier = author.padding(start = 4.dp, end = 12.dp), style = metaStyle,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             row.replies?.let { replies ->
-                Row(modifier = Modifier.widthIn(min = 56.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(reply, contentDescription = null, tint = summaryColor, modifier = Modifier.size(15.dp))
-                    MetaText(replies, Modifier.padding(start = 4.dp))
-                }
+                BasicText(replies, modifier = replyCount, style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-@Composable
-private fun MetaText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
+// These decorative vectors share their label's layout. Reserve their width before measuring
+// text, including in RTL; do not change the click target or add a second semantics node.
+private fun Modifier.metaIcon(icon: Painter, tint: Color): Modifier {
+    val filter = ColorFilter.tint(tint)
+    return drawBehind {
+        val side = 15.dp.roundToPx().toFloat()
+        val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - side
+        translate(x, ((size.height - side) / 2f).roundToInt().toFloat()) {
+            with(icon) { draw(Size(side, side), colorFilter = filter) }
+        }
+    }.padding(start = 15.dp).heightIn(min = 15.dp).wrapContentHeight()
 }
 
 private val ClassicSubtleColors = setOf(0xFFC4BEAE.toInt(), 0xFF6F6F6F.toInt())

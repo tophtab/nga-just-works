@@ -597,11 +597,13 @@ internal fun ForumBoardBookmarkContent(
                 )
             }
         }
+        // A lone group has no tab strip. Keep the empty add action flush with the bar.
+        val cardGap = if (miuix && groups.items.size == 1 && allBookmarks.isNotEmpty()) 4.dp else 0.dp
         LazyVerticalGrid(
             columns = boardGridColumns(),
             state = gridState,
             contentPadding = PaddingValues(
-                top = if (expressive) 0.dp else LocalMiuixHomeContentTopPadding.current,
+                top = if (expressive) 0.dp else LocalMiuixHomeContentTopPadding.current + cardGap,
                 bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
             ),
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),

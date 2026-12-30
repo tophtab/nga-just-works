@@ -23,13 +23,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import sp.phone.http.bean.ThreadRowInfo
+import sp.phone.mvp.model.thread.ArticleRowKind
+import sp.phone.mvp.model.thread.ArticleRowPresentation
 
 @RunWith(AndroidJUnit4::class)
 class FloorActionsInstrumentedTest {
     @Test fun togglingGlassLeavesFloorButtonsCompactAndClickable() {
         val glass = mutableStateOf(false)
         var rendered: Boolean? = null
-        val row = ThreadRowInfo().apply { lou = 1; pid = 109; tid = 103; content = "test"; authorid = 42 }
+        val row = ThreadRowInfo().apply {
+            lou = 1; pid = 109; tid = 103; content = "test"; authorid = 42
+            presentation = ArticleRowPresentation(ArticleRowKind.POST, true, true, true, true, false)
+        }
         val floor = ArticleFloorItem(row, 1, 109, 103, "local", "42", false, false, "12:00", "#1", 3,
             deviceSummary = "", avatarUrl = null, document = PostDocument(emptyList()), allImageUrls = emptyList(),
             isSignatureVisible = false, isPinned = false, hasAlterInfo = false)
