@@ -83,6 +83,8 @@ interface ArticlePageRepository {
     ): Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent> = emptyMap()
 
     suspend fun findBookmark(tid: Int, account: ArticleAccount): Result<Map<Int, Int>>
+    suspend fun findBookmark(tid: Int, account: ArticleAccount, forceRefresh: Boolean): Result<Map<Int, Int>> =
+        findBookmark(tid, account)
     suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount): Result<String>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean, cookie: String?): Result<VoteOutcome> =
@@ -92,11 +94,17 @@ interface ArticlePageRepository {
 
 class DefaultArticlePageRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val favoriteStore: FavoriteBookmarkStore = FavoriteBookmarkStore.shared,
+    private val originProvider: (() -> String)? = null,
+    private val activeDomainProvider: () -> String = { ForumUtils.getAvailableDomain() },
+    private val isCurrentAccount: (ArticleAccount) -> Boolean = { ArticleAccounts.isCurrent(it) },
+    private val favoritePageLoader: (suspend (domain: String, page: Int, headers: Map<String, String>) -> String)? = null,
+    private val bookmarkPoster: (suspend (headers: Map<String, String>, fields: Map<String, String>) -> String)? = null,
 ) : ArticlePageRepository {
     private val articleListModel by lazy { ArticleListModel(ioDispatcher = ioDispatcher) }
     private val loadedPages = ConcurrentHashMap<Pair<Int, Int>, ThreadData>()
 
-    override fun origin(): String = articleListModel.getOrigin()
+    override fun origin(): String = originProvider?.invoke() ?: articleListModel.getOrigin()
 
     override suspend fun loadCachedPage(param: ArticleListParam, page: Int): Result<ThreadData> {
         val pageParam = (param.clone() as ArticleListParam).apply {
@@ -178,28 +186,73 @@ class DefaultArticlePageRepository(
         }
 
     override suspend fun findBookmark(tid: Int, account: ArticleAccount): Result<Map<Int, Int>> =
+        findBookmark(tid, account, forceRefresh = false)
+
+    override suspend fun findBookmark(tid: Int, account: ArticleAccount, forceRefresh: Boolean): Result<Map<Int, Int>> =
         withContext(ioDispatcher) {
             suspendRunCatching {
-                val service = RetrofitHelper.getInstance().serviceKt
-                val domain = origin().trimEnd('/')
-                val request = TopicListParam().apply { favor = 1 }
+                val rawDomain = origin().trimEnd('/')
+                val normalizedOrigin = FavoriteBookmarkStore.normalizeOrigin(rawDomain)
+                fun isContextValid(): Boolean =
+                    account.owner != "guest" &&
+                        isCurrentAccount(account) &&
+                        FavoriteBookmarkStore.normalizeOrigin(activeDomainProvider()) == normalizedOrigin
+
+                check(isContextValid())
+                val key = FavoriteBookmarkStore.Key(account.owner, normalizedOrigin)
                 val headers = mapOf("Cookie" to account.cookieHeader())
-                findThreadBookmark(tid) { page ->
-                    check(ArticleAccounts.isCurrent(account) && ForumUtils.getAvailableDomain().trimEnd('/') == domain)
-                    service.getString(buildTopicListUrl(domain, page, request), headers)
+                val request = TopicListParam().apply { favor = 1 }
+                val index = favoriteStore.getOrLoad(
+                    key = key,
+                    forceRefresh = forceRefresh,
+                    shouldCommit = ::isContextValid,
+                ) {
+                    loadFavoriteIndex { page ->
+                        check(isContextValid())
+                        val loader = favoritePageLoader
+                        if (loader != null) {
+                            loader(rawDomain, page, headers)
+                        } else {
+                            RetrofitHelper.getInstance().serviceKt.getString(
+                                buildTopicListUrl(rawDomain, page, request),
+                                headers,
+                            )
+                        }
+                    }
                 }
+                check(isContextValid())
+                index[tid].orEmpty()
             }
         }
 
     override suspend fun changeBookmark(tid: Int, pid: Int, removeFromPage: Int?, account: ArticleAccount): Result<String> =
         withContext(ioDispatcher) {
             suspendRunCatching {
-                val service = RetrofitHelper.getInstance().serviceKt
-                check(ArticleAccounts.isCurrent(account) && ForumUtils.getAvailableDomain() == origin())
-                bookmarkReceipt(service.postString(
-                    headerMap = mapOf("Cookie" to account.cookieHeader()),
-                    fieldMap = bookmarkFields(tid, pid, removeFromPage),
-                ))
+                val normalizedOrigin = FavoriteBookmarkStore.normalizeOrigin(origin())
+                fun isContextValid(): Boolean =
+                    account.owner != "guest" &&
+                        isCurrentAccount(account) &&
+                        FavoriteBookmarkStore.normalizeOrigin(activeDomainProvider()) == normalizedOrigin
+
+                check(isContextValid())
+                val key = FavoriteBookmarkStore.Key(account.owner, normalizedOrigin)
+                val effectiveRemoveFromPage = if (removeFromPage != null && favoriteStore.arePagesDirty(key)) {
+                    findBookmark(tid, account, forceRefresh = true).getOrThrow()[pid] ?: error("无法确认收藏状态")
+                } else {
+                    removeFromPage
+                }
+                check(isContextValid())
+                val headers = mapOf("Cookie" to account.cookieHeader())
+                val fields = bookmarkFields(tid, pid, effectiveRemoveFromPage)
+                val body = bookmarkPoster?.invoke(headers, fields)
+                    ?: RetrofitHelper.getInstance().serviceKt.postString(headerMap = headers, fieldMap = fields)
+                val receipt = bookmarkReceipt(body)
+                if (isContextValid()) {
+                    favoriteStore.applyMutation(key, tid, pid, added = removeFromPage == null)
+                } else {
+                    favoriteStore.invalidate(account.owner)
+                }
+                receipt
             }
         }
 

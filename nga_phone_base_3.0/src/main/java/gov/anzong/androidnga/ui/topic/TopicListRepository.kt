@@ -9,6 +9,7 @@ import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.util.ForumUtils
 import gov.anzong.androidnga.common.util.suspendRunCatching
+import gov.anzong.androidnga.ui.reader.FavoriteBookmarkStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import sp.phone.mvp.model.convert.ErrorConvertFactory
 import sp.phone.mvp.model.convert.TopicConvertFactory
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.TopicListInfo
+import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.LegacyArticleCacheArchive
 import sp.phone.param.TopicListParam
@@ -130,6 +132,8 @@ class TopicListRepository(
     private val convertFactory: TopicConvertFactory = TopicConvertFactory(),
     private val errorMapper: (Throwable) -> String? = { ErrorConvertFactory.getErrorMessage(it) },
     private val bodyErrorMapper: (String) -> String? = { ErrorConvertFactory.getErrorMessage(it) },
+    private val favoriteStore: FavoriteBookmarkStore = FavoriteBookmarkStore.shared,
+    private val currentOwnerProvider: () -> String? = { runCatching { ArticleAccounts.currentOwner() }.getOrNull() },
 ) {
 
     private inline fun <T> safeCall(
@@ -187,8 +191,11 @@ class TopicListRepository(
                 "page" to info.page.toString(),
                 "tidarray" to tidArray,
             )
+            val ownerBefore = currentOwnerProvider()
             val response = postForm(fields)
             if (response.contains("操作成功")) {
+                favoriteStore.invalidate(ownerBefore)
+                currentOwnerProvider()?.takeIf { it != ownerBefore }?.let(favoriteStore::invalidate)
                 TopicRepoResult.Success("操作成功！")
             } else {
                 TopicRepoResult.Failure("操作失败!")
