@@ -80,7 +80,7 @@ internal fun RowScope.BoardBookmarkMenu(
                     model.removeBookmarkBoard(fid, stid)
                     val message = if (model.isBookmarkBoard(fid, stid)) R.string.bookmark_group_save_failed
                         else R.string.toast_remove_bookmark_board
-                    ToastUtils.showToast(message)
+                    ToastUtils.info(message)
                     (activity as? MiuixChromeOwner)?.miuixChrome?.invalidateMenu()
                 } else if (choice.id != selected) {
                     val name = current.title?.takeIf { it.isNotBlank() }
@@ -89,7 +89,7 @@ internal fun RowScope.BoardBookmarkMenu(
                     if (model.putInGroup(name, fid, stid, current.boardHead, choice.id)) {
                         ToastUtils.show(activity.getString(R.string.bookmark_group_saved, choice.name))
                         (activity as? MiuixChromeOwner)?.miuixChrome?.invalidateMenu()
-                    } else ToastUtils.showToast(R.string.bookmark_group_save_failed)
+                    } else ToastUtils.info(R.string.bookmark_group_save_failed)
                 }
             }
         }
