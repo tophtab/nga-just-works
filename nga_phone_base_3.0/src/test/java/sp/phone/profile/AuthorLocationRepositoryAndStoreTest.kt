@@ -49,12 +49,20 @@ class AuthorLocationRepositoryAndStoreTest {
         fun finish(result: ProfileLocationResult) = callback(result)
     }
 
-    private class Harness(var session: ProfileSession? = null, var now: Long = 1_700_000_000_000L) {
+    private class Scheduled(val deadline: Long, val delay: Long, val action: Runnable) {
+        var cancelled = false
+    }
+
+    private class Harness(
+        var session: ProfileSession? = null,
+        var now: Long = 1_700_000_000_000L,
+        persistDelayMillis: Long = 2_000L,
+    ) {
         var elapsed = 1_000L
         val calls = mutableListOf<PendingCall>()
         val persisted = mutableListOf<List<AuthorLocationCache.Entry>>()
-        var scheduledDelay: Long? = null
-        private var scheduledAction: Runnable? = null
+        private val scheduled = mutableListOf<Scheduled>()
+        val scheduledDelay: Long? get() = scheduled.filterNot { it.cancelled }.minOfOrNull { it.delay }
 
         val repo = AuthorLocationRepository(
             transport = AuthorLocationRepository.Transport { s, author, cb ->
@@ -67,25 +75,25 @@ class AuthorLocationRepositoryAndStoreTest {
             sessionSource = { session },
             completionExecutor = Executor { it.run() },
             scheduler = AuthorLocationRepository.Scheduler { action, delay ->
-                scheduledDelay = delay
-                scheduledAction = action
-                AuthorLocationRepository.Cancellation {
-                    if (scheduledAction === action) {
-                        scheduledAction = null
-                        scheduledDelay = null
-                    }
-                }
+                val entry = Scheduled(elapsed + delay, delay, action)
+                scheduled.add(entry)
+                AuthorLocationRepository.Cancellation { entry.cancelled = true }
             },
             persist = { persisted.add(it) },
             interval = { 300L },
+            persistDelayMillis = persistDelayMillis,
         ).apply { restore(emptyList()) }
 
         fun advanceAndRunWakeup(ms: Long) {
-            elapsed += ms
-            val action = scheduledAction
-            scheduledAction = null
-            scheduledDelay = null
-            action?.run()
+            val target = elapsed + ms
+            while (true) {
+                val next = scheduled.filterNot { it.cancelled }.filter { it.deadline <= target }.minByOrNull { it.deadline }
+                    ?: break
+                scheduled.remove(next)
+                elapsed = next.deadline
+                next.action.run()
+            }
+            elapsed = target
         }
     }
 
@@ -171,6 +179,51 @@ class AuthorLocationRepositoryAndStoreTest {
         h.advanceAndRunWakeup(300L)
         assertEquals(beforeReject, h.calls.size)
         owner.close()
+    }
+
+    @Test
+    fun coalescesBurstWritesAndFlushesOnIdleTimerBackgroundAndRateLimit() {
+        // Short burst finishes within persistDelayMillis -> 0 writes mid-burst, 1 write on idle.
+        val shortH = Harness(session = sessionA)
+        val shortOwner = shortH.repo.createOwner().apply { setForeground(true) }
+        shortH.repo.subscribe(listOf(1, 2, 3), online = true, owner = shortOwner, listener = {})
+        for (i in 0 until 3) {
+            shortH.calls.last().finish(ProfileLocationResult.success("地$i"))
+            if (i < 2) {
+                assertEquals(0, shortH.persisted.size)
+                shortH.advanceAndRunWakeup(300L)
+            }
+        }
+        assertEquals(1, shortH.persisted.size)
+        assertEquals(3, shortH.persisted.single().size)
+        shortH.advanceAndRunWakeup(2_000L)
+        assertEquals(1, shortH.persisted.size) // stale/cancelled timer does not double-flush
+
+        // 20-author burst with 300ms pacing & 2000ms window coalesces 20 writes down to 3 (timer + idle).
+        val burstH = Harness(session = sessionA)
+        val burstOwner = burstH.repo.createOwner().apply { setForeground(true) }
+        burstH.repo.subscribe((1..20).toList(), online = true, owner = burstOwner, listener = {})
+        for (i in 0 until 20) {
+            burstH.calls.last().finish(ProfileLocationResult.success("省$i"))
+            if (i < 19) burstH.advanceAndRunWakeup(300L)
+        }
+        assertTrue("expected 1..3 writes, got ${burstH.persisted.size}", burstH.persisted.size in 1..3)
+        assertEquals(20, burstH.persisted.last().size)
+
+        // Backgrounding and RATE_LIMIT flush dirty observations immediately.
+        val lifeH = Harness(session = sessionA)
+        val lifeOwner = lifeH.repo.createOwner().apply { setForeground(true) }
+        lifeH.repo.subscribe(listOf(10, 20, 30), online = true, owner = lifeOwner, listener = {})
+        lifeH.calls.last().finish(ProfileLocationResult.success("北京"))
+        assertEquals(0, lifeH.persisted.size)
+        lifeOwner.setForeground(false)
+        assertEquals(1, lifeH.persisted.size)
+        lifeOwner.setForeground(true)
+        lifeH.advanceAndRunWakeup(300L)
+        lifeH.calls.last().finish(ProfileLocationResult.rateLimit(lifeH.now + AuthorLocationCache.RATE_LIMIT_MILLIS))
+        assertEquals(2, lifeH.persisted.size)
+        assertTrue(lifeH.persisted.last().any { it.kind == AuthorLocationCache.Kind.RATE_LIMIT })
+        lifeOwner.close()
     }
 
     @Test
