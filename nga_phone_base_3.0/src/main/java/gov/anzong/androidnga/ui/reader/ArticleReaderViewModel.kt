@@ -234,7 +234,7 @@ class ArticleReaderViewModel(
     }
 
     fun onReaderResumed() {
-        if (readerPaused && !_uiState.value.bookmark.pending) resetBookmark()
+        if (readerPaused && !_uiState.value.bookmark.pending && !bookmarkMatchesEnvironment()) resetBookmark()
         paused.value = false
         locationOwner.synchronizeSession()
         locationOwner.setForeground(true)
@@ -338,6 +338,13 @@ class ArticleReaderViewModel(
         selectPage(snapshot.page, forceRefresh = false)
     }
 
+    private fun bookmarkMatchesEnvironment(): Boolean {
+        val account = try { environment.captureAccount() } catch (_: ArticleFailure) { null }
+        val saved = bookmarkAccount
+        if (saved == null) return !_uiState.value.bookmark.needsLogin || account == null || account.owner == "guest"
+        return account != null && saved.sameCredentials(account) && bookmarkOrigin == repository.origin()
+    }
+
     private fun resetBookmark() {
         bookmarkJob?.cancel()
         bookmarkJob = null
@@ -388,7 +395,7 @@ class ArticleReaderViewModel(
                 // Membership stays confirmed locally; list coordinates do not survive a mutation.
                 val refreshPages = add == false && bookmarkPagesDirty
                 val pages = before.pages?.takeUnless { refreshPages || before.failed } ?: withContext(ioDispatcher) {
-                    repository.findBookmark(tid, account)
+                    repository.findBookmark(tid, account, forceRefresh = refreshPages)
                 }.getOrNull()
                 if (!current()) return@launch
                 if (pages == null || (refreshPages && pid !in pages)) {

@@ -883,6 +883,45 @@ class ArticleReaderViewModelTest {
         assertEquals(1, calls)
     }
 
+    @Test fun resumingReaderRetainsBookmarkWhenAccountAndOriginMatchAndResetsOnChange() = runVmTest { scope ->
+        val env = FakeArticleReaderEnvironment()
+        var currentOrigin = "https://bbs.nga.cn"
+        var reads = 0
+        val repo = object : ArticlePageRepository by FakeArticlePageRepository(
+            onFindBookmark = { reads++; Result.success(mapOf(0 to 2)) },
+        ) {
+            override fun origin(): String = currentOrigin
+        }
+        val vm = createVm(repo, scope, env)
+        vm.initialize(ArticleListParam().apply { tid = 10001; page = 1 })
+        vm.prepareBookmark(); drain()
+        assertTrue(vm.uiState.value.isFavorited)
+        assertEquals(1, reads)
+
+        // Same account & origin across pause/resume retains bookmark state without rescanning.
+        vm.onReaderPaused()
+        vm.onReaderResumed()
+        vm.prepareBookmark(); drain()
+        assertTrue(vm.uiState.value.isFavorited)
+        assertEquals(1, reads)
+
+        // Changing origin resets bookmark state on resume.
+        vm.onReaderPaused()
+        currentOrigin = "https://nga.178.com"
+        vm.onReaderResumed()
+        assertEquals(null, vm.uiState.value.bookmark.page)
+
+        vm.prepareBookmark(); drain()
+        assertEquals(2, reads)
+
+        // Changing account credentials resets bookmark state on resume.
+        vm.onReaderPaused()
+        env.account = ArticleAccount.from(true, "43", "other-cid")
+        env.fingerprint = "fp-43"
+        vm.onReaderResumed()
+        assertEquals(null, vm.uiState.value.bookmark.page)
+    }
+
     @Test
     fun addBookmarkVoteFloorAndDisplayPrefsUpdateStateAndEvents() = runVmTest { vmScope ->
         val repo = FakeArticlePageRepository(
