@@ -7,13 +7,12 @@ import java.net.CookieHandler
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
-import java.util.function.BooleanSupplier
 
 /** Avatar-only extension of the existing form client: pinned Cookie, bounded I/O, no redirects. */
 class AvatarPostClient(
     private val endpoint: String?,
     cookie: String?,
-    private val allowed: BooleanSupplier,
+    private val allowed: () -> Boolean,
     private val connections: ConnectionFactory,
 ) : HttpPostClient(endpoint, cookie) {
 
@@ -27,7 +26,7 @@ class AvatarPostClient(
     @Volatile
     private var connection: HttpURLConnection? = null
 
-    constructor(endpoint: String?, cookie: String?, allowed: BooleanSupplier) : this(
+    constructor(endpoint: String?, cookie: String?, allowed: () -> Boolean) : this(
         endpoint,
         cookie,
         allowed,
@@ -41,7 +40,7 @@ class AvatarPostClient(
 
     override fun post_body(body: String?): HttpURLConnection? {
         return try {
-            if (body == null || !allowed.asBoolean || !AvatarImagePolicy.isSafeUploadedUrl(endpoint)) return null
+            if (body == null || !allowed() || !AvatarImagePolicy.isSafeUploadedUrl(endpoint)) return null
             // A global handler could silently append a different account's cookie. Never mutate it.
             if (CookieHandler.getDefault() != null) return null
             val url = URL(endpoint)
@@ -60,12 +59,12 @@ class AvatarPostClient(
             conn.requestMethod = "POST"
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(data.size)
-            if (!allowed.asBoolean || CookieHandler.getDefault() != null) {
+            if (!allowed() || CookieHandler.getDefault() != null) {
                 disconnect()
                 return null
             }
             conn.outputStream.use { out ->
-                if (!allowed.asBoolean || CookieHandler.getDefault() != null) {
+                if (!allowed() || CookieHandler.getDefault() != null) {
                     disconnect()
                     return null
                 }

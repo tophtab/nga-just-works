@@ -52,7 +52,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost as activityIsMiuixHost
 import gov.anzong.androidnga.R
-import java.util.function.BooleanSupplier
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -81,7 +80,7 @@ object MiuixInputDialogHost {
         state: MiuixInputDialogState,
         onConfirm: TextAction,
     ): ComposeView = createView(fragment) {
-        val submit = { state.performAction(true, BooleanSupplier { onConfirm.confirm(state.input.text.toString()) }) }
+        val submit = { state.performAction(true) { onConfirm.confirm(state.input.text.toString()) } }
         InputSheet(
             fragment, state, stringResource(R.string.reportdialog_description),
             stringResource(android.R.string.ok), true, submit,
@@ -96,11 +95,11 @@ object MiuixInputDialogHost {
         onConfirm: ReplyAction,
     ): ComposeView = createView(fragment) {
         val submit = {
-            state.performAction(false, BooleanSupplier {
+            state.performAction(false) {
                 state.invalid = !InputDialogPolicy.isCommentLengthValid(state.input.text)
                 // The Fragment shows the existing validation toast and owns the original task.
                 onConfirm.send(state.input.text.toString(), state.anonymous)
-            })
+            }
         }
         InputSheet(
             fragment, state, stringResource(R.string.post_comment),

@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.get
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import java.util.function.Consumer
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.theme.LocalDismissState
@@ -86,8 +85,8 @@ object MiuixPopupMenu {
         override fun getMargins(): PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
     }
 
-    /** [onItemClick] receives the chosen enabled item (java.util.function.Consumer, for Java callers). */
-    fun show(anchor: View, menu: Menu, onItemClick: Consumer<MenuItem>) {
+    /** [onItemClick] receives the chosen enabled item via a `(MenuItem) -> Unit` callback. */
+    fun show(anchor: View, menu: Menu, onItemClick: (MenuItem) -> Unit) {
         val activity = anchor.context.findActivity() as? ComponentActivity ?: return
         if (activity.isFinishing || activity.isDestroyed) return
         val decor = activity.window?.decorView as? ViewGroup ?: return
@@ -150,7 +149,7 @@ object MiuixPopupMenu {
                                                 onSelectedIndexChange = { selected ->
                                                     dismiss?.invoke()
                                                     val chosen = items[selected]
-                                                    if (chosen.isEnabled) onItemClick.accept(chosen)
+                                                    if (chosen.isEnabled) onItemClick(chosen)
                                                 },
                                             )
                                         }

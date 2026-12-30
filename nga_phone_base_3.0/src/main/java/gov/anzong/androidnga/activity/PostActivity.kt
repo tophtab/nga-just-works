@@ -40,7 +40,6 @@ import sp.phone.common.UserManagerImpl
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
 import sp.phone.util.ActivityUtils
-import java.util.function.IntConsumer
 
 class PostActivity : BaseActivity() {
 
@@ -267,11 +266,11 @@ class PostActivity : BaseActivity() {
         val session = accountChoiceSession ?: PostAccountChoiceSession(snapshot.size).also { accountChoiceSession = it }
         session.choose(
             index,
-            IntConsumer { chosen ->
-                val expected = snapshot.getOrNull(chosen) ?: return@IntConsumer
+            { chosen ->
+                val expected = snapshot.getOrNull(chosen) ?: return@choose
                 val manager = UserManagerImpl.getInstance()
                 val currentUsers = manager.userList
-                if (chosen !in currentUsers.indices || currentUsers[chosen].userId != expected.userId) return@IntConsumer
+                if (chosen !in currentUsers.indices || currentUsers[chosen].userId != expected.userId) return@choose
                 val changed = chosen != manager.activeUserIndex
                 if (changed) manager.setActiveUser(chosen)
                 viewModel.selectAccount(chosen)

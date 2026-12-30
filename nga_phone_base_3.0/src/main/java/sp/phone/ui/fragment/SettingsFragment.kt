@@ -58,7 +58,6 @@ import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.AlertDialogFragment
 import sp.phone.ui.fragment.dialog.BoardSettingsActions
 import sp.phone.ui.fragment.dialog.ImageDomainDialogFragment
-import java.util.function.Consumer
 
 class SettingsFragment : BasePreferenceFragment(),
     ImageDomainDialogFragment.OnImageDomainSavedListener {
@@ -738,7 +737,7 @@ class SettingsFragment : BasePreferenceFragment(),
     private fun clearCache() {
         AutoClearCache.clearManually(
             ContextUtils.getContext(),
-            Consumer { result ->
+            { result ->
                 when (result) {
                     AppCacheCoordinator.Result.CLEARED -> ToastUtils.success("缓存清除成功")
                     AppCacheCoordinator.Result.BUSY -> ToastUtils.info("缓存正在清除，请稍后重试")
