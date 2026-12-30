@@ -100,10 +100,6 @@ object PreferenceKey {
 
     const val KEY_USE_SOLID_COLOR_BG = "use_solid_color_bg"
 
-    const val KEY_CHECK_UPGRADE_STATE = "key_check_upgrade_state"
-
-    const val KEY_CHECK_UPGRADE_TIME = "key_check_upgrade_time"
-
     const val KEY_NIGHT_MODE_FOLLOW_SYSTEM = "key_night_mode_follow_system"
 
     /** 深色模式三选一（system / light / dark），底层仍读写 KEY_NIGHT_MODE_FOLLOW_SYSTEM 与 NIGHT_MODE。 */

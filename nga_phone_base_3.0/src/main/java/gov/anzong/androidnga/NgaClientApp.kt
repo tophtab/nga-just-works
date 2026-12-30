@@ -9,7 +9,6 @@ import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
-import com.justwen.androidnga.cloud.CloudServerManager
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuIcons
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
@@ -78,11 +77,6 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         Thread.setDefaultUncaughtExceptionHandler(
             ExceptionHandlerProxy(Thread.getDefaultUncaughtExceptionHandler()),
         )
-        StartupTiming.stage("cloud") {
-            ThreadUtils.postOnSubThread {
-                CloudServerManager.init(this)
-            }
-        }
         StartupTiming.applicationReady()
     }
 

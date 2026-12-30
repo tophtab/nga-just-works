@@ -14,7 +14,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.OneShotPreDrawListener
 import androidx.lifecycle.Lifecycle
-import com.justwen.androidnga.cloud.CloudServerManager
 import com.justwen.androidnga.ui.attachClassicEdgeToEdgeInsets
 import com.justwen.androidnga.ui.buildToolbarTemplateView
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
@@ -31,8 +30,6 @@ import com.justwen.androidnga.ui.setupClassicToolbar
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.StartupTiming
 import gov.anzong.androidnga.base.util.ContextUtils
-import gov.anzong.androidnga.base.util.PreferenceUtils
-import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.common.util.NLog
 import gov.anzong.androidnga.ui.TabletSplit
 import sp.phone.common.NotificationController
@@ -289,7 +286,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     override fun onResume() {
-        checkUpgrade()
         super.onResume()
         val resumeGeneration = ++mNotificationResumeGeneration
         val decor = window.decorView
@@ -329,16 +325,6 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         ) {
             // Symmetrically release/restore helper listeners and Activity overrides.
             recreate()
-        }
-    }
-
-    private fun checkUpgrade() {
-        if (PreferenceUtils.getData(PreferenceKey.KEY_CHECK_UPGRADE_STATE, true)) {
-            val time = PreferenceUtils.getData(PreferenceKey.KEY_CHECK_UPGRADE_TIME, 0L)
-            if (System.currentTimeMillis() - time > 1000L * 60 * 60 * 24) {
-                CloudServerManager.checkUpgrade()
-                PreferenceUtils.putData(PreferenceKey.KEY_CHECK_UPGRADE_TIME, System.currentTimeMillis())
-            }
         }
     }
 
