@@ -3,21 +3,14 @@ package com.justwen.androidnga.ui
 import android.content.res.Configuration
 import android.os.Bundle
 import android.util.TypedValue
-import android.view.ContextThemeWrapper
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
-import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.appbar.AppBarLayout
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
@@ -25,9 +18,10 @@ import com.justwen.androidnga.ui.compose.expressive.expressiveViewShell
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
-import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
+import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import com.justwen.androidnga.ui.compose.miuix.miuixViewShell
+import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
 
 abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
@@ -103,57 +97,26 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     private fun initNavigationBar() {
-        val backgroundColor = resolveWindowBackgroundColor()
-        window.navigationBarColor = backgroundColor
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-        }
-        if (edgeSwipeBackHelper == null) {
-            window.decorView.setBackgroundColor(backgroundColor)
-        }
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightNavigationBars =
-            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val lightNavigationBars =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) !=
+                Configuration.UI_MODE_NIGHT_YES
+        configureNavigationBar(
+            window = window,
+            backgroundColor = resolveWindowBackgroundColor(),
+            lightNavigationBars = lightNavigationBars,
+            applyDecorBackground = edgeSwipeBackHelper == null,
+        )
     }
 
     private fun initEdgeToEdge() {
         enableEdgeToEdge()
-        val contentView = findViewById<View>(android.R.id.content)
         // Miuix and Expressive pages pad the system bars inside their own Compose shell.
-        if (contentView != null && !isMiuixStyle && !isExpressiveStyle) {
-            val initialPaddingLeft = contentView.paddingLeft
-            val initialPaddingTop = contentView.paddingTop
-            val initialPaddingRight = contentView.paddingRight
-            val initialPaddingBottom = contentView.paddingBottom
-            ViewCompat.setOnApplyWindowInsetsListener(
-                contentView
-            ) { _, insets ->
-                val stateBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-                val statusView = window.decorView.findViewById<View?>(R.id.status_bar)
-                    ?: View(contentView.context).also { created ->
-                        created.id = R.id.status_bar
-                        val parent = contentView.parent as ViewGroup
-                        parent.addView(created, 0)
-                    }
-                statusView.layoutParams = statusView.layoutParams?.apply {
-                    height = stateBars.top
-                } ?: ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    stateBars.top
-                )
-                statusView.setBackgroundColor(getPrimaryColor())
-
-                val navaBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-                mNaviBarHeight = navaBars.bottom
-                contentView.setPadding(
-                    initialPaddingLeft,
-                    initialPaddingTop,
-                    initialPaddingRight,
-                    initialPaddingBottom + navaBars.bottom
-                )
-                insets
-            }
+        if (!isMiuixStyle && !isExpressiveStyle) {
+            attachClassicEdgeToEdgeInsets(
+                activity = this,
+                statusBarColorProvider = { getPrimaryColor() },
+                onNavigationBarInsetChanged = { mNaviBarHeight = it },
+            )
         }
     }
 
@@ -164,63 +127,19 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     }
 
     protected fun createToolbarTemplateView(contentId: Int = R.id.main_content): View {
-        val root = CoordinatorLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-        val appBarContext = ContextThemeWrapper(
-            this,
-            androidx.appcompat.R.style.ThemeOverlay_AppCompat_Dark_ActionBar,
-        )
-        val actionBarSize = TypedValue().let { tv ->
-            if (theme.resolveAttribute(androidx.appcompat.R.attr.actionBarSize, tv, true)) {
-                TypedValue.complexToDimensionPixelSize(tv.data, resources.displayMetrics)
-            } else {
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-        }
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val toolbar = Toolbar(appBarContext).apply {
-            id = R.id.toolbar
-            popupTheme = if (isNight) {
-                androidx.appcompat.R.style.ThemeOverlay_AppCompat_Dark
-            } else {
-                androidx.appcompat.R.style.ThemeOverlay_AppCompat_Light
-            }
+        val popupThemeRes = if (isNight) {
+            androidx.appcompat.R.style.ThemeOverlay_AppCompat_Dark
+        } else {
+            androidx.appcompat.R.style.ThemeOverlay_AppCompat_Light
         }
-        val appBar = AppBarLayout(appBarContext).apply {
-            id = R.id.appbar
-            addView(
-                toolbar,
-                AppBarLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    actionBarSize,
-                ),
-            )
-        }
-        val content = FrameLayout(this).apply {
-            id = contentId
-        }
-        root.addView(
-            appBar,
-            CoordinatorLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+        return buildToolbarTemplateView(
+            context = this,
+            contentId = contentId,
+            appBarThemeOverlayRes = androidx.appcompat.R.style.ThemeOverlay_AppCompat_Dark_ActionBar,
+            toolbarPopupThemeRes = popupThemeRes,
         )
-        root.addView(
-            content,
-            CoordinatorLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ).apply {
-                behavior = AppBarLayout.ScrollingViewBehavior()
-            },
-        )
-        return root
     }
 
     open fun initContentView() {
@@ -250,25 +169,11 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     override fun onResume() {
         super.onResume()
         // The appearance may have been switched on another screen; rebuild with the new one.
-        if (!isFinishing &&
-            !NgaUiStyle.appearanceExitInProgress &&
-            (isMiuixStyle != NgaUiStyle.isMiuix() || isExpressiveStyle != NgaUiStyle.isExpressive())
-        ) {
-            recreate()
-        }
+        recreateIfAppearanceChanged()
     }
 
     open fun setupToolbar(toolbar: Toolbar = findViewById(R.id.toolbar)) {
-        if (isMiuixStyle || isExpressiveStyle) {
-            return
-        }
-        if (supportActionBar == null) {
-            setSupportActionBar(toolbar)
-            supportActionBar?.apply {
-                setDisplayHomeAsUpEnabled(true)
-                setHomeButtonEnabled(true)
-            }
-        }
+        setupClassicToolbar(toolbar, isModernChromeActive = isMiuixStyle || isExpressiveStyle)
     }
 
     private fun initTheme() {
