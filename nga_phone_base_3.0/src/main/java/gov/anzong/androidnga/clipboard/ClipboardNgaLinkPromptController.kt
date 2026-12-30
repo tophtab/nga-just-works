@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentManager
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.BaseActivity
+import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.navigation.NgaDeepLinkParser
@@ -99,6 +100,10 @@ internal class ClipboardNgaLinkPromptController : Application.ActivityLifecycleC
     override fun onActivityResumed(activity: Activity) {
         val entry = gate.pendingEntry ?: return
         if (activity !is BaseActivity || activity in waiting) return
+        if (activity is MainActivity && activity.showingWelcome) {
+            consume(entry)
+            return
+        }
         if (!eligibleIntent(activity) || !enabled()) {
             consume(entry)
             return

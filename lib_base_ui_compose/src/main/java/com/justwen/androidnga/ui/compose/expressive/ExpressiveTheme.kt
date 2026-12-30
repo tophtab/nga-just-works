@@ -188,13 +188,14 @@ fun expressiveColorsFor(
 @Composable
 fun ExpressiveTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    previewDark: Boolean? = null,
     presetKey: String? = null,
     dynamicColor: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val themeManager = remember { ServiceRegistry.getOrNull<IThemeManagerService>() }
-    val useDark = resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
+    val useDark = previewDark ?: resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
     val resolvedPreset = presetKey ?: themeManager?.getExpressiveColorScheme() ?: ExpressiveColorPreset.VIOLET.key
     val resolvedDynamic = dynamicColor ?: themeManager?.isExpressiveDynamicColor() ?: false
     val colorScheme = remember(context, useDark, resolvedPreset, resolvedDynamic) {

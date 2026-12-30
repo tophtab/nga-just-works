@@ -237,6 +237,7 @@ object ClassicTheme {
 @Composable
 fun ClassicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    previewIndex: Int? = null,
     content: @Composable () -> Unit,
 ) {
     val themeManager = remember { ServiceRegistry.getOrNull<IThemeManagerService>() }
@@ -259,12 +260,12 @@ fun ClassicTheme(
     }
     @Suppress("UNUSED_EXPRESSION")
     resumeTick
-    if (NgaUiStyle.isExpressive()) {
+    if (previewIndex == null && NgaUiStyle.isExpressive()) {
         ExpressiveTheme(darkTheme = darkTheme, content = content)
         return
     }
-    val useDark = resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
-    val classic = classicColorsFor(useDark, themeManager?.getThemeIndex() ?: 2)
+    val useDark = if (previewIndex != null) darkTheme else resolveM3DarkTheme(darkTheme, themeManager?.isNightMode())
+    val classic = classicColorsFor(useDark, previewIndex ?: themeManager?.getThemeIndex() ?: 2)
     val colorScheme = remember(classic) { classic.toM3ColorScheme() }
 
     CompositionLocalProvider(LocalClassicColors provides classic) {

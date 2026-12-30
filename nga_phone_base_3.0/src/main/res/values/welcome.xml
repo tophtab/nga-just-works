@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_title">欢迎使用</string>
+    <string name="welcome_start">开始设置</string>
+    <string name="welcome_skip">跳过</string>
+    <string name="welcome_continue">下一步</string>
+    <string name="welcome_enter">进入 NGA</string>
+    <string name="welcome_back">上一步</string>
+    <string name="welcome_progress">第 %1$d 页，共 4 页</string>
+    <string name="welcome_appearance">选择外观</string>
+    <string name="welcome_sizes">字体与头像</string>
+    <string name="welcome_habits">常用设置</string>
+    <string name="welcome_bar">底栏样式</string>
+    <string name="welcome_bar_api">OS4 和 Liquid Glass 需 Android 13+</string>
+    <string name="welcome_glass_example">液态玻璃悬浮菜单示例</string>
+    <string name="welcome_expressive">Expressive</string>
+    <string name="welcome_classic_color">经典主题</string>
+    <string name="welcome_color">主题色</string>
+    <string name="welcome_night_color">浅色模式下可更换经典主题色</string>
+    <string name="welcome_board_group">板块与排序</string>
+    <string name="welcome_read_group">看帖</string>
+    <string name="welcome_account_group">链接与账号</string>
+    <string name="welcome_board_hint">在板块页顶部显示子板块标签</string>
+    <string name="welcome_clipboard_hint">进入应用时检查剪贴板，发现 NGA 链接时询问是否打开</string>
+    <string name="welcome_checkin">自动签到</string>
+    <string name="welcome_checkin_hint">登录后自动完成每日签到</string>
+    <string name="welcome_optional">选填</string>
+    <string name="welcome_ai_hint">用于帖子总结和查成分</string>
+    <string name="welcome_ai_omit">暂不设置</string>
+    <string name="welcome_ai_note">留空保留已有配置。填写的密钥仅在本机加密保存。</string>
+    <string name="welcome_dynamic_hint">跟随系统壁纸配色。上方为示例图，下一页可查看实际效果。</string>
+</resources>

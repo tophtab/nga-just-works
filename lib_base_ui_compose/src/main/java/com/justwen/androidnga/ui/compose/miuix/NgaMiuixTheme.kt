@@ -45,6 +45,7 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 @Composable
 fun NgaMiuixTheme(
     glassControls: Boolean = rememberGlassControls(),
+    previewDark: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -56,7 +57,7 @@ fun NgaMiuixTheme(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val dark = remember(resumeTick) { NgaUiStyle.isNightMode() }
+    val dark = previewDark ?: remember(resumeTick) { NgaUiStyle.isNightMode() }
     val view = LocalView.current
     val activity = remember(view) { view.context.findActivity()?.also(::prepareWindow) }
     val miuixColors = remember(dark) { if (dark) darkColorScheme() else lightColorScheme() }
