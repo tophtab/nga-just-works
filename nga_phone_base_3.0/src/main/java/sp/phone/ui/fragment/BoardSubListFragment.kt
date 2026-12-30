@@ -228,7 +228,7 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
         if (subscriptionState.isPending(board)) return
         val change = subscriptionState.begin(board) ?: return
         notifyBoardChanged(board)
-        subscribeTask.setSubscribed(board, change.isTargetChecked(), subscriptionState.callbackFor(board, change))
+        subscriptionState.submit(board, change, subscribeTask, change.isTargetChecked())
     }
 
     override fun onSubscriptionsChanged(saved: Boolean) {

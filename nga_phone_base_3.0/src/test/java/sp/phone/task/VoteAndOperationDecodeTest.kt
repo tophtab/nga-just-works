@@ -1,6 +1,7 @@
 package sp.phone.task
 
-import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,16 +34,14 @@ class VoteAndOperationDecodeTest {
         assertThrows(RuntimeException::class.java) { LikeTask.decodeResult("{\"error\":{\"0\":\"denied\"}}") }
         assertThrows(RuntimeException::class.java) { LikeTask.decodeResult("{") }
 
-        val calls = mutableListOf<String>()
-        val cb = object : OnHttpCallBack<String> {
-            override fun onSuccess(data: String) { calls += "s:$data" }
-            override fun onError(text: String?) { calls += "e:$text" }
+        assertEquals("done", ReportTask.parseResult("{\"data\":{\"0\":\"done\"}}"))
+        assertEquals("wait", assertThrows(IllegalStateException::class.java) { ReportTask.parseResult("{\"data\":{\"0\":\"done\"},\"error\":{\"0\":\"wait\"}}") }.message)
+        assertEquals("举报失败", assertThrows(IllegalStateException::class.java) { ReportTask.parseResult("{}") }.message)
+        assertThrows(RuntimeException::class.java) { ReportTask.parseResult("{") }
+        runBlocking {
+            assertEquals("done", ReportTask({ _, _ -> "{\"data\":{\"0\":\"done\"}}" }, Dispatchers.Unconfined).pos(emptyMap(), emptyMap()).getOrThrow())
+            assertEquals("wait", ReportTask({ _, _ -> "{\"error\":{\"0\":\"wait\"}}" }, Dispatchers.Unconfined).pos(emptyMap(), emptyMap()).exceptionOrNull()?.message)
         }
-        ReportTask.deliverResult("{\"data\":{\"0\":\"done\"}}", cb)
-        ReportTask.deliverResult("{\"data\":{\"0\":\"done\"},\"error\":{\"0\":\"wait\"}}", cb)
-        ReportTask.deliverResult("{}", cb)
-        assertEquals(listOf("s:done", "e:wait"), calls)
-        assertThrows(RuntimeException::class.java) { ReportTask.deliverResult("{", cb) }
 
         assertEquals(42 to "Board", SearchBoardTask.decodeBoard("{\"data\":{\"0\":{\"fid\":\"42\",\"name\":\"Board\"}}}")!!.let { it.fid to it.title })
         assertNull(SearchBoardTask.decodeBoard("{\"data\":{\"0\":{\"fid\":42}}}")!!.title)

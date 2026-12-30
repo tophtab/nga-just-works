@@ -1,9 +1,9 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import com.justwent.androidnga.bu.UserManager
-import gov.anzong.androidnga.http.OnHttpCallBack
-import sp.phone.http.bean.ProfileData
+import kotlinx.coroutines.launch
 import sp.phone.task.JsonProfileLoadTask
+import sp.phone.task.TaskCoroutineBridge
 import sp.phone.util.FunctionUtils
 
 /**
@@ -24,19 +24,19 @@ object DrawerAvatarLoader {
         users.filter { it.userId.isNotEmpty() && it.avatarUrl.isNullOrEmpty() }
             .forEach { user ->
                 if (!requested.add(user.userId)) return@forEach
-                JsonProfileLoadTask(object : OnHttpCallBack<ProfileData> {
-                    override fun onSuccess(data: ProfileData) {
-                        val url = FunctionUtils.parseAvatarUrl(data.avatarUrl)
-                        if (!url.isNullOrEmpty()) {
-                            UserManager.setAvatarUrl(user.userId, url)
+                TaskCoroutineBridge.sharedScope.launch {
+                    JsonProfileLoadTask().load("uid=${user.userId}")
+                        .onSuccess { data ->
+                            val url = FunctionUtils.parseAvatarUrl(data.avatarUrl)
+                            if (!url.isNullOrEmpty()) {
+                                UserManager.setAvatarUrl(user.userId, url)
+                            }
                         }
-                    }
-
-                    override fun onError(text: String?) {
-                        // Allow a later retry (e.g. after network recovers) in this process.
-                        requested.remove(user.userId)
-                    }
-                }).execute("uid=" + user.userId)
+                        .onFailure {
+                            // Allow a later retry (e.g. after network recovers) in this process.
+                            requested.remove(user.userId)
+                        }
+                }
             }
     }
 }

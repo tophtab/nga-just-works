@@ -1,10 +1,19 @@
 package sp.phone.task
 
 import com.alibaba.fastjson2.JSON
+import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.common.base.JavaBean
-import gov.anzong.androidnga.http.OnHttpCallBack
+import gov.anzong.androidnga.common.util.suspendRunCatching
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-open class ReportTask {
+open class ReportTask(
+    private val postForm: suspend (Map<String, String>, Map<String, String>) -> String = { queryMap, fieldMap ->
+        RetrofitHelper.getInstance().serviceKt.post(queryMap = queryMap, fieldMap = fieldMap)
+    },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
 
     open class ResultBean : JavaBean {
         /**
@@ -17,34 +26,25 @@ open class ReportTask {
         var time: Int = 0
     }
 
-    fun pos(
+    suspend fun pos(
         queryMap: Map<String, String>,
         fieldMap: Map<String, String>,
-        callBack: OnHttpCallBack<String>,
-    ) {
-        TaskCoroutineBridge.postForm(
-            queryMap,
-            fieldMap,
-            { body -> deliverResult(body, callBack) },
-            { error -> callBack.onError(error.message) },
-        )
+    ): Result<String> = suspendRunCatching {
+        val body = withContext(ioDispatcher) { postForm(queryMap, fieldMap) }
+        parseResult(body)
     }
 
     companion object {
-        fun deliverResult(payload: String?, callBack: OnHttpCallBack<String>) {
+        fun parseResult(payload: String?): String {
             val resultBean = JSON.parseObject(payload, ResultBean::class.java)
-            if (resultBean == null) {
-                callBack.onError("举报失败")
-                return
-            }
+                ?: throw IllegalStateException("举报失败")
             val error = resultBean.error
-            val data = resultBean.data
             if (error != null) {
-                callBack.onError(error["0"])
-            } else if (data != null) {
-                @Suppress("UNCHECKED_CAST")
-                (callBack as OnHttpCallBack<String?>).onSuccess(data["0"])
+                throw IllegalStateException(error["0"])
             }
+            val data = resultBean.data
+                ?: throw IllegalStateException("举报失败")
+            return data["0"].orEmpty()
         }
     }
 }

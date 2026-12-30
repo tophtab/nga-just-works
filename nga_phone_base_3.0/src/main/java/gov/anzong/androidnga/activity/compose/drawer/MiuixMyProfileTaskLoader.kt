@@ -1,23 +1,21 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
-import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import sp.phone.common.User
 import sp.phone.http.bean.ProfileData
 import sp.phone.task.JsonProfileLoadTask
+import sp.phone.task.TaskCoroutineBridge
 
 /** Read-only adapter: retain the established endpoint, parser, cookies and ProfileData DTO. */
 internal class MiuixMyProfileTaskLoader(
     private val cache: MiuixMyProfileCache? = null,
     private val readOwner: () -> MiuixMyProfileOwner? = MiuixMyProfileAccountCache::currentOwner,
-    private val startTask: (String, OnHttpCallBack<ProfileData>) -> MiuixMyProfileCancel = { query, callback ->
-        val task = JsonProfileLoadTask(callback, true)
-        task.execute(query)
-        MiuixMyProfileCancel(task::cancel)
+    private val scope: CoroutineScope = TaskCoroutineBridge.sharedScope,
+    private val loadProfile: suspend (String) -> Result<ProfileData> = { query ->
+        JsonProfileLoadTask(quiet = true).load(query)
     },
 ) : MiuixMyProfileLoader {
-    // Preserve the existing Java and Kotlin injected-task constructor.
-    constructor(startTask: (String, OnHttpCallBack<ProfileData>) -> MiuixMyProfileCancel) :
-        this(null, MiuixMyProfileAccountCache::currentOwner, startTask)
 
     // The controller opts in only for target == null; public/other-profile query loads never cache.
     override fun selfProfileCache(): MiuixMyProfileCache = cache ?: MiuixMyProfileAccountCache.shared()
@@ -53,16 +51,19 @@ internal class MiuixMyProfileTaskLoader(
                         callback(null)
                         return@restorePersistent
                     }
-                    pending = startTask("uid=${owner.uid}", object : OnHttpCallBack<ProfileData> {
-                        override fun onSuccess(data: ProfileData) {
-                            if (!cancelled && data.uid == owner.uid && owner.sameSession(readOwner())) {
-                                val accepted = MiuixMyProfileAccountCache.persist(request, data)
-                                callback(if (accepted) map(data) else null)
+                    val job = scope.launch {
+                        loadProfile("uid=${owner.uid}")
+                            .onSuccess { data ->
+                                if (!cancelled && data.uid == owner.uid && owner.sameSession(readOwner())) {
+                                    val accepted = MiuixMyProfileAccountCache.persist(request, data)
+                                    callback(if (accepted) map(data) else null)
+                                }
                             }
-                        }
-                        override fun onError(text: String?) { if (!cancelled) callback(null) }
-                        override fun onError(msg: String?, t: Throwable?) { if (!cancelled) callback(null) }
-                    })
+                            .onFailure {
+                                if (!cancelled) callback(null)
+                            }
+                    }
+                    pending = MiuixMyProfileCancel(job::cancel)
                 } else {
                     callback(null)
                 }
@@ -77,12 +78,14 @@ internal class MiuixMyProfileTaskLoader(
         loadQuery("uid=$uid", callback)
 
     /** Reuses the legacy task's caller-supplied uid= or username= query verbatim. */
-    override fun loadQuery(query: String, callback: (MiuixMyProfileDetails?) -> Unit): MiuixMyProfileCancel =
-        startTask(query, object : OnHttpCallBack<ProfileData> {
-            override fun onSuccess(data: ProfileData) = callback(map(data))
-            override fun onError(text: String?) = callback(null)
-            override fun onError(msg: String?, t: Throwable?) = callback(null)
-        })
+    override fun loadQuery(query: String, callback: (MiuixMyProfileDetails?) -> Unit): MiuixMyProfileCancel {
+        val job = scope.launch {
+            loadProfile(query)
+                .onSuccess { callback(map(it)) }
+                .onFailure { callback(null) }
+        }
+        return MiuixMyProfileCancel(job::cancel)
+    }
 
     companion object {
         fun map(data: ProfileData): MiuixMyProfileDetails {

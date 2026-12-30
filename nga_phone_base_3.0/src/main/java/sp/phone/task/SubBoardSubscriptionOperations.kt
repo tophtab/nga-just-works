@@ -5,7 +5,7 @@ import android.os.Looper
 import android.os.Parcel
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.launch
 import sp.phone.common.User
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.SubBoard
@@ -230,22 +230,19 @@ object SubBoardSubscriptionOperations {
         return copies
     }
 
-    fun callback(
+    fun submit(
         session: Session?,
         parent: Int,
         board: SubBoard,
         change: SubBoardSubscriptionState.Change?,
-    ): OnHttpCallBack<String> {
+        task: SubscribeSubBoardTask,
+        subscribed: Boolean,
+    ) {
         val key = Key(session, parent, board)
-        // Static factory: only stable key/token are captured, never the screen or a row view.
-        return object : OnHttpCallBack<String> {
-            override fun onError(text: String?) {
-                finish(key, change, false, text)
-            }
-
-            override fun onSuccess(data: String) {
-                finish(key, change, true, null)
-            }
+        // Only stable key/token/task are captured, never the screen or a row view.
+        TaskCoroutineBridge.sharedScope.launch {
+            val result = task.setSubscribed(board, subscribed)
+            finish(key, change, result.isSuccess, result.exceptionOrNull()?.message)
         }
     }
 

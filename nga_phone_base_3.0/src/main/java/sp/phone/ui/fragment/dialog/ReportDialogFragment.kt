@@ -21,8 +21,9 @@ import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.launch
 import sp.phone.task.ReportTask
+import sp.phone.task.TaskCoroutineBridge
 
 /**
  * @author Justwen
@@ -123,15 +124,11 @@ class ReportDialogFragment : DialogFragment() {
             put("info", value.toString())
         }
         val task = ReportTask()
-        task.pos(query, field, object : OnHttpCallBack<String> {
-            override fun onError(text: String?) {
-                ToastUtils.error(text)
-            }
-
-            override fun onSuccess(data: String) {
-                ToastUtils.success(data)
-            }
-        })
+        TaskCoroutineBridge.sharedScope.launch {
+            task.pos(query, field)
+                .onSuccess { ToastUtils.success(it) }
+                .onFailure { ToastUtils.error(it.message) }
+        }
     }
 
     private companion object {

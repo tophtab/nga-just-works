@@ -1,7 +1,9 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import gov.anzong.androidnga.activity.compose.drawer.MiuixMyProfileActionFence.Action
-import gov.anzong.androidnga.http.OnHttpCallBack
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Test
 import sp.phone.common.User
@@ -31,13 +33,12 @@ class MiuixMyProfileLoaderAndFenceTest {
     }
 
     private fun mapDto(dto: ProfileData): MiuixMyProfileDetails {
-        lateinit var cb: OnHttpCallBack<ProfileData>
         var result: MiuixMyProfileDetails? = null
-        val loader = MiuixMyProfileTaskLoader { query, completion ->
-            assertEquals("uid=101", query); cb = completion; MiuixMyProfileCancel {}
+        val loader = MiuixMyProfileTaskLoader(scope = CoroutineScope(Dispatchers.Unconfined)) { query ->
+            assertEquals("uid=101", query)
+            Result.success(dto)
         }
         loader.load("101") { result = it }
-        cb.onSuccess(dto)
         return requireNotNull(result)
     }
 
@@ -81,11 +82,14 @@ class MiuixMyProfileLoaderAndFenceTest {
         // Fallbacks & query passthrough.
         val queries = mutableListOf<String>()
         var errorResult: MiuixMyProfileDetails? = details
-        lateinit var cb: OnHttpCallBack<ProfileData>
-        val loader = MiuixMyProfileTaskLoader { q, c -> queries += q; cb = c; MiuixMyProfileCancel {} }
+        val deferred = CompletableDeferred<Result<ProfileData>>()
+        val loader = MiuixMyProfileTaskLoader(scope = CoroutineScope(Dispatchers.Unconfined)) { q ->
+            queries += q
+            deferred.await()
+        }
         loader.loadQuery("username=%D6%D0%CE%C4") { errorResult = it }
         assertEquals(listOf("username=%D6%D0%CE%C4"), queries)
-        cb.onError("offline")
+        deferred.complete(Result.failure(IllegalStateException("offline")))
         assertNull(errorResult)
 
         // User snapshot is independent of subsequent mutations.
@@ -101,8 +105,13 @@ class MiuixMyProfileLoaderAndFenceTest {
     @Test
     fun taskLoader_ownedLoadFencesGuestStaleOwnerWrongUidAndCredentialRotation() {
         var requests = 0
-        val staleLoader = MiuixMyProfileTaskLoader(cache = MiuixMyProfileCache(), readOwner = { b }) { _, _ ->
-            requests++; MiuixMyProfileCancel {}
+        val staleLoader = MiuixMyProfileTaskLoader(
+            cache = MiuixMyProfileCache(),
+            readOwner = { b },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        ) {
+            requests++
+            Result.failure(IllegalStateException("unexpected"))
         }
         var results = 0
         staleLoader.loadOwned(a) { assertNull(it); results++ }
@@ -112,13 +121,17 @@ class MiuixMyProfileLoaderAndFenceTest {
 
         for (after in listOf<MiuixMyProfileOwner?>(b, null, MiuixMyProfileOwner.create(a.uid, "A", null, "rotated"))) {
             var owner: MiuixMyProfileOwner? = a
-            lateinit var cb: OnHttpCallBack<ProfileData>
+            val deferred = CompletableDeferred<Result<ProfileData>>()
             val cache = MiuixMyProfileCache()
-            val loader = MiuixMyProfileTaskLoader(cache = cache, readOwner = { owner }) { _, c -> cb = c; MiuixMyProfileCancel {} }
+            val loader = MiuixMyProfileTaskLoader(
+                cache = cache,
+                readOwner = { owner },
+                scope = CoroutineScope(Dispatchers.Unconfined),
+            ) { deferred.await() }
             val controller = MiuixMyProfileController(loader) {}
             controller.select(a); controller.load()
             owner = after
-            cb.onSuccess(ProfileData().apply { uid = a.uid; userName = "Late" })
+            deferred.complete(Result.success(ProfileData().apply { uid = a.uid; userName = "Late" }))
             assertNull(controller.state.details)
             assertNull(cache.read(cache.select(a)!!))
         }

@@ -1,11 +1,15 @@
 package sp.phone.task
 
 import com.alibaba.fastjson2.JSONObject
+import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
-import gov.anzong.androidnga.http.OnHttpCallBack
+import gov.anzong.androidnga.common.util.suspendRunCatching
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import sp.phone.http.bean.AdminForumsData
 import sp.phone.http.bean.ProfileData
 import sp.phone.http.bean.ReputationData
@@ -14,73 +18,22 @@ import sp.phone.util.ActivityUtils
 import sp.phone.util.StringUtils
 
 open class JsonProfileLoadTask(
-    private val mCallback: OnHttpCallBack<ProfileData>,
-    private val mQuiet: Boolean,
-    private val mTransport: Transport,
+    private val quiet: Boolean = false,
+    private val fetch: suspend (url: String, headers: Map<String, String>) -> String = { url, headers ->
+        RetrofitHelper.getInstance().serviceKt.getString(url, headers)
+    },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    fun interface CancelHandle {
-        fun cancel()
-    }
-
-    fun interface Transport {
-        fun get(
-            url: String,
-            headers: Map<String, String>,
-            mapper: (String) -> ProfileData,
-            onSuccess: (ProfileData) -> Unit,
-            onError: (Throwable) -> Unit,
-        ): CancelHandle?
-    }
-
-    private var mActiveRequest: CancelHandle? = null
-    private var mCancelled = false
-
-    constructor(callback: OnHttpCallBack<ProfileData>, quiet: Boolean = false) : this(
-        callback,
-        quiet,
-        Transport { url, headers, mapper, onSuccess, onError ->
-            val job = TaskCoroutineBridge.getAndTransform(url, headers, mapper, onSuccess, onError)
-            CancelHandle { job.cancel(null) }
-        },
-    )
-
-    fun execute(url: String?, host: String? = Utils.getNGAHost()) {
-        cancelActive()
-        mCancelled = false
-        val headers = HashMap<String, String>()
-        headers["Referer"] = "${host}nuke.php?func=ucp&lite=jsx&$url"
+    suspend fun load(url: String?, host: String? = Utils.getNGAHost()): Result<ProfileData> {
+        val headers = mapOf("Referer" to "${host}nuke.php?func=ucp&lite=jsx&$url")
         val requestUrl = "${host}nuke.php?__lib=ucp&__act=get&lite=js&noprefix&$url"
-        mActiveRequest = mTransport.get(
-            requestUrl,
-            headers,
-            ::parseJsonPage,
-            { data -> finish(data, null) },
-            { throwable -> finish(null, throwable) },
-        )
-    }
-
-    private fun finish(data: ProfileData?, error: Throwable?) {
-        if (mCancelled) return
-        if (!mQuiet) ActivityUtils.getInstance().dismiss()
-        mActiveRequest = null
-        if (error == null) {
-            mCallback.onSuccess(data!!)
-        } else {
-            mCallback.onError(error.message)
+        val result = suspendRunCatching {
+            withContext(ioDispatcher) {
+                parseJsonPage(fetch(requestUrl, headers))
+            }
         }
-    }
-
-    fun cancel() {
-        mCancelled = true
-        cancelActive()
-    }
-
-    private fun cancelActive() {
-        val handle = mActiveRequest
-        if (handle != null) {
-            mActiveRequest = null
-            handle.cancel()
-        }
+        if (!quiet) ActivityUtils.getInstance().dismiss()
+        return result
     }
 
     private fun parseJsonPage(js: String?): ProfileData {
