@@ -8,6 +8,8 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.MenuProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.alibaba.fastjson2.JSON
 import com.justwen.androidnga.ui.compose.miuix.MiuixFragment
@@ -43,10 +45,8 @@ class TopicHistoryFragment : BaseFragment(), MiuixFragment {
 
     private val fabVisibleFlow = MutableStateFlow(false)
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setHasOptionsMenu(true)
         topicHistoryManager = TopicHistoryManager.getInstance()
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]
         val pageTitle = getString(R.string.label_activity_topic_history)
@@ -88,6 +88,28 @@ class TopicHistoryFragment : BaseFragment(), MiuixFragment {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().addMenuProvider(
+            object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menuInflater.inflate(R.menu.settings_black_list_option_menu, menu)
+                }
+
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+                    if (menuItem.itemId == R.id.menu_delete_all) {
+                        activity?.let { act ->
+                            ConfirmDialog.showConfirmDialog(act, "确认删除所有浏览历史吗") {
+                                topicHistoryManager.removeAllTopicHistory()
+                                refreshHistory()
+                            }
+                        }
+                        return true
+                    }
+                    return false
+                }
+            },
+            viewLifecycleOwner,
+            Lifecycle.State.RESUMED,
+        )
         refreshHistory()
         // 浏览历史是本地列表，没有东西可刷新，点标题只回顶部。工具栏属于宿主 Activity，
         // 这个 Fragment 的布局里没有。
@@ -99,27 +121,6 @@ class TopicHistoryFragment : BaseFragment(), MiuixFragment {
     override fun onResume() {
         super.onResume()
         refreshHistory()
-    }
-
-    @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.settings_black_list_option_menu, menu)
-    }
-
-    @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.menu_delete_all) {
-            activity?.let { act ->
-                ConfirmDialog.showConfirmDialog(act, "确认删除所有浏览历史吗") {
-                    topicHistoryManager.removeAllTopicHistory()
-                    refreshHistory()
-                }
-            }
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     private fun refreshHistory() {

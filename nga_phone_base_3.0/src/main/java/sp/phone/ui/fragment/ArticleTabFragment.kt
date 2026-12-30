@@ -14,6 +14,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -102,10 +103,9 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     protected open val isSingleReplyMode: Boolean
         get() = false
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setHasOptionsMenu(true)
+        @Suppress("DEPRECATION")
         requestParam = arguments?.getParcelable(ParamKey.KEY_PARAM) ?: ArticleListParam()
         requestParam.page = maxOf(1, requestParam.page)
         shareViewModel.initializeReader(requestParam)
@@ -162,6 +162,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().addMenuProvider(createMenuProvider(), viewLifecycleOwner, Lifecycle.State.RESUMED)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { readerViewModel.events.collect(::handleReaderEvent) }
@@ -578,50 +579,47 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             .withString("fragment", ForumWebFragment::class.java.name).navigation(context)
     }
 
-    @Suppress("DEPRECATION")
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.article_list_option_menu, menu)
-        if (requestParam.authorId != 0) menu.add(Menu.NONE, R.id.menu_show_whole_thread, Menu.NONE, R.string.show_whole_thread)
-        super.onCreateOptionsMenu(menu, inflater)
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onPrepareOptionsMenu(menu: Menu) {
-        val state = readerViewModel.uiState.value
-        menu.bindReaderBookmark(state.bookmark, ::getString)
-        menu.findItem(R.id.menu_goto_floor)?.isVisible = state.totalPages > 0 || canGoToFloor()
-        val theme = ThemeManager.getInstance()
-        val followSystem = theme.isNightModeFollowSystem()
-        val isNight = theme.isNightMode()
-        menu.findItem(R.id.menu_nightmode)?.isVisible = !followSystem && !isNight
-        menu.findItem(R.id.menu_daymode)?.isVisible = !followSystem && isNight
-        menu.findItem(R.id.menu_download)?.let {
-            it.isVisible = ArticlePageCache.isCacheableContext(requestParam)
-            it.isEnabled = currentPageData()?.isContentComplete == true
+    protected open fun createMenuProvider(): MenuProvider = object : MenuProvider {
+        override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+            menuInflater.inflate(R.menu.article_list_option_menu, menu)
+            if (requestParam.authorId != 0) menu.add(Menu.NONE, R.id.menu_show_whole_thread, Menu.NONE, R.string.show_whole_thread)
         }
-        super.onPrepareOptionsMenu(menu)
-    }
 
-    @Suppress("DEPRECATION")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_add_bookmark -> {
-                val bookmark = readerViewModel.uiState.value.bookmark
-                if (bookmark.failed) readerViewModel.prepareBookmark()
-                else if (bookmark.page == 0) readerViewModel.addBookmark()
+        override fun onPrepareMenu(menu: Menu) {
+            val state = readerViewModel.uiState.value
+            menu.bindReaderBookmark(state.bookmark, ::getString)
+            menu.findItem(R.id.menu_goto_floor)?.isVisible = state.totalPages > 0 || canGoToFloor()
+            val theme = ThemeManager.getInstance()
+            val followSystem = theme.isNightModeFollowSystem()
+            val isNight = theme.isNightMode()
+            menu.findItem(R.id.menu_nightmode)?.isVisible = !followSystem && !isNight
+            menu.findItem(R.id.menu_daymode)?.isVisible = !followSystem && isNight
+            menu.findItem(R.id.menu_download)?.let {
+                it.isVisible = ArticlePageCache.isCacheableContext(requestParam)
+                it.isEnabled = currentPageData()?.isContentComplete == true
             }
-            R.id.menu_remove_bookmark -> readerViewModel.removeBookmark()
-            R.id.menu_goto_floor -> showGotoDialog()
-            R.id.menu_share -> shareLink(getCurrentUrl())
-            R.id.menu_copy_url -> copyUrl()
-            R.id.menu_nightmode -> ThemeManager.getInstance().setNightMode(true)
-            R.id.menu_daymode -> ThemeManager.getInstance().setNightMode(false)
-            R.id.menu_download -> readerViewModel.cacheThread()
-            R.id.menu_show_whole_thread -> openWholeThread()
-            R.id.menu_open_by_browser -> openInAppBrowser()
-            else -> return super.onOptionsItemSelected(item)
         }
-        return true
+
+        override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+            when (menuItem.itemId) {
+                R.id.menu_add_bookmark -> {
+                    val bookmark = readerViewModel.uiState.value.bookmark
+                    if (bookmark.failed) readerViewModel.prepareBookmark()
+                    else if (bookmark.page == 0) readerViewModel.addBookmark()
+                }
+                R.id.menu_remove_bookmark -> readerViewModel.removeBookmark()
+                R.id.menu_goto_floor -> showGotoDialog()
+                R.id.menu_share -> shareLink(getCurrentUrl())
+                R.id.menu_copy_url -> copyUrl()
+                R.id.menu_nightmode -> ThemeManager.getInstance().setNightMode(true)
+                R.id.menu_daymode -> ThemeManager.getInstance().setNightMode(false)
+                R.id.menu_download -> readerViewModel.cacheThread()
+                R.id.menu_show_whole_thread -> openWholeThread()
+                R.id.menu_open_by_browser -> openInAppBrowser()
+                else -> return false
+            }
+            return true
+        }
     }
 
     @Suppress("DEPRECATION")

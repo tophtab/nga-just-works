@@ -12,6 +12,8 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.core.view.MenuProvider
+import androidx.lifecycle.Lifecycle
 import gov.anzong.androidnga.BuildConfig
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.ArticleCacheActivity
@@ -63,6 +65,27 @@ class TopicCacheFragment : TopicSearchFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().addMenuProvider(
+            object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menuInflater.inflate(R.menu.menu_cache_list, menu)
+                }
+
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
+                    R.id.menu_cache_export -> {
+                        exportCacheTopic()
+                        true
+                    }
+                    R.id.menu_cache_import -> {
+                        showFileChooser()
+                        true
+                    }
+                    else -> false
+                }
+            },
+            viewLifecycleOwner,
+            Lifecycle.State.RESUMED,
+        )
         configFlow.update {
             it.copy(
                 refreshEnabled = false,
@@ -114,27 +137,6 @@ class TopicCacheFragment : TopicSearchFragment() {
             })
         }
         startActivity(intent)
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.menu_cache_list, menu)
-        super.onCreateOptionsMenu(menu, inflater)
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.menu_cache_export -> {
-                exportCacheTopic()
-                true
-            }
-            R.id.menu_cache_import -> {
-                showFileChooser()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
-        }
     }
 
     @Suppress("DEPRECATION")

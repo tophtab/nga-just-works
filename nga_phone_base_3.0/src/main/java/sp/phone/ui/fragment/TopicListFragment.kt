@@ -7,6 +7,8 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.core.view.MenuProvider
+import androidx.lifecycle.Lifecycle
 import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.LauncherSubActivity
@@ -87,6 +89,7 @@ open class TopicListFragment :
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().addMenuProvider(createMenuProvider(), viewLifecycleOwner, Lifecycle.State.RESUMED)
         projectSubBoardConfirmation()
         rebuildBoardTabs()
     }
@@ -259,72 +262,64 @@ open class TopicListFragment :
             .navigation()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onPrepareOptionsMenu(menu: Menu) {
-        val param = currentBoard()
-        val bookmarked = param != null && ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)
-        val add = menu.findItem(R.id.menu_add_bookmark)
-        val remove = menu.findItem(R.id.menu_remove_bookmark)
-        fun MenuItem.bind(reverse: MenuItem?, visible: Boolean) {
-            if (param == null) boardActionTargets.remove(this)
-            else boardActionTargets[this] = BoardAction(param, WeakReference(reverse))
-            isVisible = param != null && visible
+    private fun createMenuProvider(): MenuProvider = object : MenuProvider {
+        override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+            menuInflater.inflate(R.menu.topic_list_menu, menu)
         }
-        add?.bind(remove, !bookmarked)
-        remove?.bind(add, bookmarked)
-        menu.findItem(R.id.menu_sub_board)?.setVisible(true)?.isEnabled = subBoardRows().isNotEmpty()
-        menu.findItem(R.id.menu_board_head)?.isVisible = param?.boardHead != null
-        @Suppress("DEPRECATION")
-        super.onPrepareOptionsMenu(menu)
-    }
 
-    @Deprecated("Deprecated in Java")
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.topic_list_menu, menu)
-        @Suppress("DEPRECATION")
-        super.onCreateOptionsMenu(menu, inflater)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_add_bookmark, R.id.menu_remove_bookmark -> {
-                val action = boardActionTargets[item] ?: return true
-                val param = action.target
-                if (param !== bookmarkTarget() || !item.isVisible || !item.isEnabled) return true
-                val adding = item.itemId == R.id.menu_add_bookmark
-                if (adding) {
-                    val title = param.title?.takeIf { it.isNotBlank() }
-                        ?: ForumBoardViewModel.getBoardName(param.fid, param.stid).takeIf { it.isNotBlank() }
-                        ?: boardId(param.fid, param.stid).orEmpty()
-                    ForumBoardViewModel.addBookmarkBoard(title, param.fid, param.stid, param.boardHead)
-                } else {
-                    ForumBoardViewModel.removeBookmarkBoard(param.fid, param.stid)
-                }
-                if (ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid) != adding) {
-                    ToastUtils.error(R.string.bookmark_group_save_failed)
-                    return true
-                }
-                item.isVisible = false
-                action.reverse.get()?.isVisible = true
-                ToastUtils.info(if (adding) R.string.toast_add_bookmark_board else R.string.toast_remove_bookmark_board)
+        override fun onPrepareMenu(menu: Menu) {
+            val param = currentBoard()
+            val bookmarked = param != null && ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid)
+            val add = menu.findItem(R.id.menu_add_bookmark)
+            val remove = menu.findItem(R.id.menu_remove_bookmark)
+            fun MenuItem.bind(reverse: MenuItem?, visible: Boolean) {
+                if (param == null) boardActionTargets.remove(this)
+                else boardActionTargets[this] = BoardAction(param, WeakReference(reverse))
+                isVisible = param != null && visible
             }
-            R.id.menu_sub_board -> showSubBoardList()
-            R.id.menu_board_head -> {
-                val param = mRequestParam ?: return true
-                param.boardHead?.toIntOrNull()?.let { tid ->
-                    ARouterUtils.build(ARouterConstants.ACTIVITY_TOPIC_CONTENT)
-                        .withInt(ParamKey.KEY_TID, tid)
-                        .withString(ParamKey.KEY_TITLE, "${param.title} - 版头")
-                        .navigation(ContextUtils.getContext())
-                }
-            }
-            else -> {
-                @Suppress("DEPRECATION")
-                return super.onOptionsItemSelected(item)
-            }
+            add?.bind(remove, !bookmarked)
+            remove?.bind(add, bookmarked)
+            menu.findItem(R.id.menu_sub_board)?.setVisible(true)?.isEnabled = subBoardRows().isNotEmpty()
+            menu.findItem(R.id.menu_board_head)?.isVisible = param?.boardHead != null
         }
-        return true
+
+        override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+            when (menuItem.itemId) {
+                R.id.menu_add_bookmark, R.id.menu_remove_bookmark -> {
+                    val action = boardActionTargets[menuItem] ?: return true
+                    val param = action.target
+                    if (param !== bookmarkTarget() || !menuItem.isVisible || !menuItem.isEnabled) return true
+                    val adding = menuItem.itemId == R.id.menu_add_bookmark
+                    if (adding) {
+                        val title = param.title?.takeIf { it.isNotBlank() }
+                            ?: ForumBoardViewModel.getBoardName(param.fid, param.stid).takeIf { it.isNotBlank() }
+                            ?: boardId(param.fid, param.stid).orEmpty()
+                        ForumBoardViewModel.addBookmarkBoard(title, param.fid, param.stid, param.boardHead)
+                    } else {
+                        ForumBoardViewModel.removeBookmarkBoard(param.fid, param.stid)
+                    }
+                    if (ForumBoardViewModel.isBookmarkBoard(param.fid, param.stid) != adding) {
+                        ToastUtils.error(R.string.bookmark_group_save_failed)
+                        return true
+                    }
+                    menuItem.isVisible = false
+                    action.reverse.get()?.isVisible = true
+                    ToastUtils.info(if (adding) R.string.toast_add_bookmark_board else R.string.toast_remove_bookmark_board)
+                }
+                R.id.menu_sub_board -> showSubBoardList()
+                R.id.menu_board_head -> {
+                    val param = mRequestParam ?: return true
+                    param.boardHead?.toIntOrNull()?.let { tid ->
+                        ARouterUtils.build(ARouterConstants.ACTIVITY_TOPIC_CONTENT)
+                            .withInt(ParamKey.KEY_TID, tid)
+                            .withString(ParamKey.KEY_TITLE, "${param.title} - 版头")
+                            .navigation(ContextUtils.getContext())
+                    }
+                }
+                else -> return false
+            }
+            return true
+        }
     }
 
     private fun subBoardRows(): List<SubBoard> = if (boardHomeParam != null) boardHomeSubs else currentSubBoards

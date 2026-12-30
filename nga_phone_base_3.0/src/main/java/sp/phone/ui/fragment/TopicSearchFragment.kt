@@ -55,8 +55,6 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         @Suppress("DEPRECATION")
-        setHasOptionsMenu(true)
-        @Suppress("DEPRECATION")
         mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
         observedAccountSession = SubBoardSubscriptionOperations.session()
         super.onCreate(savedInstanceState)

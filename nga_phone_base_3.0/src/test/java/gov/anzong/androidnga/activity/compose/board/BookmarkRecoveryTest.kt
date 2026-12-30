@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.FragmentActivity
 import gov.anzong.androidnga.R
@@ -230,27 +231,27 @@ class BookmarkRecoveryTest {
             }
             owner.get().supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
             val popup = PopupMenu(owner.get(), fragment.requireView())
-            fragment.onCreateOptionsMenu(popup.menu, popup.menuInflater)
+            owner.get().onCreatePanelMenu(Window.FEATURE_OPTIONS_PANEL, popup.menu)
             file.writeText(broken)
             vm.refreshBookmarkBoards()
-            fragment.onPrepareOptionsMenu(popup.menu)
+            owner.get().onPreparePanel(Window.FEATURE_OPTIONS_PANEL, null, popup.menu)
             val add = popup.menu.findItem(R.id.menu_add_bookmark)
             val remove = popup.menu.findItem(R.id.menu_remove_bookmark)
             assertTrue(add.isVisible)
-            assertTrue(fragment.onOptionsItemSelected(add))
+            assertTrue(owner.get().onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, add))
             assertTrue(add.isVisible)
             assertFalse(remove.isVisible)
             assertFalse(vm.isBookmarkBoard(10, 0))
             assertEquals(broken, file.readText())
             file.writeText("[]")
             vm.refreshBookmarkBoards()
-            assertTrue(fragment.onOptionsItemSelected(add))
+            assertTrue(owner.get().onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, add))
             assertFalse(add.isVisible)
             assertTrue(remove.isVisible)
             assertTrue(vm.isBookmarkBoard(10, 0))
             file.writeText(broken)
             vm.refreshBookmarkBoards()
-            assertTrue(fragment.onOptionsItemSelected(remove))
+            assertTrue(owner.get().onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, remove))
             assertTrue(remove.isVisible)
             assertFalse(add.isVisible)
             assertTrue(vm.isBookmarkBoard(10, 0))
@@ -353,11 +354,11 @@ class BookmarkRecoveryTest {
             }
             owner.get().supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
             val popup = PopupMenu(owner.get(), fragment.requireView())
-            fragment.onCreateOptionsMenu(popup.menu, popup.menuInflater)
-            fragment.onPrepareOptionsMenu(popup.menu)
+            owner.get().onCreatePanelMenu(Window.FEATURE_OPTIONS_PANEL, popup.menu)
+            owner.get().onPreparePanel(Window.FEATURE_OPTIONS_PANEL, null, popup.menu)
             val add = popup.menu.findItem(R.id.menu_add_bookmark)
             assertTrue(add.isVisible)
-            assertTrue(fragment.onOptionsItemSelected(add))
+            assertTrue(owner.get().onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, add))
             assertTrue(vm.isBookmarkBoard(54321, 0))
             assertEquals("54321", ForumBoardModel().bookmarkSnapshot().single().name)
         }

@@ -19,7 +19,6 @@ open class ArticleListActivity : BaseActivity() {
     private var requestParam: ArticleListParam? = null
     private var pendingLaunch: Boolean = false
 
-    @Suppress("DEPRECATION")
     private fun setupFragment(param: ArticleListParam) {
         val fm = supportFragmentManager
         val existing = fm.findFragmentById(android.R.id.content)
@@ -29,13 +28,10 @@ open class ArticleListActivity : BaseActivity() {
             } else {
                 ArticleSearchFragment()
             }
-            fragment.setHasOptionsMenu(true)
             fragment.arguments = Bundle().apply {
                 putParcelable(ParamKey.KEY_PARAM, param)
             }
             fm.beginTransaction().replace(android.R.id.content, fragment).commit()
-        } else {
-            existing.setHasOptionsMenu(true)
         }
     }
 
