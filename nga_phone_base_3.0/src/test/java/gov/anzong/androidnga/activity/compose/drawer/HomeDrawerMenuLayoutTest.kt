@@ -2,14 +2,25 @@ package gov.anzong.androidnga.activity.compose.drawer
 
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
+import com.justwen.androidnga.ui.compose.widget.PagerInteractionState
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import gov.anzong.androidnga.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeDrawerMenuLayoutTest {
+    @Test
+    fun classicBookmarkCreateMenuIsOnlyAvailableOnTheSettledBookmarkPage() {
+        assertTrue(isClassicFavoritePageSettled(PagerInteractionState(0, false)))
+        assertFalse(isClassicFavoritePageSettled(PagerInteractionState(-1, false)))
+        assertFalse(isClassicFavoritePageSettled(PagerInteractionState(0, true)))
+        assertFalse(isClassicFavoritePageSettled(PagerInteractionState(1, false)))
+        assertFalse(isClassicFavoritePageSettled(null))
+    }
+
 
     @Test
     fun classicDrawerPrimaryItemsFollowRequestedOrderWithIconsAndBadge() {
@@ -78,6 +89,7 @@ class HomeDrawerMenuLayoutTest {
             onSearch = { triggered += "search" },
             onAddBoard = { triggered += "add" },
             onReadUrl = { triggered += "url" },
+            onNewBookmarkGroup = { triggered += "group" },
             onClearFavorites = { triggered += "clear" },
         )
 
@@ -88,13 +100,21 @@ class HomeDrawerMenuLayoutTest {
         assertEquals(listOf(R.drawable.btn_ic_search), alwaysShown.map { it.icon })
 
         assertEquals(
-            listOf("添加版面 ID", "由 URL 读取", "清理收藏板块"),
+            listOf("添加版面 ID", "由 URL 读取", "新建收藏分组", "清理收藏板块"),
             overflow.map { it.title },
         )
         assertTrue("Top-right overflow items should not carry icons", overflow.all { it.icon == null })
 
         menus.forEach { it.action() }
-        assertEquals(listOf("search", "add", "url", "clear"), triggered)
+        assertEquals(listOf("search", "add", "url", "group", "clear"), triggered)
+
+        val nonBookmarkMenus = buildClassicTopAppBarMenus(
+            onSearch = {},
+            onAddBoard = {},
+            onReadUrl = {},
+            onClearFavorites = {},
+        )
+        assertTrue(nonBookmarkMenus.none { it.title == "新建收藏分组" })
 
         val topAppBarData = buildClassicHomeTopAppBarData(
             title = "NGA",

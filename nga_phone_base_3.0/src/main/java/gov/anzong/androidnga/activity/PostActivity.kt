@@ -122,6 +122,7 @@ class PostActivity : BaseActivity() {
                     },
                     onTogglePanel = viewModel::togglePanel,
                     onClosePanel = viewModel::closePanel,
+                    onSetWysiwyg = viewModel::setWysiwyg,
                     onOpenAccountPicker = ::prepareAccountPicker,
                     onSelectAccount = ::selectAccount,
                     onPickImage = { pickImageLauncher.launch(IMAGE_MIME_TYPE) },

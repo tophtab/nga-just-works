@@ -14,8 +14,15 @@
     <string name="reader_bookmark_loading">Checking favorites…</string>
     <string name="reader_bookmark_retry">Retry checking favorites</string>
     <string name="reader_bookmark_login">Sign in to add favorites</string>
+    <string name="miuix_search_topic_hint">Search topics</string>
+    <string name="miuix_search_board_hint">Search forums</string>
+    <string name="miuix_search_user_hint">Search users</string>
+    <string name="miuix_search_history">Search history</string>
+    <string name="miuix_search_clear_history">Clear history</string>
+    <string name="miuix_search_show_delete">Show delete button</string>
     <string name="search_clear_history_title">Clear search history</string>
     <string name="search_clear_history_message">Clear all search history for this search mode?</string>
     <string name="search_clear_history_confirm">Clear</string>
     <string name="search_clear_history_cancel">Cancel</string>
+    <string name="setting_miuix_ui_scale">Interface scale</string>
 </resources>

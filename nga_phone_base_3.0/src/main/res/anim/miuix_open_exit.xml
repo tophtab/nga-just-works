@@ -5,4 +5,5 @@
     android:interpolator="@interpolator/miuix_nav_easing"
     android:shareInterpolator="true">
     <translate android:fromXDelta="0" android:toXDelta="-25%" />
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.5" />
 </set>

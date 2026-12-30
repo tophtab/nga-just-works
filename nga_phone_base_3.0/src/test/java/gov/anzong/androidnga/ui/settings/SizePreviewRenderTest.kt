@@ -88,10 +88,10 @@ class SizePreviewRenderTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h891dp-mdpi")
-    fun rowResetsReflowThePreviewAndRevealTheInlineImageOnNarrowScreens() {
+    fun rowResetsReflowTheSinglePageAndKeepInlineImagesOnNarrowScreens() {
         for (style in Style.entries) render(style) {
             commits.clear()
-            assertEquals(if (style == Style.CLASSIC) 1 else 2, scrollers.size)
+            assertEquals("$style preview and controls share the page", 1, scrollers.size)
             for (item in items) {
                 val button = resetButton(item)
                 assertTrue(button.size.width >= 48 && button.size.height >= 48)
@@ -100,7 +100,7 @@ class SizePreviewRenderTest {
                 assertEquals(item.option to item.default, commits.last())
                 if (item.option == MiuixSizeOption.EMOTICON) {
                     val face = tagged("size_preview_emoticon")
-                    assertEquals("$style emoticon anchor", face.size.height.toFloat(), face.boundsInRoot.height, 1f)
+                    assertEquals("$style inline image", face.size.height.toFloat(), face.boundsInRoot.height, 1f)
                 }
             }
             assertEquals(items.size, commits.size)
@@ -126,6 +126,25 @@ class SizePreviewRenderTest {
             } finally {
                 screen.recycle()
             }
+        }
+    }
+
+    @Test fun normalHeightScrollMovesThePreviewAndAllFourControlsTogether() {
+        for (style in Style.entries) render(style, height = 540) {
+            assertEquals("$style page scroll count", 1, scrollers.size)
+            assertTrue(nodes.none { node -> node.config.getOrNull(SemanticsProperties.Text)?.any {
+                it.text == "示例帖子" || it.text == "大小"
+            } == true })
+            val tags = listOf("size_preview_topic", "size_preview_post") + items.map { "size_control_${it.option.name}" }
+            fun positions() = tags.map { tagged(it).positionInRoot.y }
+            val initial = positions()
+            assertTrue(requireNotNull(scrollers.single().config[SemanticsActions.ScrollBy].action).invoke(0f, 2000f))
+            window.drawFrames(64)
+            val deltas = initial.zip(positions()) { top, now -> top - now }
+            assertTrue("$style: $deltas", deltas.first() > 0f)
+            deltas.forEach { assertEquals("$style: $deltas", deltas.first(), it, 1f) }
+            val body = tagged("size_control_BODY")
+            assertEquals(body.size.height.toFloat(), body.boundsInRoot.height, 1f)
         }
     }
 

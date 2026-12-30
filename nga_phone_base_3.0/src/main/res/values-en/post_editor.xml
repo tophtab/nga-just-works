@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_visual">Visual</string>
+    <string name="editor_source">Source</string>
+    <string name="editor_switch_visual">Switch to visual editing</string>
+    <string name="editor_switch_source">Switch to source editing</string>
+</resources>

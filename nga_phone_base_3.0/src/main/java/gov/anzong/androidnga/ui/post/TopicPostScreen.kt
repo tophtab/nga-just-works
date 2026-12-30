@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
@@ -52,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,16 +109,18 @@ import com.justwen.androidnga.ui.compose.expressive.ExpressiveMotion
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlFab
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import com.justwen.androidnga.ui.compose.miuix.miuixActionPill
+import com.justwen.androidnga.ui.compose.miuix.miuixFabIconColor
 import gov.anzong.androidnga.R
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -133,6 +137,7 @@ fun TopicPostScreen(
     onToggleAnonymous: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
+    onSetWysiwyg: (Boolean) -> Unit,
     onOpenAccountPicker: () -> Unit = {},
     onSelectAccount: (Int) -> Unit,
     onPickImage: () -> Unit,
@@ -168,6 +173,7 @@ fun TopicPostScreen(
                 onToggleAnonymous = onToggleAnonymous,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
+                onSetWysiwyg = onSetWysiwyg,
                 accountAction = accountAction,
                 onPickImage = onPickImage,
                 onInsertAttachment = onInsertAttachment,
@@ -191,6 +197,7 @@ fun TopicPostScreen(
                 onToggleAnonymous = onToggleAnonymous,
                 onTogglePanel = onTogglePanel,
                 onClosePanel = onClosePanel,
+                onSetWysiwyg = onSetWysiwyg,
                 onOpenAccountPicker = onOpenAccountPicker,
                 onSelectAccount = onSelectAccount,
                 onPickImage = onPickImage,
@@ -453,6 +460,7 @@ private fun MiuixTopicPostScreen(
     onToggleAnonymous: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
+    onSetWysiwyg: (Boolean) -> Unit,
     accountAction: @Composable () -> Unit,
     onPickImage: () -> Unit,
     onInsertAttachment: (PostAttachmentItem) -> Unit,
@@ -482,22 +490,28 @@ private fun MiuixTopicPostScreen(
         onNavigationClick = onBack,
         captureContentForBlur = false,
         actions = {
-            if (!state.isFloatingSendButton) {
-                if (state.isSending) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        InfiniteProgressIndicator(
-                            color = scheme.primary,
-                            size = 20.dp,
-                            modifier = Modifier.semantics { contentDescription = "正在发送" },
-                        )
-                    }
-                } else {
-                    MiuixControlIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
-                        MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                accountAction()
+                MiuixPostEditorModeButton(state.isWysiwyg) { onSetWysiwyg(!state.isWysiwyg) }
+                if (!state.isFloatingSendButton) {
+                    if (state.isSending) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            InfiniteProgressIndicator(
+                                color = scheme.primary,
+                                size = 20.dp,
+                                modifier = Modifier.semantics { contentDescription = "正在发送" },
+                            )
+                        }
+                    } else {
+                        MiuixControlIconButton(onClick = onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                            MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
+                        }
                     }
                 }
             }
-            accountAction()
         },
     ) { page ->
         BoxWithConstraints(
@@ -741,15 +755,13 @@ private fun MiuixPostSendFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    // This action overlays the white editor card, not the gray page chrome.
-    FloatingActionButton(
+    MiuixControlFab(
         onClick = { if (!isSending) onClick() },
         modifier = modifier,
     ) {
         if (isSending) {
             InfiniteProgressIndicator(
-                color = scheme.onPrimary,
+                color = miuixFabIconColor,
                 size = 22.dp,
                 modifier = Modifier.semantics { contentDescription = "正在发送" },
             )
@@ -757,9 +769,36 @@ private fun MiuixPostSendFab(
             MiuixIcon(
                 imageVector = NgaSymbolIcons.Send,
                 contentDescription = "发送",
-                tint = scheme.onPrimary,
+                tint = miuixFabIconColor,
             )
         }
+    }
+}
+
+@Composable
+private fun MiuixPostEditorModeButton(isWysiwyg: Boolean, onClick: () -> Unit) {
+    val targetLabel = stringResource(if (isWysiwyg) R.string.editor_source else R.string.editor_visual)
+    val description = stringResource(if (isWysiwyg) R.string.editor_switch_source else R.string.editor_switch_visual)
+    MiuixControlIconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        minWidth = 48.dp,
+        minHeight = 44.dp,
+    ) {
+        MiuixText(targetLabel, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onBackground)
+    }
+}
+
+@Composable
+private fun ClassicPostEditorModeButton(isWysiwyg: Boolean, onClick: () -> Unit) {
+    val targetLabel = stringResource(if (isWysiwyg) R.string.editor_source else R.string.editor_visual)
+    val description = stringResource(if (isWysiwyg) R.string.editor_switch_source else R.string.editor_switch_visual)
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        contentPadding = PaddingValues(horizontal = 8.dp),
+    ) {
+        Text(targetLabel, color = LocalClassicColors.current.toolbarText, style = ClassicTextStyles.button, maxLines = 1)
     }
 }
 
@@ -872,6 +911,7 @@ private fun ClassicTopicPostScreen(
     onToggleAnonymous: (Boolean) -> Unit,
     onTogglePanel: (PostEditorPanel) -> Unit,
     onClosePanel: () -> Unit,
+    onSetWysiwyg: (Boolean) -> Unit,
     onOpenAccountPicker: () -> Unit,
     onSelectAccount: (Int) -> Unit,
     onPickImage: () -> Unit,
@@ -976,20 +1016,23 @@ private fun ClassicTopicPostScreen(
                     }
                 },
                 actions = {
-                    if (!state.isFloatingSendButton) {
-                        if (state.isSending) {
-                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .semantics { contentDescription = "正在发送" },
-                                    strokeWidth = 2.dp,
-                                    color = colors.toolbarText,
-                                )
-                            }
-                        } else {
-                            IconButton(onClick = onSubmit) {
-                                Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = colors.toolbarText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ClassicPostEditorModeButton(state.isWysiwyg) { onSetWysiwyg(!state.isWysiwyg) }
+                        if (!state.isFloatingSendButton) {
+                            if (state.isSending) {
+                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .semantics { contentDescription = "正在发送" },
+                                        strokeWidth = 2.dp,
+                                        color = colors.toolbarText,
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = onSubmit) {
+                                    Icon(painterResource(R.drawable.btn_ic_send), "发送", tint = colors.toolbarText)
+                                }
                             }
                         }
                     }

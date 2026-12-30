@@ -110,8 +110,8 @@ internal class GithubInstallSession(
     fun selectSource(source: GithubDownloadSource) {
         synchronized(progressLock) {
             val current = state.value
-            if (closed || current.phase != InstallPhase.DOWNLOADING || current.progress == null ||
-                current.progress.host == source.host) return
+            if (closed || current.phase != InstallPhase.DOWNLOADING || current.progress == null) return
+            // Every explicit choice restarts the transfer, even if the host is unchanged.
             transfer?.cancel()
             begin(null, source)
         }

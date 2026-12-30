@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="miuix_my_bookmarks">我的收藏</string>
+    <string name="bookmark_group_add">+新建收藏分组</string>
+    <string name="bookmark_group_new">新建收藏分组</string>
+    <string name="bookmark_group_edit">编辑收藏分组</string>
+    <string name="bookmark_group_name">分组名称</string>
+    <string name="bookmark_group_duplicate">分组名称已存在</string>
+    <string name="bookmark_group_save_failed">保存失败，请重试</string>
+    <string name="bookmark_group_conflict">分组已更名或删除，请重新打开。</string>
+    <string name="bookmark_group_move_on_delete">删除后，组内板块会移至「%1$s」。</string>
+    <string name="bookmark_group_keep_one">至少保留一个收藏分组。</string>
+    <string name="bookmark_group_saved">已收藏至「%1$s」</string>
 </resources>

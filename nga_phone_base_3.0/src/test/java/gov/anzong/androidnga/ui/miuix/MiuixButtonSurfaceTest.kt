@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.SavedStateHandle
 import com.justwen.androidnga.ui.compose.miuix.MiuixAddButton
@@ -52,7 +51,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiuixButtonSurfaceTest {
-    @Test fun greySearchActionsFollowTheSwitchWithoutMovingHistoryTargets() {
+    @Test fun historyUsesTheSameLightChipsAndBlueTextActionWithBothControlStyles() {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
         // Match rememberMiuixPreference's current application, not a previously cached test context.
@@ -74,30 +73,31 @@ class MiuixButtonSurfaceTest {
                         MiuixControls.setGlassEnabled(glass, prefs)
                         window.drawFrames(25)
                         val frame = window.capture()
-                        listOf("search-history-clear-visual", "search-history-chip-visual").map { tag ->
-                            val b = window.semantics(unmerged = true).first {
-                                it.config.getOrNull(SemanticsProperties.TestTag) == tag && it.boundsInWindow.width > 0
-                            }.boundsInWindow
-                            if (tag == "search-history-clear-visual") {
-                                val left = b.left.toInt()
-                                val top = b.top.toInt()
-                                val backdrop = frame.getPixel(left - 3, top + 2)
-                                val surface = frame.getPixel(left + 5, b.center.y.toInt())
-                                assertNotEquals("The clear pill must be visible", backdrop, surface)
-                                assertNotEquals("Clear must have a semicircular end, glass=$glass", surface,
-                                    frame.getPixel(left + 4, top + 2))
-                                // Glass casts a shadow beyond the visual pill, but does not fill the hit box.
-                                val outside = frame.getPixel(b.center.x.toInt(), top - 4)
-                                if (glass) assertNotEquals("The glass fill ends at the pill", surface, outside)
-                                else assertEquals(backdrop, outside)
+                        fun bounds(tag: String) = window.semantics(unmerged = true).first {
+                            it.config.getOrNull(SemanticsProperties.TestTag) == tag && it.boundsInWindow.width > 0
+                        }.boundsInWindow
+                        try {
+                            val clear = bounds("search-history-clear-visual")
+                            val chip = bounds("search-history-chip-visual")
+                            val x = chip.left.toInt()
+                            val y = chip.center.y.toInt()
+                            val background = frame.getPixel(x - 3, y)
+                            val fill = frame.getPixel(x + 5, y)
+                            assertTrue("bright chip on the gray page", android.graphics.Color.red(fill) >
+                                android.graphics.Color.red(background))
+                            assertEquals("rounded corner", background, frame.getPixel(x + 1, chip.top.toInt() + 1))
+                            val left = clear.left.toInt()
+                            val top = clear.top.toInt()
+                            val pixels = (top until clear.bottom.toInt()).flatMap { row ->
+                                (left until clear.right.toInt()).map { col -> frame.getPixel(col, row) }
                             }
-                            b to frame.getPixel(b.left.toInt() + 5, b.center.y.toInt())
-                        }.also { frame.recycle() }
+                            assertTrue("blue text", pixels.any { android.graphics.Color.blue(it) - android.graphics.Color.red(it) > 80 })
+                            assertTrue("clear is text, not a filled capsule", pixels.count { it == background } > pixels.size / 2)
+                            listOf(chip, clear)
+                        } finally { frame.recycle() }
                     }
                     val normal = sample(false)
-                    val glass = sample(true)
-                    assertEquals(normal.map { it.first }, glass.map { it.first })
-                    normal.indices.forEach { assertNotEquals("Grey search action $it must follow glass", normal[it].second, glass[it].second) }
+                    assertEquals(normal, sample(true))
                     assertEquals(normal, sample(false))
                 }
             }

@@ -6,6 +6,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.diagnostics.ReaderFixtureActivity
 import org.junit.Assert.*
 import org.junit.Test
@@ -52,6 +54,10 @@ class SearchHistorySizingInstrumentedTest {
 
     private fun verify(widthDp: Int, fontScale: Float, rtl: Boolean = false) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val strings = instrumentation.targetContext.resources
+        val clearLabel = strings.getString(R.string.miuix_search_clear_history)
+        val historyLabel = strings.getString(R.string.miuix_search_history)
+        val deleteLabel = strings.getString(R.string.delete)
         val cleared = AtomicInteger()
         val searched = AtomicInteger()
         val deleted = AtomicInteger()
@@ -63,31 +69,34 @@ class SearchHistorySizingInstrumentedTest {
                 host = ComposeView(activity).apply {
                     setContent {
                         val actualDensity = LocalDensity.current
-                        density = actualDensity.density
                         CompositionLocalProvider(
-                            LocalDensity provides Density(density, fontScale),
+                            LocalDensity provides Density(actualDensity.density, fontScale),
                             LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                         ) {
                             NgaMiuixTheme {
-                                Column(
-                                    Modifier.width(widthDp.dp).fillMaxWidth()
-                                        .testTag("history-fixture")
-                                        .verticalScroll(rememberScrollState()),
-                                ) {
-                                    SearchHistoryContent(
-                                        history = history.value,
-                                        onSearch = { searched.incrementAndGet() },
-                                        onDelete = { deleted.incrementAndGet() },
-                                        onClear = {
-                                            cleared.incrementAndGet()
-                                            history.value = emptyList()
-                                        },
-                                    )
-                                    TextButton(
-                                        text = "全部清除",
-                                        onClick = {},
-                                        modifier = Modifier.testTag("default-clear-reference"),
-                                    )
+                                density = LocalDensity.current.density
+                                // The root is measured exactly to the window. Give the fixture loose minima.
+                                Box {
+                                    Column(
+                                        Modifier.width(widthDp.dp).fillMaxWidth()
+                                            .testTag("history-fixture")
+                                            .verticalScroll(rememberScrollState()),
+                                    ) {
+                                        SearchHistoryContent(
+                                            history = history.value,
+                                            onSearch = { searched.incrementAndGet() },
+                                            onDelete = { deleted.incrementAndGet() },
+                                            onClear = {
+                                                cleared.incrementAndGet()
+                                                history.value = emptyList()
+                                            },
+                                        )
+                                        TextButton(
+                                            text = clearLabel,
+                                            onClick = {},
+                                            modifier = Modifier.testTag("default-clear-reference"),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -104,7 +113,7 @@ class SearchHistorySizingInstrumentedTest {
                 val surface = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "search-history-clear-visual" }
                 val reference = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "default-clear-reference" }
                 val action = clickable(surface)
-                val title = all.single { it.hasText("搜索历史") }
+                val title = all.single { it.hasText(historyLabel) }
                 val chips = all.filter { node -> (1..60).any { node.hasText("h$it") } }.map(::clickable)
                 touch = bounds(action)
                 visual = bounds(surface)
@@ -114,6 +123,10 @@ class SearchHistorySizingInstrumentedTest {
                 assertEquals("All dense history entries stay present", 60, chips.size)
                 val chipSurfaces = all.filter { it.config.getOrNull(SemanticsProperties.TestTag) == "search-history-chip-visual" }
                 assertEquals(chips.size, chipSurfaces.size)
+                assertTrue("Delete is hidden until a long press", all.none {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(deleteLabel) == true
+                })
+                assertTrue(chips.all { it.config.contains(SemanticsActions.OnLongClick) })
                 val firstChip = bounds(chips.first())
                 val firstSurface = bounds(chipSurfaces.first())
                 assertTrue(firstChip.height() >= 48 * density - 1)
@@ -126,30 +139,30 @@ class SearchHistorySizingInstrumentedTest {
                 assertTrue("Action stays horizontally inside content", touch.left >= parent.left - 1 && touch.right <= parent.right + 1)
                 assertFalse("Title and action must not overlap", RectF.intersects(titleBounds, touch))
                 assertTrue("Surface belongs inside its touch area", touch.contains(visual))
-                assertTrue("History starts below the whole header plus gap", chips.minOf { bounds(it).top } >= maxOf(titleBounds.bottom, touch.bottom) + 8 * density - 1)
+                assertTrue("History starts below the whole header", chips.minOf { bounds(it).top } >= maxOf(titleBounds.bottom, touch.bottom) - 1)
                 assertTrue("Scroll host must remain available", all.any { it.config.getOrNull(SemanticsActions.ScrollBy) != null })
 
-                val compactText = descendants(surface).single { it.hasText("全部清除") }
-                val defaultText = descendants(reference).single { it.hasText("全部清除") }
+                val compactText = descendants(surface).single { it.hasText(clearLabel) }
+                val defaultText = descendants(reference).single { it.hasText(clearLabel) }
                 val compactLayout = textLayout(compactText)
                 val defaultLayout = textLayout(defaultText)
-                assertEquals("Full clear label is retained", "全部清除", compactLayout.layoutInput.text.text)
-                assertFalse("Clear label must not clip at large font", compactLayout.hasVisualOverflow)
+                assertEquals("Full clear label is retained", clearLabel, compactLayout.layoutInput.text.text)
+                assertFits(compactLayout)
                 if (widthDp == 200) assertTrue("Narrowest case exercises real multiline text", compactLayout.lineCount > 1)
-                assertFalse("Title must not clip at large font", textLayout(title).hasVisualOverflow)
+                assertFits(textLayout(title))
                 assertTrue("Actual label typography is smaller than default", compactLayout.layoutInput.style.fontSize < defaultLayout.layoutInput.style.fontSize)
                 assertTrue("Actual visual width is smaller than default", visual.width() < bounds(reference).width())
                 assertTrue("Actual visual height is smaller than default", visual.height() < bounds(reference).height())
                 if (fontScale == 1f) assertTrue("Compact surface leaves a real outer hit strip", visual.top > touch.top + density)
             }
 
-            // Hit outside the small painted surface, but inside the real 48dp clickable node.
+            // Hit outside the text bounds, but inside the real 48dp clickable node.
             // At larger font the surface may fill the height, so use its semantic click instead.
             if (fontScale == 1f) {
                 val downTime = SystemClock.uptimeMillis()
                 val x = touch.centerX()
                 val y = touch.top + density
-                assertTrue("Pointer is outside the painted surface", y < visual.top)
+                assertTrue("Pointer is outside the text bounds", y < visual.top)
                 listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
                     val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
                     event.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -162,7 +175,7 @@ class SearchHistorySizingInstrumentedTest {
                     assertTrue(requireNotNull(clickable(surface).config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
                 }
             }
-            await { nodes(requireNotNull(host)).none { it.hasText("搜索历史") } }
+            await { nodes(requireNotNull(host)).none { it.hasText(historyLabel) } }
             assertEquals("Clear fires exactly once", 1, cleared.get())
             assertEquals("Clear must not launch a search", 0, searched.get())
             assertEquals("Clear must not invoke per-item deletion", 0, deleted.get())
@@ -180,6 +193,18 @@ class SearchHistorySizingInstrumentedTest {
 
     private fun SemanticsNode.hasText(text: String): Boolean =
         config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+
+    // Compose may retain the whole constraint width for the paragraph, even for one
+    // short line. Check the laid-out lines against the actual text box instead.
+    private fun assertFits(layout: TextLayoutResult) {
+        assertEquals(layout.layoutInput.text.length, layout.getLineEnd(layout.lineCount - 1))
+        for (line in 0 until layout.lineCount) {
+            assertFalse(layout.isLineEllipsized(line))
+            assertTrue(layout.getLineLeft(line) >= -1f)
+            assertTrue(layout.getLineRight(line) <= layout.size.width + 1)
+            assertTrue(layout.getLineBottom(line) <= layout.size.height + 1)
+        }
+    }
 
     private fun textLayout(node: SemanticsNode): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()

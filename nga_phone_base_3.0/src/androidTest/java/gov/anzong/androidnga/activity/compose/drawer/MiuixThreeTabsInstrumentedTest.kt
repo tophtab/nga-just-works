@@ -144,31 +144,23 @@ class MiuixThreeTabsInstrumentedTest {
         }
     }
 
-    @Test fun bookmarkHeadingIsExposedBeforeTilesAndSurvivesDestinationRoundTrip() {
+    @Test fun singleGroupStaysHeaderlessAcrossDestinationRoundTrip() {
         withLoggedOutHome { scenario ->
             awaitDestination("bookmark")
-            fun checkHeading() {
-                val root = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
-                val candidates = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
-                fun visit(node: android.view.accessibility.AccessibilityNodeInfo) {
-                    if (node.text?.toString() == "我的收藏") candidates.add(node)
-                    for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
-                }
-                visit(root)
-                assertEquals("The visible bookmark page owns one heading", 1, candidates.size)
-                val title = candidates.single()
-                assertTrue("Expose the bookmark capsule as an accessible heading", title.isHeading)
-                assertTrue("The heading remains visible even in a logged-out empty grid", title.isVisibleToUser)
-                val bounds = android.graphics.Rect()
-                title.getBoundsInScreen(bounds)
-                assertTrue("Actual heading must have non-empty native bounds", bounds.width() > 0 && bounds.height() > 0)
+            val name = ForumBoardViewModel.bookmarkGroups.value.items.single().name
+            val add = InstrumentationRegistry.getInstrumentation().targetContext
+                .getString(gov.anzong.androidnga.R.string.bookmark_group_add)
+            fun checkBookmarkPage() {
+                val nodes = accessibilityNodes()
+                assertTrue("The empty grid keeps the create action", nodes.any { it.text?.toString() == add })
+                assertFalse("The single group has no capsule", nodes.any { it.text?.toString() == name })
             }
-            checkHeading()
+            checkBookmarkPage()
             swipeContent(scenario, left = true)
             awaitDestination("all")
             swipeContent(scenario, left = false)
             awaitDestination("bookmark")
-            checkHeading()
+            checkBookmarkPage()
         }
     }
 

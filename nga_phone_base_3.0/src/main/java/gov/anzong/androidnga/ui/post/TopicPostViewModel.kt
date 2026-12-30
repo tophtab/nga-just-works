@@ -273,6 +273,11 @@ class TopicPostViewModel(
         }
     }
 
+    fun setWysiwyg(enabled: Boolean) {
+        _uiState.update { it.copy(isWysiwyg = enabled) }
+        persistDraft()
+    }
+
     fun loadCategories(force: Boolean = false) {
         val snapshot = _uiState.value
         if (!force && (snapshot.categories.isNotEmpty() || snapshot.isLoadingCategories)) return

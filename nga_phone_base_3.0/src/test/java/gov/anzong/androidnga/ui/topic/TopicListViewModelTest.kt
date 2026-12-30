@@ -609,6 +609,62 @@ class TopicListViewModelTest {
         }
     }
 
+    @Test
+    fun appendingDoesNotReadEveryHistoricalTopicKeyAgain() = runVmTest { scope, dispatcher ->
+        var historicalReads = 0
+        val initial = List(200) { i ->
+            object : ThreadPageInfo() {
+                override var tid: Int = i + 1
+                    get() { historicalReads++; return field }
+            }
+        }
+        val vm = createVm(scope, dispatcher, mapOf(
+            "p1" to page(items = initial),
+            "p2" to page(items = listOf(thread(1), thread(201), thread(201))),
+        ))
+        vm.loadPage(1, board(7))
+        drain()
+        historicalReads = 0
+        vm.loadNextPage()
+        drain()
+        assertEquals(201, vm.uiState.value.items.size)
+        assertEquals(201, vm.uiState.value.items.last().tid)
+        assertEquals("old keys must not be rehashed while flinging", 0, historicalReads)
+    }
+
+    @Test
+    fun failedRefreshRetainsKeysButSwitchingBoardsStartsWithAnEmptyIndex() = runVmTest { scope, dispatcher ->
+        var failRefresh = false
+        val vm = createVm(scope, dispatcher, mapOf(
+            "first" to page(items = listOf(thread(10), thread(11))),
+            "second" to page(items = listOf(thread(11), thread(12))),
+            "other" to page(items = listOf(thread(12), thread(10))),
+        ), getString = { url ->
+            when {
+                url.contains("fid=88&") -> "other"
+                url.contains("page=2&") -> "second"
+                failRefresh -> throw IOException("refresh interrupted")
+                else -> "first"
+            }
+        })
+        vm.loadPage(1, board(7))
+        drain()
+        failRefresh = true
+        vm.refresh()
+        drain()
+        assertEquals(1, vm.uiState.value.failedPage)
+        assertEquals(listOf(10, 11), vm.uiState.value.items.map { it.tid })
+        failRefresh = false
+        vm.retryFailedPage()
+        drain()
+        vm.loadNextPage()
+        drain()
+        assertEquals(listOf(10, 11, 12), vm.uiState.value.items.map { it.tid })
+        vm.switchBoard(board(88))
+        drain()
+        assertEquals(listOf(12, 10), vm.uiState.value.items.map { it.tid })
+    }
+
     private fun createVm(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,

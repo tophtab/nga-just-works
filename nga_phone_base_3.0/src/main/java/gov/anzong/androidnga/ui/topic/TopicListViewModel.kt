@@ -50,6 +50,8 @@ class TopicListViewModel(
     private var requestGeneration: Long = 0L
     private var activeLoadJob: Job? = null
 
+    // Owned by the UI coroutine. Only accepted results may advance the displayed list's index.
+    private val loadedKeys = HashSet<ThreadPageKey>()
     private val hotRanking = mutableListOf<ThreadPageInfo>()
     private var hotCursor: Int = 0
 
@@ -97,6 +99,7 @@ class TopicListViewModel(
             hotCursor = 0
 
             val clearExisting = isBoardSwitch || sourceChanged
+            if (clearExisting) loadedKeys.clear()
             val isCache = paramSnapshot.loadCache
             _uiState.update { state ->
                 val effectiveItems = if (clearExisting) emptyList() else state.items
@@ -224,6 +227,7 @@ class TopicListViewModel(
         requestGeneration++
         hotRanking.clear()
         hotCursor = 0
+        loadedKeys.clear()
         currentParam = null
         activeAccountOwner = accountOwnerProvider()
         hasCapturedAccountOwner = true
@@ -285,7 +289,8 @@ class TopicListViewModel(
 
     private fun applyFirstPage(param: TopicListParam, rawPageInfo: TopicListInfo) {
         val pageInfo = if (param.twentyfour == 1) replaceHotRanking(rawPageInfo) else rawPageInfo
-        val deduped = deduplicateItems(existing = emptyList(), incoming = pageInfo.threadPageList)
+        loadedKeys.clear()
+        val deduped = newTopics(pageInfo)
         val isCache = param.loadCache
         val hasNext = !isCache &&
             pageInfo.threadPageList.isNotEmpty() &&
@@ -314,13 +319,13 @@ class TopicListViewModel(
     }
 
     private fun applyAppendedPage(page: Int, pageInfo: TopicListInfo) {
+        val additions = newTopics(pageInfo)
         _uiState.update { state ->
-            val mergedItems = deduplicateItems(existing = state.items, incoming = pageInfo.threadPageList)
             val hasNext = pageInfo.threadPageList.isNotEmpty() &&
                 pageInfo.hasNextPage() &&
                 pageInfo.hasMoreHotTopics()
             state.copy(
-                items = mergedItems,
+                items = if (additions.isEmpty()) state.items else state.items + additions,
                 isInitialLoading = false,
                 isRefreshing = false,
                 isAppending = false,
@@ -352,6 +357,7 @@ class TopicListViewModel(
         when (result) {
             is TopicRepoResult.Success -> {
                 val targetKey = ThreadPageKey.from(info)
+                loadedKeys.remove(targetKey)
                 hotRanking.removeAll { it == info || ThreadPageKey.from(it) == targetKey }
                 _uiState.update { state ->
                     state.copy(
@@ -401,23 +407,8 @@ class TopicListViewModel(
         return page
     }
 
-    private fun deduplicateItems(
-        existing: List<ThreadPageInfo>,
-        incoming: List<ThreadPageInfo>,
-    ): List<ThreadPageInfo> {
-        val result = ArrayList<ThreadPageInfo>(existing.size + incoming.size)
-        val seenKeys = HashSet<ThreadPageKey>(existing.size + incoming.size)
-        for (item in existing) {
-            result.add(item)
-            seenKeys.add(ThreadPageKey.from(item))
-        }
-        for (item in incoming) {
-            if (seenKeys.add(ThreadPageKey.from(item))) {
-                result.add(item)
-            }
-        }
-        return result
-    }
+    private fun newTopics(page: TopicListInfo): List<ThreadPageInfo> =
+        page.threadPageList.filter { loadedKeys.add(ThreadPageKey.from(it)) }
 
     private fun isRequestCurrent(generation: Long, expectedAccount: Any?): Boolean {
         return generation == requestGeneration &&

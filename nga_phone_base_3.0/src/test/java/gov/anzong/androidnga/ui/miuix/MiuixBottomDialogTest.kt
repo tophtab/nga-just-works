@@ -440,7 +440,7 @@ class MiuixBottomDialogTest {
         val tag = "miuix_confirmation_floating_surface"
         MiuixControls.setGlassEnabled(false, prefs)
         withDialog({ MiuixSearchPage(viewModel, onBack = {}, onSearch = { error("Clearing history cannot search") }) }) {
-            clickText("全部清除")
+            clickText(app.getString(R.string.miuix_search_clear_history))
             drawDialogs()
             assertSurface(tag, glass = false)
             clickText(app.getString(R.string.search_clear_history_cancel))
@@ -449,7 +449,7 @@ class MiuixBottomDialogTest {
 
             MiuixControls.setGlassEnabled(true, prefs)
             drawDialogs()
-            clickText("全部清除")
+            clickText(app.getString(R.string.miuix_search_clear_history))
             drawDialogs()
             assertSurface(tag, glass = true)
             clickText(app.getString(R.string.search_clear_history_confirm))

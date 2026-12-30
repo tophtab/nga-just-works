@@ -444,6 +444,31 @@ class TopicPostViewModelTest {
     }
 
     @Test
+    fun setWysiwygPersistsOnlyTheModeAndKeepsRawBodySelection() = runVmTest { vmScope ->
+        val handle = SavedStateHandle()
+        val param = createParam(action = "new", fid = 7)
+        val body = TextFieldValue("[b]draft[/b] tail", TextRange(8, 3))
+        val first = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined, handle)
+        first.initialize(param)
+        drain()
+        first.updateBody(body)
+
+        first.setWysiwyg(false)
+        assertFalse(first.uiState.value.isWysiwyg)
+        assertEquals(body, first.uiState.value.body)
+        assertEquals(PostEditorPanel.None, first.uiState.value.activePanel)
+
+        val restored = TopicPostViewModel(FakeTopicPostRepository(), vmScope, Dispatchers.Unconfined, handle)
+        restored.initialize(param)
+        drain()
+        assertFalse(restored.uiState.value.isWysiwyg)
+        assertEquals(body, restored.uiState.value.body)
+        restored.setWysiwyg(true)
+        assertTrue(restored.uiState.value.isWysiwyg)
+        assertEquals(body, restored.uiState.value.body)
+    }
+
+    @Test
     fun formatImageTagMatchesNgaUploadConvention() {
         assertEquals(
             "[img]./mon_202612/20/pic.jpg[/img]\n",

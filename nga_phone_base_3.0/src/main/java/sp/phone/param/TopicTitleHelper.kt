@@ -156,8 +156,11 @@ object TopicTitleHelper {
 
     fun handleTitleFormat(entry: ThreadPageInfo): CharSequence {
         val title = StringUtils.removeBrTag(StringUtils.unEscapeHtml(entry.subject.orEmpty()).orEmpty()).orEmpty()
-        val builder = SpannableStringBuilder(title)
         val type = entry.type
+        val suffixes = ApiConstants.MASK_TYPE_ATTACHMENT or ApiConstants.MASK_TYPE_LOCK or ApiConstants.MASK_TYPE_ASSEMBLE
+        if (type and suffixes == 0 && entry.topicMisc.isNullOrEmpty() && entry.board.isNullOrEmpty()) return title
+
+        val builder = SpannableStringBuilder(title)
         val titleLength = title.length
 
         if ((type and ApiConstants.MASK_TYPE_ATTACHMENT) == ApiConstants.MASK_TYPE_ATTACHMENT) {

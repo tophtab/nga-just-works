@@ -80,13 +80,13 @@ class MiuixPreferenceRowsTest {
                 }.boundsInWindow
                 val x = bounds.left.toInt() + 10
                 val y = bounds.center.y.toInt()
-                fun tap(px: Float, py: Float) {
+                fun tap(px: Float, py: Float, hold: Boolean = false) {
                     val down = SystemClock.uptimeMillis()
                     for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, px, py, 0)
                         event.source = InputDevice.SOURCE_TOUCHSCREEN
                         try { window.decor.dispatchTouchEvent(event) } finally { event.recycle() }
-                        window.drawFrames(8)
+                        window.drawFrames(if (hold && action == MotionEvent.ACTION_DOWN) 45 else 8)
                     }
                 }
                 val before = window.capture()
@@ -99,7 +99,14 @@ class MiuixPreferenceRowsTest {
                     assertEquals("Leaked press at $px,$py", before.getPixel(px, py), pressed.getPixel(px, py))
                 }
                 before.recycle(); pressed.recycle()
-                tap(bounds.right - 12f, bounds.center.y)
+                fun deletes() = window.semantics().filter {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("删除") == true
+                }
+                assertTrue(deletes().isEmpty())
+                tap(bounds.center.x, bounds.center.y, hold = true)
+                assertEquals(listOf("example"), clicks)
+                val delete = deletes().single().boundsInWindow
+                tap(delete.center.x, delete.center.y)
                 assertEquals(listOf("example", "delete:example"), clicks)
             }
         }

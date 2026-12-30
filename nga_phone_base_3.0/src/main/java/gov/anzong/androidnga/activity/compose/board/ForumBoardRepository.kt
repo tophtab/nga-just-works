@@ -3,7 +3,9 @@ package gov.anzong.androidnga.activity.compose.board
 import android.content.Context
 import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONArray
+import com.alibaba.fastjson2.JSONException
 import com.alibaba.fastjson2.JSONObject
+import com.alibaba.fastjson2.JSONReader
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel.BOARD_REMOTE_REQUEST_TIME_KEY
@@ -17,6 +19,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.IOException
+import java.nio.charset.CharacterCodingException
+import java.nio.file.Files as NioFiles
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 
 object ForumBoardRepository {
 
@@ -71,172 +77,185 @@ object ForumBoardRepository {
     }
 
     @Synchronized
-    fun loadBookmarkBoardList(context: Context): BoardEntity {
-        val bookmarkBoard = BoardEntity().apply {
-            id = "bookmark"
-            name = "收藏板块"
-            type = BoardEntity.BoardType.BOOKMARK
-            children = mutableListOf()
-        }
-        bookmarkBoard.children!!.addAll(readBookmarkBoards(context.filesDir))
-        return bookmarkBoard
-    }
-
-    @Synchronized
-    fun writeBookmarkBoard(context: Context, boardList: List<BoardEntity>) {
-        writeBookmarkBoard(context.filesDir, boardList)
-    }
-
-    @Synchronized
-    internal fun writeBookmarkBoard(directory: File, boardList: List<BoardEntity>) {
-        val boardJson = encodeBookmarkBoards(boardList)
+    internal fun writeBookmarkBoard(
+        directory: File,
+        boardList: List<BoardEntity>,
+        groups: BookmarkGroups = BookmarkGroups(),
+    ) {
+        require(boardList.all { it.name.isNotBlank() && boardId(it.fid, it.stid) != null })
+        val boardJson = encodeBookmarkData(boardList, groups.retain(boardList))
         val dataFile = bookmarkFile(directory)
         val tempFile = bookmarkTempFile(directory)
 
-        // Remove a stale staging file left by a process that was killed before
-        // the rename.  It is never treated as user data on the next launch.
-        if (tempFile.exists()) {
-            Files.delete(tempFile)
-        }
-
-        try {
-            Files.writeFile(tempFile, boardJson)
-            replaceBookmarkFile(directory, tempFile, dataFile)
-        } catch (error: Throwable) {
-            // Keep a complete staging file for launch-time recovery. An empty
-            // or malformed staging file is ignored by readBookmarkBoards().
-            throw error
-        }
-    }
-
-    /** Returns whether the global bookmark source exists (used by legacy migration). */
-    @Synchronized
-    fun bookmarkFileExists(context: Context): Boolean {
-        return bookmarkFileExists(context.filesDir)
-    }
-
-    @Synchronized
-    internal fun bookmarkFileExists(directory: File): Boolean {
-        return bookmarkFile(directory).exists() || bookmarkTempFile(directory).exists() ||
-            bookmarkBackupFile(directory).exists()
-    }
-
-    /**
-     * Distinguishes an intentional empty JSON list from a damaged source.  The
-     * model uses this before removing the legacy preference so a corrupt file
-     * never destroys the only still-readable migration source.
-     */
-    @Synchronized
-    fun bookmarkFileIsReadable(context: Context): Boolean {
-        return bookmarkFileIsReadable(context.filesDir)
-    }
-
-    @Synchronized
-    internal fun bookmarkFileIsReadable(directory: File): Boolean {
-        val candidates = listOf(
-            bookmarkFile(directory),
-            bookmarkTempFile(directory),
-            bookmarkBackupFile(directory),
-        ).filter(File::exists)
-        return candidates.any { candidate ->
-            try {
-                decodeBookmarkBoards(Files.readFile(candidate))
-                true
-            } catch (_: Exception) {
-                false
-            }
-        }
+        // A normal write is permitted only after the model loaded a complete snapshot.
+        Files.writeFile(tempFile, boardJson)
+        replaceBookmarkFile(tempFile, dataFile)
+        bookmarkBackupFile(directory).takeIf { it.isFile }?.delete()
     }
 
     internal fun encodeBookmarkBoards(boardList: List<BoardEntity>): String {
         return JSON.toJSONString(boardList)
     }
 
-    internal fun decodeBookmarkBoards(boardJson: String): MutableList<BoardEntity> {
-        require(boardJson.isNotBlank()) { "Bookmark data is blank" }
-        return (JSON.parseArray(boardJson, BoardEntity::class.java)
-            ?: throw IllegalArgumentException("Bookmark data is not a JSON array"))
-            .distinctBy { bookmarkStableKey(it) }
-            .toMutableList()
+    private fun parseBookmarkJson(raw: String): Any = JSONReader.of(raw).use { reader ->
+        require(reader.isArray || reader.isObject)
+        val root = requireNotNull(reader.readBookmarkValue(0))
+        require(reader.isEnd)
+        root
     }
 
+    // The generic parser silently overwrites duplicate fields in nested objects. Keep
+    // the original scalar types and reject ambiguity before binding any board fields.
+    private fun JSONReader.readBookmarkValue(depth: Int): Any? {
+        require(depth < 64)
+        return when {
+            nextIfObjectStart() -> JSONObject().apply {
+                while (!nextIfObjectEnd()) {
+                    val key = requireNotNull(readFieldName())
+                    require(!containsKey(key))
+                    put(key, readBookmarkValue(depth + 1))
+                    require(hasComma() || current() == '}')
+                }
+            }
+            nextIfArrayStart() -> JSONArray().apply {
+                while (!nextIfArrayEnd()) {
+                    add(readBookmarkValue(depth + 1))
+                    require(hasComma() || current() == ']')
+                }
+            }
+            else -> readAny()
+        }
+    }
+
+    // The historical tree codec also handles named group roots without a board ID.
+    // Actual favorites (including legacy preferences) must always have a board key.
+    internal fun decodeBookmarkBoards(boardJson: String, allowGroups: Boolean = true): MutableList<BoardEntity> =
+        decodeBoardRows(requireNotNull(parseBookmarkJson(boardJson) as? JSONArray), allowGroups)
+
+    // Only a missing half of the key defaults to zero. Older writers also stored decimal
+    // strings; never narrow a floating point, Boolean or out-of-range JSON number to Int.
+    private fun JSONObject.boardNumber(key: String): Int {
+        if (!containsKey(key)) return 0
+        return when (val value = get(key)) {
+            is Int -> value
+            is Long, is String -> requireNotNull(value.toString().toIntOrNull())
+            else -> throw IllegalArgumentException("Invalid board $key")
+        }
+    }
+
+    private fun decodeBoardRows(rows: JSONArray, allowGroups: Boolean = false): MutableList<BoardEntity> =
+        rows.map { decodeBoard(it, allowGroups) }.distinctBy(::bookmarkStableKey).toMutableList()
+
+    private fun decodeBoard(row: Any?, allowGroups: Boolean): BoardEntity {
+        require(row is JSONObject)
+        val title = row["name"]
+        require(title is String && title.isNotBlank())
+        return BoardEntity().apply {
+            name = title
+            fid = row.boardNumber("fid")
+            stid = row.boardNumber("stid")
+            type = row.boardNumber("type")
+            val key = boardId(fid, stid)
+            id = row["id"]?.let { requireNotNull(it as? String) } ?: key.orEmpty()
+            head = (row["head"] ?: row["boardHead"])?.let { requireNotNull(it as? String) }
+            row["children"]?.let { children ->
+                require(children is JSONArray)
+                this.children = children.mapTo(mutableListOf()) { decodeBoard(it, allowGroups = true) }
+            }
+            require(key != null || (allowGroups && type == BoardEntity.BoardType.GROUP &&
+                id.isNotBlank() && !children.isNullOrEmpty()))
+        }
+    }
+
+    // One atomic replace covers membership, empty groups, names and board order together.
+    private fun encodeBookmarkData(boards: List<BoardEntity>, groups: BookmarkGroups): String {
+        if (groups == BookmarkGroups()) return encodeBookmarkBoards(boards)
+        return JSON.toJSONString(mapOf(
+            "boards" to boards,
+            "groups" to groups.items.map { mapOf("id" to it.id, "name" to it.name) },
+            "assignments" to groups.assignments,
+        ))
+    }
+
+    private fun decodeBookmarkData(raw: String): BookmarkData {
+        val obj = parseBookmarkJson(raw)
+        if (obj is JSONArray) return BookmarkData(BookmarkSource.READABLE, decodeBoardRows(obj))
+        require(obj is JSONObject)
+        val boards = decodeBoardRows(requireNotNull(obj["boards"] as? JSONArray))
+        val items = requireNotNull(obj["groups"] as? JSONArray).map { row ->
+            require(row is JSONObject)
+            val id = row["id"]
+            val name = row["name"]
+            require(id is String && id.isNotBlank() && name is String && name.isNotBlank())
+            BookmarkGroup(id, name)
+        }
+        val ids = items.mapTo(hashSetOf()) { it.id }
+        require(items.isNotEmpty() && ids.size == items.size)
+        val assignments = requireNotNull(obj["assignments"] as? JSONObject).entries.associate { (key, value) ->
+            require(value is String && value in ids)
+            key to value
+        }
+        return BookmarkData(BookmarkSource.READABLE, boards, BookmarkGroups(items, assignments).retain(boards))
+    }
+
+    internal fun readBookmarkBoards(directory: File): List<BoardEntity> = readBookmarkData(directory).boards
+
     @Synchronized
-    internal fun readBookmarkBoards(directory: File): MutableList<BoardEntity> {
+    internal fun readBookmarkData(directory: File): BookmarkData {
         val dataFile = bookmarkFile(directory)
         val tempFile = bookmarkTempFile(directory)
         val backupFile = bookmarkBackupFile(directory)
-        val candidates = listOf(dataFile, tempFile, backupFile).filter(File::exists)
-        if (candidates.isEmpty()) {
-            return mutableListOf()
-        }
-
-        var firstFailure: Exception? = null
-        candidates.forEach { candidate ->
-            try {
-                val boardJson = Files.readFile(candidate)
-                val boards = decodeBookmarkBoards(boardJson)
-                if (candidate != dataFile) {
-                    recoverBookmarkFile(candidate, dataFile, boardJson)
-                }
-                if (dataFile.exists()) {
-                    if (tempFile.exists()) Files.delete(tempFile)
-                    if (backupFile.exists()) Files.delete(backupFile)
-                }
-                return boards
-            } catch (error: Exception) {
-                if (firstFailure == null) {
-                    firstFailure = error
-                }
+        try {
+            if (!directory.isDirectory || !directory.canRead() || !directory.canExecute()) {
+                throw IOException("Bookmark directory unavailable")
             }
-        }
-        // A damaged cache must not prevent the app from starting.  Keep all
-        // candidates in place so a later repair/export can still recover them;
-        // bookmarkFileIsReadable() prevents legacy data from being discarded.
-        firstFailure?.let {
-            // Local JVM tests do not provide android.util.Log.  Diagnostics are
-            // best-effort and must never turn a recoverable cache failure into
-            // an app-start crash.
-            try {
-                LogUtils.e("ForumBoardRepository", "Unable to read bookmark data: ${it.message}")
-            } catch (_: Throwable) {
-                // Ignore logging failures; the evidence files remain intact.
+            var invalid: Exception? = null
+            for (candidate in listOf(dataFile, tempFile, backupFile)) {
+                // notExists is false for an indeterminate path. A failed read must stop
+                // recovery, not grant permission to replace a possibly newer snapshot.
+                val path = candidate.toPath()
+                if (NioFiles.notExists(path, LinkOption.NOFOLLOW_LINKS)) continue
+                val bytes = NioFiles.readAllBytes(path)
+                val loaded = try {
+                    decodeBookmarkData(bytes.decodeToString(throwOnInvalidSequence = true))
+                } catch (error: CharacterCodingException) {
+                    invalid = error
+                    continue
+                } catch (error: JSONException) {
+                    invalid = error
+                    continue
+                } catch (error: IllegalArgumentException) {
+                    invalid = error
+                    continue
+                }
+                if (candidate != dataFile) replaceBookmarkFile(candidate, dataFile)
+                if (tempFile.isFile) tempFile.delete()
+                if (backupFile.isFile) backupFile.delete()
+                return loaded
             }
+            if (invalid == null) return BookmarkData(BookmarkSource.MISSING)
+            return unreadable(invalid)
+        } catch (error: IOException) {
+            return unreadable(error)
+        } catch (error: SecurityException) {
+            return unreadable(error)
         }
-        return mutableListOf()
     }
 
-    private fun replaceBookmarkFile(directory: File, tempFile: File, dataFile: File) {
-        if (tempFile.renameTo(dataFile)) {
-            Files.delete(bookmarkBackupFile(directory))
-            return
+    private fun unreadable(error: Exception): BookmarkData {
+        try {
+            LogUtils.e("ForumBoardRepository", "Unable to read bookmark data: ${error.message}")
+        } catch (_: Throwable) {
+            // Local JVM tests do not provide android.util.Log.
         }
-
-        val backupFile = bookmarkBackupFile(directory)
-        if (backupFile.exists()) {
-            Files.delete(backupFile)
-        }
-        if (dataFile.exists() && !dataFile.renameTo(backupFile)) {
-            throw IOException("Unable to stage previous bookmark data")
-        }
-        if (tempFile.renameTo(dataFile)) {
-            Files.delete(backupFile)
-            return
-        }
-
-        if (backupFile.exists()) {
-            backupFile.renameTo(dataFile)
-        }
-        throw IOException("Unable to replace bookmark data")
+        return BookmarkData(BookmarkSource.UNREADABLE)
     }
 
-    private fun recoverBookmarkFile(source: File, dataFile: File, boardJson: String) {
-        if (dataFile.exists()) {
-            Files.delete(dataFile)
-        }
-        if (!source.renameTo(dataFile)) {
-            Files.writeFile(dataFile, boardJson)
-            Files.delete(source)
-        }
+    private fun replaceBookmarkFile(source: File, dataFile: File) {
+        // Both paths are siblings. If atomic replacement fails, keep both originals.
+        NioFiles.move(
+            source.toPath(), dataFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+        )
     }
 
     private fun bookmarkFile(directory: File): File = File(directory, BOARD_BOOKMARK_FILE_NAME)

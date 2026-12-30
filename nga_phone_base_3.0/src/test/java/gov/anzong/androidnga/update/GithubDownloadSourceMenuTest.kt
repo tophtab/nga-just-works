@@ -40,7 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w411dp-h891dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GithubDownloadSourceMenuTest {
-    @Test fun realSheetSwitchesWithoutDismissingOrRestartingTheSelectedHost() {
+    @Test fun realSheetReselectsAndSwitchesSourcesWithoutDismissing() {
         exercise(miuix = false, glass = false)
         exercise(miuix = false, glass = false, expressive = true)
         exercise(miuix = true, glass = false)
@@ -146,8 +146,10 @@ class GithubDownloadSourceMenuTest {
         tap(rows { it == app.getString(R.string.github_updater_update) }.single())
         expectRequest("")
         choose("github.com", "github.com")
-        assertTrue("Reselecting must not restart the call", requests.isEmpty())
+        expectRequest("")
         choose("github.com", "ghproxy.net")
+        expectRequest("https://ghproxy.net/")
+        choose("ghproxy.net", "ghproxy.net")
         expectRequest("https://ghproxy.net/")
         choose("ghproxy.net", "github.com")
         expectRequest("")

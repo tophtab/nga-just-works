@@ -86,10 +86,11 @@ fun MiuixPage(
     onTitleClick: (() -> Unit)? = null,
     /** False for native WebView bodies; keep their renderer out of backdrop replay. */
     captureContentForBlur: Boolean = true,
+    topBarBlur: MiuixTopBarBlur = MiuixTopBarBlur.Standard,
     content: @Composable (page: MiuixPageContent) -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
-    val chrome = rememberMiuixChromeSurface(captureContent = captureContentForBlur)
+    val chrome = rememberMiuixChromeSurface(captureContent = captureContentForBlur, topBarBlur = topBarBlur)
     val baseTitleStyles = MiuixTheme.textStyles
     val titleStyles = remember(enlargeTitle, baseTitleStyles) {
         if (enlargeTitle) mainSettingsTitleTextStyles(baseTitleStyles) else baseTitleStyles

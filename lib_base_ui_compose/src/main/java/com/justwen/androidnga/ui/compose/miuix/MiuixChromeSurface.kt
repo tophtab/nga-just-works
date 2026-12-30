@@ -20,10 +20,20 @@ open class MiuixChromeSurface(
     val topBarColor: Color,
 )
 
+// A dense settings list is mostly white on light gray. Keep more of the underlying
+// contrast than the normal bar, while softening the moving text behind the title.
+enum class MiuixTopBarBlur(internal val radiusDp: Float, internal val tintAlpha: Float) {
+    Standard(25f, 0.8f),
+    Settings(18f, 0.52f),
+}
+
 @Composable
-fun rememberMiuixChromeSurface(captureContent: Boolean = true): MiuixChromeSurface {
+fun rememberMiuixChromeSurface(
+    captureContent: Boolean = true,
+    topBarBlur: MiuixTopBarBlur = MiuixTopBarBlur.Standard,
+): MiuixChromeSurface {
     return if (Build.VERSION.SDK_INT >= 33 && captureContent) {
-        rememberMiuixChromeSurfaceApi33(rememberMiuixChromeBackdropApi33())
+        rememberMiuixChromeSurfaceApi33(rememberMiuixChromeBackdropApi33(), topBarBlur)
     } else {
         // Native renderers (including WebView) must stay out of the recorded layer.
         val surface = MiuixTheme.colorScheme.surface

@@ -35,8 +35,15 @@
     <string name="reader_bookmark_loading">正在查询收藏状态…</string>
     <string name="reader_bookmark_retry">重试查询收藏状态</string>
     <string name="reader_bookmark_login">登录后可收藏</string>
+    <string name="miuix_search_topic_hint">搜索主题</string>
+    <string name="miuix_search_board_hint">搜索板块</string>
+    <string name="miuix_search_user_hint">搜索用户</string>
+    <string name="miuix_search_history">搜索历史</string>
+    <string name="miuix_search_clear_history">清除历史</string>
+    <string name="miuix_search_show_delete">显示删除按钮</string>
     <string name="search_clear_history_title">清除搜索历史</string>
     <string name="search_clear_history_message">确定清除当前搜索模式的全部历史吗？</string>
     <string name="search_clear_history_confirm">清除</string>
     <string name="search_clear_history_cancel">取消</string>
+    <string name="setting_miuix_ui_scale">界面缩放</string>
 </resources>

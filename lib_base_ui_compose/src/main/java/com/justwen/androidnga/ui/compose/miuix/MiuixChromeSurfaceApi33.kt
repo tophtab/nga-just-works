@@ -21,21 +21,28 @@ fun rememberMiuixChromeBackdropApi33(): LayerBackdrop =
 /** OS4 can reuse this same opaque body recording for its glass navigation bar. */
 @RequiresApi(33)
 @Composable
-fun rememberMiuixChromeSurfaceApi33(backdrop: LayerBackdrop): MiuixChromeSurface {
+fun rememberMiuixChromeSurfaceApi33(
+    backdrop: LayerBackdrop,
+    topBarBlur: MiuixTopBarBlur = MiuixTopBarBlur.Standard,
+): MiuixChromeSurface {
     val surface = MiuixTheme.colorScheme.surface
-    return remember(backdrop, surface) { RecordedChromeSurface(backdrop, surface) }
+    return remember(backdrop, surface, topBarBlur) { RecordedChromeSurface(backdrop, surface, topBarBlur) }
 }
 
 /** A board header samples the same body as the app bar, never a recording of the bar itself. */
 @RequiresApi(33)
-internal class RecordedChromeSurface(val backdrop: LayerBackdrop, surface: Color) : MiuixChromeSurface(
+internal class RecordedChromeSurface(
+    val backdrop: LayerBackdrop,
+    surface: Color,
+    topBarBlur: MiuixTopBarBlur,
+) : MiuixChromeSurface(
     contentModifier = Modifier.layerBackdrop(backdrop),
     topBarModifier = Modifier.drawBackdrop(
         backdrop = backdrop,
         shape = { RectangleShape },
-        effects = { blur(25f * density) },
+        effects = { blur(topBarBlur.radiusDp * density) },
         onDrawBehind = { drawRect(surface) },
-        onDrawSurface = { drawRect(surface.copy(alpha = 0.8f)) },
+        onDrawSurface = { drawRect(surface.copy(alpha = topBarBlur.tintAlpha)) },
     ),
     topBarColor = Color.Transparent,
 )

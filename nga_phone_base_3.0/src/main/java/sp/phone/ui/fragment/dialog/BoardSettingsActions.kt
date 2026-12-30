@@ -48,10 +48,5 @@ object BoardSettingsActions {
         return model.isBookmarkBoard(value.fid, value.stid)
     }
 
-    fun clearFavorites(): Boolean {
-        val model = ForumBoardViewModel
-        model.removeAllBookmarkBoard()
-        val remaining = model.bookmarkSizeLiveData.value
-        return remaining == 0
-    }
+    fun clearFavorites(): Boolean = ForumBoardViewModel.removeAllBookmarkBoard()
 }

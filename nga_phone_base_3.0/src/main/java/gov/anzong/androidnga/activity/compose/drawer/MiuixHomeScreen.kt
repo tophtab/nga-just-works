@@ -4,8 +4,10 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.justwen.androidnga.ui.compose.miuix.MiuixChromeSurface
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeTopBar
 import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 
 
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,6 +55,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixHorizontalPager
 import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.glassButtonsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.toMiuixAction
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
@@ -187,28 +191,7 @@ internal fun MiuixHomeScreen(
                 containerColor = MiuixTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    // The title slot measures the space left by actions; never use the navigation
-                    // slot for text, since that slot is measured independently of those actions.
-                    MiuixChromeTopBar(navigationSurface.chrome) {
-                    SmallTopAppBar(
-                        title = title,
-                        // Own horizontal insets once; Miuix still handles the top status-bar inset.
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                        defaultWindowInsetsPadding = false,
-                        titlePadding = MIUIX_HOME_TITLE_START_PADDING,
-                        navigationIconPadding = MiuixCardHorizontalMargin,
-                        navigationIcon = {
-                            Row { MiuixActions(notificationActions) }
-                        },
-                        color = navigationSurface.chrome.topBarColor,
-                        actionIconPadding = MiuixCardHorizontalMargin,
-                        actions = {
-                            // Home's Glass overflow is intentionally text-only; direct top-bar
-                            // actions keep their icons and other Miuix pages retain theirs.
-                            MiuixActions(homeActions, fitAllItems = true, showOverflowIcons = false)
-                        },
-                    )
-                    }
+                    MiuixHomeTopBar(title, navigationSurface.chrome, tablet, notificationActions, homeActions)
                 },
                 bottomBar = {
                     if (!persistentRail) navigationSurface.bottomBar(selectedId, bottomSearch?.action, select)
@@ -245,9 +228,9 @@ internal fun MiuixHomeScreen(
                             }
                         },
                         key = { page -> ids[page] },
-                        // Only the outer pager owns horizontal swipes. Long-press grid reorder
-                        // temporarily locks navigation; category labels remain click-selectable.
-                        userScrollEnabled = !favoriteReordering,
+                        // Removing the cross-axis handler on long press cancels the child's pointer
+                        // stream. Keep it attached: the grid consumes drag moves before the pager.
+                        userScrollEnabled = crossAxis || !favoriteReordering,
                         onCrossAxisSwipeStarted = ::takeOverNavigation,
                         // Three lightweight fixed hosts stay mounted after the first frame. Profile
                         // network work remains gated by settled visibility, not composition/preloading.
@@ -275,6 +258,35 @@ internal fun MiuixHomeScreen(
                 }
             }
         }
+    }
+}
+
+/** The title slot only takes the space left by the two action groups. */
+@Composable
+internal fun MiuixHomeTopBar(
+    title: String,
+    chrome: MiuixChromeSurface,
+    tablet: Boolean,
+    notifications: List<MiuixAction>,
+    actions: List<MiuixAction>,
+) {
+    MiuixChromeTopBar(chrome) {
+        SmallTopAppBar(
+            title = title,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            defaultWindowInsetsPadding = false,
+            titlePadding = MIUIX_HOME_TITLE_START_PADDING,
+            navigationIconPadding = MiuixCardHorizontalMargin,
+            navigationIcon = { Row { MiuixActions(notifications) } },
+            color = chrome.topBarColor,
+            actionIconPadding = MiuixCardHorizontalMargin,
+            actions = {
+                val gap = if (tablet && glassButtonsEnabled) 12.dp else 0.dp
+                Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                    MiuixActions(actions, fitAllItems = true, showOverflowIcons = false)
+                }
+            },
+        )
     }
 }
 

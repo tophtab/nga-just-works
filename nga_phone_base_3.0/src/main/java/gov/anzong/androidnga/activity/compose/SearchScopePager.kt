@@ -37,6 +37,7 @@ internal fun SearchScopePages(
     pager: PagerState,
     modifier: Modifier,
     bottomGap: Dp = 0.dp,
+    topGap: Dp = 0.dp,
     content: @Composable (mode: Int, history: List<String>) -> Unit,
 ) {
     MiuixHorizontalPager(
@@ -47,7 +48,7 @@ internal fun SearchScopePages(
     ) { index ->
         val mode = model.searchData[index].second
         val history by model.historyFor(mode).collectAsState()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomGap)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = topGap, bottom = bottomGap)) {
             content(mode, history)
         }
     }

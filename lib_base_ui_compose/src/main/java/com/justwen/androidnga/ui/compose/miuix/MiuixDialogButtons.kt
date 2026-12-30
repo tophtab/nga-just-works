@@ -16,9 +16,10 @@ fun MiuixDialogButtons(
     onConfirm: () -> Unit,
     dismissText: String = "取消",
     confirmEnabled: Boolean = true,
+    dismissEnabled: Boolean = true,
 ) {
     Row {
-        MiuixControlTextButton(text = dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), minHeight = 48.dp)
+        MiuixControlTextButton(text = dismissText, onClick = onDismiss, enabled = dismissEnabled, modifier = Modifier.weight(1f), minHeight = 48.dp)
         Spacer(Modifier.width(20.dp))
         MiuixControlTextButton(
             text = confirmText,

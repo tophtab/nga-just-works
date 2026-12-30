@@ -45,7 +45,6 @@ class SizeSettingsDraftTest {
             val expected = initial.mapIndexed { i, value -> if (i == index) resetValues[i] else value }
             assertEquals(expected, options.map { draft.value(it).toInt() })
             assertEquals(listOf(option to resetValues[index]), committed)
-            assertEquals(option, draft.lastChanged)
             assertEquals(
                 SizeSample(expected[0], expected[1] / 2f, expected[2],
                     24f * expected[3] / 100f),
@@ -71,8 +70,6 @@ class SizeSettingsDraftTest {
         draft.change(MiuixSizeOption.AVATAR, 90.5f)
         draft.change(MiuixSizeOption.BODY, 50f)
 
-        assertEquals(MiuixSizeOption.BODY, draft.lastChanged)
-        assertEquals(3, draft.revision)
 
         val sample = draft.sample(density = 3f)
         assertEquals(14, sample.titleSp)

@@ -93,7 +93,7 @@ class SettingsLaunchTransitionTest {
         }
     }
 
-    @Test fun bothWindowPairsSlideTogetherWithoutFading() {
+    @Test fun onlyCoveredWindowDimsInSyncWithParallax() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         fun sample(id: Int): List<Float> {
             val animation = AnimationUtils.loadAnimation(app, id)
@@ -104,7 +104,11 @@ class SettingsLaunchTransitionTest {
                 frame.clear()
                 animation.getTransformation(time, frame)
                 val values = FloatArray(9).also(frame.matrix::getValues)
-                assertEquals(1f, frame.alpha, 0f)
+                val depth = when (id) {
+                    R.anim.miuix_open_exit, R.anim.miuix_close_enter -> -values[Matrix.MTRANS_X] / 250f
+                    else -> 0f
+                }
+                assertEquals("window=$id at ${time}ms", 1f - depth * 0.5f, frame.alpha, 0.002f)
                 assertEquals(0f, values[Matrix.MTRANS_Y], 0.1f)
                 values[Matrix.MTRANS_X]
             }

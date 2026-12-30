@@ -1,5 +1,6 @@
 package gov.anzong.androidnga.ui.topic
 
+import sp.phone.param.TopicListParam
 import sp.phone.mvp.model.entity.SubBoard
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.ui.fragment.BoardSubTabs
@@ -50,6 +51,7 @@ data class TopicListScreenCallbacks(
     val onFabClick: (() -> Unit)? = null,
     val onScroll: (consumedY: Float, userInput: Boolean, atTop: Boolean) -> Unit = { _, _, _ -> },
     val onBoardTabSelected: (ownerToken: String, key: String) -> Unit = { _, _ -> },
+    val bookmarkTarget: () -> TopicListParam? = { null },
     val onNavigateUp: (() -> Unit)? = null,
 )
 

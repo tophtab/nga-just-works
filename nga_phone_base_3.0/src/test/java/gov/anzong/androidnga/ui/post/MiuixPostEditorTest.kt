@@ -1,5 +1,9 @@
 package gov.anzong.androidnga.ui.post
 
+import com.justwent.androidnga.bu.UserManager
+import gov.anzong.androidnga.activity.compose.drawer.MiuixAccountMenu
+import kotlinx.coroutines.flow.MutableStateFlow
+import sp.phone.common.User
 import android.app.Application
 import android.graphics.Insets
 import android.os.SystemClock
@@ -20,11 +24,15 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.fragment.app.FragmentActivity
+import com.justwen.androidnga.base.router.ServiceRegistry
+import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.miuix.MiuixComposeTestWindow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -267,7 +275,8 @@ class MiuixPostEditorTest {
                         isFloatingSendButton = floating, isSending = false)
                     val stock = pixels(false)
                     val glass = pixels(true)
-                    assertEquals("action=$action floating=$floating", floating, stock.contentEquals(glass))
+                    assertTrue("action=$action floating=$floating", !stock.contentEquals(glass))
+                    assertTrue("action=$action floating=$floating restores standard fill", stock.contentEquals(pixels(false)))
                     val count = submissions
                     click("发送")
                     state = state.copy(isSending = true)
@@ -277,6 +286,89 @@ class MiuixPostEditorTest {
                         assertTrue(it())
                     }
                     assertEquals(count + 1, submissions)
+                }
+            }
+        } finally {
+            prefs.edit().putString(key, previous).commit()
+        }
+    }
+
+    @Test fun modeSwitchFitsAccountAndSendForAllAppearancesAndFloatingSettings() {
+        for (appearance in Appearance.values()) for (floating in listOf(false, true)) for (busy in listOf(false, true)) {
+            withEditor(appearance) {
+                state = state.copy(
+                    accounts = listOf(PostAccountItem(0, "10", "账号")),
+                    body = TextFieldValue("[b]draft[/b] tail", TextRange(8, 3)),
+                    isFloatingSendButton = floating,
+                    isSending = busy,
+                )
+                window.drawFrames(8)
+                val mode = nodes(label(R.string.editor_switch_source)).single().boundsInWindow
+                val account = nodes(label(R.string.miuix_switch_account)).single().boundsInWindow
+                val send = nodes(if (busy) "正在发送" else "发送").single().boundsInWindow
+                assertTrue("$appearance floating=$floating account=$account mode=$mode", account.right <= mode.left)
+                if (floating) {
+                    assertTrue("$appearance floating send stays below the top-bar mode action", send.top >= mode.bottom)
+                } else {
+                    assertTrue("$appearance top-bar actions do not overlap: mode=$mode send=$send", mode.right <= send.left)
+                    assertEquals(mode.center.y, send.center.y, 1f)
+                }
+            }
+        }
+    }
+
+    @Test fun modeSwitchRoundTripsSourceAndVisualTextWithoutReplacingTheEditor() {
+        val raw = "[b]draft[/b] tail"
+        val draft = TextFieldValue(raw, TextRange(8, 3))
+        for (appearance in Appearance.values()) withEditor(appearance) {
+            state = state.copy(accounts = listOf(PostAccountItem(0, "10", "账号")), body = draft)
+            window.drawFrames(8)
+            val editor = bodyEditor()
+            assertEquals("draft tail", editor.text.toString())
+
+            assertTrue(nodes(label(R.string.editor_switch_source)).single()
+                .config[SemanticsActions.OnClick].action!!.invoke())
+            window.drawFrames(8)
+            assertFalse(state.isWysiwyg)
+            assertEquals(raw, editor.text.toString())
+            assertEquals(draft.selection.start, editor.selectionStart)
+            assertEquals(draft.selection.end, editor.selectionEnd)
+            assertSame(editor, bodyEditor())
+
+            assertTrue(nodes(label(R.string.editor_switch_visual)).single()
+                .config[SemanticsActions.OnClick].action!!.invoke())
+            window.drawFrames(8)
+            assertTrue(state.isWysiwyg)
+            assertEquals("draft tail", editor.text.toString())
+            assertSame(editor, bodyEditor())
+        }
+    }
+
+    @Test fun accountStaysLeftOfSendIncludingWhileSendingAndWhenTheFabMoves() = withEditor {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
+        val previous = prefs.getString(key, null)
+        try {
+            for (glass in listOf(true, false)) {
+                MiuixControls.setGlassEnabled(glass, prefs)
+                for (action in listOf(TopicPostViewModel.ACTION_NEW, PostParam.ACTION_REPLY)) {
+                    for (floating in listOf(false, true, false)) {
+                        for (busy in listOf(false, true)) {
+                            state = state.copy(action = action, showTitleField = action == TopicPostViewModel.ACTION_NEW,
+                                isFloatingSendButton = floating, isSending = busy)
+                            window.drawFrames(8)
+                            val account = nodes(label(R.string.miuix_switch_account)).single().boundsInWindow
+                            val send = nodes(if (busy) "正在发送" else "发送").single().boundsInWindow
+                            if (floating) {
+                                assertTrue("The send action belongs below the toolbar", send.top > account.bottom)
+                            } else {
+                                val gap = send.left - account.right
+                                assertTrue("glass=$glass busy=$busy account=$account send=$send gap=$gap", gap >= 8f)
+                                assertEquals(account.center.y, send.center.y, 1f)
+                                if (!busy) assertEquals(44f, send.width, 1f)
+                            }
+                        }
+                    }
                 }
             }
         } finally {
@@ -309,21 +401,45 @@ class MiuixPostEditorTest {
         .setVisible(WindowInsets.Type.ime(), ime > 0)
         .build()
 
-    private fun withEditor(block: Editor.() -> Unit) {
+    private enum class Appearance { Miuix, Classic, Expressive }
+
+    private val defaultTestTheme = object : IThemeManagerService {
+        override fun isNightMode() = false
+        override fun getThemeIndex() = 2
+        override fun getTheme() = 0
+        override fun isMiuixStyle() = false
+    }
+
+    private fun withEditor(block: Editor.() -> Unit) = withEditor(Appearance.Miuix, block)
+
+    private fun withEditor(appearance: Appearance, block: Editor.() -> Unit) {
+        val previous = ServiceRegistry.getOrNull<IThemeManagerService>()
+        ServiceRegistry.register<IThemeManagerService>(object : IThemeManagerService {
+            override fun isNightMode() = false
+            override fun getThemeIndex() = 2
+            override fun getTheme() = 0
+            override fun isMiuixStyle() = appearance == Appearance.Miuix
+            override fun isExpressiveStyle() = appearance == Appearance.Expressive
+        })
         gov.anzong.androidnga.base.util.ContextUtils.setApplication(org.robolectric.RuntimeEnvironment.getApplication())
-        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
-            MiuixComposeTestWindow(controller.get()).use { window -> Editor(window).block() }
+        try {
+            Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+                MiuixComposeTestWindow(controller.get()).use { window -> Editor(window, appearance).block() }
+            }
+        } finally {
+            ServiceRegistry.register<IThemeManagerService>(previous ?: defaultTestTheme)
         }
     }
 
-    private class Editor(val window: MiuixComposeTestWindow) {
+    private class Editor(val window: MiuixComposeTestWindow, appearance: Appearance) {
         var state by mutableStateOf(TopicPostUiState(
-            isMiuixStyle = true, isFloatingSendButton = false, categories = listOf("[分类]"),
+            isMiuixStyle = appearance == Appearance.Miuix, isFloatingSendButton = false, categories = listOf("[分类]"),
         ))
         lateinit var view: View
         val prefixes = mutableListOf<String>()
         var retries = 0
         var submissions = 0
+        val accounts = MutableStateFlow(UserManager.AccountState(listOf(User("10", "甲"), User("20", "乙")), 0))
         var imagePickerRequests = 0
         var backRequests = 0
 
@@ -333,12 +449,16 @@ class MiuixPostEditorTest {
                 TopicPostScreen(
                     state, onBack = { backRequests++ }, onSubmit = { submissions++ },
                     onTitleChange = { state = state.copy(title = it) }, onBodyChange = { state = state.copy(body = it) },
+                    onSetWysiwyg = { state = state.copy(isWysiwyg = it) },
                     onTransformBody = {}, onInsertSnippet = {}, onSelectCategory = { prefixes += it },
                     onRetryCategories = { retries++ },
                     onToggleAnonymous = { state = state.copy(isAnonymous = it) },
                     onTogglePanel = { state = state.copy(activePanel = it) },
                     onClosePanel = { state = state.copy(activePanel = PostEditorPanel.None) },
                     onSelectAccount = {}, onPickImage = { imagePickerRequests++ }, onInsertAttachment = {},
+                    accountAction = {
+                        MiuixAccountMenu(accounts, !state.isSending && !state.isUploading, { _, _ -> }, {})
+                    },
                 )
             }
             window.drawFrames(16)
@@ -353,6 +473,15 @@ class MiuixPostEditorTest {
         }
 
         fun label(id: Int): String = view.resources.getString(id)
+
+        fun bodyEditor(): InlineMediaEditText {
+            fun find(parent: View): InlineMediaEditText? = when (parent) {
+                is InlineMediaEditText -> parent
+                is ViewGroup -> (0 until parent.childCount).firstNotNullOfOrNull { find(parent.getChildAt(it)) }
+                else -> null
+            }
+            return requireNotNull(find(view))
+        }
 
         fun nodes(label: String) = window.semantics().filter {
             it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true

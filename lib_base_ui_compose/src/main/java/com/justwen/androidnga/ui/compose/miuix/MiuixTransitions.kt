@@ -6,8 +6,8 @@ import android.os.Build
 /**
  * Miuix page transitions for Activities, matching Miuix NavDisplay: opening slides the new page in
  * from the right while the page underneath shifts a quarter to the left; going back reverses it,
- * left to right. Translation only, no fade (a fading window ghosts on HyperOS), with the NavDisplay
- * curve (damped spring, 500 ms).
+ * left to right. Only the covered window dims against the black backdrop. Keep the foreground
+ * opaque to avoid ghosting on HyperOS. Both tracks use the same 500 ms NavDisplay curve.
  *
  * overrideActivityTransition (API 34+) also drives the predictive back gesture, so the swipe
  * plays the same close animation as the gesture progresses.
