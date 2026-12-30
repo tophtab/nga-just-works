@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import worker from '../src/index.mjs';
+import worker, { resetPruneState } from '../src/index.mjs';
 import { BASE, ID, OTHER_ID, accessContext, fixture, post, report } from './local-d1.mjs';
 
 const migration = readFileSync(new URL('../migrations/0001_appearance.sql', import.meta.url), 'utf8');
@@ -55,6 +55,7 @@ test('migration is repeatable and enforces real SQLite single-row state constrai
 });
 
 test('SQL injection strings never reach D1; valid values only enter prepared bind arguments', async t => {
+  resetPruneState();
   const { env, calls, sqlite } = fixture(t);
   const now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
@@ -69,8 +70,10 @@ test('SQL injection strings never reach D1; valid values only enter prepared bin
   assert.equal(calls.length, 0);
   assert.equal((await worker.fetch(post('/v1/appearance', report()), env, {})).status, 204);
   assert.equal((await worker.fetch(post('/v1/opt-out', { installation_id: OTHER_ID, sequence: 2 }), env, {})).status, 204);
-  const result = await worker.fetch(new Request(BASE + '/admin/api/stats'), env, accessContext());
+  const ctx = accessContext();
+  const result = await worker.fetch(new Request(BASE + '/admin/api/stats'), env, ctx);
   assert.equal(result.status, 200);
+  await ctx.flush();
   assert.deepEqual({ ...sqlite.prepare('SELECT appearance, sequence, opted_out FROM installations WHERE opted_out = 0').get() }, { appearance: 'classic', sequence: 1, opted_out: 0 });
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 2);
   for (const call of calls) {

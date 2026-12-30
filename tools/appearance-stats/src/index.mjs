@@ -929,6 +929,17 @@ const TRIM_HISTORY_SQL = `
   )) OR (first_profile IS NOT NULL AND first_seen < ?)
 `;
 
+const PRUNE_COOLDOWN_MS = 3_600_000;
+let lastPruneAt = -Infinity;
+let pruneInFlight = false;
+let pruneEpoch = 0;
+
+export function resetPruneState() {
+  lastPruneAt = -Infinity;
+  pruneInFlight = false;
+  pruneEpoch += 1;
+}
+
 async function pruneExpired(env, now) {
   const result = await env.DB.prepare('DELETE FROM installations WHERE last_seen < ?')
     .bind(now - WINDOW_MS).run();
@@ -937,6 +948,25 @@ async function pruneExpired(env, now) {
   const midnight = beijingMidnight(firstDay);
   const trimmed = await env.DB.prepare(TRIM_HISTORY_SQL).bind(firstDay, midnight, firstDay, midnight).run();
   if (trimmed?.success !== true) throw new RequestError(503);
+}
+
+function schedulePruneExpired(env, ctx, now) {
+  if (typeof ctx?.waitUntil !== 'function') return false;
+  if (pruneInFlight || now - lastPruneAt < PRUNE_COOLDOWN_MS) return false;
+  const previousPruneAt = lastPruneAt;
+  const epoch = pruneEpoch;
+  pruneInFlight = true;
+  lastPruneAt = now;
+  const task = Promise.resolve()
+    .then(() => pruneExpired(env, now))
+    .catch(() => {
+      if (pruneEpoch === epoch) lastPruneAt = previousPruneAt;
+    })
+    .finally(() => {
+      if (pruneEpoch === epoch) pruneInFlight = false;
+    });
+  ctx.waitUntil(task);
+  return true;
 }
 
 export default {
@@ -957,7 +987,6 @@ export default {
           const params = new URL(request.url).searchParams.getAll('days');
           if (params.length > 1 || (params.length && !['7', '30'].includes(params[0]))) return errorResponse(400);
           const now = Date.now();
-          await pruneExpired(env, now);
           const summary = env.DB.prepare(STATS_SQL).bind(now - WINDOW_MS);
           const days = params.length ? Number(params[0]) : WINDOW_DAYS;
           const dates = Array.from({ length: days }, (_, i) => beijingDay(now - (days - 1 - i) * DAY_MS));
@@ -976,9 +1005,12 @@ export default {
             cohorts: { stock, new: combineFirstProfiles(newProfiles, Object.keys(DIMENSION_COLUMNS)) },
             daily_new_install_window_days: days, daily_new_installs: newDays,
           };
-          if (!params.length) return jsonResponse(base);
-          return jsonResponse({ ...base, time_zone: 'Asia/Shanghai',
-            history_days: days, daily: dailyAggregate(results[3], dates), daily_new_profiles: newProfiles });
+          const body = !params.length ? base : {
+            ...base, time_zone: 'Asia/Shanghai',
+            history_days: days, daily: dailyAggregate(results[3], dates), daily_new_profiles: newProfiles,
+          };
+          schedulePruneExpired(env, ctx, now);
+          return jsonResponse(body);
         }
         return errorResponse(404);
       }
