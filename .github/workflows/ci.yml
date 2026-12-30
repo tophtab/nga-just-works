@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android-test-and-build:
+    name: Android Unit Tests & Debug Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project sources
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        run: |
+          set -euo pipefail
+          test -n "${ANDROID_HOME:-}"
+          cmdline_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          platform_tools_bin="$ANDROID_HOME/platform-tools"
+          printf '%s\n%s\n' "$cmdline_bin" "$platform_tools_bin" >> "$GITHUB_PATH"
+          export PATH="$cmdline_bin:$platform_tools_bin:$PATH"
+
+          missing_packages=()
+          if [[ ! -d "$ANDROID_HOME/platform-tools" ]]; then
+            missing_packages+=("platform-tools")
+          fi
+          if [[ ! -d "$ANDROID_HOME/platforms/android-37.2" ]]; then
+            missing_packages+=("platforms;android-37.2")
+          fi
+          if [[ ! -d "$ANDROID_HOME/build-tools/36.0.0" ]]; then
+            missing_packages+=("build-tools;36.0.0")
+          fi
+          if [[ ! -d "$ANDROID_HOME/licenses" || "${#missing_packages[@]}" -gt 0 ]]; then
+            yes | sdkmanager --licenses >/dev/null || true
+          fi
+          if [[ "${#missing_packages[@]}" -gt 0 ]]; then
+            sdkmanager "${missing_packages[@]}"
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Run unit tests and debug builds
+        run: ./gradlew testDebugUnitTest :nga_phone_base_3.0:assembleDebug :nga_phone_base_3.0:compileDebugAndroidTestKotlin --no-daemon
+
+  scripts-tests:
+    name: Release Scripts Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project sources
+        uses: actions/checkout@v4
+
+      - name: Run release script unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+  appearance-stats-tests:
+    name: Appearance Stats Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project sources
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: Run appearance-stats Python tests
+        run: python3 -m unittest discover -s tools/appearance-stats -p "test_*.py" -v
+
+      - name: Check appearance-stats Node syntax
+        working-directory: tools/appearance-stats
+        run: npm run check
+
+      - name: Run appearance-stats Node tests
+        working-directory: tools/appearance-stats
+        run: npm test
