@@ -5,7 +5,7 @@ import sp.phone.param.HttpPostClient
 import java.io.IOException
 import java.nio.charset.Charset
 
-/** Extracted avatar-setting continuation of AvatarPostActivity's ArticlePostTask. */
+/** Posts an uploaded avatar URL to NGA's avatar endpoint. */
 class AvatarSetTask(
     endpoint: String?,
     cookie: String?,
