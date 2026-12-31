@@ -21,16 +21,17 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = (REPOSITORY_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+CI_WORKFLOW = (REPOSITORY_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 IDENTITY = "Derive release identity"
 SDK_SETUP = "Setup Android SDK"
 STAGING = "Verify and stage APK"
 PUBLICATION = "Create GitHub Release"
 
 
-def workflow_step(name: str) -> str:
+def workflow_step(name: str, workflow: str = WORKFLOW) -> str:
     # Read literal step blocks without introducing a YAML dependency. actionlint
     # separately checks the complete workflow and its GitHub expressions.
-    lines = WORKFLOW.splitlines(keepends=True)
+    lines = workflow.splitlines(keepends=True)
     for start, line in enumerate(lines):
         if line.rstrip() == "      - name: " + name:
             end = start + 1
@@ -351,13 +352,64 @@ with Path(os.environ["WORKFLOW_FIXTURE_SDK_CALLS"]).open("a") as log:
         self.assertIn("      group: ${{ github.workflow }}-${{ github.ref }}", build_header)
         self.assertIn("      cancel-in-progress: false", build_header)
         self.assertLess(WORKFLOW.index("- name: " + IDENTITY), WORKFLOW.index("- name: Setup Gradle"))
+
+        # Both release and CI workflows must align on Temurin JDK 21.
+        for wf in (WORKFLOW, CI_WORKFLOW):
+            setup_java = workflow_step("Setup Java", wf)
+            self.assertIn("distribution: temurin", setup_java)
+            self.assertIn("java-version: 21", setup_java)
+            self.assertNotIn("java-version: 17", setup_java)
+
+        # Disable setup-gradle's job-ID-scoped cache in both workflows so tag
+        # releases do not restore a stale build-and-publish cache.
         setup_gradle = workflow_step("Setup Gradle")
-        self.assertIn("cache-read-only: true", setup_gradle)
+        self.assertIn("cache-disabled: true", setup_gradle)
         self.assertNotIn("cache-read-only: false", setup_gradle)
+        ci_setup_gradle = workflow_step("Setup Gradle", CI_WORKFLOW)
+        self.assertIn("cache-disabled: true", ci_setup_gradle)
+
+        # Release builds must restore the shared JDK 21 cache strictly read-only
+        # using actions/cache/restore@v4 with the same key/restore-keys as ci.yml.
+        expected_key = (
+            "key: gradle-${{ runner.os }}-jdk21-${{ hashFiles("
+            "'gradle/wrapper/gradle-wrapper.properties', "
+            "'gradle/libs.versions.toml', '**/*.gradle*') }}"
+        )
+        expected_restore_prefix = "gradle-${{ runner.os }}-jdk21-"
+        release_cache = workflow_step("Restore shared Gradle cache")
+        self.assertIn("uses: actions/cache/restore@v4", release_cache)
+        self.assertNotIn("uses: actions/cache@v4", WORKFLOW)
+        self.assertNotIn("uses: actions/cache/save@v4", WORKFLOW)
+        self.assertIn("~/.gradle/caches", release_cache)
+        self.assertIn("~/.gradle/wrapper", release_cache)
+        self.assertIn(expected_key, release_cache)
+        self.assertIn(expected_restore_prefix, release_cache)
+
+        # CI must restore read-only on non-main refs and restore/save on main,
+        # cleaning transient Gradle lock files and gc.properties before saving.
+        ci_pr_cache = workflow_step("Restore shared Gradle cache", CI_WORKFLOW)
+        self.assertIn("if: github.ref != 'refs/heads/main'", ci_pr_cache)
+        self.assertIn("uses: actions/cache/restore@v4", ci_pr_cache)
+        self.assertIn(expected_key, ci_pr_cache)
+        self.assertIn(expected_restore_prefix, ci_pr_cache)
+
+        ci_main_cache = workflow_step("Restore and save shared Gradle cache", CI_WORKFLOW)
+        self.assertIn("if: github.ref == 'refs/heads/main'", ci_main_cache)
+        self.assertIn("uses: actions/cache@v4", ci_main_cache)
+        self.assertIn("~/.gradle/caches", ci_main_cache)
+        self.assertIn("~/.gradle/wrapper", ci_main_cache)
+        self.assertIn(expected_key, ci_main_cache)
+        self.assertIn(expected_restore_prefix, ci_main_cache)
+
+        ci_clean = workflow_step("Clean Gradle cache lock files", CI_WORKFLOW)
+        self.assertIn("github.ref == 'refs/heads/main'", ci_clean)
+        self.assertIn("*.lock", ci_clean)
+        self.assertIn("gc.properties", ci_clean)
 
     def test_workflow_only_publishes_stable_tags(self) -> None:
         triggers = WORKFLOW.split("on:\n", 1)[1].split("permissions:\n", 1)[0]
         self.assertIn('    tags: ["*.*.*"]', triggers)
+        self.assertNotIn("paths-ignore:", triggers)
         self.assertNotIn("branches:", triggers)
         self.assertNotIn("assemblePreview", WORKFLOW)
         self.assertNotIn("prerelease", WORKFLOW)

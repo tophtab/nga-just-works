@@ -59,10 +59,43 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # Share a single deterministic Gradle cache across ci.yml and build.yml
+          # via actions/cache instead of setup-gradle's job-ID-scoped cache.
+          cache-disabled: true
+
+      - name: Restore shared Gradle cache
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-jdk21-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml', '**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-jdk21-
+
+      - name: Restore and save shared Gradle cache
+        id: gradle-cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-jdk21-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml', '**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-jdk21-
 
       - name: Run unit tests and debug builds
         run: ./gradlew testDebugUnitTest :nga_phone_base_3.0:assembleDebug :nga_phone_base_3.0:compileDebugAndroidTestKotlin --no-daemon
+
+      - name: Clean Gradle cache lock files
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [[ -d "$HOME/.gradle/caches" ]]; then
+            find "$HOME/.gradle/caches" -type f \( -name '*.lock' -o -name 'gc.properties' \) -delete
+          fi
 
   scripts-tests:
     name: Release Scripts Tests
