@@ -90,6 +90,11 @@ internal fun formatMediaTime(ms: Int): String {
     return "%02d:%02d".format(min, sec)
 }
 
+internal fun resolveSeekTargetMs(fraction: Float, durationMs: Int): Int {
+    if (durationMs <= 0) return 0
+    return (fraction.coerceIn(0f, 1f) * durationMs).toInt().coerceIn(0, durationMs)
+}
+
 /** Coordinates single-active inline playback so starting one player pauses any previously playing one. */
 internal object InlineMediaPlaybackCoordinator {
     private var activeId: Any? = null
@@ -118,299 +123,57 @@ internal object InlineMediaPlaybackCoordinator {
 
 private enum class InlineMediaPhase { Idle, Preparing, Playing, Paused, Error }
 
-@Composable
-internal fun InlineAudioPlayer(
-    url: String,
-    title: String?,
-    tokens: PostBodyTokens,
-    onOpenExternal: () -> Unit,
-    modifier: Modifier = Modifier,
+private class InlineMediaController(
+    val playerId: Any,
+    val url: String,
+    private val audioContentType: Int,
+    private val initialDurationMs: Int,
+    private val resetPreparingOnPause: Boolean,
 ) {
-    val playerId = remember { Any() }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val initialDurationMs = remember(url) { parseDurationHintMs(url) }
-    var phase by remember(url) { mutableStateOf(InlineMediaPhase.Idle) }
-    var positionMs by remember(url) { mutableIntStateOf(0) }
-    var durationMs by remember(url) { mutableIntStateOf(initialDurationMs) }
-    var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
-    var prepared by remember(url) { mutableStateOf(false) }
+    var phase by mutableStateOf(InlineMediaPhase.Idle)
+    var positionMs by mutableIntStateOf(0)
+    var durationMs by mutableIntStateOf(initialDurationMs)
+    var player by mutableStateOf<MediaPlayer?>(null)
+    var prepared by mutableStateOf(false)
+
+    var onBeforeRelease: (MediaPlayer?) -> Unit = {}
+    var onBeforePause: () -> Unit = {}
+    var onConfigurePlayer: (MediaPlayer) -> Unit = {}
+    var onPrepared: InlineMediaController.(MediaPlayer) -> Unit = {}
+    var onDisposeExtra: () -> Unit = {}
+
+    val progress: Float
+        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
     fun releasePlayer() {
         InlineMediaPlaybackCoordinator.release(playerId)
         val existing = player
         player = null
         prepared = false
+        onBeforeRelease(existing)
         runCatching { existing?.reset() }
         runCatching { existing?.release() }
     }
 
     fun pausePlayer() {
+        onBeforePause()
         val current = player ?: return
         if (prepared) {
             runCatching { if (current.isPlaying) current.pause() }
         }
-        if (phase == InlineMediaPhase.Playing || phase == InlineMediaPhase.Preparing) {
+        if (phase == InlineMediaPhase.Playing || (resetPreparingOnPause && phase == InlineMediaPhase.Preparing)) {
             phase = if (prepared) InlineMediaPhase.Paused else InlineMediaPhase.Idle
         }
         InlineMediaPlaybackCoordinator.release(playerId)
     }
 
-    fun startOrToggle() {
-        when (phase) {
-            InlineMediaPhase.Playing -> pausePlayer()
-            InlineMediaPhase.Preparing -> {
-                releasePlayer()
-                phase = InlineMediaPhase.Idle
-            }
-            InlineMediaPhase.Paused -> {
-                val current = player
-                if (current != null && prepared) {
-                    InlineMediaPlaybackCoordinator.claim(playerId, ::pausePlayer)
-                    runCatching {
-                        current.start()
-                        phase = InlineMediaPhase.Playing
-                    }.onFailure {
-                        releasePlayer()
-                        phase = InlineMediaPhase.Error
-                    }
-                } else {
-                    phase = InlineMediaPhase.Idle
-                    startOrToggle()
-                }
-            }
-            InlineMediaPhase.Idle, InlineMediaPhase.Error -> {
-                releasePlayer()
-                positionMs = 0
-                phase = InlineMediaPhase.Preparing
-                InlineMediaPlaybackCoordinator.claim(playerId, ::pausePlayer)
-                val mp = MediaPlayer()
-                player = mp
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build(),
-                )
-                mp.setOnPreparedListener { ready ->
-                    if (player !== ready) {
-                        runCatching { ready.release() }
-                        return@setOnPreparedListener
-                    }
-                    prepared = true
-                    durationMs = runCatching { ready.duration }.getOrDefault(0).takeIf { it > 0 } ?: initialDurationMs
-                    if (phase == InlineMediaPhase.Preparing) {
-                        runCatching {
-                            ready.start()
-                            phase = InlineMediaPhase.Playing
-                        }.onFailure {
-                            releasePlayer()
-                            phase = InlineMediaPhase.Error
-                        }
-                    }
-                }
-                mp.setOnCompletionListener { completed ->
-                    if (player !== completed) return@setOnCompletionListener
-                    positionMs = durationMs
-                    phase = InlineMediaPhase.Paused
-                    InlineMediaPlaybackCoordinator.release(playerId)
-                }
-                mp.setOnErrorListener { failed, _, _ ->
-                    if (player === failed) {
-                        releasePlayer()
-                        phase = InlineMediaPhase.Error
-                    }
-                    true
-                }
-                runCatching {
-                    mp.setDataSource(url)
-                    mp.prepareAsync()
-                }.onFailure {
-                    releasePlayer()
-                    phase = InlineMediaPhase.Error
-                }
-            }
+    fun startPrepared(target: MediaPlayer, claimCoordinator: Boolean = true, beforeStart: () -> Unit = {}) {
+        if (claimCoordinator) {
+            InlineMediaPlaybackCoordinator.claim(playerId, ::pausePlayer)
         }
-    }
-
-    LaunchedEffect(phase, player) {
-        while (phase == InlineMediaPhase.Playing) {
-            val current = player ?: break
-            if (prepared) {
-                runCatching {
-                    positionMs = current.currentPosition.coerceAtLeast(0)
-                    val d = current.duration
-                    if (d > 0) durationMs = d
-                }
-            }
-            delay(250L)
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, url) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) pausePlayer()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            releasePlayer()
-        }
-    }
-
-    val shape = RoundedCornerShape(if (tokens.isClassic) 4.dp else tokens.cornerRadiusDp.dp)
-    val bg = when {
-        tokens.isMiuix -> tokens.miuixSurfaceAtDepth(0)
-        tokens.isClassic -> tokens.classicButtonBackground
-        else -> tokens.collapseBackground
-    }
-    val borderColor = if (tokens.isMiuix) null else if (tokens.isClassic) tokens.classicButtonBorderColor else tokens.collapseBorderColor
-    val displayTitle = title?.takeIf { it.isNotBlank() } ?: "语音 / 音频"
-    val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(bg)
-            .let { if (borderColor != null) it.border(BorderStroke(1.dp, borderColor), shape) else it }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(tokens.accentColor)
-                .clickable(onClick = ::startOrToggle),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (phase) {
-                InlineMediaPhase.Preparing -> CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = Color.White,
-                    strokeWidth = 2.dp,
-                )
-                InlineMediaPhase.Playing -> PauseGlyph(Color.White, Modifier.size(16.dp))
-                else -> PlayGlyph(Color.White, Modifier.size(16.dp))
-            }
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    text = if (phase == InlineMediaPhase.Error) "播放失败，点击重试" else displayTitle,
-                    style = TextStyle(
-                        color = if (phase == InlineMediaPhase.Error) tokens.errorColor else tokens.textColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = tokens.bodyFontFamily,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.size(6.dp))
-                val timeText = if (durationMs > 0) {
-                    "${formatMediaTime(positionMs)} / ${formatMediaTime(durationMs)}"
-                } else {
-                    formatMediaTime(positionMs)
-                }
-                BasicText(
-                    text = timeText,
-                    style = TextStyle(
-                        color = tokens.secondaryTextColor,
-                        fontSize = 11.sp,
-                        fontFamily = tokens.bodyFontFamily,
-                    ),
-                    maxLines = 1,
-                )
-            }
-            MediaSeekBar(
-                progress = progress,
-                activeColor = tokens.accentColor,
-                trackColor = tokens.dividerColor,
-                enabled = prepared && durationMs > 0,
-                onSeekFraction = { frac ->
-                    val target = (frac * durationMs).toInt().coerceIn(0, durationMs)
-                    positionMs = target
-                    if (prepared) runCatching { player?.seekTo(target) }
-                },
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onOpenExternal),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExternalLinkGlyph(tokens.secondaryTextColor, Modifier.size(16.dp))
-        }
-    }
-}
-
-@Composable
-internal fun InlineVideoPlayer(
-    url: String,
-    title: String?,
-    tokens: PostBodyTokens,
-    onOpenExternal: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val playerId = remember { Any() }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var activated by remember(url) { mutableStateOf(false) }
-    var phase by remember(url) { mutableStateOf(InlineMediaPhase.Idle) }
-    var buffering by remember(url) { mutableStateOf(false) }
-    var muted by remember(url) { mutableStateOf(false) }
-    var positionMs by remember(url) { mutableIntStateOf(0) }
-    var durationMs by remember(url) { mutableIntStateOf(0) }
-    var aspectRatio by remember(url) { mutableFloatStateOf(16f / 9f) }
-    var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
-    var prepared by remember(url) { mutableStateOf(false) }
-    var pendingAutoPlay by remember(url) { mutableStateOf(false) }
-    val surfaceHolder = remember(url) { arrayOfNulls<Surface>(1) }
-
-    fun releasePlayer() {
-        InlineMediaPlaybackCoordinator.release(playerId)
-        val existing = player
-        player = null
-        prepared = false
-        buffering = false
-        pendingAutoPlay = false
-        runCatching { existing?.setSurface(null) }
-        runCatching { existing?.reset() }
-        runCatching { existing?.release() }
-    }
-
-    fun pausePlayer() {
-        pendingAutoPlay = false
-        val current = player ?: return
-        if (prepared) {
-            runCatching { if (current.isPlaying) current.pause() }
-        }
-        if (phase == InlineMediaPhase.Playing) phase = InlineMediaPhase.Paused
-        InlineMediaPlaybackCoordinator.release(playerId)
-    }
-
-    fun tryStartWhenReady() {
-        val current = player ?: return
-        if (!prepared || surfaceHolder[0] == null || !pendingAutoPlay) return
-        pendingAutoPlay = false
-        InlineMediaPlaybackCoordinator.claim(playerId, ::pausePlayer)
         runCatching {
-            val vol = if (muted) 0f else 1f
-            current.setVolume(vol, vol)
-            current.start()
+            beforeStart()
+            target.start()
             phase = InlineMediaPhase.Playing
         }.onFailure {
             releasePlayer()
@@ -418,47 +181,29 @@ internal fun InlineVideoPlayer(
         }
     }
 
-    fun prepareAndPlay() {
+    fun preparePlayer() {
         releasePlayer()
-        activated = true
         positionMs = 0
-        durationMs = 0
+        durationMs = initialDurationMs
         phase = InlineMediaPhase.Preparing
-        pendingAutoPlay = true
         InlineMediaPlaybackCoordinator.claim(playerId, ::pausePlayer)
         val mp = MediaPlayer()
         player = mp
         mp.setAudioAttributes(
             AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                .setContentType(audioContentType)
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .build(),
         )
-        surfaceHolder[0]?.let { runCatching { mp.setSurface(it) } }
-        mp.setOnVideoSizeChangedListener { _, w, h ->
-            if (w > 0 && h > 0) {
-                aspectRatio = (w.toFloat() / h.toFloat()).coerceIn(9f / 16f, 21f / 9f)
-            }
-        }
-        mp.setOnInfoListener { _, what, _ ->
-            when (what) {
-                MediaPlayer.MEDIA_INFO_BUFFERING_START -> buffering = true
-                MediaPlayer.MEDIA_INFO_BUFFERING_END, MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> buffering = false
-            }
-            false
-        }
+        onConfigurePlayer(mp)
         mp.setOnPreparedListener { ready ->
             if (player !== ready) {
                 runCatching { ready.release() }
                 return@setOnPreparedListener
             }
             prepared = true
-            buffering = false
-            durationMs = runCatching { ready.duration }.getOrDefault(0).coerceAtLeast(0)
-            tryStartWhenReady()
-            if (phase == InlineMediaPhase.Preparing && !pendingAutoPlay && !runCatching { ready.isPlaying }.getOrDefault(false)) {
-                phase = InlineMediaPhase.Paused
-            }
+            durationMs = runCatching { ready.duration }.getOrDefault(0).takeIf { it > 0 } ?: initialDurationMs
+            onPrepared(ready)
         }
         mp.setOnCompletionListener { completed ->
             if (player !== completed) return@setOnCompletionListener
@@ -482,31 +227,50 @@ internal fun InlineVideoPlayer(
         }
     }
 
-    fun togglePlayPause() {
-        when (phase) {
-            InlineMediaPhase.Playing -> pausePlayer()
-            InlineMediaPhase.Paused -> {
-                val current = player
-                if (current != null && prepared) {
-                    pendingAutoPlay = true
-                    tryStartWhenReady()
-                } else {
-                    prepareAndPlay()
-                }
-            }
-            InlineMediaPhase.Preparing -> pausePlayer()
-            InlineMediaPhase.Idle, InlineMediaPhase.Error -> prepareAndPlay()
-        }
+    fun seekToFraction(fraction: Float) {
+        val target = resolveSeekTargetMs(fraction, durationMs)
+        positionMs = target
+        if (prepared) runCatching { player?.seekTo(target) }
     }
+}
 
-    LaunchedEffect(phase, player) {
-        while (phase == InlineMediaPhase.Playing) {
-            val current = player ?: break
-            if (prepared) {
+@Composable
+private fun rememberInlineMediaController(
+    url: String,
+    audioContentType: Int,
+    initialDurationMs: Int = 0,
+    resetPreparingOnPause: Boolean,
+    onBeforeRelease: (MediaPlayer?) -> Unit = {},
+    onBeforePause: () -> Unit = {},
+    onConfigurePlayer: (MediaPlayer) -> Unit = {},
+    onPrepared: InlineMediaController.(MediaPlayer) -> Unit = {},
+    onDisposeExtra: () -> Unit = {},
+): InlineMediaController {
+    val playerId = remember { Any() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val controller = remember(url) {
+        InlineMediaController(
+            playerId = playerId,
+            url = url,
+            audioContentType = audioContentType,
+            initialDurationMs = initialDurationMs,
+            resetPreparingOnPause = resetPreparingOnPause,
+        )
+    }
+    controller.onBeforeRelease = onBeforeRelease
+    controller.onBeforePause = onBeforePause
+    controller.onConfigurePlayer = onConfigurePlayer
+    controller.onPrepared = onPrepared
+    controller.onDisposeExtra = onDisposeExtra
+
+    LaunchedEffect(controller, controller.phase, controller.player) {
+        while (controller.phase == InlineMediaPhase.Playing) {
+            val current = controller.player ?: break
+            if (controller.prepared) {
                 runCatching {
-                    positionMs = current.currentPosition.coerceAtLeast(0)
+                    controller.positionMs = current.currentPosition.coerceAtLeast(0)
                     val d = current.duration
-                    if (d > 0) durationMs = d
+                    if (d > 0) controller.durationMs = d
                 }
             }
             delay(250L)
@@ -515,14 +279,240 @@ internal fun InlineVideoPlayer(
 
     DisposableEffect(lifecycleOwner, url) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) pausePlayer()
+            if (event == Lifecycle.Event.ON_PAUSE) controller.pausePlayer()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            releasePlayer()
+            controller.releasePlayer()
+            controller.onDisposeExtra()
+        }
+    }
+
+    return controller
+}
+
+@Composable
+internal fun InlineAudioPlayer(
+    url: String,
+    title: String?,
+    tokens: PostBodyTokens,
+    onOpenExternal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val initialDurationMs = remember(url) { parseDurationHintMs(url) }
+    val controller = rememberInlineMediaController(
+        url = url,
+        audioContentType = AudioAttributes.CONTENT_TYPE_MUSIC,
+        initialDurationMs = initialDurationMs,
+        resetPreparingOnPause = true,
+        onPrepared = { ready ->
+            if (phase == InlineMediaPhase.Preparing) {
+                startPrepared(ready, claimCoordinator = false)
+            }
+        },
+    )
+
+    fun startOrToggle() {
+        when (controller.phase) {
+            InlineMediaPhase.Playing -> controller.pausePlayer()
+            InlineMediaPhase.Preparing -> {
+                controller.releasePlayer()
+                controller.phase = InlineMediaPhase.Idle
+            }
+            InlineMediaPhase.Paused -> {
+                val current = controller.player
+                if (current != null && controller.prepared) {
+                    controller.startPrepared(current)
+                } else {
+                    controller.preparePlayer()
+                }
+            }
+            InlineMediaPhase.Idle, InlineMediaPhase.Error -> controller.preparePlayer()
+        }
+    }
+
+    val shape = RoundedCornerShape(if (tokens.isClassic) 4.dp else tokens.cornerRadiusDp.dp)
+    val bg = when {
+        tokens.isMiuix -> tokens.miuixSurfaceAtDepth(0)
+        tokens.isClassic -> tokens.classicButtonBackground
+        else -> tokens.collapseBackground
+    }
+    val borderColor = if (tokens.isMiuix) null else if (tokens.isClassic) tokens.classicButtonBorderColor else tokens.collapseBorderColor
+    val displayTitle = title?.takeIf { it.isNotBlank() } ?: "语音 / 音频"
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg)
+            .let { if (borderColor != null) it.border(BorderStroke(1.dp, borderColor), shape) else it }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(tokens.accentColor)
+                .clickable(onClick = ::startOrToggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (controller.phase) {
+                InlineMediaPhase.Preparing -> CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                )
+                InlineMediaPhase.Playing -> PauseGlyph(Color.White, Modifier.size(16.dp))
+                else -> PlayGlyph(Color.White, Modifier.size(16.dp))
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = if (controller.phase == InlineMediaPhase.Error) "播放失败，点击重试" else displayTitle,
+                    style = TextStyle(
+                        color = if (controller.phase == InlineMediaPhase.Error) tokens.errorColor else tokens.textColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = tokens.bodyFontFamily,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.size(6.dp))
+                val timeText = if (controller.durationMs > 0) {
+                    "${formatMediaTime(controller.positionMs)} / ${formatMediaTime(controller.durationMs)}"
+                } else {
+                    formatMediaTime(controller.positionMs)
+                }
+                BasicText(
+                    text = timeText,
+                    style = TextStyle(
+                        color = tokens.secondaryTextColor,
+                        fontSize = 11.sp,
+                        fontFamily = tokens.bodyFontFamily,
+                    ),
+                    maxLines = 1,
+                )
+            }
+            MediaSeekBar(
+                progress = controller.progress,
+                activeColor = tokens.accentColor,
+                trackColor = tokens.dividerColor,
+                enabled = controller.prepared && controller.durationMs > 0,
+                onSeekFraction = controller::seekToFraction,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onOpenExternal),
+            contentAlignment = Alignment.Center,
+        ) {
+            ExternalLinkGlyph(tokens.secondaryTextColor, Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+internal fun InlineVideoPlayer(
+    url: String,
+    title: String?,
+    tokens: PostBodyTokens,
+    onOpenExternal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var activated by remember(url) { mutableStateOf(false) }
+    var buffering by remember(url) { mutableStateOf(false) }
+    var muted by remember(url) { mutableStateOf(false) }
+    var aspectRatio by remember(url) { mutableFloatStateOf(16f / 9f) }
+    var pendingAutoPlay by remember(url) { mutableStateOf(false) }
+    val surfaceHolder = remember(url) { arrayOfNulls<Surface>(1) }
+
+    fun tryStartWhenReady(controller: InlineMediaController) {
+        val current = controller.player ?: return
+        if (!controller.prepared || surfaceHolder[0] == null || !pendingAutoPlay) return
+        pendingAutoPlay = false
+        controller.startPrepared(current) {
+            val vol = if (muted) 0f else 1f
+            current.setVolume(vol, vol)
+        }
+    }
+
+    val controller = rememberInlineMediaController(
+        url = url,
+        audioContentType = AudioAttributes.CONTENT_TYPE_MOVIE,
+        resetPreparingOnPause = false,
+        onBeforeRelease = { existing ->
+            buffering = false
+            pendingAutoPlay = false
+            runCatching { existing?.setSurface(null) }
+        },
+        onBeforePause = {
+            pendingAutoPlay = false
+        },
+        onConfigurePlayer = { mp ->
+            pendingAutoPlay = true
+            surfaceHolder[0]?.let { runCatching { mp.setSurface(it) } }
+            mp.setOnVideoSizeChangedListener { _, w, h ->
+                if (w > 0 && h > 0) {
+                    aspectRatio = (w.toFloat() / h.toFloat()).coerceIn(9f / 16f, 21f / 9f)
+                }
+            }
+            mp.setOnInfoListener { _, what, _ ->
+                when (what) {
+                    MediaPlayer.MEDIA_INFO_BUFFERING_START -> buffering = true
+                    MediaPlayer.MEDIA_INFO_BUFFERING_END, MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> buffering = false
+                }
+                false
+            }
+        },
+        onPrepared = { ready ->
+            buffering = false
+            tryStartWhenReady(this)
+            if (phase == InlineMediaPhase.Preparing && !pendingAutoPlay && !runCatching { ready.isPlaying }.getOrDefault(false)) {
+                phase = InlineMediaPhase.Paused
+            }
+        },
+        onDisposeExtra = {
             surfaceHolder[0]?.release()
             surfaceHolder[0] = null
+        },
+    )
+
+    fun prepareAndPlay() {
+        activated = true
+        controller.preparePlayer()
+    }
+
+    fun togglePlayPause() {
+        when (controller.phase) {
+            InlineMediaPhase.Playing -> controller.pausePlayer()
+            InlineMediaPhase.Paused -> {
+                val current = controller.player
+                if (current != null && controller.prepared) {
+                    pendingAutoPlay = true
+                    tryStartWhenReady(controller)
+                } else {
+                    prepareAndPlay()
+                }
+            }
+            InlineMediaPhase.Preparing -> controller.pausePlayer()
+            InlineMediaPhase.Idle, InlineMediaPhase.Error -> prepareAndPlay()
         }
     }
 
@@ -552,14 +542,14 @@ internal fun InlineVideoPlayer(
                                     val surface = Surface(st)
                                     surfaceHolder[0]?.release()
                                     surfaceHolder[0] = surface
-                                    runCatching { player?.setSurface(surface) }
-                                    tryStartWhenReady()
+                                    runCatching { controller.player?.setSurface(surface) }
+                                    tryStartWhenReady(controller)
                                 }
 
                                 override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
 
                                 override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                    runCatching { player?.setSurface(null) }
+                                    runCatching { controller.player?.setSurface(null) }
                                     surfaceHolder[0]?.release()
                                     surfaceHolder[0] = null
                                     return true
@@ -573,13 +563,13 @@ internal fun InlineVideoPlayer(
                 )
             }
 
-            if (phase == InlineMediaPhase.Preparing || buffering) {
+            if (controller.phase == InlineMediaPhase.Preparing || buffering) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(34.dp),
                     color = Color.White,
                     strokeWidth = 3.dp,
                 )
-            } else if (phase != InlineMediaPhase.Playing) {
+            } else if (controller.phase != InlineMediaPhase.Playing) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -594,7 +584,7 @@ internal fun InlineVideoPlayer(
                         PlayGlyph(Color.White, Modifier.size(24.dp))
                     }
                     BasicText(
-                        text = if (phase == InlineMediaPhase.Error) "视频加载失败，点击重试" else displayTitle,
+                        text = if (controller.phase == InlineMediaPhase.Error) "视频加载失败，点击重试" else displayTitle,
                         style = TextStyle(
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 12.sp,
@@ -622,7 +612,6 @@ internal fun InlineVideoPlayer(
         }
 
         if (activated) {
-            val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -638,30 +627,26 @@ internal fun InlineVideoPlayer(
                         .clickable(onClick = ::togglePlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (phase == InlineMediaPhase.Playing) {
+                    if (controller.phase == InlineMediaPhase.Playing) {
                         PauseGlyph(Color.White, Modifier.size(14.dp))
                     } else {
                         PlayGlyph(Color.White, Modifier.size(14.dp))
                     }
                 }
                 BasicText(
-                    text = formatMediaTime(positionMs),
+                    text = formatMediaTime(controller.positionMs),
                     style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp),
                 )
                 MediaSeekBar(
-                    progress = progress,
+                    progress = controller.progress,
                     activeColor = tokens.accentColor,
                     trackColor = Color.White.copy(alpha = 0.28f),
-                    enabled = prepared && durationMs > 0,
-                    onSeekFraction = { frac ->
-                        val target = (frac * durationMs).toInt().coerceIn(0, durationMs)
-                        positionMs = target
-                        if (prepared) runCatching { player?.seekTo(target) }
-                    },
+                    enabled = controller.prepared && controller.durationMs > 0,
+                    onSeekFraction = controller::seekToFraction,
                     modifier = Modifier.weight(1f),
                 )
                 BasicText(
-                    text = formatMediaTime(durationMs),
+                    text = formatMediaTime(controller.durationMs),
                     style = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp),
                 )
                 Box(
@@ -671,7 +656,7 @@ internal fun InlineVideoPlayer(
                         .clickable {
                             muted = !muted
                             val vol = if (muted) 0f else 1f
-                            runCatching { player?.setVolume(vol, vol) }
+                            runCatching { controller.player?.setVolume(vol, vol) }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
