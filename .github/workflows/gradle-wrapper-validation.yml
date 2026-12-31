@@ -13,10 +13,13 @@ on:
       - "gradlew.bat"
       - ".github/workflows/gradle-wrapper-validation.yml"
 
+permissions:
+  contents: read
+
 jobs:
   validation:
     name: "Validation"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: gradle/wrapper-validation-action@v1
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/wrapper-validation@v6
