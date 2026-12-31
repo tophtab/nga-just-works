@@ -4,6 +4,7 @@ import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.collection.LongObjectMap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
@@ -29,7 +30,15 @@ import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMe
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.foundation.text.selection.CrossStatus
+import androidx.compose.foundation.text.selection.LocalSelectionRegistrar
+import androidx.compose.foundation.text.selection.SelectableInfo
+import androidx.compose.foundation.text.selection.Selection
+import androidx.compose.foundation.text.selection.SelectionAdjustment
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionLayout
+import androidx.compose.foundation.text.selection.SelectionRegistrar
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -181,6 +191,121 @@ private class OpaqueSelectionToolbarProvider : TextContextMenuProvider {
 }
 
 /**
+ * Compose's `SelectionAdjustment.Word` re-applies `getWordBoundary` to the non-dragged anchor on
+ * every drag update. For non-space-delimited scripts (such as CJK or punctuation-adjacent words),
+ * `WordIterator.getPrevWordBeginningOnTwoWordsBoundary` steps backward across adjacent word
+ * boundaries on each touch jitter event, marching the left handle to the start of the paragraph.
+ *
+ * Keeping the initial anchor word fixed and only snapping the actively dragged edge eliminates
+ * that feedback loop while preserving normal drag-to-expand in both directions and across blocks.
+ */
+internal fun adjustWordSelectionWithFixedAnchor(
+    layout: SelectionLayout,
+    anchor: Selection,
+): Selection {
+    val anchorInfo = layout.infoForSelectable(anchor.start.selectableId)
+        ?: return SelectionAdjustment.Word.adjust(layout)
+    if (anchor.end.offset > anchorInfo.textLength) return SelectionAdjustment.Word.adjust(layout)
+
+    val dragInfo = layout.endInfo
+    val rawDragOffset = dragInfo.rawEndHandleOffset
+    val isCrossed = if (dragInfo.selectableId == anchor.start.selectableId) {
+        when {
+            rawDragOffset < anchor.start.offset -> true
+            rawDragOffset > anchor.end.offset -> false
+            else -> return anchor
+        }
+    } else {
+        layout.crossStatus == CrossStatus.CROSSED
+    }
+    return Selection(
+        start = if (isCrossed) anchor.end else anchor.start,
+        end = dragInfo.wordBoundaryAnchor(rawDragOffset, layout.endSlot, useStart = isCrossed),
+        handlesCrossed = isCrossed,
+    )
+}
+
+private fun SelectableInfo.wordBoundaryAnchor(
+    rawOffset: Int,
+    slot: Int,
+    useStart: Boolean,
+): Selection.AnchorInfo {
+    if (slot != this.slot) return anchorForOffset(rawOffset)
+    val boundary = textLayoutResult.getWordBoundary(rawOffset)
+    return anchorForOffset(if (useStart) boundary.start else boundary.end)
+}
+
+private fun captureSingleSelection(subselections: LongObjectMap<Selection>): Selection? {
+    if (subselections.size != 1) return null
+    var captured: Selection? = null
+    subselections.forEachValue { selection -> captured = selection }
+    val selection = captured ?: return null
+    if (selection.start.selectableId != selection.end.selectableId) return null
+    return if (selection.handlesCrossed) {
+        Selection(start = selection.end, end = selection.start, handlesCrossed = false)
+    } else {
+        selection
+    }
+}
+
+internal class AnchorPreservingSelectionRegistrar(
+    private val delegate: SelectionRegistrar,
+) : SelectionRegistrar by delegate {
+    private var initialWordAnchor: Selection? = null
+
+    override fun notifySelectionUpdateStart(
+        layoutCoordinates: LayoutCoordinates,
+        startPosition: Offset,
+        adjustment: SelectionAdjustment,
+        isInTouchMode: Boolean,
+    ) {
+        initialWordAnchor = null
+        delegate.notifySelectionUpdateStart(
+            layoutCoordinates = layoutCoordinates,
+            startPosition = startPosition,
+            adjustment = adjustment,
+            isInTouchMode = isInTouchMode,
+        )
+        if (adjustment == SelectionAdjustment.Word) {
+            initialWordAnchor = captureSingleSelection(delegate.subselections)
+        }
+    }
+
+    override fun notifySelectionUpdate(
+        layoutCoordinates: LayoutCoordinates,
+        newPosition: Offset,
+        previousPosition: Offset,
+        isStartHandle: Boolean,
+        adjustment: SelectionAdjustment,
+        isInTouchMode: Boolean,
+    ): Boolean {
+        val anchor = initialWordAnchor
+        val effectiveAdjustment = if (
+            anchor != null &&
+            !isStartHandle &&
+            adjustment == SelectionAdjustment.Word
+        ) {
+            SelectionAdjustment { layout -> adjustWordSelectionWithFixedAnchor(layout, anchor) }
+        } else {
+            adjustment
+        }
+        return delegate.notifySelectionUpdate(
+            layoutCoordinates = layoutCoordinates,
+            newPosition = newPosition,
+            previousPosition = previousPosition,
+            isStartHandle = isStartHandle,
+            adjustment = effectiveAdjustment,
+            isInTouchMode = isInTouchMode,
+        )
+    }
+
+    override fun notifySelectionUpdateEnd() {
+        initialWordAnchor = null
+        delegate.notifySelectionUpdateEnd()
+    }
+}
+
+/**
  * [SelectionContainer] whose floating selection toolbar keeps only Copy, Select All, and
  * Web Search in fixed order, rendered with an opaque surface so it stays legible on ROMs
  * (such as HyperOS 2) where the platform floating ActionMode resolves a transparent fill.
@@ -188,36 +313,44 @@ private class OpaqueSelectionToolbarProvider : TextContextMenuProvider {
 @Composable
 fun TextSelectionContainer(
     modifier: Modifier = Modifier,
+    state: SelectionState = rememberSelectionState(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val webSearchLabel = stringResource(R.string.selection_web_search)
-    val selectionState = rememberSelectionState()
     val toolbarProvider = remember { OpaqueSelectionToolbarProvider() }
     var anchorCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbarProvider) {
         Box(modifier = modifier.onGloballyPositioned { anchorCoordinates = it }) {
             SelectionContainer(
-                state = selectionState,
+                state = state,
                 modifier = Modifier
                     .filterTextContextMenuComponents(::isAllowedSelectionMenuComponent)
                     .appendTextContextMenuComponents {
-                        val query = joinSelectedTextsForSearch(selectionState.selectedTexts)
+                        val query = joinSelectedTextsForSearch(state.selectedTexts)
                         if (query.isNotEmpty()) {
                             item(
                                 key = TextSelectionWebSearchKey,
                                 label = webSearchLabel,
                             ) {
                                 if (launchWebSearch(context, query)) {
-                                    selectionState.clear()
+                                    state.clear()
                                     close()
                                 }
                             }
                         }
                     },
-                content = content,
-            )
+            ) {
+                val parentRegistrar = LocalSelectionRegistrar.current
+                val stableRegistrar = remember(parentRegistrar) {
+                    parentRegistrar?.let(::AnchorPreservingSelectionRegistrar)
+                }
+                CompositionLocalProvider(
+                    LocalSelectionRegistrar provides stableRegistrar,
+                    content = content,
+                )
+            }
 
             toolbarProvider.activeSession?.let { activeSession ->
                 OpaqueSelectionToolbarPopup(
