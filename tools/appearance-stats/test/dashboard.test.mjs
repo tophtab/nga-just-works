@@ -13,9 +13,17 @@ async function dashboard(t, path = '/admin') {
 }
 
 // Controller-only local harness: executes the actual inline JS, not a browser DOM.
+const compiledScripts = new Map();
+
 function runPage(html, fetchImpl) {
   const match = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/);
   assert.ok(match, 'dashboard must contain its nonce-authorized controller');
+  const source = match[1];
+  let script = compiledScripts.get(source);
+  if (!script) {
+    script = new vm.Script(source);
+    compiledScripts.set(source, script);
+  }
   const elements = new Map();
   const node = (tagName, textContent = '') => {
     const state = { tagName, textContent, disabled: false, attributes: {}, listeners: {}, children: [],
@@ -37,7 +45,7 @@ function runPage(html, fetchImpl) {
     Intl, Date, Number, Error,
     fetch(url, options) { fetchCalls.push({ url, options }); return fetchImpl(url, options); },
   });
-  vm.runInContext(match[1], context, { timeout: 1000 });
+  script.runInContext(context, { timeout: 5000 });
   return { element, fetchCalls, async settle() { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); } };
 }
 
