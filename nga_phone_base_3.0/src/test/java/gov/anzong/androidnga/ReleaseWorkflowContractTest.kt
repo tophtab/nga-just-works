@@ -71,7 +71,7 @@ class ReleaseWorkflowContractTest {
         val workflow = File(repositoryRoot, ".github/workflows/build.yml").readText()
         val checkout = stepBody(workflow, "Checkout project sources", "Derive release identity")
 
-        assertEquals(1, Regex("(?m)^\\s*uses: actions/checkout@v4\\s*$").findAll(checkout).count())
+        assertEquals(1, Regex("(?m)^\\s*uses: actions/checkout@v7\\s*$").findAll(checkout).count())
         assertEquals(1, Regex("(?m)^\\s*fetch-depth: 1\\s*$").findAll(checkout).count())
         assertEquals(1, Regex("(?m)^\\s*filter: blob:none\\s*$").findAll(checkout).count())
     }
