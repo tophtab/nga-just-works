@@ -1,24 +1,17 @@
 package sp.phone.profile
 
+import com.justwen.androidnga.base.network.retrofit.NgaTransportPrimitives
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStream
-import java.net.URI
-import java.net.URISyntaxException
-import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /** An immutable request identity. It is never serialized or included in diagnostics. */
 class ProfileSession private constructor(
@@ -43,7 +36,7 @@ class ProfileSession private constructor(
     }
 
     companion object {
-        private val HOSTS = setOf("bbs.nga.cn", "bbs.ngacn.cc", "nga.178.com", "ngabbs.com")
+        private const val MAX_CID_LENGTH = 512
 
         fun create(origin: String?, uid: String?, cid: String?, userAgent: String?): ProfileSession? {
             val normalized = normalizeOrigin(origin) ?: return null
@@ -51,43 +44,16 @@ class ProfileSession private constructor(
             if (uid == null && cid == null) {
                 return ProfileSession(normalized, "0", "", userAgent!!)
             }
-            if (!isUid(uid, guestAllowed = false) || cid.isNullOrEmpty() || cid.length > 512) return null
-            for (c in cid) {
-                if (c.code <= 0x20 || c.code >= 0x7f || c == ';' || c == ',' || c == '"' || c == '\\') {
-                    return null
-                }
-            }
-            return ProfileSession(normalized, uid!!, "ngaPassportUid=$uid; ngaPassportCid=$cid", userAgent!!)
+            val cookie = NgaTransportPrimitives.formatSessionCookie(uid, cid, maxCidLength = MAX_CID_LENGTH)
+                ?: return null
+            return ProfileSession(normalized, uid!!, cookie, userAgent!!)
         }
 
-        internal fun normalizeOrigin(value: String?): String? {
-            if (value == null) return null
-            return try {
-                val uri = URI(value)
-                val host = uri.host ?: return null
-                if (!"https".equals(uri.scheme, ignoreCase = true) ||
-                    host.lowercase(Locale.ROOT) !in HOSTS ||
-                    uri.rawUserInfo != null ||
-                    (uri.port != -1 && uri.port != 443) ||
-                    uri.rawQuery != null ||
-                    uri.rawFragment != null ||
-                    !(uri.rawPath.isEmpty() || uri.rawPath == "/")
-                ) {
-                    null
-                } else {
-                    "https://${host.lowercase(Locale.ROOT)}"
-                }
-            } catch (_: URISyntaxException) {
-                null
-            }
-        }
+        internal fun normalizeOrigin(value: String?): String? =
+            NgaTransportPrimitives.normalizeHttpsOrigin(value)
 
-        internal fun isUid(uid: String?, guestAllowed: Boolean): Boolean {
-            if (guestAllowed && uid == "0") return true
-            if (uid.isNullOrEmpty() || uid.length > 10 || uid[0] == '0') return false
-            if (uid.any { it !in '0'..'9' }) return false
-            return uid.toLongOrNull()?.let { it <= Int.MAX_VALUE } == true
-        }
+        internal fun isUid(uid: String?, guestAllowed: Boolean): Boolean =
+            (guestAllowed && uid == "0") || NgaTransportPrimitives.normalizePositiveUid(uid) != null
 
         private fun isHeaderText(value: String?, bound: Int): Boolean {
             if (value.isNullOrEmpty() || value.length > bound) return false
@@ -162,20 +128,12 @@ internal class ProfileLocationTransport(
         private val PROFILE_CHARSET: Charset = Charset.forName("GBK")
         private val DIGITS_ONLY = Regex("[0-9]+")
 
-        fun newClient(): OkHttpClient = OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(20, TimeUnit.SECONDS)
-            .addNetworkInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                // OkHttp retries 503 + Retry-After: 0 even when connection retries are disabled.
-                // Remove only its 503 follow-up hint; preserve status/body and all 429 metadata.
-                if (response.code == 503) response.newBuilder().removeHeader("Retry-After").build() else response
-            }
-            .build()
+        fun newClient(): OkHttpClient = NgaTransportPrimitives.newIsolatedClient(
+            connectTimeoutSeconds = 10,
+            readTimeoutSeconds = 10,
+            callTimeoutSeconds = 20,
+            strip503RetryAfter = true,
+        )
 
         internal fun readResponse(response: Response, author: Int, now: Long): ProfileLocationResult {
             val code = response.code
@@ -186,17 +144,11 @@ internal class ProfileLocationTransport(
                 // Redirects, auth, challenge, site rejection, or 503 stop supplemental reads.
                 return ProfileLocationResult.rejected()
             }
-            val body = response.body
-            if (body == null || body.contentLength() > MAX_RESPONSE_BYTES) {
-                return ProfileLocationResult.failure()
-            }
-            val bytes = readBounded(body.byteStream()) ?: return ProfileLocationResult.failure()
+            val body = response.body ?: return ProfileLocationResult.failure()
+            val bytes = NgaTransportPrimitives.readBoundedBytes(body, MAX_RESPONSE_BYTES)
+                ?: return ProfileLocationResult.failure()
             return try {
-                val text = PROFILE_CHARSET.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString()
+                val text = NgaTransportPrimitives.decodeStrict(bytes, PROFILE_CHARSET)
                 val parsed = ProfileLocationParser.parse(text, author)
                 if (code != 200 && parsed.kind != ProfileLocationResult.Kind.SESSION_REJECTED) {
                     ProfileLocationResult.failure()
@@ -206,19 +158,6 @@ internal class ProfileLocationTransport(
             } catch (_: CharacterCodingException) {
                 ProfileLocationResult.failure()
             }
-        }
-
-        private fun readBounded(stream: InputStream): ByteArray? {
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val limit = minOf(buffer.size, MAX_RESPONSE_BYTES + 1 - output.size())
-                val count = stream.read(buffer, 0, limit)
-                if (count == -1) break
-                output.write(buffer, 0, count)
-                if (output.size() > MAX_RESPONSE_BYTES) return null
-            }
-            return output.toByteArray()
         }
 
         internal fun retryAt(value: String?, now: Long): Long {

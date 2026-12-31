@@ -1,5 +1,6 @@
 package sp.phone.mvp.model.thread
 
+import com.justwen.androidnga.base.network.retrofit.NgaTransportPrimitives
 import com.justwent.androidnga.bu.UserManager
 import sp.phone.common.UserManagerImpl
 import java.nio.charset.StandardCharsets
@@ -15,14 +16,11 @@ class ArticleAccount private constructor(val owner: String, private val cookie: 
         fun from(selected: Boolean, uid: String?, cid: String?): ArticleAccount {
             if (!selected) return ArticleAccount("guest", "")
             val owner = owner(uid) ?: throw ArticleFailure(ArticleFailureKind.AUTH)
-            if (cid.isNullOrEmpty() || cid.length > 4096 || cid.any {
-                    it.code !in 0x21..0x7e || it == '"' || it == ',' || it == ';' || it == '\\'
-                }) throw ArticleFailure(ArticleFailureKind.AUTH)
-            return ArticleAccount(owner, "ngaPassportUid=$owner; ngaPassportCid=$cid")
+            val cookie = NgaTransportPrimitives.formatSessionCookie(owner, cid)
+                ?: throw ArticleFailure(ArticleFailureKind.AUTH)
+            return ArticleAccount(owner, cookie)
         }
-        fun owner(uid: String?): String? = uid?.takeIf {
-            it.matches(Regex("[1-9][0-9]{0,9}")) && it.toLongOrNull()?.let { n -> n <= Int.MAX_VALUE } == true
-        }
+        fun owner(uid: String?): String? = NgaTransportPrimitives.normalizePositiveUid(uid)
     }
 }
 
