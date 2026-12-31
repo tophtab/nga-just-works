@@ -3,17 +3,31 @@ package com.justwen.androidnga.ui.compose.widget
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.collection.LongObjectMap
+import androidx.collection.emptyLongObjectMap
+import androidx.collection.longObjectMapOf
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.selection.Selectable
+import androidx.compose.foundation.text.selection.Selection
+import androidx.compose.foundation.text.selection.SelectionAdjustment
+import androidx.compose.foundation.text.selection.SelectionRegistrar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,4 +138,92 @@ class TextSelectionContainerTest {
             )
         }
     }
+
+    @Test
+    fun anchorPreservingRegistrarRewritesOnlyEndHandleWordUpdatesUntilEnd() {
+        val delegate = FakeSelectionRegistrar()
+        val registrar = AnchorPreservingSelectionRegistrar(delegate)
+        val coords = FakeLayoutCoordinates
+        val initialWord = Selection(
+            start = Selection.AnchorInfo(ResolvedTextDirection.Ltr, 4, 1L),
+            end = Selection.AnchorInfo(ResolvedTextDirection.Ltr, 7, 1L),
+            handlesCrossed = false,
+        )
+
+        // Start Word selection with a single-selectable anchor: end-handle Word updates are rewritten.
+        delegate.nextSubselections = longObjectMapOf(1L, initialWord)
+        registrar.notifySelectionUpdateStart(coords, Offset.Zero, SelectionAdjustment.Word, isInTouchMode = true)
+        registrar.notifySelectionUpdate(coords, Offset(1f, 0f), Offset.Zero, isStartHandle = false, SelectionAdjustment.Word, isInTouchMode = true)
+        assertNotSame(SelectionAdjustment.Word, delegate.lastAdjustment)
+
+        // Start-handle drags and non-Word adjustments pass through untouched.
+        registrar.notifySelectionUpdate(coords, Offset(1f, 0f), Offset.Zero, isStartHandle = true, SelectionAdjustment.Word, isInTouchMode = true)
+        assertSame(SelectionAdjustment.Word, delegate.lastAdjustment)
+        registrar.notifySelectionUpdate(coords, Offset(1f, 0f), Offset.Zero, isStartHandle = false, SelectionAdjustment.Paragraph, isInTouchMode = true)
+        assertSame(SelectionAdjustment.Paragraph, delegate.lastAdjustment)
+
+        // Ending selection clears the captured anchor so subsequent updates pass through untouched.
+        registrar.notifySelectionUpdateEnd()
+        registrar.notifySelectionUpdate(coords, Offset(1f, 0f), Offset.Zero, isStartHandle = false, SelectionAdjustment.Word, isInTouchMode = true)
+        assertSame(SelectionAdjustment.Word, delegate.lastAdjustment)
+
+        // Non-Word start or empty subselections never capture an anchor.
+        delegate.nextSubselections = longObjectMapOf(1L, initialWord)
+        registrar.notifySelectionUpdateStart(coords, Offset.Zero, SelectionAdjustment.Paragraph, isInTouchMode = true)
+        registrar.notifySelectionUpdate(coords, Offset(1f, 0f), Offset.Zero, isStartHandle = false, SelectionAdjustment.Word, isInTouchMode = true)
+        assertSame(SelectionAdjustment.Word, delegate.lastAdjustment)
+
+        delegate.nextSubselections = emptyLongObjectMap()
+        registrar.notifySelectionUpdateStart(coords, Offset.Zero, SelectionAdjustment.Word, isInTouchMode = true)
+        registrar.notifySelectionUpdate(coords, Offset(1f, 0f), Offset.Zero, isStartHandle = false, SelectionAdjustment.Word, isInTouchMode = true)
+        assertSame(SelectionAdjustment.Word, delegate.lastAdjustment)
+    }
+}
+
+private class FakeSelectionRegistrar : SelectionRegistrar {
+    var nextSubselections: LongObjectMap<Selection> = emptyLongObjectMap()
+    var lastAdjustment: SelectionAdjustment? = null
+    override var subselections: LongObjectMap<Selection> = emptyLongObjectMap()
+        private set
+
+    override fun subscribe(selectable: Selectable): Selectable = selectable
+    override fun unsubscribe(selectable: Selectable) = Unit
+    override fun nextSelectableId(): Long = 1L
+    override fun notifyPositionChange(selectableId: Long) = Unit
+    override fun notifySelectionUpdateStart(
+        layoutCoordinates: LayoutCoordinates,
+        startPosition: Offset,
+        adjustment: SelectionAdjustment,
+        isInTouchMode: Boolean,
+    ) {
+        subselections = nextSubselections
+    }
+    override fun notifySelectionUpdateSelectAll(selectableId: Long, isInTouchMode: Boolean) = Unit
+    override fun notifySelectionUpdate(
+        layoutCoordinates: LayoutCoordinates,
+        newPosition: Offset,
+        previousPosition: Offset,
+        isStartHandle: Boolean,
+        adjustment: SelectionAdjustment,
+        isInTouchMode: Boolean,
+    ): Boolean {
+        lastAdjustment = adjustment
+        return true
+    }
+    override fun notifySelectionUpdateEnd() = Unit
+    override fun notifySelectableChange(selectableId: Long) = Unit
+}
+
+private object FakeLayoutCoordinates : LayoutCoordinates {
+    override val size: IntSize = IntSize.Zero
+    override val providedAlignmentLines: Set<AlignmentLine> = emptySet()
+    override val parentLayoutCoordinates: LayoutCoordinates? = null
+    override val parentCoordinates: LayoutCoordinates? = null
+    override val isAttached: Boolean = true
+    override fun windowToLocal(relativeToWindow: Offset): Offset = relativeToWindow
+    override fun localToWindow(relativeToLocal: Offset): Offset = relativeToLocal
+    override fun localToRoot(relativeToLocal: Offset): Offset = relativeToLocal
+    override fun localPositionOf(sourceCoordinates: LayoutCoordinates, relativeToSource: Offset): Offset = relativeToSource
+    override fun localBoundingBoxOf(sourceCoordinates: LayoutCoordinates, clipBounds: Boolean): Rect = Rect.Zero
+    override fun get(alignmentLine: AlignmentLine): Int = AlignmentLine.Unspecified
 }

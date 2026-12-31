@@ -39,9 +39,36 @@ kotlin {
     compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
 }
 
+// TextSelectionContainer wraps SelectionContainer's internal SelectionRegistrar to fix Compose
+// 1.13's SelectionAdjustment.Word re-snapping the non-dragged anchor on non-space-delimited text.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def variantCap = variant.name.capitalize()
+        def foundationJar = configurations.named("${variant.name}CompileClasspath").map { cfg ->
+            cfg.incoming.artifactView { view ->
+                view.attributes { attrs ->
+                    attrs.attribute(
+                        org.gradle.api.attributes.Attribute.of('artifactType', String),
+                        'android-classes-jar',
+                    )
+                }
+                view.componentFilter { id ->
+                    id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+                        id.group == 'androidx.compose.foundation' &&
+                        (id.module == 'foundation-android' || id.module == 'foundation')
+                }
+            }.files
+        }
+        tasks.matching { it.name == "compile${variantCap}Kotlin" || it.name == "compile${variantCap}UnitTestKotlin" }.configureEach { task ->
+            task.friendPaths.from(foundationJar)
+        }
+    }
+}
+
 dependencies {
 
     api "androidx.activity:activity-compose:$compose_activity_version"
+    api "androidx.compose.foundation:foundation:$compose_version"
     api "androidx.compose.ui:ui:$compose_ui_version"
     api "androidx.compose.ui:ui-tooling-preview:$compose_ui_version"
     api "androidx.compose.material3:material3-android:$compose_material3_version"
