@@ -1,192 +1,81 @@
 name: Stitch Auto-Merge
 
 on:
-  workflow_run:
-    workflows:
-      - CI
+  pull_request:
+    branches:
+      - main
     types:
-      - completed
+      - opened
+      - reopened
+      - ready_for_review
+      - synchronize
+      - closed
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch || github.event.workflow_run.head_sha }}
-  cancel-in-progress: false
+  group: stitch-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   auto-merge:
-    name: Auto-Merge Stitch PR after CI
-    runs-on: ubuntu-latest
+    name: Enable Auto-Merge for Stitch PR
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success'
+      github.event.pull_request.head.repo != null &&
+      github.event.pull_request.head.repo.fork == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'google-labs-stitch[bot]' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.action != 'closed' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.auto_merge == null
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     steps:
-      - name: Verify checks, squash-merge Stitch PR, and dispatch main CI
+      - name: Enable squash auto-merge
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash --match-head-commit "$PR_HEAD_SHA"
 
-          # 1. Resolve open pull request(s) targeting main for this head SHA
-          associated_prs="$(gh api --paginate --slurp "repos/${REPO}/commits/${HEAD_SHA}/pulls" | jq -c 'add // []')"
-          candidate_numbers="$(jq -r '.[] | select(.state == "open" and .base.ref == "main") | .number' <<<"$associated_prs")"
-
-          if [[ -z "$candidate_numbers" ]]; then
-            echo "No open pull request targeting main found for commit ${HEAD_SHA}; skipping."
-            exit 0
-          fi
-
-          pr_url=""
-          pr_number=""
-          for num in $candidate_numbers; do
-            pr_json="$(gh api "repos/${REPO}/pulls/${num}")"
-
-            state="$(jq -r '.state // ""' <<<"$pr_json")"
-            draft="$(jq -r 'if .draft == null then "false" else (.draft | tostring) end' <<<"$pr_json")"
-            base_ref="$(jq -r '.base.ref // ""' <<<"$pr_json")"
-            author="$(jq -r '.user.login // ""' <<<"$pr_json")"
-            head_sha="$(jq -r '.head.sha // ""' <<<"$pr_json")"
-            head_repo_exists="$(jq -r '.head.repo != null' <<<"$pr_json")"
-            head_repo_fork="$(jq -r 'if .head.repo == null or .head.repo.fork == null then "true" else (.head.repo.fork | tostring) end' <<<"$pr_json")"
-            head_repo_full_name="$(jq -r '.head.repo.full_name // ""' <<<"$pr_json")"
-
-            if [[ "$state" != "open" ]]; then
-              echo "Skipping PR #${num}: state is '${state}', expected 'open'."
-              continue
-            fi
-            if [[ "$draft" != "false" ]]; then
-              echo "Skipping PR #${num}: pull request is a draft."
-              continue
-            fi
-            if [[ "$base_ref" != "main" ]]; then
-              echo "Skipping PR #${num}: base branch is '${base_ref}', expected 'main'."
-              continue
-            fi
-            if [[ "$author" != "google-labs-stitch[bot]" ]]; then
-              echo "Skipping PR #${num}: author is '${author}', expected 'google-labs-stitch[bot]'."
-              continue
-            fi
-            if [[ "$head_repo_exists" != "true" || "$head_repo_fork" != "false" || "$head_repo_full_name" != "$REPO" ]]; then
-              echo "Skipping PR #${num}: head repository is not non-fork '${REPO}' (fork=${head_repo_fork}, full_name='${head_repo_full_name}')."
-              continue
-            fi
-            if [[ "$head_sha" != "$HEAD_SHA" ]]; then
-              echo "Skipping PR #${num}: current head SHA (${head_sha}) does not match workflow_run head SHA (${HEAD_SHA})."
-              continue
-            fi
-
-            pr_number="$num"
-            pr_url="$(jq -r '.html_url' <<<"$pr_json")"
-            break
-          done
-
-          if [[ -z "$pr_url" ]]; then
-            echo "No eligible Stitch pull request matched commit ${HEAD_SHA}; skipping."
-            exit 0
-          fi
-
-          echo "Matched eligible Stitch PR #${pr_number} (${pr_url}) at head SHA ${HEAD_SHA}."
-
-          # 2. Fetch check runs on HEAD_SHA (with fallback to Actions runs/jobs if checks:read is unavailable)
-          fetch_checks() {
-            local raw_checks=""
-            if raw_checks="$(gh api --paginate --slurp "repos/${REPO}/commits/${HEAD_SHA}/check-runs?per_page=100" 2>/dev/null)"; then
-              jq -c '[.[].check_runs[] | {id, name, status, conclusion}]' <<<"$raw_checks"
-              return 0
-            fi
-
-            echo "Check Runs API unavailable with current token permissions; falling back to Actions workflow runs/jobs API." >&2
-            local run_ids=""
-            run_ids="$(gh api --paginate --slurp "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" | jq -r '.[].workflow_runs[].id')"
-            if [[ -z "$run_ids" ]]; then
-              echo '[]'
-              return 0
-            fi
-
-            local all_jobs='[]'
-            local run_id jobs_json
-            for run_id in $run_ids; do
-              jobs_json="$(gh api --paginate --slurp "repos/${REPO}/actions/runs/${run_id}/jobs?per_page=100" | jq -c '[.[].jobs[] | {id, name, status, conclusion}]')"
-              all_jobs="$(jq -cn --argjson a "$all_jobs" --argjson b "$jobs_json" '$a + $b')"
-            done
-            echo "$all_jobs"
-          }
-
-          latest_check_json() {
-            local checks_json="$1"
-            local check_name="$2"
-            jq -c --arg name "$check_name" '[.[] | select(.name == $name)] | if length == 0 then null else max_by(.id) end' <<<"$checks_json"
-          }
-
-          checks_json="$(fetch_checks)"
-
-          required_checks=(
-            "Android Unit Tests & Debug Build"
-            "Release Scripts Tests"
-            "Appearance Stats Tests"
-          )
-
-          for check_name in "${required_checks[@]}"; do
-            check_entry="$(latest_check_json "$checks_json" "$check_name")"
-            if [[ "$check_entry" == "null" ]]; then
-              echo "::error::Required check '${check_name}' not found on commit ${HEAD_SHA}."
-              exit 1
-            fi
-            check_status="$(jq -r '.status // ""' <<<"$check_entry")"
-            check_conclusion="$(jq -r '.conclusion // ""' <<<"$check_entry")"
-            if [[ "$check_status" != "completed" || "$check_conclusion" != "success" ]]; then
-              echo "::error::Required check '${check_name}' did not succeed on commit ${HEAD_SHA} (status=${check_status}, conclusion=${check_conclusion})."
-              exit 1
-            fi
-            echo "Verified required check '${check_name}': status=${check_status}, conclusion=${check_conclusion}."
-          done
-
-          # 3. If Gradle wrapper Validation started on this SHA, require it to complete with success
-          poll_interval="${POLL_INTERVAL_SECONDS:-10}"
-          max_polls="${MAX_VALIDATION_POLLS:-6}"
-          validation_entry="$(latest_check_json "$checks_json" "Validation")"
-
-          if [[ "$validation_entry" != "null" ]]; then
-            poll_count=0
-            while true; do
-              val_status="$(jq -r '.status // ""' <<<"$validation_entry")"
-              val_conclusion="$(jq -r '.conclusion // ""' <<<"$validation_entry")"
-              if [[ "$val_status" == "completed" ]]; then
-                if [[ "$val_conclusion" != "success" ]]; then
-                  echo "::error::Conditional check 'Validation' did not succeed on commit ${HEAD_SHA} (status=${val_status}, conclusion=${val_conclusion})."
-                  exit 1
-                fi
-                echo "Verified conditional check 'Validation': status=${val_status}, conclusion=${val_conclusion}."
-                break
-              fi
-
-              if [[ "$poll_count" -ge "$max_polls" ]]; then
-                echo "::error::Conditional check 'Validation' did not complete in time on commit ${HEAD_SHA} (status=${val_status})."
-                exit 1
-              fi
-
-              poll_count=$((poll_count + 1))
-              echo "Waiting for conditional check 'Validation' to complete (status=${val_status}, attempt ${poll_count}/${max_polls})..."
-              sleep "$poll_interval"
-              checks_json="$(fetch_checks)"
-              validation_entry="$(latest_check_json "$checks_json" "Validation")"
-            done
+  cleanup-branch:
+    name: Delete Merged Stitch Branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: >-
+      github.event.pull_request.head.repo != null &&
+      github.event.pull_request.head.repo.fork == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'google-labs-stitch[bot]' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'stitch/')
+    permissions:
+      contents: write
+    steps:
+      - name: Delete merged head branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          if output="$(gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${HEAD_REF}" 2>&1)"; then
+            echo "Deleted branch ${HEAD_REF}."
           else
-            echo "Conditional check 'Validation' did not run for commit ${HEAD_SHA}; continuing."
+            rc=$?
+            if [[ "$output" == *"HTTP 404"* || "$output" == *"HTTP 422"* ]]; then
+              echo "Branch ${HEAD_REF} already deleted; skipping (${output})."
+            else
+              echo "$output" >&2
+              exit "$rc"
+            fi
           fi
-
-          # 4. Squash-merge on the exact verified head commit and dispatch main CI
-          echo "Squash-merging PR #${pr_number} (${pr_url}) at commit ${HEAD_SHA}..."
-          PR_URL="$pr_url"
-          gh pr merge --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
-
-          echo "Dispatching CI workflow on refs/heads/main..."
-          gh workflow run ci.yml --ref main
