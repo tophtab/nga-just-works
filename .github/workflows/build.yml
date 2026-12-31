@@ -3,9 +3,6 @@ name: Build and Publish Android
 on:
   push:
     tags: ["*.*.*"]
-    paths-ignore:
-      - "**/*.md"
-      - "assets/**"
 
 permissions:
   contents: write
@@ -57,7 +54,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Setup Android SDK
         run: |
@@ -88,10 +85,20 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          # GitHub never shares caches across different tag names; a tag run can
-          # only restore the default-branch cache. Saving here would add ~35s of
-          # post-action work and write entries that no later release can read.
-          cache-read-only: true
+          # Disable setup-gradle's job-ID-scoped cache so tag runs do not
+          # restore a stale build-and-publish cache; instead share the main
+          # cache written by ci.yml via actions/cache/restore@v4 below.
+          cache-disabled: true
+
+      - name: Restore shared Gradle cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-jdk21-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml', '**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-jdk21-
 
       - name: Restore release keystore
         env:
