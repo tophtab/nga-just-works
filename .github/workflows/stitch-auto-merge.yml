@@ -9,13 +9,16 @@ on:
       - reopened
       - ready_for_review
       - synchronize
-      - closed
+  schedule:
+    # 05:13 Beijing time / 21:13 UTC daily
+    - cron: '13 21 * * *'
+  workflow_dispatch: {}
 
 permissions: {}
 
 concurrency:
-  group: stitch-auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: stitch-auto-merge-${{ github.event.pull_request.number || 'cleanup' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   auto-merge:
@@ -23,12 +26,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: >-
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo != null &&
       github.event.pull_request.head.repo.fork == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login == 'google-labs-stitch[bot]' &&
       github.event.pull_request.base.ref == 'main' &&
-      github.event.action != 'closed' &&
       !github.event.pull_request.draft &&
       github.event.pull_request.auto_merge == null
     permissions:
@@ -45,37 +48,78 @@ jobs:
           set -euo pipefail
           gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash --match-head-commit "$PR_HEAD_SHA"
 
-  cleanup-branch:
-    name: Delete Merged Stitch Branch
+  cleanup-merged-branches:
+    name: Cleanup Merged Stitch Branches
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    if: >-
-      github.event.pull_request.head.repo != null &&
-      github.event.pull_request.head.repo.fork == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == 'google-labs-stitch[bot]' &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true &&
-      startsWith(github.event.pull_request.head.ref, 'stitch/')
+    timeout-minutes: 10
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
+      pull-requests: read
     steps:
-      - name: Delete merged head branch
+      - name: Delete merged stitch/* branches
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          if output="$(gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${HEAD_REF}" 2>&1)"; then
-            echo "Deleted branch ${HEAD_REF}."
-          else
-            rc=$?
-            if [[ "$output" == *"HTTP 404"* || "$output" == *"HTTP 422"* ]]; then
-              echo "Branch ${HEAD_REF} already deleted; skipping (${output})."
-            else
-              echo "$output" >&2
-              exit "$rc"
-            fi
+
+          default_branch="${DEFAULT_BRANCH:-}"
+          if [[ -z "$default_branch" ]]; then
+            default_branch="$(gh api "repos/${GH_REPO}" --jq '.default_branch')"
           fi
+          if [[ -z "$default_branch" || "$default_branch" == "null" ]]; then
+            echo "Failed to determine default branch for ${GH_REPO}." >&2
+            exit 1
+          fi
+
+          refs="$(gh api --paginate "repos/${GH_REPO}/git/matching-refs/heads/stitch/" --jq '.[].ref')"
+          if [[ -z "$refs" ]]; then
+            echo "No stitch/* branches found."
+            exit 0
+          fi
+
+          while IFS= read -r ref; do
+            [[ -z "$ref" ]] && continue
+            if [[ "$ref" != refs/heads/stitch/* ]]; then
+              continue
+            fi
+
+            branch="${ref#refs/heads/}"
+            if [[ "$branch" == "$default_branch" ]]; then
+              continue
+            fi
+
+            prs_json="$(gh pr list \
+              --repo "$GH_REPO" \
+              --head "$branch" \
+              --state all \
+              --limit 100 \
+              --json number,state,mergedAt,baseRefName,isCrossRepository)"
+
+            open_count="$(jq '[.[] | select(.state == "OPEN" and ((.isCrossRepository // false) == false))] | length' <<< "$prs_json")"
+            if [[ "$open_count" -gt 0 ]]; then
+              echo "Skipping ${branch}: ${open_count} open PR(s) found."
+              continue
+            fi
+
+            merged_count="$(jq --arg base "$default_branch" '[.[] | select(.mergedAt != null and .baseRefName == $base and ((.isCrossRepository // false) == false))] | length' <<< "$prs_json")"
+            if [[ "$merged_count" -eq 0 ]]; then
+              echo "Skipping ${branch}: no PR merged into ${default_branch}."
+              continue
+            fi
+
+            encoded_branch="$(jq -rn --arg ref "$branch" '$ref | @uri')"
+            if output="$(gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${encoded_branch}" 2>&1)"; then
+              echo "Deleted branch ${branch}."
+            else
+              rc=$?
+              if [[ "$output" == *"HTTP 404"* || "$output" == *"HTTP 422"* ]]; then
+                echo "Branch ${branch} already deleted; skipping (${output})."
+              else
+                echo "$output" >&2
+                exit "$rc"
+              fi
+            fi
+          done <<< "$refs"
