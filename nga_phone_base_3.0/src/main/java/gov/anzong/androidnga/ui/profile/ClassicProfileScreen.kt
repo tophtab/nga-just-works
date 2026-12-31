@@ -1,9 +1,5 @@
 package gov.anzong.androidnga.ui.profile
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
-import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.ui.compose.classic.ClassicCard
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicErrorView
@@ -85,13 +80,9 @@ import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
-import gov.anzong.androidnga.activity.ArticleListActivity
-import gov.anzong.androidnga.activity.TopicListActivity
-import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.core.ast.ForumAstParser
-import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.core.data.HtmlData
-import gov.anzong.androidnga.gallery.ImageZoomActivity
+import gov.anzong.androidnga.ui.reader.PostLinkNavigator
 import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
@@ -701,8 +692,6 @@ internal fun ProfileSignatureBody(signature: String, tokens: PostBodyTokens, can
     }
 }
 
-private val SIGNATURE_IMAGE_SUFFIXES = listOf(".gif", ".jpg", ".png", ".jpeg", ".bmp", ".webp")
-
 @Composable
 internal fun rememberProfileSignatureCallbacks(canNavigate: () -> Boolean): PostBodyCallbacks {
     val context = LocalContext.current
@@ -710,76 +699,18 @@ internal fun rememberProfileSignatureCallbacks(canNavigate: () -> Boolean): Post
     fun guarded(block: () -> Unit) { if (currentCanNavigate()) block() }
     return remember(context) {
         PostBodyCallbacks(
-            onLinkClick = { url, kind -> guarded { openSignatureUrl(context, url, kind) } },
-            onImageClick = { fullUrl, allImages -> guarded { openSignatureImage(context, fullUrl, allImages) } },
-            onUserClick = { uid, username -> guarded { openSignatureUser(context, uid, username) } },
-            onQuoteJump = { pid, tid -> guarded { openSignatureQuote(context, pid, tid) } },
-            onAudioClick = { url, _ -> guarded { openExternalSignatureUrl(context, url) } },
-            onVideoClick = { url, _ -> guarded { openExternalSignatureUrl(context, url) } },
+            onLinkClick = { url, kind ->
+                guarded {
+                    PostLinkNavigator.openLink(context, url, kind, showAnonymousToast = false, showExternalErrorToast = false)
+                }
+            },
+            onImageClick = { fullUrl, allImages -> guarded { PostLinkNavigator.openImageViewer(context, fullUrl, allImages) } },
+            onUserClick = { uid, username -> guarded { PostLinkNavigator.openUserProfile(context, uid, username, showAnonymousToast = false) } },
+            onQuoteJump = { pid, tid -> guarded { PostLinkNavigator.openQuote(context, pid, tid) } },
+            onAudioClick = { url, _ -> guarded { PostLinkNavigator.openExternalUrl(context, url, showErrorToast = false) } },
+            onVideoClick = { url, _ -> guarded { PostLinkNavigator.openExternalUrl(context, url, showErrorToast = false) } },
         )
     }
-}
-
-private fun normalizeSignatureUrl(rawUrl: String): String {
-    val trimmed = rawUrl.trim()
-    return if (trimmed.isEmpty() || trimmed.startsWith("http", true) || trimmed.startsWith("market", true)) trimmed else "http://$trimmed"
-}
-
-private fun matchesDomainPath(domains: Array<String>, url: String, path: String): Boolean =
-    domains.any { domain ->
-        val prefix = "$domain/$path"
-        url.startsWith(prefix, startIndex = "http://".length) || url.startsWith(prefix, startIndex = "https://".length)
-    }
-
-private fun openSignatureUrl(context: Context, rawUrl: String, kind: LinkKind) {
-    val url = normalizeSignatureUrl(rawUrl).ifEmpty { return }
-    val domains = runCatching { context.resources.getStringArray(gov.anzong.androidnga.common.R.array.nga_domain_no_http) }.getOrDefault(emptyArray())
-    if (kind == LinkKind.Topic || kind == LinkKind.Post || matchesDomainPath(domains, url, "read.php?")) {
-        runCatching { context.startActivity(Intent(context, ArticleListActivity::class.java).setData(Uri.parse(url)).putExtra("fromreplyactivity", 1)) }
-        return
-    }
-    if (matchesDomainPath(domains, url, "thread.php?")) {
-        runCatching { context.startActivity(Intent(context, TopicListActivity::class.java).setData(Uri.parse(url))) }
-        return
-    }
-    if (kind == LinkKind.User || domains.any { url.contains("$it/nuke.php?func=ucp&") }) {
-        val uri = Uri.parse(url)
-        val uid = uri.getQueryParameter("uid")?.takeIf(String::isNotBlank)
-        val username = uri.getQueryParameter("username")?.takeIf(String::isNotBlank)
-        if (uid != null || username != null) { openSignatureUser(context, uid, username); return }
-    }
-    val lowerPath = runCatching { Uri.parse(url).path?.lowercase() }.getOrNull() ?: url.lowercase()
-    if (SIGNATURE_IMAGE_SUFFIXES.any(lowerPath::endsWith)) { openSignatureImage(context, url, listOf(url)); return }
-    openExternalSignatureUrl(context, url)
-}
-
-private fun openSignatureImage(context: Context, fullUrl: String, allImages: List<String>) {
-    val intent = Intent(context, ImageZoomActivity::class.java).apply {
-        putExtra(ImageZoomActivity.KEY_GALLERY_URLS, allImages.ifEmpty { listOf(fullUrl) }.toTypedArray())
-        putExtra(ImageZoomActivity.KEY_GALLERY_CUR_URL, fullUrl)
-    }
-    runCatching { context.startActivity(intent) }
-}
-
-private fun openSignatureUser(context: Context, uid: String?, username: String?) {
-    val cleanUid = uid?.trim()?.takeIf(String::isNotEmpty)
-    val cleanUsername = username?.trim()?.takeIf(String::isNotEmpty)
-    when {
-        cleanUid != null -> AppRouter.build(ARouterConstants.ACTIVITY_PROFILE).withString("mode", "uid").withString("uid", cleanUid).navigation(context)
-        cleanUsername != null -> AppRouter.build(ARouterConstants.ACTIVITY_PROFILE).withString("mode", "username").withString("username", cleanUsername).navigation(context)
-    }
-}
-
-private fun openSignatureQuote(context: Context, pid: String?, tid: String?) {
-    val query = listOfNotNull(pid?.takeIf(String::isNotBlank)?.let { "pid=$it" }, tid?.takeIf(String::isNotBlank)?.let { "tid=$it" }).joinToString("&")
-    if (query.isEmpty()) return
-    val host = runCatching { Utils.getNGAHost().trimEnd('/') }.getOrDefault("https://bbs.nga.cn")
-    runCatching { context.startActivity(Intent(context, ArticleListActivity::class.java).setData(Uri.parse("$host/read.php?$query")).putExtra("fromreplyactivity", 1)) }
-}
-
-private fun openExternalSignatureUrl(context: Context, rawUrl: String) {
-    val url = normalizeSignatureUrl(rawUrl).ifEmpty { return }
-    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) {}
 }
 
 private fun String?.readable(fallback: String = "暂无资料"): String = readableOrNull() ?: fallback
