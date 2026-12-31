@@ -9,6 +9,7 @@ class FilterKeyword() : JavaBean {
     var keyword: String? = null
 
     @Transient
+    @Volatile
     @field:JSONField(serialize = false, deserialize = false)
     private var mPattern: Pattern? = null
 

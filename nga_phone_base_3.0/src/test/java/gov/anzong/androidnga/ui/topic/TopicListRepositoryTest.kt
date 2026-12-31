@@ -1,6 +1,11 @@
 package gov.anzong.androidnga.ui.topic
 
 import com.justwen.androidnga.base.network.retrofit.converter.NgaGbkDecoder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,12 +13,15 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sp.phone.mvp.model.convert.TopicConvertFactory
+import sp.phone.mvp.model.entity.SubBoard
 import sp.phone.mvp.model.entity.ThreadPageInfo
 import sp.phone.mvp.model.entity.TopicListInfo
 import sp.phone.param.TopicListParam
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.charset.Charset
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 
 class TopicListRepositoryTest {
 
@@ -76,6 +84,186 @@ class TopicListRepositoryTest {
         )
         val failed = failRepo.loadTwentyFourList(TopicListParam().apply { fid = -7 }, 2)
         assertEquals(TopicRepoResult.Failure("body:bad"), failed)
+    }
+
+    @Test
+    fun loadTwentyFourList_mergesOutOfOrderResponsesInStrictAscendingPageOrder() = runBlocking {
+        val completionOrder = Collections.synchronizedList(mutableListOf<Int>())
+        val gates = (1..5).associateWith { CompletableDeferred<Unit>() }
+        val factory = object : TopicConvertFactory() {
+            override fun getTopicListInfo(js: String?, page: Int): TopicListInfo {
+                val p = js!!.toInt()
+                return TopicListInfo().apply {
+                    if (p >= 2) {
+                        name = "Board-$p"
+                        addSubBoard(SubBoard().apply { fid = p * 100 })
+                    }
+                    curTime = when (p) {
+                        1 -> 1000
+                        2 -> 1050
+                        3 -> 1020
+                        4 -> 1090
+                        else -> 1010
+                    }
+                    addThreadPage(ThreadPageInfo().apply { tid = 100 + p })
+                }
+            }
+        }
+        val repo = TopicListRepository(
+            domainProvider = { "https://bbs.nga.cn" },
+            getString = { url ->
+                val p = Regex("page=(\\d+)").find(url)!!.groupValues[1].toInt()
+                gates.getValue(p).await()
+                completionOrder += p
+                p.toString()
+            },
+            convertFactory = factory,
+            errorMapper = { it.message ?: "err" },
+            bodyErrorMapper = { "body:$it" },
+        )
+
+        val deferred = async { repo.loadTwentyFourList(TopicListParam().apply { fid = -7 }, 5) }
+        // Release pages in reverse order (5 -> 1); page 5 starts once one of 1..4 completes.
+        for (p in listOf(4, 3, 2, 5, 1)) {
+            gates.getValue(p).complete(Unit)
+            delay(5)
+        }
+        val result = deferred.await()
+        assertTrue(result is TopicRepoResult.Success)
+        val info = (result as TopicRepoResult.Success).data
+        assertEquals(listOf(4, 3, 2, 5, 1), completionOrder)
+        assertEquals("Board-2", info.name)
+        assertEquals(listOf(200), info.subBoardList.map { it.fid })
+        assertEquals(1090, info.curTime)
+        assertEquals(listOf(101, 102, 103, 104, 105), info.threadPageList.map { it.tid })
+    }
+
+    @Test
+    fun loadTwentyFourList_cancelsSiblingPagesAndFailsAtomicallyOnIoOrParseError() = runBlocking {
+        listOf(
+            "io" to TopicRepoResult.Failure("page 2 timeout"),
+            "parse" to TopicRepoResult.Failure("body:bad"),
+        ).forEach { (mode, expected) ->
+            val started = Collections.synchronizedSet(mutableSetOf<Int>())
+            val cancelled = Collections.synchronizedSet(mutableSetOf<Int>())
+            val siblingsReady = CompletableDeferred<Unit>()
+            val factory = object : TopicConvertFactory() {
+                override fun getTopicListInfo(js: String?, page: Int): TopicListInfo? {
+                    if (js == "bad") return null
+                    return TopicListInfo().apply {
+                        name = "Board"
+                        addThreadPage(ThreadPageInfo().apply { tid = js!!.toInt() })
+                    }
+                }
+            }
+            val repo = TopicListRepository(
+                domainProvider = { "https://bbs.nga.cn" },
+                getString = { url ->
+                    val p = Regex("page=(\\d+)").find(url)!!.groupValues[1].toInt()
+                    if (p == 2) {
+                        siblingsReady.await()
+                        if (mode == "io") throw IOException("page 2 timeout") else "bad"
+                    } else {
+                        started += p
+                        if (started.containsAll(listOf(1, 3, 4))) {
+                            siblingsReady.complete(Unit)
+                        }
+                        try {
+                            CompletableDeferred<Unit>().await()
+                            p.toString()
+                        } catch (e: CancellationException) {
+                            cancelled += p
+                            throw e
+                        }
+                    }
+                },
+                convertFactory = factory,
+                errorMapper = { it.message ?: "err" },
+                bodyErrorMapper = { "body:$it" },
+            )
+
+            val result = repo.loadTwentyFourList(TopicListParam().apply { fid = -7 }, 5)
+            assertEquals("Mode $mode should fail atomically", expected, result)
+            assertTrue("Mode $mode should cancel in-flight siblings", cancelled.containsAll(listOf(1, 3, 4)))
+        }
+    }
+
+    @Test
+    fun loadTwentyFourList_propagatesExternalCancellationToInFlightPages() = runBlocking {
+        val inFlight = CompletableDeferred<Unit>()
+        val cancelledPages = AtomicInteger(0)
+        var returnedResult: TopicRepoResult<TopicListInfo>? = null
+        val repo = TopicListRepository(
+            domainProvider = { "https://bbs.nga.cn" },
+            getString = {
+                inFlight.complete(Unit)
+                try {
+                    CompletableDeferred<Unit>().await()
+                    "1"
+                } catch (e: CancellationException) {
+                    cancelledPages.incrementAndGet()
+                    throw e
+                }
+            },
+            convertFactory = testConvertFactory(),
+        )
+
+        val job = launch {
+            returnedResult = repo.loadTwentyFourList(TopicListParam().apply { fid = -7 }, 5)
+        }
+        inFlight.await()
+        job.cancel()
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals(null, returnedResult)
+        assertTrue("Expected in-flight page coroutines to be cancelled", cancelledPages.get() > 0)
+    }
+
+    @Test
+    fun loadTwentyFourList_fetchesConcurrentlyWithinTwoRoundTripsAndBoundsConcurrency() = runBlocking {
+        val perPageDelayMs = 100L
+        val totalPages = 5
+        val currentInFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val factory = object : TopicConvertFactory() {
+            override fun getTopicListInfo(js: String?, page: Int): TopicListInfo {
+                val p = js!!.toInt()
+                return TopicListInfo().apply {
+                    name = "24小时热帖"
+                    curTime = 1000 + p
+                    addThreadPage(ThreadPageInfo().apply { tid = p })
+                }
+            }
+        }
+        val repo = TopicListRepository(
+            domainProvider = { "https://bbs.nga.cn" },
+            getString = { url ->
+                val p = Regex("page=(\\d+)").find(url)!!.groupValues[1].toInt()
+                val active = currentInFlight.incrementAndGet()
+                peakInFlight.accumulateAndGet(active, ::maxOf)
+                try {
+                    delay(perPageDelayMs)
+                    p.toString()
+                } finally {
+                    currentInFlight.decrementAndGet()
+                }
+            },
+            convertFactory = factory,
+        )
+
+        val startNanos = System.nanoTime()
+        val result = repo.loadTwentyFourList(TopicListParam().apply { fid = -7; twentyfour = 1 }, totalPages)
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertTrue(result is TopicRepoResult.Success)
+        val info = (result as TopicRepoResult.Success).data
+        assertEquals(listOf(1, 2, 3, 4, 5), info.threadPageList.map { it.tid })
+        assertEquals(TopicListRepository.TWENTY_FOUR_FETCH_CONCURRENCY, peakInFlight.get())
+        assertTrue(
+            "Expected <= 2 round-trip waves (< ${perPageDelayMs * 3}ms) for $totalPages pages, but took ${elapsedMs}ms",
+            elapsedMs < perPageDelayMs * 3,
+        )
     }
 
     @Test
