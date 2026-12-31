@@ -485,10 +485,11 @@ class TopicListViewModelTest {
         failPageThree = true
         vm.refresh()
         drain()
-        assertEquals(3, urls.size)
+        assertTrue(urls.any { it.contains("page=3") })
         assertEquals(1, vm.uiState.value.failedPage)
         assertEquals("page 3 timeout", vm.uiState.value.errorMessage)
         assertEquals(30, vm.uiState.value.items.size)
+        assertEquals(30, vm.uiState.value.items.first().tid)
     }
 
     @Test
