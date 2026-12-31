@@ -123,9 +123,6 @@ class NotificationViewModel(
                             errorMessage = null,
                         )
                     }
-                    if (mapped.isEmpty()) {
-                        _events.tryEmit(NotificationEvent.Toast(EMPTY_MESSAGE))
-                    }
                 }
 
                 is ApiResult.Failure -> {

@@ -5,19 +5,24 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveTheme
 import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.activity.compose.drawer.LocalMiuixHomeContentTopPadding
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomePagerObservationKey
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeScreen
+import gov.anzong.androidnga.activity.compose.drawer.NavigationDrawerFragment
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.core.board.data.BoardEntity
@@ -46,10 +51,11 @@ class BookmarkDragTest {
     private val vm get() = ForumBoardViewModel
     private val app get() = RuntimeEnvironment.getApplication()
     private fun order() = vm.bookmarkBoardsLiveData.value.map { it.fid }
+    private fun members(id: String) = vm.bookmarkGroups.value.visible(vm.bookmarkBoardsLiveData.value, id).map { it.fid }
     private fun diskOrder() = ForumBoardRepository.readBookmarkBoards(app.filesDir).map { it.fid }
 
     private fun withGrid(count: Int = 6, mode: MiuixPagerGesture = MiuixPagerGesture.Default,
-                         check: MiuixComposeTestWindow.() -> Unit) {
+                         check: MiuixComposeTestWindow.(FragmentActivity) -> Unit) {
         ContextUtils.setApplication(app)
         AppDatabase.init(app)
         val prefs = ContextUtils.getDefaultSharedPreferences()
@@ -63,7 +69,7 @@ class BookmarkDragTest {
             })
             vm.refreshBookmarkBoards()
             Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
-                MiuixComposeTestWindow(owner.get()).use { it.check() }
+                MiuixComposeTestWindow(owner.get()).use { it.check(owner.get()) }
             }
         } finally {
             prefs.edit().putString(key, previous).commit()
@@ -222,7 +228,6 @@ class BookmarkDragTest {
             val empty = three.items.last().id
             assertTrue(vm.editGroups(one, three))
             showHome(expressive)
-            fun members(id: String) = vm.bookmarkGroups.value.visible(vm.bookmarkBoardsLiveData.value, id).map { it.fid }
             fun header(text: String) = semantics().single {
                 it.config.getOrNull(SemanticsProperties.Text)?.any { line -> line.text == text } == true
             }.boundsInWindow.center
@@ -250,30 +255,134 @@ class BookmarkDragTest {
         }
     }
 
-    @Test fun crossGroupDragKeepsScrollingWhileHeldNearTheEdge() = withGrid(count = 42) {
+    private fun splitAt(first: Int): BookmarkGroups {
         val original = vm.bookmarkGroups.value
         val two = requireNotNull(original.create("末尾分组"))
-        assertTrue(vm.editGroups(original, two))
-        showHome(expressive = false)
-        val send = pointer()
-        val from = center(1)
-        val edge = Offset(from.x, decor.height - 18f)
-        send(MotionEvent.ACTION_DOWN, from)
-        drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 5)
-        send(MotionEvent.ACTION_MOVE, edge)
-        drawFrames(120)
-        val header = semantics().firstOrNull {
-            !it.boundsInWindow.isEmpty && it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == "末尾分组" } == true
-        }?.boundsInWindow?.center
-        if (header == null) send(MotionEvent.ACTION_CANCEL, edge)
-        val to = requireNotNull(header) { "Holding the bottom edge should reveal the last group" }
-        send(MotionEvent.ACTION_MOVE, to)
-        drawFrames(2)
-        send(MotionEvent.ACTION_UP, to)
-        drawFrames(20)
-        vm.refreshBookmarkBoards()
-        assertEquals(two.items.last().id, vm.bookmarkGroups.value.groupOf("1_0"))
-        assertEquals((1..42).toList(), order().sorted())
+        val split = order().drop(first - 1).fold(two) { groups, id -> groups.assign("${id}_0", two.items.last().id) }
+        assertTrue(vm.editGroups(original, split))
+        return split
+    }
+
+    @Test fun directDropsUseTheCardSlotInBothDirectionsAndAppendInTheUnusedLastCell() {
+        for (expressive in listOf(false, true)) withGrid(count = 8) {
+            val groups = splitAt(5)
+            val last = groups.items.last().id
+            showHome(expressive)
+            drag(4, 5, framesPerMove = 0)
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(4, 5, 6, 7, 8), members(last))
+            drawFrames(8)
+            drag(7, 2)
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(1, 7, 2, 3), members(groups.firstId))
+            assertEquals(listOf(4, 5, 6, 8), members(last))
+            drawFrames(8)
+            val emptyCell = Offset(center(6).x, center(8).y)
+            val saved = ForumBoardRepository.readBookmarkData(app.filesDir)
+            dragTo(center(1), emptyCell, cancel = true)
+            assertEquals(saved.boards.map { it.fid }, order())
+            assertEquals(saved.groups, ForumBoardRepository.readBookmarkData(app.filesDir).groups)
+            assertEquals(saved.groups, vm.bookmarkGroups.value)
+            dragTo(center(1), emptyCell) {
+                assertEquals(saved.groups, vm.bookmarkGroups.value)
+                assertEquals(saved.boards.map { it.fid }, diskOrder())
+            }
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(4, 5, 6, 8, 1), members(last))
+            assertEquals(listOf(7, 2, 3), members(groups.firstId))
+        }
+    }
+
+    @Test fun homeShowsTheInsertionEdgeAboveTheHeldCardBeforeSaving() {
+        for (expressive in listOf(false, true)) withGrid { host ->
+            val groups = splitAt(4)
+            val drawer = NavigationDrawerFragment()
+            host.supportFragmentManager.beginTransaction().add(drawer, "home").commitNow()
+            var accent = 0
+            val home: @Composable () -> Unit = {
+                accent = (if (expressive) MaterialTheme.colorScheme.primary else LocalClassicColors.current.accent).toArgb()
+                drawer.NavigationDrawerView()
+            }
+            setContent {
+                if (expressive) ExpressiveTheme(darkTheme = false, dynamicColor = false, content = home)
+                else ClassicTheme(darkTheme = false, content = home)
+            }
+            drawFrames(28)
+            val target = center(5)
+            val boundary = ((center(4).x + target.x) / 2).toInt()
+            drag(1, 5) {
+                assertEquals(target.x, center(1).x, 2f)
+                assertEquals(target.y, center(1).y, 2f)
+                assertEquals(groups, vm.bookmarkGroups.value)
+                val frame = capture()
+                try {
+                    val visible = (boundary - 5..boundary + 5).any { x ->
+                        (-10..10).all { frame.getPixel(x, target.y.toInt() + it) == accent }
+                    }
+                    assertTrue("The lifted card must not obscure the insertion marker", visible)
+                } finally { frame.recycle() }
+            }
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(4, 1, 5, 6), members(groups.items.last().id))
+        }
+    }
+
+    @Test fun releasingOnACardAfterCrossingTheHeadingUsesTheReleasePosition() {
+        for (expressive in listOf(false, true)) withGrid {
+            val groups = splitAt(4)
+            showHome(expressive)
+            val send = pointer()
+            val target = bounds(5)
+            send(MotionEvent.ACTION_DOWN, center(1))
+            drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 5)
+            send(MotionEvent.ACTION_MOVE, center(3)) // live preview in the source group
+            drawFrames(2)
+            assertEquals(listOf(2, 3, 1), members(groups.firstId))
+            send(MotionEvent.ACTION_MOVE, Offset(target.center.x, target.top - 12f))
+            drawFrames(1)
+            assertEquals((1..6).toList(), diskOrder())
+            send(MotionEvent.ACTION_UP, Offset(target.center.x, target.top + 12f))
+            drawFrames(20)
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(4, 1, 5, 6), members(groups.items.last().id))
+            assertEquals(listOf(2, 3), members(groups.firstId))
+        }
+    }
+
+    @Test fun trailingEdgeOfAFullRowAppendsAfterTheLastBoard() {
+        for (expressive in listOf(false, true)) withGrid {
+            val groups = splitAt(4)
+            showHome(expressive)
+            val last = bounds(6)
+            dragTo(center(1), Offset(last.right - 4f, last.center.y))
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(4, 5, 6, 1), members(groups.items.last().id))
+            assertEquals(listOf(2, 3), members(groups.firstId))
+        }
+    }
+
+    @Test fun crossGroupDragKeepsScrollingWhileHeldNearTheEdge() {
+        for (expressive in listOf(false, true)) withGrid(count = 42) {
+            val two = splitAt(40)
+            showHome(expressive)
+            val send = pointer()
+            val from = center(1)
+            val edge = Offset(from.x, decor.height - 18f)
+            send(MotionEvent.ACTION_DOWN, from)
+            drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 5)
+            send(MotionEvent.ACTION_MOVE, edge)
+            drawFrames(120)
+            val to = center(41)
+            send(MotionEvent.ACTION_MOVE, to)
+            drawFrames(2)
+            assertEquals(to.x, center(1).x, 2f)
+            assertEquals(to.y, center(1).y, 2f)
+            send(MotionEvent.ACTION_UP, to)
+            drawFrames(20)
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(40, 1, 41, 42), members(two.items.last().id))
+            assertEquals((1..42).toList(), order().sorted())
+        }
     }
 
     @Test fun newClassicSectionBelowTheFoldComesIntoView() = withGrid(count = 48) {

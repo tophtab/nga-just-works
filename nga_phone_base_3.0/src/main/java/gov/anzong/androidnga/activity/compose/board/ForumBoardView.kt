@@ -63,6 +63,7 @@ import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
@@ -546,10 +548,14 @@ internal fun ForumBoardBookmarkContent(
     }
 
     val currentSections by rememberUpdatedState(sections)
-    val drop = lifted?.destination
-    val highlight = if (!miuix && drop != null) {
-        val color = if (expressive) MaterialTheme.colorScheme.primary else LocalClassicColors.current.accent
-        Modifier.background(color.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dropColor = when {
+        sections.size == 1 -> null // Includes Miuix, which shows one tab at a time.
+        expressive -> MaterialTheme.colorScheme.primary
+        else -> LocalClassicColors.current.accent
+    }
+    val overlay = if (dropColor != null) {
+        Modifier.bookmarkDropOverlay(gridState, sections, dropColor) { lifted }
     } else Modifier
 
     fun editGroup(group: BookmarkGroup) {
@@ -606,7 +612,7 @@ internal fun ForumBoardBookmarkContent(
                 top = if (expressive) 0.dp else LocalMiuixHomeContentTopPadding.current + cardGap,
                 bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
             ),
-            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp).then(overlay),
         ) {
             if (inlineAccountHint) {
                 item(key = "__account_hint", span = { GridItemSpan(maxLineSpan) }) {
@@ -619,7 +625,10 @@ internal fun ForumBoardBookmarkContent(
                 val bookmarks = section.boards
                 if (!miuix) {
                     item(key = "heading:$groupId", span = { GridItemSpan(maxLineSpan) }) {
-                        BookmarkHeading(section.group, if (drop?.groupId == groupId) highlight else Modifier, ::editGroup)
+                        val highlight = if (dropColor != null && lifted?.destination?.groupId == groupId) {
+                            Modifier.background(dropColor.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        } else Modifier
+                        BookmarkHeading(section.group, highlight, ::editGroup)
                     }
                 }
                 itemsIndexed(bookmarks, key = { _, board -> bookmarkStableKey(board) }) { index, child ->
@@ -647,7 +656,6 @@ internal fun ForumBoardBookmarkContent(
                             }.then(if (miuix) Modifier else Modifier.background(fill, card))
                         }
                         miuix -> Modifier.animateItem(fadeInSpec = null, placementSpec = BookmarkPlacement, fadeOutSpec = null)
-                        drop?.groupId == groupId && drop.slot == index -> highlight
                         else -> Modifier
                     }
                     val accessibilityActions = listOf(
@@ -666,11 +674,11 @@ internal fun ForumBoardBookmarkContent(
                         drag = drag,
                         modifier = movement
                             .semantics { customActions = accessibilityActions }
-                            .pointerInput(stableKey, gridItemOffset, edgeSize, groupId, groups) {
+                            .pointerInput(stableKey, gridItemOffset, edgeSize, groupId, groups, rtl) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { grab ->
                                         lifted = BookmarkDrag(stableKey, latestIndex, gridItemOffset, groupId,
-                                            forumBoardViewModel, currentSections, grab)
+                                            forumBoardViewModel, currentSections, grab, rtl)
                                         suppressClickKey = stableKey
                                         notifyReordering(true)
                                     },

@@ -145,6 +145,11 @@ class MiuixProfileHomeTest {
             tap("我的主题")
             assertEquals(listOf(MiuixProfileLink.Topics), clicked)
             clicked.clear()
+            val list = semantics().single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 2400f))
+            drawFrames(45)
+            assertEquals(1, label("更改签名").size)
+            assertTrue("Classic profile ends at the signature", label("资料操作").isEmpty())
             MiuixHomeNavigationRepository.selectProfileStyle("grouped")
             assertEquals("grouped", prefs.getString(key, null))
             drawFrames(16)

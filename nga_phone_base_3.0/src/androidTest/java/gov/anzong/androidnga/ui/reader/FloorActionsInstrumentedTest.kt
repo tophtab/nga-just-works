@@ -66,7 +66,8 @@ class FloorActionsInstrumentedTest {
                     for (label in listOf("赞同", "反对", "回复", "更多操作")) {
                         val node = actions.single { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true }
                         assertEquals(label, 34f * density, node.size.width.toFloat(), 2f)
-                        assertEquals(label, 30f * density, node.size.height.toFloat(), 2f)
+                        val height = if (label == "回复" || label == "更多操作") 34f else 30f
+                        assertEquals(label, height * density, node.size.height.toFloat(), 2f)
                         if (label != "更多操作") assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
                     }
                 }

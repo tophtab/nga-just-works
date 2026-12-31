@@ -33,6 +33,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import gov.anzong.androidnga.ui.settings.DarkModeOption
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -187,6 +188,31 @@ class WelcomeLaunchTest {
             assertFalse(prefs.contains(PreferenceKey.KEY_AVATAR_SIZE))
             assertFalse(prefs.contains(PreferenceKey.KEY_MIUIX_BOTTOM_BAR_STYLE))
             assertFalse(prefs.contains(PreferenceKey.KEY_UI_STYLE))
+        }
+    }
+
+    @Test fun miuixWelcomeMenusUseSeparateIndicatorsAndKeepSelection() = withFrames {
+        launch().use { owner ->
+            val flow = ViewModelProvider(owner.get())[WelcomeFlow::class.java]
+            click("welcome_primary")
+            click("welcome_miuix")
+            fun label(text: String) = tags().any { n ->
+                n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+            }
+            val current = DarkModeOption.labelFor(flow.draft.mode)
+            assertTrue("Mode label should not contain an arrow glyph", label(current))
+            click(current)
+            val target = if (flow.draft.mode == DarkModeOption.DARK) DarkModeOption.LIGHT else DarkModeOption.DARK
+            click(DarkModeOption.labelFor(target))
+            assertEquals(target, flow.draft.mode)
+            click("welcome_primary")
+            click("welcome_primary")
+            val optional = owner.get().getString(R.string.welcome_optional)
+            assertTrue(label(optional))
+            click("welcome_ai")
+            assertTrue(flow.editAi && label(optional))
+            click("welcome_ai")
+            assertFalse(flow.editAi)
         }
     }
 

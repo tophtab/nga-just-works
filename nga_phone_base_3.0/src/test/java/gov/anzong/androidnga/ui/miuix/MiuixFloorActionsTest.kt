@@ -1,6 +1,8 @@
 package gov.anzong.androidnga.ui.miuix
 
 import android.app.Application
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -146,6 +148,43 @@ class MiuixFloorActionsTest {
             checkIdle("5")
             assertTrue(action("赞同").config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(listOf(109 to true, 109 to false, 111 to true), votes)
+        }
+    }
+
+    @Test fun replyAndOverflowUseCircularPressFeedback() {
+        for (glass in listOf(false, true)) withCard(ArticleReaderCallbacks(), glass) {
+            val density = decor.resources.displayMetrics.density
+            for (label in listOf("赞同", "反对", "回复", "更多操作")) {
+                val rect = action(label).boundsInWindow
+                assertEquals(label, 34f * density, rect.width, 2f)
+                val height = if (label == "回复" || label == "更多操作") 34f else 30f
+                assertEquals(label, height * density, rect.height, 2f)
+            }
+            for (label in listOf("回复", "更多操作")) {
+                val rect = action(label).boundsInWindow
+                val down = SystemClock.uptimeMillis()
+                fun touch(action: Int) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, rect.center.x, rect.center.y, 0)
+                    try { decor.dispatchTouchEvent(event) } finally { event.recycle() }
+                    drawFrames(20)
+                }
+                val x = rect.left.toInt()
+                val y = rect.top.toInt()
+                val idle = capture()
+                touch(MotionEvent.ACTION_DOWN)
+                val pressed = capture()
+                touch(MotionEvent.ACTION_CANCEL)
+                val released = capture()
+                try {
+                    assertEquals(label, rect.width, rect.height, 0.5f)
+                    assertTrue("$label has no press feedback", idle.getPixel(x + 3, rect.center.y.toInt()) !=
+                        pressed.getPixel(x + 3, rect.center.y.toInt()))
+                    assertEquals(label, idle.getPixel(x + 3, y + 3), pressed.getPixel(x + 3, y + 3))
+                    assertEquals(label, idle.getPixel(x + 3, rect.center.y.toInt()), released.getPixel(x + 3, rect.center.y.toInt()))
+                } finally {
+                    idle.recycle(); pressed.recycle(); released.recycle()
+                }
+            }
         }
     }
 

@@ -687,8 +687,8 @@ class SettingsAiFragment : BasePreferenceFragment() {
         private const val KEY_ENDPOINT = "ai_settings_endpoint"
         private const val KEY_API_KEY = "ai_settings_api_key"
         private const val KEY_MODEL = "ai_settings_model"
-        private const val KEY_PROFILE_PROMPT = "ai_settings_profile_prompt"
-        private const val KEY_TEST = "ai_settings_test"
+        internal const val KEY_PROFILE_PROMPT = "ai_settings_profile_prompt"
+        internal const val KEY_TEST = "ai_settings_test"
 
         fun open(context: Context) {
             val intent = Intent(context, LauncherSubActivity::class.java).apply {

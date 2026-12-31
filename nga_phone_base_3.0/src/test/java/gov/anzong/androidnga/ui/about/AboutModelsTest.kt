@@ -7,7 +7,25 @@ import org.junit.Test
 class AboutModelsTest {
 
     @Test
+    fun logoCountsOnlyConsecutiveTapsAndStartsFreshAfterUnlock() {
+        var now = 0L
+        var opened = 0
+        val tap = aboutLogoTapHandler({ now }) { opened++ }
+        repeat(4) { tap(); now += 600 }
+        now++ // 601 ms since the last tap: start a new sequence.
+        repeat(4) { tap(); now += 600 }
+        assertEquals(0, opened)
+        tap()
+        assertEquals(1, opened)
+        repeat(4) { tap() }
+        assertEquals(1, opened)
+        tap()
+        assertEquals(2, opened)
+    }
+
+    @Test
     fun buildAboutSections_wiresActionsAndHasUniqueIds() {
+        var logoTaps = 0
         var changelogShown = 0
         var debugOpened = 0
         val urls = mutableListOf<String>()
@@ -17,6 +35,7 @@ class AboutModelsTest {
             appName = "NGA Just Works",
             versionName = "6.5.1",
             actions = AboutActions(
+                onLogoTap = { logoTaps++ },
                 onShowChangelog = { changelogShown++ },
                 onOpenUrl = urls::add,
                 onOpenLicense = licenses::add,
@@ -29,6 +48,10 @@ class AboutModelsTest {
         assertTrue(items.none { it.title.contains("检测更新") || it.title.contains("检查更新") })
 
         val byId = items.associateBy { it.id }
+        assertEquals("app_name", items.single { it.onLogoTap != null }.id)
+        byId.getValue("app_name").onLogoTap!!.invoke()
+        assertEquals(1, logoTaps)
+        assertEquals(0, changelogShown)
         byId.getValue("app_name").onClick!!.invoke()
         byId.getValue("version").onClick!!.invoke()
         byId.getValue("license").onClick!!.invoke()

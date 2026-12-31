@@ -703,9 +703,9 @@ private fun FloorIconButton(onClick: () -> Unit, vote: Boolean = false, content:
     val click = if (vote) {
         Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
     } else {
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
+        Modifier.size(34.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
     }
-    Box(click.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) { content() }
+    Box(if (vote) click.padding(horizontal = 8.dp, vertical = 6.dp) else click, contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable

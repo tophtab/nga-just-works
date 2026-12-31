@@ -107,6 +107,23 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun emptyLoadAndRefresh_showOnlyInlineMessage() {
+        val first = CompletableDeferred<Unit>()
+        withVm(FakeSource(fetchGate = first)) { vm, scope ->
+            val events = mutableListOf<NotificationEvent>()
+            val collector = scope.launch { vm.events.collect(events::add) }
+            first.complete(Unit)
+            vm.load(isRefresh = true)
+            collector.cancel()
+
+            assertFalse(vm.uiState.value.isInitialLoading || vm.uiState.value.isRefreshing)
+            assertTrue(vm.uiState.value.items.isEmpty())
+            assertNull(vm.uiState.value.errorMessage)
+            assertEquals(emptyList<NotificationEvent>(), events)
+        }
+    }
+
+    @Test
     fun errorResponse_showsLoadingWhileRetryingFromEmptyAndRecovers() {
         val gate = CompletableDeferred(Unit)
         val source = FakeSource(

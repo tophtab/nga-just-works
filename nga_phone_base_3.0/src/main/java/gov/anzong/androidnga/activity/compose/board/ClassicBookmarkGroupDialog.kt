@@ -66,11 +66,11 @@ internal fun ClassicBookmarkGroupDialog(editing: BookmarkGroup? = null, onClosed
             conflict -> stringResource(R.string.bookmark_group_conflict)
             failed -> stringResource(R.string.bookmark_group_save_failed)
             !valid && name.isNotBlank() -> stringResource(R.string.bookmark_group_duplicate)
-            editing == null -> null
+            editing == null -> stringResource(R.string.bookmark_group_new_hint)
             fallback == null -> stringResource(R.string.bookmark_group_keep_one)
             else -> stringResource(R.string.bookmark_group_move_on_delete, fallback.name)
         }
-        if (hint != null) ClassicDialogBodyText(hint)
+        ClassicDialogBodyText(hint)
         LaunchedEffect(requester) { requester.requestFocus() }
     }
 }

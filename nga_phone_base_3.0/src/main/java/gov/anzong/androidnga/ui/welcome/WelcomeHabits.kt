@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +47,13 @@ import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import gov.anzong.androidnga.R
 import sp.phone.common.Constants
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun WelcomeHabits(flow: WelcomeFlow, style: String) {
@@ -107,7 +114,7 @@ internal fun WelcomeHabits(flow: WelcomeFlow, style: String) {
             if (miuix) MiuixGroupCard(content = rows) else rows()
         }
         if (!miuix) Spacer(Modifier.height(12.dp))
-        val aiContent: @Composable () -> Unit = { AiFields(flow) }
+        val aiContent: @Composable () -> Unit = { AiFields(flow, miuix) }
         when {
             miuix -> MiuixGroupCard(content = aiContent)
             classic -> {
@@ -136,7 +143,7 @@ private fun RowCopy(title: String, summary: String?, modifier: Modifier) {
 }
 
 @Composable
-private fun AiFields(flow: WelcomeFlow) {
+private fun AiFields(flow: WelcomeFlow, miuix: Boolean) {
     val colors = MaterialTheme.colorScheme
     val window = LocalActivity.current?.window
     DisposableEffect(window, flow.editAi) {
@@ -166,8 +173,18 @@ private fun AiFields(flow: WelcomeFlow) {
             flow.editAi = !flow.editAi
         }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             RowCopy(stringResource(R.string.ai_settings_title), stringResource(R.string.welcome_ai_hint), Modifier.weight(1f))
-            Text(stringResource(R.string.welcome_optional) + if (flow.editAi) "  ⌃" else "  ⌄",
-                color = colors.onSurfaceVariant, fontSize = 14.sp)
+            val optional = stringResource(R.string.welcome_optional)
+            if (miuix) {
+                val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                Text(optional, style = MiuixTheme.textStyles.body2, color = tint)
+                Spacer(Modifier.size(6.dp))
+                Icon(
+                    painter = rememberSymbolPainter(if (flow.editAi) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ExpandMore),
+                    contentDescription = null, tint = tint, modifier = Modifier.size(16.dp),
+                )
+            } else {
+                Text(optional + if (flow.editAi) "  ⌃" else "  ⌄", color = colors.onSurfaceVariant, fontSize = 14.sp)
+            }
         }
         if (!flow.editAi) return@Column
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

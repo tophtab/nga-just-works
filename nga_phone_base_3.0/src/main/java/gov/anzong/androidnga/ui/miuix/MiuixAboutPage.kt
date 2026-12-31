@@ -1,9 +1,9 @@
 package gov.anzong.androidnga.ui.miuix
 
-import android.content.Intent
-import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,7 +39,6 @@ import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.BuildConfig
 import gov.anzong.androidnga.R
-import gov.anzong.androidnga.activity.DeveloperModeActivity
 import gov.anzong.androidnga.activity.appAboutSections
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.about.AboutAppIcon
@@ -56,9 +55,6 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 
-private const val LOGO_TAPS = 5
-private const val LOGO_TAP_INTERVAL_MS = 600L
-
 /** One destination for the Settings category and the old direct About link. */
 @Composable
 internal fun MiuixAboutPage(page: MiuixPageContent, activity: FragmentActivity, updates: List<SettingsItem>) {
@@ -69,19 +65,6 @@ internal fun MiuixAboutPage(page: MiuixPageContent, activity: FragmentActivity, 
     val check = updates.first { it.key == PreferenceKey.KEY_GITHUB_CHECK_UPDATES } as SettingsItem.Action
     var showChangelog by rememberSaveable { mutableStateOf(false) }
     val openChangelog = { showChangelog = true }
-    val onLogoTap: () -> Unit = remember(activity) {
-        var lastTap = 0L
-        var taps = 0
-        {
-            val now = SystemClock.uptimeMillis()
-            taps = if (now - lastTap <= LOGO_TAP_INTERVAL_MS) taps + 1 else 1
-            lastTap = now
-            if (taps == LOGO_TAPS) {
-                taps = 0
-                activity.startActivity(Intent(activity, DeveloperModeActivity::class.java))
-            }
-        }
-    }
     InstalledChangelog(showChangelog) { showChangelog = false }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         AboutFluidBackground(Modifier.matchParentSize())
@@ -89,7 +72,7 @@ internal fun MiuixAboutPage(page: MiuixPageContent, activity: FragmentActivity, 
             modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().then(page.scrollModifier),
             contentPadding = miuixListPadding(page.padding, extraBottom = 28.dp),
         ) {
-            item("identity") { AboutIdentity(app, version, onLogoTap) }
+            item("identity") { AboutIdentity(app, version) }
             item("updates") {
                 MiuixGroupCard {
                     SwitchPreference(
@@ -145,7 +128,7 @@ private fun InstalledChangelog(show: Boolean, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun AboutIdentity(app: AboutItem, version: AboutItem, onLogoTap: () -> Unit) {
+private fun AboutIdentity(app: AboutItem, version: AboutItem) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -155,18 +138,24 @@ private fun AboutIdentity(app: AboutItem, version: AboutItem, onLogoTap: () -> U
             Modifier.padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val interactions = remember { MutableInteractionSource() }
+            val pressed by interactions.collectIsPressedAsState()
             AboutAppIcon(
                 iconRes = R.mipmap.ic_miuix_launcher,
+                title = app.title,
                 size = 88.dp,
                 modifier = Modifier
                     .clickable(
-                        interactionSource = null,
+                        interactionSource = interactions,
                         indication = remember { SinkFeedback() },
                         role = Role.Button,
-                        onClick = onLogoTap,
+                        onClick = requireNotNull(app.onLogoTap),
                     )
-                    .semantics { contentDescription = app.title }
-                    .squircleSurface(colorResource(R.color.ic_miuix_launcher_background), cornerRadius = 24.dp),
+                    .squircleSurface(colorResource(R.color.ic_miuix_launcher_background), cornerRadius = 24.dp)
+                    .drawWithContent {
+                        drawContent()
+                        if (pressed) drawRect(Color.Black, alpha = .12f)
+                    },
             )
             Text(app.title, style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))

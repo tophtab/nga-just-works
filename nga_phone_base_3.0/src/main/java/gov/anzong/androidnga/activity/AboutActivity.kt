@@ -1,5 +1,7 @@
 package gov.anzong.androidnga.activity
 
+import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,6 +22,7 @@ import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.about.AboutActions
 import gov.anzong.androidnga.ui.about.AboutScreen
 import gov.anzong.androidnga.ui.about.AboutSection
+import gov.anzong.androidnga.ui.about.aboutLogoTapHandler
 import gov.anzong.androidnga.ui.about.buildAboutSections
 import gov.anzong.androidnga.ui.miuix.MiuixAboutPage
 import gov.anzong.androidnga.ui.settings.SettingsItem
@@ -33,6 +36,9 @@ internal fun FragmentActivity.appAboutSections(): List<AboutSection> =
         appName = getString(R.string.start_title),
         versionName = BuildConfig.VERSION_NAME,
         actions = AboutActions(
+            onLogoTap = aboutLogoTapHandler(SystemClock::uptimeMillis) {
+                startActivity(Intent(this, DeveloperModeActivity::class.java))
+            },
             onShowChangelog = { VersionUpgradeDialogFragment().show(supportFragmentManager, null) },
             onOpenUrl = { url -> FunctionUtils.openUrlByDefaultBrowser(this, url) },
             onOpenLicense = { assetUrl ->

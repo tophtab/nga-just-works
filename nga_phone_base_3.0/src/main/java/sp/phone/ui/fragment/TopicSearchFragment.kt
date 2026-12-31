@@ -99,9 +99,9 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
             }
             !StringUtils.isEmpty(param.author) -> {
                 if (param.searchPost > 0) {
-                    "搜索${param.author}的回复"
+                    "${param.author}的回复"
                 } else {
-                    "搜索${param.author}的主题"
+                    "${param.author}的主题"
                 }
             }
             param.recommend == 1 -> "${param.title} - 精华区"

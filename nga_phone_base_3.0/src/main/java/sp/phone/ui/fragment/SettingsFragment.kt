@@ -38,6 +38,7 @@ import gov.anzong.androidnga.ui.TabletSplit
 import gov.anzong.androidnga.ui.fragment.BasePreferenceFragment
 import gov.anzong.androidnga.ui.miuix.MiuixSettingsDialogSpec
 import gov.anzong.androidnga.ui.miuix.SettingsDialogSession
+import gov.anzong.androidnga.ui.miuix.aiSettingsPreview
 import gov.anzong.androidnga.ui.miuix.dismissSettingsDialog
 import gov.anzong.androidnga.ui.miuix.showSettingsDialog
 import gov.anzong.androidnga.ui.settings.DarkModeControl
@@ -601,10 +602,12 @@ class SettingsFragment : BasePreferenceFragment(),
             SettingsCategory(
                 id = AI_SETTINGS_KEY,
                 title = getString(R.string.ai_settings_title),
-                summary = cachedAiModel ?: "未配置",
+                summary = cachedAiModel?.let { if (isMiuixHost(activity)) aiSettingsPreview(it) else it } ?: "未配置",
                 icon = NgaMiuixIcons.Sparkles,
                 groupIndex = 1,
-                keywords = listOf("AI", "模型", "接口", "提示词", "API", "Key", "Endpoint", "总结", "画像", "摘要"),
+                // A shortened Miuix preview must not hide matches in the middle of a model ID.
+                keywords = listOf("AI", "模型", "接口", "提示词", "API", "Key", "Endpoint", "总结", "画像", "摘要") +
+                    listOfNotNull(cachedAiModel?.takeIf { isMiuixHost(activity) }),
                 onOpen = { openFragment(LauncherSubActivity::class.java, AI_SETTINGS_FRAGMENT_CLASS) },
             ),
             SettingsCategory(

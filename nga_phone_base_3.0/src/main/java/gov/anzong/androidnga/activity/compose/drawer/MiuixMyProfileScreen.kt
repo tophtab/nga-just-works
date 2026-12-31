@@ -283,9 +283,10 @@ private fun MiuixProfileContentList(
     val grouped = home && profileStyle == MiuixProfileStyle.Grouped
     val avatar = inlineEntries.firstOrNull { it.action == Action.AVATAR }
     val tools = remember(inlineEntries, isOther, selfDetail, home) {
-        if (isOther) inlineEntries else inlineEntries.filterNot {
-            it.action == Action.AVATAR || (home && (it.action == Action.TOPICS || it.action == Action.REPLIES)) ||
-                (selfDetail && it.action == Action.REFRESH)
+        when {
+            home -> emptyList()
+            isOther -> inlineEntries
+            else -> inlineEntries.filterNot { it.action == Action.AVATAR || (selfDetail && it.action == Action.REFRESH) }
         }
     }
     key(state.ownerKey, grouped) {
@@ -335,7 +336,7 @@ private fun MiuixProfileContentList(
                 }
             }
             if (grouped) return@LazyColumn
-            if (!home) profileTools(tools, motion)
+            profileTools(tools, motion)
             if (details != null) {
                 item(key = "basic-info") { Card(Modifier.fillMaxWidth().then(motion.details)) { MiuixMyProfileInfo(details) } }
                 if (details.adminForums.isNotEmpty()) {
@@ -377,7 +378,6 @@ private fun MiuixProfileContentList(
                     }
                 }
             }
-            if (home) profileTools(tools, motion)
         }
     }
 }
