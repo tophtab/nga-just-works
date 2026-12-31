@@ -13,9 +13,13 @@ import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThreadUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.core.board.data.BoardEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import sp.phone.param.ParamKey
 import sp.phone.util.ARouterUtils
@@ -37,6 +41,9 @@ object ForumBoardViewModel : ViewModel() {
     private var loadedModel: ForumBoardModel? = null
 
     private val preloadStarted = AtomicBoolean(false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val persistenceDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     private val forumBoardModel: ForumBoardModel
         get() = ensureModelLoaded()
@@ -64,15 +71,17 @@ object ForumBoardViewModel : ViewModel() {
 
     private fun ensureModelLoaded(): ForumBoardModel {
         loadedModel?.let { return it }
+        // Build the model (including disk and preference reads) outside modelLock
+        // so cold-start I/O never stalls concurrent callers on the publication lock.
+        val candidate = ForumBoardModel()
         val (model, created) = synchronized(modelLock) {
-            loadedModel?.let { return it }
-            val createdModel = ForumBoardModel()
-            bookmarkGroups.value = createdModel.groupSnapshot()
-            bookmarkSizeLiveData.value = createdModel.bookmarkBoard.children?.size ?: 0
-            bookmarkBoardsLiveData.value = createdModel.bookmarkSnapshot()
-            loadedModel = createdModel
-            boardLiveData.value = createdModel.loadBoardData()
-            createdModel to true
+            loadedModel?.let { return@synchronized it to false }
+            bookmarkGroups.value = candidate.groupSnapshot()
+            bookmarkSizeLiveData.value = candidate.bookmarkSnapshot().size
+            bookmarkBoardsLiveData.value = candidate.bookmarkSnapshot()
+            loadedModel = candidate
+            boardLiveData.value = candidate.loadBoardData()
+            candidate to true
         }
         if (created && model.needsCachedIconPrefix()) {
             viewModelScope.launch {
@@ -85,31 +94,62 @@ object ForumBoardViewModel : ViewModel() {
         return model
     }
 
+    internal fun installModelForTesting(model: ForumBoardModel?): ForumBoardModel? {
+        awaitPendingPersistence()
+        return synchronized(modelLock) {
+            val previous = loadedModel
+            loadedModel = model
+            if (model != null) {
+                bookmarkGroups.value = model.groupSnapshot()
+                bookmarkSizeLiveData.value = model.bookmarkSnapshot().size
+                bookmarkBoardsLiveData.value = model.bookmarkSnapshot()
+                boardLiveData.value = model.loadBoardData()
+            }
+            previous
+        }
+    }
+
+    internal fun awaitPendingPersistence() {
+        val done = CompletableDeferred<Unit>()
+        viewModelScope.launch(persistenceDispatcher) {
+            done.complete(Unit)
+        }
+        runBlocking { done.await() }
+    }
+
     fun getBoardData(index: Int = 0): BoardEntity {
         return boardLiveData.value[index]
     }
 
     fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null) {
-        bookmarkSizeLiveData.value = forumBoardModel.addBookmarkBoard(name, fid, stid,head)
-        publishBookmarkBoards()
+        val model = forumBoardModel
+        val result = model.beginAddBookmarkBoard(name, fid, stid, head)
+        bookmarkSizeLiveData.value = result.size
+        publishBookmarkBoards(model)
+        result.mutation?.let { enqueueBookmarkPersist(model, it) }
     }
 
     internal fun editGroups(expected: BookmarkGroups, updated: BookmarkGroups): Boolean {
-        if (!forumBoardModel.updateGroups(expected, updated)) return false
-        publishBookmarkBoards()
+        val model = forumBoardModel
+        val mutation = model.beginUpdateGroups(expected, updated) ?: return false
+        publishBookmarkBoards(model)
+        enqueueBookmarkPersist(model, mutation)
         return true
     }
 
     internal fun putInGroup(name: String, fid: Int, stid: Int, head: String?, groupId: String): Boolean {
-        val groups = forumBoardModel.groupSnapshot()
+        val model = forumBoardModel
+        val groups = model.groupSnapshot()
         if (groups.items.none { it.id == groupId }) return false
         val key = "${fid}_$stid"
-        if (isBookmarkBoard(fid, stid)) {
+        if (model.isBookmarkBoard(fid, stid)) {
             return groups.groupOf(key) == groupId || editGroups(groups, groups.assign(key, groupId))
         }
-        bookmarkSizeLiveData.value = forumBoardModel.addBookmarkBoard(name, fid, stid, head, groupId)
-        publishBookmarkBoards()
-        return isBookmarkBoard(fid, stid) && bookmarkGroups.value.groupOf(key) == groupId
+        val result = model.beginAddBookmarkBoard(name, fid, stid, head, groupId)
+        bookmarkSizeLiveData.value = result.size
+        publishBookmarkBoards(model)
+        result.mutation?.let { enqueueBookmarkPersist(model, it) }
+        return model.isBookmarkBoard(fid, stid) && bookmarkGroups.value.groupOf(key) == groupId
     }
 
     fun isBookmarkBoard(fid: Int, stid: Int): Boolean {
@@ -135,14 +175,20 @@ object ForumBoardViewModel : ViewModel() {
     }
 
     fun removeBookmarkBoard(fid: Int, stid: Int) {
-        bookmarkSizeLiveData.value = forumBoardModel.removeBookmarkBoard(fid, stid)
-        publishBookmarkBoards()
+        val model = forumBoardModel
+        val result = model.beginRemoveBookmarkBoard(fid, stid)
+        bookmarkSizeLiveData.value = result.size
+        publishBookmarkBoards(model)
+        result.mutation?.let { enqueueBookmarkPersist(model, it) }
     }
 
     fun removeAllBookmarkBoard(): Boolean {
-        val remaining = forumBoardModel.removeAllBookmarkBoard() ?: return false
+        val model = forumBoardModel
+        val result = model.beginRemoveAllBookmarkBoard()
+        val remaining = result.remaining ?: return false
         bookmarkSizeLiveData.value = remaining
-        publishBookmarkBoards()
+        publishBookmarkBoards(model)
+        result.mutation?.let { enqueueBookmarkPersist(model, it) }
         return remaining == 0
     }
 
@@ -151,16 +197,18 @@ object ForumBoardViewModel : ViewModel() {
     }
 
     fun moveBookmark(from: Int, to: Int, groupId: String? = null): Boolean {
-        val moved = forumBoardModel.moveBookmark(from, to, groupId)
+        val model = forumBoardModel
+        val moved = model.moveBookmark(from, to, groupId)
         if (moved) {
-            publishBookmarkBoards()
+            publishBookmarkBoards(model)
         }
         return moved
     }
 
     fun cancelBookmarkReorder(snapshot: List<BoardEntity>, candidate: List<BoardEntity>) {
-        if (forumBoardModel.restoreBookmarkOrderIfCurrent(candidate, snapshot)) {
-            publishBookmarkBoards()
+        val model = forumBoardModel
+        if (model.restoreBookmarkOrderIfCurrent(candidate, snapshot)) {
+            publishBookmarkBoards(model)
         }
     }
 
@@ -171,8 +219,11 @@ object ForumBoardViewModel : ViewModel() {
         key: String,
         target: BookmarkDrop,
     ) {
-        if (forumBoardModel.transferBookmark(groups, snapshot, candidate, key, target)) {
-            publishBookmarkBoards()
+        val model = forumBoardModel
+        val mutation = model.beginTransferBookmark(groups, snapshot, candidate, key, target)
+        if (mutation != null) {
+            publishBookmarkBoards(model)
+            enqueueBookmarkPersist(model, mutation)
         } else {
             cancelBookmarkReorder(snapshot, candidate)
             ToastUtils.error(R.string.bookmark_group_save_failed)
@@ -180,18 +231,20 @@ object ForumBoardViewModel : ViewModel() {
     }
 
     fun commitBookmarkReorder(snapshot: List<BoardEntity>) {
-        // Capture the candidate before switching threads.  The model will
-        // reject this write if another mutation has already changed the list.
-        val candidate = forumBoardModel.bookmarkSnapshot()
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = forumBoardModel.persistBookmarkOrderIfCurrent(candidate)
-            withContext(Dispatchers.Main) {
-                if (result == BookmarkPersistResult.FAILED) {
-                    // Do not roll back a newer user action that happened while
-                    // the disk write was in flight.
-                    val restored = forumBoardModel.restoreBookmarkOrderIfCurrent(candidate, snapshot)
+        // Capture the versioned candidate before switching threads. The model will
+        // skip this write if another mutation has already superseded it.
+        val model = forumBoardModel
+        val candidate = model.bookmarkStateSnapshot()
+        val previous = BookmarkStateSnapshot(0L, snapshot.toList(), candidate.groups)
+        viewModelScope.launch(persistenceDispatcher) {
+            val result = model.persistBookmarkSnapshot(candidate)
+            if (result == BookmarkPersistResult.FAILED) {
+                // Do not roll back a newer user action that happened while
+                // the disk write was in flight.
+                val restored = model.restoreBookmarkSnapshotIfCurrent(candidate.version, previous)
+                viewModelScope.launch(Dispatchers.Main) {
                     if (restored) {
-                        publishBookmarkBoards()
+                        publishBookmarkState(model)
                     }
                     ToastUtils.error(
                         if (restored) {
@@ -210,30 +263,34 @@ object ForumBoardViewModel : ViewModel() {
     }
 
     fun moveHomeBoard(from: Int, to: Int): Boolean {
-        val moved = forumBoardModel.moveHomeBoard(from, to)
+        val model = forumBoardModel
+        val moved = model.moveHomeBoard(from, to)
         if (moved) {
-            publishBoardData()
+            publishBoardData(model)
         }
         return moved
     }
 
     fun cancelHomeBoardReorder(snapshot: List<String>) {
-        forumBoardModel.restoreHomeBoardOrder(snapshot)
-        publishBoardData()
+        val model = forumBoardModel
+        model.restoreHomeBoardOrder(snapshot)
+        publishBoardData(model)
     }
 
     fun commitHomeBoardReorder(snapshot: List<String>) {
-        val candidate = forumBoardModel.homeBoardOrderSnapshot()
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = forumBoardModel.persistHomeBoardOrderIfCurrent(candidate)
-            withContext(Dispatchers.Main) {
-                if (result == HomeBoardOrderPersistResult.FAILED) {
-                    val restored = forumBoardModel.restoreHomeBoardOrderIfCurrent(
-                        candidate,
-                        snapshot,
-                    )
+        val model = forumBoardModel
+        val candidate = model.homeBoardOrderStateSnapshot()
+        val previous = snapshot.toList()
+        viewModelScope.launch(persistenceDispatcher) {
+            val result = model.persistHomeBoardOrderSnapshot(candidate)
+            if (result == HomeBoardOrderPersistResult.FAILED) {
+                val restored = model.restoreHomeBoardOrderSnapshotIfCurrent(
+                    candidate.version,
+                    previous,
+                )
+                viewModelScope.launch(Dispatchers.Main) {
                     if (restored) {
-                        publishBoardData()
+                        publishBoardData(model)
                     }
                     ToastUtils.error(
                         if (restored) {
@@ -247,11 +304,41 @@ object ForumBoardViewModel : ViewModel() {
         }
     }
 
-    /** Reload the shared global bookmark list after an external data change. */
+    private fun enqueueBookmarkPersist(model: ForumBoardModel, mutation: BookmarkMutation) {
+        viewModelScope.launch(persistenceDispatcher) {
+            val result = model.persistBookmarkSnapshot(mutation.next)
+            if (result == BookmarkPersistResult.FAILED) {
+                val restored = model.restoreBookmarkSnapshotIfCurrent(
+                    mutation.next.version,
+                    mutation.previous,
+                )
+                viewModelScope.launch(Dispatchers.Main) {
+                    if (restored) {
+                        publishBookmarkState(model)
+                    }
+                    ToastUtils.error(R.string.bookmark_group_save_failed)
+                }
+            }
+        }
+    }
+
+    /**
+     * Reload the shared global bookmark list after an external data change.
+     * Queued on the serialized persistence dispatcher so it executes after
+     * any in-flight save and cannot clobber pending writes.
+     */
     fun refreshBookmarkBoards() {
-        forumBoardModel.reloadBookmarkBoard()
-        bookmarkSizeLiveData.value = forumBoardModel.bookmarkSnapshot().size
-        publishBookmarkBoards()
+        val model = forumBoardModel
+        val done = CompletableDeferred<Unit>()
+        viewModelScope.launch(persistenceDispatcher) {
+            try {
+                model.reloadBookmarkBoard()
+            } finally {
+                done.complete(Unit)
+            }
+        }
+        runBlocking { done.await() }
+        publishBookmarkState(model)
     }
 
     /** Alias kept concise for callers that only need to refresh the bookmarks. */
@@ -259,13 +346,20 @@ object ForumBoardViewModel : ViewModel() {
         refreshBookmarkBoards()
     }
 
-    private fun publishBookmarkBoards() {
-        bookmarkGroups.value = forumBoardModel.groupSnapshot()
-        bookmarkBoardsLiveData.value = forumBoardModel.bookmarkSnapshot()
+    private fun publishBookmarkState(model: ForumBoardModel = forumBoardModel) {
+        val snapshot = model.bookmarkStateSnapshot()
+        bookmarkSizeLiveData.value = snapshot.boards.size
+        bookmarkGroups.value = snapshot.groups
+        bookmarkBoardsLiveData.value = snapshot.boards
     }
 
-    private fun publishBoardData() {
-        boardLiveData.value = forumBoardModel.loadBoardData()
+    private fun publishBookmarkBoards(model: ForumBoardModel = forumBoardModel) {
+        bookmarkGroups.value = model.groupSnapshot()
+        bookmarkBoardsLiveData.value = model.bookmarkSnapshot()
+    }
+
+    private fun publishBoardData(model: ForumBoardModel = forumBoardModel) {
+        boardLiveData.value = model.loadBoardData()
     }
 
     fun showTopicList(board: BoardEntity, sourceActivity: Activity) {

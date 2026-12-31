@@ -55,7 +55,44 @@ internal enum class HomeBoardOrderPersistResult {
     FAILED,
 }
 
-class ForumBoardModel {
+internal data class BookmarkStateSnapshot(
+    val version: Long,
+    val boards: List<BoardEntity>,
+    val groups: BookmarkGroups,
+)
+
+internal data class BookmarkMutation(
+    val previous: BookmarkStateSnapshot,
+    val next: BookmarkStateSnapshot,
+)
+
+internal data class BookmarkMutationResult(
+    val size: Int,
+    val mutation: BookmarkMutation?,
+)
+
+internal data class BookmarkClearResult(
+    val remaining: Int?,
+    val mutation: BookmarkMutation?,
+)
+
+internal data class HomeBoardOrderSnapshot(
+    val version: Long,
+    val defaultIds: List<String>,
+    val order: List<String>,
+)
+
+class ForumBoardModel internal constructor(
+    private val bookmarkWriter: (File, List<BoardEntity>, BookmarkGroups) -> Unit =
+        ForumBoardRepository::writeBookmarkBoard,
+    private val homeBoardOrderWriter: (List<String>, List<String>) -> Boolean =
+        HomeBoardOrderStore::save,
+) {
+
+    constructor() : this(
+        bookmarkWriter = ForumBoardRepository::writeBookmarkBoard,
+        homeBoardOrderWriter = HomeBoardOrderStore::save,
+    )
 
     private companion object {
         const val TAG = "ForumBoardModel"
@@ -69,6 +106,18 @@ class ForumBoardModel {
             }
         }
     }
+
+    private enum class BookmarkSnapshotCheck {
+        CURRENT,
+        SUPERSEDED,
+        UNWRITABLE,
+    }
+
+    private data class LoadedBookmarks(
+        val boards: List<BoardEntity>,
+        val groups: BookmarkGroups,
+        val removeLegacy: Boolean,
+    )
 
     private val boardList: MutableList<BoardEntity> = mutableListOf()
 
@@ -88,6 +137,8 @@ class ForumBoardModel {
     }
     private var groups = BookmarkGroups()
     private var bookmarksWritable = false
+    private var bookmarkVersion = 0L
+    private var homeBoardOrderVersion = 0L
 
     init {
         val context = ContextUtils.getContext()
@@ -117,22 +168,41 @@ class ForumBoardModel {
         }
     }
 
-    // Called during construction or under the model lock. Never publish a failed read
-    // as an empty collection, or allow a later edit to turn it into an authoritative file.
-    private fun loadBookmarks() {
-        bookmarksWritable = false
+    // Reads disk and preference state strictly outside the model monitor lock.
+    // Never publish a failed read as an empty collection, or allow a later edit
+    // to turn it into an authoritative file.
+    private fun loadBookmarks(): Boolean {
         val directory = ContextUtils.getContext().filesDir
         val loaded = ForumBoardRepository.readBookmarkData(directory)
         val legacy = PreferenceUtils.getDefaultPreferences().contains(PreferenceKey.BOOKMARK_BOARD)
-        val boards = when (loaded.source) {
-            BookmarkSource.UNREADABLE -> return
-            BookmarkSource.READABLE -> loaded.boards
-            BookmarkSource.MISSING -> if (legacy) migrateBookmarks(directory) ?: return else emptyList()
+        val parsed = when (loaded.source) {
+            BookmarkSource.UNREADABLE -> null
+            BookmarkSource.READABLE -> LoadedBookmarks(loaded.boards, loaded.groups, removeLegacy = legacy)
+            BookmarkSource.MISSING -> if (legacy) {
+                migrateBookmarks(directory)?.let { LoadedBookmarks(it, loaded.groups, removeLegacy = true) }
+            } else {
+                LoadedBookmarks(emptyList(), loaded.groups, removeLegacy = false)
+            }
         }
+        val changed = applyLoadedBookmarks(parsed)
+        if (parsed != null && parsed.removeLegacy) {
+            PreferenceUtils.edit().remove(PreferenceKey.BOOKMARK_BOARD).apply()
+        }
+        return changed
+    }
+
+    @Synchronized
+    private fun applyLoadedBookmarks(loaded: LoadedBookmarks?): Boolean {
+        if (loaded == null) {
+            bookmarksWritable = false
+            return false
+        }
+        val previous = bookmarkSnapshot()
         groups = loaded.groups
-        restoreBookmarkOrder(boards)
+        icons.restoreBookmarks(bookmarkBoard, loaded.boards)
         bookmarksWritable = true
-        if (legacy) PreferenceUtils.edit().remove(PreferenceKey.BOOKMARK_BOARD).apply()
+        bookmarkVersion++
+        return !BookmarkOrder.hasSameOrder(previous, bookmarkSnapshot())
     }
 
     private fun migrateBookmarks(directory: File): List<BoardEntity>? {
@@ -141,7 +211,7 @@ class ForumBoardModel {
             val boards = ForumBoardRepository.decodeBookmarkBoards(raw, allowGroups = false)
             // Even [] must be durable before the old preference can be retired. Compare
             // all persisted fields, not BoardEntity.equals (which only compares id).
-            ForumBoardRepository.writeBookmarkBoard(directory, boards)
+            bookmarkWriter(directory, boards, BookmarkGroups())
             val saved = ForumBoardRepository.readBookmarkData(directory)
             check(saved.source == BookmarkSource.READABLE)
             check(ForumBoardRepository.encodeBookmarkBoards(saved.boards) ==
@@ -159,42 +229,86 @@ class ForumBoardModel {
     }
 
     @Synchronized
-    private fun persistBookmarkOrder(order: List<BoardEntity>, updated: BookmarkGroups = groups): Boolean {
-        if (!bookmarksWritable) return false
-        val next = updated.retain(order)
-        return try {
-            ForumBoardRepository.writeBookmarkBoard(ContextUtils.getContext().filesDir, order, next)
-            groups = next
-            true
-        } catch (error: Exception) {
-            logError("Unable to persist bookmark boards: ${error.message}")
-            false
+    internal fun bookmarkStateSnapshot(): BookmarkStateSnapshot {
+        val boards = bookmarkSnapshot()
+        return BookmarkStateSnapshot(bookmarkVersion, boards, groups.retain(boards))
+    }
+
+    @Synchronized
+    private fun checkBookmarkSnapshot(version: Long): BookmarkSnapshotCheck {
+        if (!bookmarksWritable) return BookmarkSnapshotCheck.UNWRITABLE
+        return if (bookmarkVersion == version) {
+            BookmarkSnapshotCheck.CURRENT
+        } else {
+            BookmarkSnapshotCheck.SUPERSEDED
         }
     }
 
     /**
-     * Persist only if the candidate is still the in-memory order.  A previous
-     * drag can finish on an IO thread after a newer add/remove operation; in
-     * that case skipping the stale write is safer than overwriting the newer
-     * global file.
+     * Persist an already-captured immutable snapshot strictly outside the model
+     * monitor lock. Skips stale writes if a newer mutation has already bumped
+     * [bookmarkVersion].
      */
-    @Synchronized
-    internal fun persistBookmarkOrderIfCurrent(order: List<BoardEntity>): BookmarkPersistResult {
-        if (!BookmarkOrder.hasSameOrder(bookmarkSnapshot(), order)) {
-            return BookmarkPersistResult.SUPERSEDED
+    internal fun persistBookmarkSnapshot(snapshot: BookmarkStateSnapshot): BookmarkPersistResult {
+        when (checkBookmarkSnapshot(snapshot.version)) {
+            BookmarkSnapshotCheck.UNWRITABLE -> return BookmarkPersistResult.FAILED
+            BookmarkSnapshotCheck.SUPERSEDED -> return BookmarkPersistResult.SUPERSEDED
+            BookmarkSnapshotCheck.CURRENT -> Unit
         }
-        return if (persistBookmarkOrder(order)) {
+        return try {
+            bookmarkWriter(ContextUtils.getContext().filesDir, snapshot.boards, snapshot.groups)
             BookmarkPersistResult.SAVED
-        } else {
+        } catch (error: Exception) {
+            logError("Unable to persist bookmark boards: ${error.message}")
             BookmarkPersistResult.FAILED
         }
     }
 
     @Synchronized
+    internal fun restoreBookmarkSnapshotIfCurrent(
+        expectedVersion: Long,
+        previous: BookmarkStateSnapshot,
+    ): Boolean {
+        if (bookmarkVersion != expectedVersion) {
+            return false
+        }
+        groups = previous.groups
+        icons.restoreBookmarks(bookmarkBoard, previous.boards)
+        bookmarkVersion++
+        return true
+    }
+
+    @Synchronized
+    private fun captureBookmarkSnapshotForOrder(order: List<BoardEntity>): Pair<BookmarkSnapshotCheck, BookmarkStateSnapshot?> {
+        if (!bookmarksWritable) return BookmarkSnapshotCheck.UNWRITABLE to null
+        val current = bookmarkSnapshot()
+        if (!BookmarkOrder.hasSameOrder(current, order)) {
+            return BookmarkSnapshotCheck.SUPERSEDED to null
+        }
+        return BookmarkSnapshotCheck.CURRENT to BookmarkStateSnapshot(
+            version = bookmarkVersion,
+            boards = current,
+            groups = groups.retain(current),
+        )
+    }
+
+    /**
+     * Persist only if the candidate is still the in-memory order. A previous
+     * drag can finish on an IO thread after a newer add/remove operation; in
+     * that case skipping the stale write is safer than overwriting the newer
+     * global file. Never holds the model lock across disk I/O.
+     */
+    internal fun persistBookmarkOrderIfCurrent(order: List<BoardEntity>): BookmarkPersistResult {
+        val (status, snapshot) = captureBookmarkSnapshotForOrder(order)
+        return when (status) {
+            BookmarkSnapshotCheck.UNWRITABLE -> BookmarkPersistResult.FAILED
+            BookmarkSnapshotCheck.SUPERSEDED -> BookmarkPersistResult.SUPERSEDED
+            BookmarkSnapshotCheck.CURRENT -> persistBookmarkSnapshot(requireNotNull(snapshot))
+        }
+    }
+
     fun reloadBookmarkBoard(): Boolean {
-        val previous = bookmarkSnapshot()
-        loadBookmarks()
-        return !BookmarkOrder.hasSameOrder(previous, bookmarkSnapshot())
+        return loadBookmarks()
     }
 
     @Synchronized
@@ -205,6 +319,15 @@ class ForumBoardModel {
     @Synchronized
     fun homeBoardOrderSnapshot(): List<String> {
         return boardList.drop(1).map { it.id }
+    }
+
+    @Synchronized
+    internal fun homeBoardOrderStateSnapshot(): HomeBoardOrderSnapshot {
+        return HomeBoardOrderSnapshot(
+            version = homeBoardOrderVersion,
+            defaultIds = defaultHomeBoardIds(),
+            order = homeBoardOrderSnapshot(),
+        )
     }
 
     @Synchronized
@@ -241,14 +364,42 @@ class ForumBoardModel {
     }
 
     @Synchronized
-    internal fun persistHomeBoardOrderIfCurrent(
-        order: List<String>,
-    ): HomeBoardOrderPersistResult {
+    internal fun restoreHomeBoardOrderSnapshotIfCurrent(
+        expectedVersion: Long,
+        snapshot: List<String>,
+    ): Boolean {
+        if (homeBoardOrderVersion != expectedVersion) {
+            return false
+        }
+        applyHomeBoardOrder(snapshot)
+        return true
+    }
+
+    @Synchronized
+    private fun isCurrentHomeBoardOrderVersion(version: Long): Boolean {
+        return homeBoardOrderVersion == version
+    }
+
+    @Synchronized
+    private fun captureHomeBoardOrderForPersist(order: List<String>): HomeBoardOrderSnapshot? {
         if (!HomeBoardOrderResolver.hasSameOrder(homeBoardOrderSnapshot(), order)) {
+            return null
+        }
+        return HomeBoardOrderSnapshot(
+            version = homeBoardOrderVersion,
+            defaultIds = defaultHomeBoardIds(),
+            order = order.toList(),
+        )
+    }
+
+    internal fun persistHomeBoardOrderSnapshot(
+        snapshot: HomeBoardOrderSnapshot,
+    ): HomeBoardOrderPersistResult {
+        if (!isCurrentHomeBoardOrderVersion(snapshot.version)) {
             return HomeBoardOrderPersistResult.SUPERSEDED
         }
         return try {
-            if (HomeBoardOrderStore.save(defaultHomeBoardIds(), order)) {
+            if (homeBoardOrderWriter(snapshot.defaultIds, snapshot.order)) {
                 HomeBoardOrderPersistResult.SAVED
             } else {
                 HomeBoardOrderPersistResult.FAILED
@@ -259,19 +410,57 @@ class ForumBoardModel {
         }
     }
 
+    internal fun persistHomeBoardOrderIfCurrent(
+        order: List<String>,
+    ): HomeBoardOrderPersistResult {
+        val snapshot = captureHomeBoardOrderForPersist(order)
+            ?: return HomeBoardOrderPersistResult.SUPERSEDED
+        return persistHomeBoardOrderSnapshot(snapshot)
+    }
+
     @Synchronized
     internal fun groupSnapshot(): BookmarkGroups = groups
 
     @Synchronized
-    internal fun updateGroups(expected: BookmarkGroups, next: BookmarkGroups): Boolean =
-        expected == groups && persistBookmarkOrder(bookmarkSnapshot(), next)
+    internal fun beginUpdateGroups(expected: BookmarkGroups, next: BookmarkGroups): BookmarkMutation? {
+        if (!bookmarksWritable || expected != groups) return null
+        val boards = bookmarkSnapshot()
+        val previous = BookmarkStateSnapshot(bookmarkVersion, boards, groups)
+        val retained = next.retain(boards)
+        groups = retained
+        bookmarkVersion++
+        return BookmarkMutation(previous, BookmarkStateSnapshot(bookmarkVersion, boards, retained))
+    }
+
+    internal fun updateGroups(expected: BookmarkGroups, next: BookmarkGroups): Boolean {
+        val mutation = beginUpdateGroups(expected, next) ?: return false
+        val result = persistBookmarkSnapshot(mutation.next)
+        if (result == BookmarkPersistResult.FAILED) {
+            restoreBookmarkSnapshotIfCurrent(mutation.next.version, mutation.previous)
+            return false
+        }
+        return true
+    }
 
     @Synchronized
-    fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null, groupId: String? = null): Int {
-        if (!bookmarksWritable || (groupId != null && groups.items.none { it.id == groupId })) {
-            return bookmarkSnapshot().size
+    internal fun beginAddBookmarkBoard(
+        name: String,
+        fid: Int,
+        stid: Int,
+        head: String? = null,
+        groupId: String? = null,
+    ): BookmarkMutationResult {
+        val currentSize = bookmarkBoard.children?.size ?: 0
+        if (!bookmarksWritable || name.isBlank() ||
+            (groupId != null && groups.items.none { it.id == groupId })
+        ) {
+            return BookmarkMutationResult(currentSize, null)
         }
-        val id = generateBoardId(fid, stid) ?: return bookmarkBoard.children?.size ?: 0
+        val id = generateBoardId(fid, stid) ?: return BookmarkMutationResult(currentSize, null)
+        val children = bookmarkBoard.children ?: return BookmarkMutationResult(0, null)
+        if (children.any { existing -> existing.fid == fid && existing.stid == stid }) {
+            return BookmarkMutationResult(children.size, null)
+        }
         val boardEntity = BoardEntity().also {
             it.fid = fid
             it.stid = stid
@@ -280,53 +469,85 @@ class ForumBoardModel {
             it.head = head
             icons.hydrate(listOf(it))
         }
-        bookmarkBoard.children?.let {
-            if (it.any { existing -> existing.fid == fid && existing.stid == stid }) {
-                return it.size
-            }
-            val previous = it.toList()
-            it.add(boardEntity)
-            val next = groups.assign(bookmarkStableKey(boardEntity), groupId ?: groups.firstId)
-            if (!persistBookmarkOrder(it.toList(), next)) {
-                restoreBookmarkOrder(previous)
-            }
-            return bookmarkBoard.children?.size ?: previous.size
+        val previousBoards = children.toList()
+        val previous = BookmarkStateSnapshot(bookmarkVersion, previousBoards, groups)
+        children.add(boardEntity)
+        val nextBoards = children.toList()
+        val nextGroups = groups.assign(bookmarkStableKey(boardEntity), groupId ?: groups.firstId).retain(nextBoards)
+        groups = nextGroups
+        bookmarkVersion++
+        val mutation = BookmarkMutation(
+            previous = previous,
+            next = BookmarkStateSnapshot(bookmarkVersion, nextBoards, nextGroups),
+        )
+        return BookmarkMutationResult(nextBoards.size, mutation)
+    }
+
+    fun addBookmarkBoard(name: String, fid: Int, stid: Int, head: String? = null, groupId: String? = null): Int {
+        val result = beginAddBookmarkBoard(name, fid, stid, head, groupId)
+        val mutation = result.mutation ?: return result.size
+        if (persistBookmarkSnapshot(mutation.next) == BookmarkPersistResult.FAILED) {
+            restoreBookmarkSnapshotIfCurrent(mutation.next.version, mutation.previous)
         }
-        return 0
+        return bookmarkSnapshot().size
     }
 
     @Synchronized
+    internal fun beginRemoveBookmarkBoard(fid: Int, stid: Int): BookmarkMutationResult {
+        val children = bookmarkBoard.children ?: return BookmarkMutationResult(0, null)
+        if (!bookmarksWritable) return BookmarkMutationResult(children.size, null)
+        val index = children.indexOfFirst { board -> board.fid == fid && board.stid == stid }
+        if (index < 0) {
+            return BookmarkMutationResult(children.size, null)
+        }
+        val previous = BookmarkStateSnapshot(bookmarkVersion, children.toList(), groups)
+        children.removeAt(index)
+        val nextBoards = children.toList()
+        val nextGroups = groups.retain(nextBoards)
+        groups = nextGroups
+        bookmarkVersion++
+        val mutation = BookmarkMutation(
+            previous = previous,
+            next = BookmarkStateSnapshot(bookmarkVersion, nextBoards, nextGroups),
+        )
+        return BookmarkMutationResult(nextBoards.size, mutation)
+    }
+
     fun removeBookmarkBoard(fid: Int, stid: Int): Int {
-        bookmarkBoard.children?.let {
-            if (!bookmarksWritable) return it.size
-            val index = it.indexOfFirst { board -> board.fid == fid && board.stid == stid }
-            if (index < 0) {
-                return it.size
-            }
-            val previous = it.toList()
-            it.removeAt(index)
-            if (!persistBookmarkOrder(it.toList())) {
-                restoreBookmarkOrder(previous)
-            }
-            return bookmarkBoard.children?.size ?: previous.size
+        val result = beginRemoveBookmarkBoard(fid, stid)
+        val mutation = result.mutation ?: return result.size
+        if (persistBookmarkSnapshot(mutation.next) == BookmarkPersistResult.FAILED) {
+            restoreBookmarkSnapshotIfCurrent(mutation.next.version, mutation.previous)
         }
-        return 0
+        return bookmarkSnapshot().size
     }
 
     @Synchronized
-    fun removeAllBookmarkBoard(): Int? {
-        if (!bookmarksWritable) return null
-        return bookmarkBoard.children?.let {
-            if (it.isEmpty()) {
-                return 0
-            }
-            val previous = it.toList()
-            it.clear()
-            if (!persistBookmarkOrder(emptyList())) {
-                restoreBookmarkOrder(previous)
-            }
-            return bookmarkBoard.children?.size ?: previous.size
+    internal fun beginRemoveAllBookmarkBoard(): BookmarkClearResult {
+        if (!bookmarksWritable) return BookmarkClearResult(null, null)
+        val children = bookmarkBoard.children ?: return BookmarkClearResult(null, null)
+        if (children.isEmpty()) {
+            return BookmarkClearResult(0, null)
         }
+        val previous = BookmarkStateSnapshot(bookmarkVersion, children.toList(), groups)
+        children.clear()
+        val nextGroups = groups.retain(emptyList())
+        groups = nextGroups
+        bookmarkVersion++
+        val mutation = BookmarkMutation(
+            previous = previous,
+            next = BookmarkStateSnapshot(bookmarkVersion, emptyList(), nextGroups),
+        )
+        return BookmarkClearResult(0, mutation)
+    }
+
+    fun removeAllBookmarkBoard(): Int? {
+        val result = beginRemoveAllBookmarkBoard()
+        val mutation = result.mutation ?: return result.remaining
+        if (persistBookmarkSnapshot(mutation.next) == BookmarkPersistResult.FAILED) {
+            restoreBookmarkSnapshotIfCurrent(mutation.next.version, mutation.previous)
+        }
+        return bookmarkSnapshot().size
     }
 
     @Synchronized
@@ -344,8 +565,37 @@ class ForumBoardModel {
     private fun generateBoardId(fid: Int, stid: Int, parentId: String? = null): String? =
         boardId(fid, stid)
 
-    /** Persist membership and position together; intermediate moves in the source group are previews. */
+    /** Phase 1: apply membership and position in-memory; caller persists off-lock. */
     @Synchronized
+    internal fun beginTransferBookmark(
+        expected: BookmarkGroups,
+        snapshot: List<BoardEntity>,
+        candidate: List<BoardEntity>,
+        key: String,
+        drop: BookmarkDrop,
+    ): BookmarkMutation? {
+        if (!bookmarksWritable || groups != expected || !BookmarkOrder.hasSameOrder(bookmarkSnapshot(), candidate) ||
+            groups.items.none { it.id == drop.groupId } || groups.groupOf(key) == drop.groupId
+        ) return null
+        val next = groups.assign(key, drop.groupId)
+        val order = snapshot.toMutableList()
+        val members = next.visible(order, drop.groupId)
+        val from = members.indexOfFirst { bookmarkStableKey(it) == key }
+        val to = drop.slot ?: members.lastIndex
+        if (from < 0 || to !in members.indices) return null
+        if (from != to) next.move(order, drop.groupId, from, to)
+        val previous = BookmarkStateSnapshot(bookmarkVersion, snapshot.toList(), expected)
+        val retained = next.retain(order)
+        groups = retained
+        icons.restoreBookmarks(bookmarkBoard, order)
+        bookmarkVersion++
+        return BookmarkMutation(
+            previous = previous,
+            next = BookmarkStateSnapshot(bookmarkVersion, bookmarkSnapshot(), retained),
+        )
+    }
+
+    /** Persist membership and position together; intermediate moves in the source group are previews. */
     internal fun transferBookmark(
         expected: BookmarkGroups,
         snapshot: List<BoardEntity>,
@@ -353,29 +603,27 @@ class ForumBoardModel {
         key: String,
         drop: BookmarkDrop,
     ): Boolean {
-        if (!bookmarksWritable || groups != expected || !BookmarkOrder.hasSameOrder(bookmarkSnapshot(), candidate) ||
-            groups.items.none { it.id == drop.groupId } || groups.groupOf(key) == drop.groupId
-        ) return false
-        val next = groups.assign(key, drop.groupId)
-        val order = snapshot.toMutableList()
-        val members = next.visible(order, drop.groupId)
-        val from = members.indexOfFirst { bookmarkStableKey(it) == key }
-        val to = drop.slot ?: members.lastIndex
-        if (from < 0 || to !in members.indices) return false
-        if (from != to) next.move(order, drop.groupId, from, to)
-        if (!persistBookmarkOrder(order, next)) return false
-        restoreBookmarkOrder(order)
+        val mutation = beginTransferBookmark(expected, snapshot, candidate, key, drop) ?: return false
+        if (persistBookmarkSnapshot(mutation.next) == BookmarkPersistResult.FAILED) {
+            restoreBookmarkSnapshotIfCurrent(mutation.next.version, mutation.previous)
+            return false
+        }
         return true
     }
 
     @Synchronized
     fun moveBookmark(from: Int, to: Int, groupId: String? = null): Boolean {
-        return bookmarksWritable && groups.move(bookmarkBoard.children!!, groupId, from, to)
+        val moved = bookmarksWritable && groups.move(bookmarkBoard.children!!, groupId, from, to)
+        if (moved) {
+            bookmarkVersion++
+        }
+        return moved
     }
 
     @Synchronized
     fun restoreBookmarkOrder(snapshot: List<BoardEntity>) {
         icons.restoreBookmarks(bookmarkBoard, snapshot)
+        bookmarkVersion++
     }
 
     @Synchronized
@@ -383,17 +631,30 @@ class ForumBoardModel {
         expectedCurrent: List<BoardEntity>,
         snapshot: List<BoardEntity>,
     ): Boolean {
-        return icons.restoreBookmarks(bookmarkBoard, snapshot, expectedCurrent)
+        val restored = icons.restoreBookmarks(bookmarkBoard, snapshot, expectedCurrent)
+        if (restored) {
+            bookmarkVersion++
+        }
+        return restored
     }
 
     @Synchronized
-    fun swapBookmark(from: Int, to: Int) {
-        val previous = bookmarkSnapshot()
+    internal fun beginSwapBookmark(from: Int, to: Int): BookmarkMutation? {
+        val previous = BookmarkStateSnapshot(bookmarkVersion, bookmarkSnapshot(), groups)
         if (!moveBookmark(from, to)) {
-            return
+            return null
         }
-        if (!persistBookmarkOrder(bookmarkSnapshot())) {
-            restoreBookmarkOrder(previous)
+        val nextBoards = bookmarkSnapshot()
+        return BookmarkMutation(
+            previous = previous,
+            next = BookmarkStateSnapshot(bookmarkVersion, nextBoards, groups.retain(nextBoards)),
+        )
+    }
+
+    fun swapBookmark(from: Int, to: Int) {
+        val mutation = beginSwapBookmark(from, to) ?: return
+        if (persistBookmarkSnapshot(mutation.next) == BookmarkPersistResult.FAILED) {
+            restoreBookmarkSnapshotIfCurrent(mutation.next.version, mutation.previous)
         }
     }
 
@@ -460,6 +721,7 @@ class ForumBoardModel {
         val resolved = HomeBoardOrderResolver.resolve(defaultHomeBoardIds(), order)
         boardList.subList(1, boardList.size).clear()
         resolved.forEach { id -> localBoardsById[id]?.let(boardList::add) }
+        homeBoardOrderVersion++
     }
 
 }
