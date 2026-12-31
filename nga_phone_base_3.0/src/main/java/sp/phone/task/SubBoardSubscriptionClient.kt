@@ -1,9 +1,8 @@
 package sp.phone.task
 
-import okhttp3.Authenticator
+import com.justwen.androidnga.base.network.retrofit.NgaTransportPrimitives
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -11,16 +10,10 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import okio.BufferedSink
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.URI
-import java.nio.ByteBuffer
 import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import java.util.regex.Pattern
 
 /** BOARD.SUBSCRIPTION.SET only: no shared interceptors, converters, credentials or retries. */
 class SubBoardSubscriptionClient(
@@ -161,24 +154,12 @@ class SubBoardSubscriptionClient(
         const val MAX_BODY_BYTES = 256 * 1024
         const val UNKNOWN_MESSAGE = "订阅设置结果未知，请刷新核对，不要立即重试。"
 
-        private val HOSTS = setOf(
-            "bbs.nga.cn",
-            "bbs.ngacn.cc",
-            "nga.178.com",
-            "nga.donews.com",
-            "ngabbs.com",
-        )
         private val MIME_TYPES = setOf(
             "application/json",
             "text/plain",
             "text/html",
             "application/javascript",
             "text/javascript",
-        )
-        private val ALLOWED_CHARSETS = setOf("UTF-8", "UTF8", "GBK", "GB2312", "GB18030")
-        private val UID_REGEX = Regex("[1-9][0-9]{0,9}")
-        private val PARAMETER = Pattern.compile(
-            "([!#$%&'*+.^_`|~0-9A-Za-z-]+)\\s*=\\s*(?:\"([^\"\\r\\n]*)\"|([!#$%&'*+.^_`|~0-9A-Za-z-]+))"
         )
 
         // OkHttp can follow up a 503 Retry-After: 0 even with retryOnConnectionFailure=false.
@@ -190,17 +171,7 @@ class SubBoardSubscriptionClient(
             override fun writeTo(sink: BufferedSink) {}
         }
 
-        fun newClient(): OkHttpClient {
-            // Fresh defaults keep the existing timeout budget, without inheriting any shared hooks.
-            return OkHttpClient.Builder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .retryOnConnectionFailure(false)
-                .cookieJar(CookieJar.NO_COOKIES)
-                .authenticator(Authenticator.NONE)
-                .proxyAuthenticator(Authenticator.NONE)
-                .build()
-        }
+        fun newClient(): OkHttpClient = NgaTransportPrimitives.newIsolatedClient()
 
         private fun emitFailure(
             disposed: AtomicBoolean,
@@ -228,45 +199,13 @@ class SubBoardSubscriptionClient(
             if (code < 200 || code >= 300) throw Failure(Kind.UNKNOWN)
         }
 
-        private fun validateOrigin(origin: String?): String {
-            return try {
-                val uri = URI(origin!!)
-                val host = uri.host
-                val rawPath = uri.rawPath
-                val rawAuthority = uri.rawAuthority
-                if (uri.scheme != "https" || host == null || !HOSTS.contains(host.lowercase(Locale.ROOT)) ||
-                    uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443) ||
-                    uri.rawQuery != null || uri.rawFragment != null ||
-                    rawPath == null || !(rawPath.isEmpty() || rawPath == "/") ||
-                    rawAuthority == null ||
-                    !(rawAuthority.equals(host, ignoreCase = true) ||
-                        rawAuthority.equals("$host:443", ignoreCase = true))
-                ) {
-                    throw Failure(Kind.PROTOCOL)
-                }
-                "https://" + host.lowercase(Locale.ROOT)
-            } catch (_: Exception) {
-                // Do not repair malformed selected tokens (including the quoted nga.178.com preset).
-                throw Failure(Kind.PROTOCOL)
-            }
-        }
+        private fun validateOrigin(origin: String?): String =
+            // Do not repair malformed selected tokens (including the quoted nga.178.com preset).
+            NgaTransportPrimitives.normalizeHttpsOrigin(origin) ?: throw Failure(Kind.PROTOCOL)
 
         private fun cookie(selected: Boolean, uid: String?, cid: String?): String {
             if (!selected) return ""
-            // Match ArticleAccount's existing uid/cid validation without coupling a write to the reader.
-            if (uid == null || !UID_REGEX.matches(uid)) throw Failure(Kind.AUTH)
-            try {
-                if (uid.toLong() > Int.MAX_VALUE) throw Failure(Kind.AUTH)
-            } catch (_: NumberFormatException) {
-                throw Failure(Kind.AUTH)
-            }
-            if (cid.isNullOrEmpty() || cid.length > 4096) throw Failure(Kind.AUTH)
-            for (c in cid) {
-                if (c.code < 0x21 || c.code > 0x7e || c == '"' || c == ',' || c == ';' || c == '\\') {
-                    throw Failure(Kind.AUTH)
-                }
-            }
-            return "ngaPassportUid=$uid; ngaPassportCid=$cid"
+            return NgaTransportPrimitives.formatSessionCookie(uid, cid) ?: throw Failure(Kind.AUTH)
         }
 
         @Throws(IOException::class)
@@ -278,58 +217,19 @@ class SubBoardSubscriptionClient(
             val charset = charset(response.header("Content-Type"))
             val declared = body.contentLength()
             if (declared < -1 || declared > MAX_BODY_BYTES) throw Failure(Kind.PROTOCOL)
-            val bytes = ByteArrayOutputStream()
-            body.byteStream().use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (count == 0) throw Failure(Kind.PROTOCOL)
-                    if (bytes.size() + count.toLong() > MAX_BODY_BYTES) {
-                        throw Failure(Kind.PROTOCOL)
-                    }
-                    bytes.write(buffer, 0, count)
-                }
-            }
-            if (bytes.size() == 0 || (declared >= 0 && declared != bytes.size().toLong())) {
+            val bytes = NgaTransportPrimitives.readBoundedBytes(body, MAX_BODY_BYTES)
+                ?: throw Failure(Kind.PROTOCOL)
+            if (bytes.isEmpty() || (declared >= 0 && declared != bytes.size.toLong())) {
                 throw Failure(Kind.PROTOCOL)
             }
             // Preserve the bounded bytes until this operation chooses a charset; no lossy replacement,
             // body logging, global GBK converter, fallback charset guess or empty-string I/O recovery.
-            return charset.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes.toByteArray()))
-                .toString()
+            return NgaTransportPrimitives.decodeStrict(bytes, charset)
         }
 
-        private fun charset(contentType: String?): Charset {
+        private fun charset(contentType: String?): Charset =
             // This operation's pinned scalar response contract is GBK, including an absent charset.
-            var name = "GBK"
-            if (contentType != null) {
-                if (contentType.length > 1024) throw Failure(Kind.PROTOCOL)
-                val pieces = contentType.split(";")
-                if (!MIME_TYPES.contains(pieces[0].trim().lowercase(Locale.ROOT))) {
-                    throw Failure(Kind.PROTOCOL)
-                }
-                var seen = false
-                for (i in 1 until pieces.size) {
-                    val parameter = PARAMETER.matcher(pieces[i].trim())
-                    if (!parameter.matches()) throw Failure(Kind.PROTOCOL)
-                    val key = parameter.group(1)!!
-                    if (key.equals("charset", ignoreCase = true)) {
-                        if (seen) throw Failure(Kind.PROTOCOL)
-                        seen = true
-                        name = parameter.group(2) ?: parameter.group(3)!!
-                    } else if (key.lowercase(Locale.ROOT).startsWith("charset")) {
-                        throw Failure(Kind.PROTOCOL)
-                    }
-                }
-            }
-            if (!ALLOWED_CHARSETS.contains(name.uppercase(Locale.ROOT))) {
-                throw Failure(Kind.PROTOCOL)
-            }
-            return Charset.forName(name)
-        }
+            NgaTransportPrimitives.parseAllowedCharset(contentType, allowedMimeTypes = MIME_TYPES)
+                ?: throw Failure(Kind.PROTOCOL)
     }
 }

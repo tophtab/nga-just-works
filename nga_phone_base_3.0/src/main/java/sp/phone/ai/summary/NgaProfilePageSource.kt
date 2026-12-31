@@ -1,11 +1,11 @@
 package sp.phone.ai.summary
 
 import com.alibaba.fastjson2.JSONObject
+import com.justwen.androidnga.base.network.retrofit.NgaTransportPrimitives
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.CookieJar
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -13,14 +13,9 @@ import okhttp3.ResponseBody
 import sp.phone.ai.SafeJsonParser
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /** Narrow TOPIC.LIST adapter for topic metadata and the viewed user's reply text. */
 class NgaProfilePageSource(
@@ -136,25 +131,17 @@ class NgaProfilePageSource(
         const val RESPONSE_ERROR = "NGA 内容格式异常，请稍后重试"
         private const val ACCESS_ERROR = "NGA 暂时无法提供公开内容，请检查登录状态或访问限制"
         private const val PREFIX = "window.script_muti_get_var_store="
-        private val NGA_HOSTS = setOf("bbs.nga.cn", "bbs.ngacn.cc", "nga.178.com", "nga.donews.com", "ngabbs.com")
         private val UID_PATTERN = Regex("[1-9][0-9]{0,18}")
         private val INDEX_KEY_PATTERN = Regex("[0-9]{1,6}")
         private val TIMESTAMP_PATTERN = Regex("[0-9]{1,11}")
 
-        fun newClient(): OkHttpClient = OkHttpClient.Builder()
-            .cookieJar(CookieJar.NO_COOKIES)
-            .cache(null)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
-            .addNetworkInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                if (response.code == 503) response.newBuilder().removeHeader("Retry-After").build() else response
-            }
-            .build()
+        fun newClient(): OkHttpClient = NgaTransportPrimitives.newIsolatedClient(
+            connectTimeoutSeconds = 15,
+            readTimeoutSeconds = 30,
+            callTimeoutSeconds = 45,
+            cache = null,
+            strip503RetryAfter = true,
+        )
 
         private fun networkError(error: IOException): String =
             if (error is InterruptedIOException) "读取 NGA 内容超时，请稍后重试" else "读取 NGA 内容失败，请检查网络后重试"
@@ -173,14 +160,9 @@ class NgaProfilePageSource(
             return request(url.build(), cookie, userAgent)
         }
 
-        private fun baseUrl(domain: String?): HttpUrl {
-            val base = domain?.toHttpUrlOrNull()
-            if (base == null || "https" != base.scheme || base.port != 443 || !NGA_HOSTS.contains(base.host) ||
-                base.username.isNotEmpty() || base.password.isNotEmpty() || "/" != base.encodedPath ||
-                base.query != null || base.fragment != null
-            ) throw IllegalArgumentException("论坛地址无效")
-            return base
-        }
+        private fun baseUrl(domain: String?): HttpUrl =
+            NgaTransportPrimitives.normalizeHttpsOrigin(domain)?.toHttpUrl()
+                ?: throw IllegalArgumentException("论坛地址无效")
 
         private fun request(url: HttpUrl, cookie: String?, userAgent: String?): Request =
             Request.Builder().url(url).header("X-User-Agent", "Nga_Official").apply {
@@ -201,22 +183,13 @@ class NgaProfilePageSource(
         @Throws(IOException::class, PageException::class)
         private fun readBody(body: ResponseBody?, contentTypeHeader: String?): String {
             if (body == null || body.contentLength() > MAX_RESPONSE_BYTES) throw PageException(RESPONSE_ERROR)
-            val source = body.source()
-            source.request(MAX_RESPONSE_BYTES + 1L)
-            if (source.buffer.size > MAX_RESPONSE_BYTES) throw PageException("NGA 内容过长，暂时无法总结")
-            val type = body.contentType()
-            if (contentTypeHeader != null && type == null) throw PageException(RESPONSE_ERROR)
-            var charset = type?.charset()
-            if (charset == null && type != null && type.toString().lowercase(Locale.ROOT).contains("charset=")) {
-                throw PageException(RESPONSE_ERROR)
-            }
-            if (charset == null) charset = Charset.forName("GBK")
+            val bytes = NgaTransportPrimitives.readBoundedBytes(body, MAX_RESPONSE_BYTES)
+                ?: throw PageException("NGA 内容过长，暂时无法总结")
+            val effectiveContentType = contentTypeHeader ?: body.contentType()?.toString()
+            val charset = NgaTransportPrimitives.parseAllowedCharset(effectiveContentType)
+                ?: throw PageException(RESPONSE_ERROR)
             return try {
-                charset.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(source.readByteArray()))
-                    .toString()
+                NgaTransportPrimitives.decodeStrict(bytes, charset)
             } catch (_: CharacterCodingException) {
                 throw PageException(RESPONSE_ERROR)
             }
