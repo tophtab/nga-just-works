@@ -60,26 +60,19 @@ const FIRST_PROFILE_SQL = `
   GROUP BY day, first_profile
 `;
 
-// Extract before grouping so the current installation columns cannot shadow historical values.
+// Group by (day, profile) JSON tuple so current columns cannot shadow historical values
+// and each distinct daily profile is parsed once in JavaScript.
 const DAILY_STATS_SQL = `
   WITH samples AS (
-    SELECT h.key AS day, json_extract(h.value, '$[0]') AS appearance,
-      json_extract(h.value, '$[1]') AS version_name, json_extract(h.value, '$[2]') AS bottom_bar_style,
-      json_extract(h.value, '$[3]') AS tablet_mode, json_extract(h.value, '$[4]') AS tablet_split,
-      json_extract(h.value, '$[5]') AS home_layout, json_extract(h.value, '$[6]') AS predictive_back,
-      json_extract(h.value, '$[7]') AS auto_clear_cache, json_extract(h.value, '$[8]') AS board_tabs,
-      json_extract(h.value, '$[9]') AS auto_check_updates, json_array_length(h.value) AS fields
+    SELECT h.key AS day, h.value AS profile
     FROM installations AS i JOIN json_each(i.daily_history) AS h
     WHERE i.opted_out = 0 AND i.last_seen >= ? AND h.key BETWEEN ? AND ?
   )
-  SELECT day, appearance, version_name, bottom_bar_style, tablet_mode, tablet_split, home_layout,
-    predictive_back, auto_clear_cache, board_tabs, auto_check_updates,
-    MIN(fields) AS min_fields, MAX(fields) AS max_fields, COUNT(*) AS count,
-    SUM(COUNT(*)) OVER (PARTITION BY day) AS total, COUNT(*) OVER (PARTITION BY day) AS groups,
-    COUNT(*) OVER () AS all_groups
+  SELECT day, profile, COUNT(*) AS count,
+    SUM(COUNT(*)) OVER (PARTITION BY day) AS total,
+    COUNT(*) OVER (PARTITION BY day) AS groups, COUNT(*) OVER () AS all_groups
   FROM samples
-  GROUP BY day, appearance, version_name, bottom_bar_style, tablet_mode, tablet_split, home_layout,
-    predictive_back, auto_clear_cache, board_tabs, auto_check_updates
+  GROUP BY day, profile
 `;
 
 const NEW_INSTALL_STATS_SQL = `
@@ -277,11 +270,30 @@ function beijingMidnight(day) {
 function dailyAggregate(result, dates) {
   if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
   const groups = new Map(dates.map(date => [date, []]));
+  const parsedProfiles = new Map();
+  const dimensionCols = Object.values(DIMENSION_COLUMNS);
   for (const row of result.results) {
     // all_groups covers the entire query. A truncated response can omit a day in full.
     if (!row || !groups.has(row.day) || row.all_groups !== result.results.length
-        || row.min_fields !== 10 || row.max_fields !== 10) throw new RequestError(503);
-    groups.get(row.day).push(row);
+        || typeof row.profile !== 'string') throw new RequestError(503);
+    let fields = parsedProfiles.get(row.profile);
+    if (!fields) {
+      let profile;
+      try {
+        profile = JSON.parse(row.profile);
+      } catch {
+        throw new RequestError(503);
+      }
+      if (!Array.isArray(profile) || profile.length !== 10 || typeof profile[0] !== 'string' || !profile[0]) {
+        throw new RequestError(503);
+      }
+      fields = { appearance: profile[0] };
+      for (let i = 0; i < dimensionCols.length; i++) {
+        fields[dimensionCols[i]] = profile[i + 1];
+      }
+      parsedProfiles.set(row.profile, fields);
+    }
+    groups.get(row.day).push({ ...fields, count: row.count, total: row.total, groups: row.groups });
   }
   return dates.map(date => {
     const rows = groups.get(date);
