@@ -91,6 +91,7 @@ class BookmarkRecoveryTest {
         assertTrue(vm.editGroups(one, two))
         val id = two.items.last().id
         listOf(7, 8).forEach { assertTrue(vm.putInGroup("板块$it", it, 0, null, id)) }
+        vm.awaitPendingPersistence()
         val before = file.readBytes()
         val groups = vm.bookmarkGroups.value
         file.writeText(broken)
@@ -161,6 +162,7 @@ class BookmarkRecoveryTest {
         val two = requireNotNull(one.create("保留"))
         assertTrue(vm.editGroups(one, two))
         assertTrue(vm.putInGroup("甲", -7, 0, null, two.items.last().id))
+        vm.awaitPendingPersistence()
         val before = file.readBytes()
         val groups = vm.bookmarkGroups.value
         app.overrideDir = File.createTempFile("blocked", ".file", app.cacheDir)
@@ -173,6 +175,7 @@ class BookmarkRecoveryTest {
         assertArrayEquals(before, file.readBytes())
         vm.refreshBookmarkBoards()
         vm.addBookmarkBoard("乙", 8, 0)
+        vm.awaitPendingPersistence()
         assertEquals(listOf(-7, 8), ForumBoardModel().bookmarkSnapshot().map { it.fid })
     }
 
@@ -360,6 +363,7 @@ class BookmarkRecoveryTest {
             assertTrue(add.isVisible)
             assertTrue(owner.get().onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, add))
             assertTrue(vm.isBookmarkBoard(54321, 0))
+            vm.awaitPendingPersistence()
             assertEquals("54321", ForumBoardModel().bookmarkSnapshot().single().name)
         }
     }
