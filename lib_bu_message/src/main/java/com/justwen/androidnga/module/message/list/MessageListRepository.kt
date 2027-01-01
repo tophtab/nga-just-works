@@ -3,13 +3,12 @@ package com.justwen.androidnga.module.message.list
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
-import androidx.paging.PagingSource
-import androidx.paging.PagingState
 import com.justwen.androidnga.base.network.ApiResult
-import com.justwen.androidnga.base.network.BusinessException
-import com.justwen.androidnga.base.network.apiSafeCall
 import com.justwen.androidnga.core.data.MessageThreadPageInfo
+import com.justwen.androidnga.module.message.BaseMessagePagingSource
+import com.justwen.androidnga.module.message.MESSAGE_PAGE_SIZE
 import com.justwen.androidnga.module.message.MessageGetRequest
+import com.justwen.androidnga.module.message.MessagePage
 import com.justwen.androidnga.module.message.defaultMessageGetRequest
 import kotlinx.coroutines.flow.Flow
 
@@ -29,52 +28,21 @@ class MessageListRepository(
     ).flow
 
     companion object {
-        const val PAGE_SIZE = 20
+        const val PAGE_SIZE = MESSAGE_PAGE_SIZE
     }
 }
 
 class MessageListPagingSource(
-    private val request: MessageGetRequest = defaultMessageGetRequest,
-) : PagingSource<Int, MessageThreadPageInfo>() {
+    request: MessageGetRequest = defaultMessageGetRequest,
+) : BaseMessagePagingSource<MessageThreadPageInfo>(request) {
 
-    override fun getRefreshKey(state: PagingState<Int, MessageThreadPageInfo>): Int? = null
+    override val act: String = "list"
 
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MessageThreadPageInfo> {
-        val page = params.key ?: 1
-        val query = hashMapOf(
-            "__lib" to "message",
-            "__act" to "message",
-            "act" to "list",
-            "lite" to "js",
-            "page" to page.toString(),
-        )
-        var nextKey: Int? = null
-
-        val result = apiSafeCall(
-            request = { request(query) },
-            parse = { raw ->
-                when (val parsed = MessageListParser.parse(raw)) {
-                    is ApiResult.Success -> {
-                        val entries = parsed.data.messageEntryList.orEmpty()
-                        // A parsed empty page is an empty success, not an expired login.
-                        // Stop on empty pages even if the server still advertises a next page.
-                        nextKey = if (entries.isNotEmpty() && parsed.data.get__nextPage() > 0) page + 1 else null
-                        ApiResult.success(entries)
-                    }
-                    is ApiResult.Failure -> parsed
-                }
-            },
-        )
-
-        return when (result) {
-            is ApiResult.Success -> LoadResult.Page(result.data, previousKey(page), nextKey)
-            is ApiResult.Failure -> LoadResult.Error(result.error.cause)
+    override fun parsePage(raw: String, page: Int): ApiResult<MessagePage<MessageThreadPageInfo>> =
+        when (val parsed = MessageListParser.parse(raw)) {
+            is ApiResult.Success -> ApiResult.success(
+                MessagePage(parsed.data.messageEntryList.orEmpty(), parsed.data.get__nextPage()),
+            )
+            is ApiResult.Failure -> parsed
         }
-    }
-
-    private fun previousKey(page: Int): Int? = if (page > 1) page - 1 else null
-
-    private companion object {
-        const val RELOGIN_MESSAGE = "请重新登录"
-    }
 }

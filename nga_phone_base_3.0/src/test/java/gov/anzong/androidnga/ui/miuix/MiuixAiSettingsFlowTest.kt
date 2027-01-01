@@ -197,7 +197,6 @@ internal abstract class AiSettingsWindow {
     protected fun field() = nodes().single { it.config.contains(SemanticsActions.SetText) }
     protected fun replace(value: String) = assertTrue(field().config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
 
-    @Suppress("DEPRECATION")
     protected fun withSettings(
         glass: Boolean = false,
         fragment: BasePreferenceFragment = SettingsAiFragment(),
@@ -205,7 +204,7 @@ internal abstract class AiSettingsWindow {
     ) {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val before = prefs.getString(key, null)
         try {

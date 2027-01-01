@@ -3,13 +3,12 @@ package com.justwen.androidnga.module.message.detail
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
-import androidx.paging.PagingSource
-import androidx.paging.PagingState
 import com.justwen.androidnga.base.network.ApiResult
-
-import com.justwen.androidnga.base.network.apiSafeCall
 import com.justwen.androidnga.core.data.MessageArticlePageInfo
+import com.justwen.androidnga.module.message.BaseMessagePagingSource
+import com.justwen.androidnga.module.message.MESSAGE_PAGE_SIZE
 import com.justwen.androidnga.module.message.MessageGetRequest
+import com.justwen.androidnga.module.message.MessagePage
 import com.justwen.androidnga.module.message.defaultMessageGetRequest
 import kotlinx.coroutines.flow.Flow
 
@@ -29,46 +28,22 @@ class MessageDetailRepository(
 
 class MessageDetailPagingSource(
     private val mid: String,
-    private val request: MessageGetRequest = defaultMessageGetRequest,
-) : PagingSource<Int, MessageArticlePageInfo>() {
+    request: MessageGetRequest = defaultMessageGetRequest,
+) : BaseMessagePagingSource<MessageArticlePageInfo>(request) {
 
-    override fun getRefreshKey(state: PagingState<Int, MessageArticlePageInfo>): Int? = null
+    override val act: String = "read"
 
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MessageArticlePageInfo> {
-        val page = params.key ?: 1
-        val query = hashMapOf(
-            "__lib" to "message",
-            "__act" to "message",
-            "act" to "read",
-            "lite" to "js",
-            "mid" to mid,
-            "page" to page.toString(),
-        )
-        var nextKey: Int? = null
+    override fun extraParams(): Map<String, String> = mapOf("mid" to mid)
 
-        val result = apiSafeCall(
-            request = { request(query) },
-            parse = { raw ->
-                when (val parsed = MessageDetailParser.parse(raw, page)) {
-                    is ApiResult.Success -> {
-                        val entries = parsed.data.messageEntryList.orEmpty()
-                        nextKey = if (entries.isNotEmpty() && parsed.data.get__nextPage() > 0) page + 1 else null
-                        ApiResult.success(entries)
-                    }
-                    is ApiResult.Failure -> parsed
-                }
-            },
-        )
-
-        return when (result) {
-            is ApiResult.Success -> LoadResult.Page(result.data, previousKey(page), nextKey)
-            is ApiResult.Failure -> LoadResult.Error(result.error.cause)
+    override fun parsePage(raw: String, page: Int): ApiResult<MessagePage<MessageArticlePageInfo>> =
+        when (val parsed = MessageDetailParser.parse(raw, page)) {
+            is ApiResult.Success -> ApiResult.success(
+                MessagePage(parsed.data.messageEntryList.orEmpty(), parsed.data.get__nextPage()),
+            )
+            is ApiResult.Failure -> parsed
         }
-    }
-
-    private fun previousKey(page: Int): Int? = if (page > 1) page - 1 else null
 
     companion object {
-        const val PAGE_SIZE = 20
+        const val PAGE_SIZE = MESSAGE_PAGE_SIZE
     }
 }

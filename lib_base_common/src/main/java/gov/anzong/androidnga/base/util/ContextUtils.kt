@@ -7,7 +7,6 @@ import android.content.SharedPreferences
 import android.content.res.Resources
 import android.graphics.drawable.Drawable
 import android.os.Bundle
-import android.preference.PreferenceManager
 import androidx.annotation.ColorInt
 import androidx.annotation.ColorRes
 import androidx.annotation.DimenRes
@@ -84,9 +83,12 @@ object ContextUtils {
         return getContext().resources
     }
 
-    @Suppress("DEPRECATION")
+    fun getDefaultSharedPreferences(context: Context): SharedPreferences {
+        return context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+    }
+
     fun getDefaultSharedPreferences(): SharedPreferences {
-        return PreferenceManager.getDefaultSharedPreferences(getContext())
+        return getDefaultSharedPreferences(getContext())
     }
 
     fun getSharedPreferences(name: String): SharedPreferences {

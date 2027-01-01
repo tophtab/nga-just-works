@@ -1,8 +1,5 @@
 package gov.anzong.androidnga.common
 
-import android.preference.PreferenceManager
-import gov.anzong.androidnga.base.util.ContextUtils
-
 object PreferenceKey {
 
     const val KEY_GITHUB_AUTO_CHECK_UPDATES = "github_auto_check_updates"
@@ -20,10 +17,6 @@ object PreferenceKey {
     const val PREFERENCE_AVATAR = "avatar"
 
     const val PREFERENCE_SETTINGS = "perference"
-
-    @Deprecated("")
-    @Suppress("DEPRECATION")
-    val PERFERENCE: String = PreferenceManager.getDefaultSharedPreferencesName(ContextUtils.getContext())
 
     const val DOWNLOAD_IMG_QUALITY_NO_WIFI = "download_img_quality_without_wifi"
     const val ENABLE_NOTIFIACTION = "enableNotification"

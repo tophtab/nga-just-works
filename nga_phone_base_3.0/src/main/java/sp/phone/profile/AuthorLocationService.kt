@@ -172,7 +172,7 @@ class AuthorLocationService private constructor(context: Context) {
 
     init {
         val app = context.applicationContext
-        preferences = app.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        preferences = ContextUtils.getDefaultSharedPreferences(app)
         // Initializes the established browser compatibility UA, without issuing a request.
         RetrofitHelper.getInstance()
         val store = AuthorLocationStore(File(app.cacheDir, "author-locations-v1.json"))

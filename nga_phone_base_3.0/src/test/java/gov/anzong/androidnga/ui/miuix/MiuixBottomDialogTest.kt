@@ -289,12 +289,11 @@ class MiuixBottomDialogTest {
         }
     }
 
-    @Suppress("DEPRECATION")
     @Test @Config(qualifiers = "w411dp-h891dp-mdpi")
     fun reportAndCommentDialogsKeepTheInputAndFooterAboveTheKeyboard() {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val key = gov.anzong.androidnga.common.PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val previous = prefs.getString(key, null)
         try {
@@ -458,8 +457,7 @@ class MiuixBottomDialogTest {
         }
         val viewModel = SearchViewModel(SavedStateHandle())
         // Match rememberMiuixPreference's current application, not a previously cached test context.
-        @Suppress("DEPRECATION")
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val tag = "miuix_confirmation_floating_surface"
         MiuixControls.setGlassEnabled(false, prefs)
         withDialog({ MiuixSearchPage(viewModel, onBack = {}, onSearch = { error("Clearing history cannot search") }) }) {

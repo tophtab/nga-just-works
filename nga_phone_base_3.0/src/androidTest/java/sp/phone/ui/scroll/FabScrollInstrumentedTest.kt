@@ -102,7 +102,7 @@ class FabScrollInstrumentedTest {
     }
     private fun main(action: () -> Unit) { InstrumentationRegistry.getInstrumentation().runOnMainSync(action) }
     private fun withPreference(block: (android.content.SharedPreferences) -> Unit) {
-        val prefs = ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
+        val prefs = ContextUtils.getDefaultSharedPreferences()
         val existed = prefs.contains(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL)
         val before = prefs.getBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false)
         main { assertTrue(prefs.edit().putBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false).commit()) }

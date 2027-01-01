@@ -299,7 +299,6 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
         info != null && viewModel.uiState.value.items.any { it === info }
 
     companion object {
-        const val REQUEST_IMPORT_CACHE = 0
         const val ARG_ALWAYS_SHOW_DIVIDER = "always_show_divider"
 
         fun handleClickEvent(context: Context?, info: ThreadPageInfo?, requestParam: TopicListParam?) {
