@@ -30,8 +30,4 @@ class LegacyDialogCompletion(private val cancelable: Boolean) {
         release?.run()
         return true
     }
-
-    companion object {
-        fun clampProgress(progress: Int): Int = progress.coerceIn(0, 100)
-    }
 }
