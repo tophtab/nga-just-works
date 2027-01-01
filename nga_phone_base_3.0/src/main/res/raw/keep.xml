@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/p*,@string/tip_*,@style/AppTheme.Launch,@style/AppTheme.Launch.Miuix" />
+    tools:keep="@drawable/p_*,@drawable/p0*,@drawable/p1*,@drawable/p2*,@drawable/p3*,@drawable/p4*,@drawable/p5*,@drawable/p6*,@drawable/p7*,@drawable/p8*,@drawable/p9*,@string/tip_*,@style/AppTheme.Launch,@style/AppTheme.Launch.Miuix" />
