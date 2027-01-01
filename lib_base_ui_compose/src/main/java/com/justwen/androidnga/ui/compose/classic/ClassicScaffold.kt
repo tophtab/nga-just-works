@@ -2,7 +2,6 @@ package com.justwen.androidnga.ui.compose.classic
 
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.Drawable
-import android.os.Build
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -287,9 +286,7 @@ fun ClassicSystemBarsEffect(
         window.statusBarColor = statusBarColor.toArgb()
         @Suppress("DEPRECATION")
         window.navigationBarColor = navigationBarColor.toArgb()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-        }
+        window.isNavigationBarContrastEnforced = false
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !darkTheme && statusBarColor.luminance() > 0.5f
             isAppearanceLightNavigationBars = !darkTheme && navigationBarColor.luminance() > 0.5f
