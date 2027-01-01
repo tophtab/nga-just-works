@@ -9,33 +9,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,32 +42,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
-import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicDivider
 import com.justwen.androidnga.ui.compose.classic.ClassicShapes
 import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
-import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlButton
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton as MiuixTextButton
-import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -288,156 +270,5 @@ fun PostAttachmentPanel(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun PostAccountPickerDialog(
-    show: Boolean,
-    accounts: List<PostAccountItem>,
-    selectedIndex: Int,
-    isMiuixStyle: Boolean,
-    onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = rememberPostPanelColors(isMiuixStyle)
-    val listBody: @Composable () -> Unit = {
-        val context = LocalContext.current
-        if (accounts.isEmpty()) {
-            ClassicDialogBodyText(
-                text = "暂无可用账号",
-                color = colors.secondaryText,
-                style = ClassicTextStyles.subtitle,
-            )
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
-            ) {
-                accounts.forEach { account ->
-                    val isSelected = account.index == selectedIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ClassicShapes.chip)
-                            .background(if (isSelected) colors.selectedRowBg else Color.Transparent)
-                            .clickable {
-                                onSelect(account.index)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(34.dp).clip(ClassicShapes.pill).background(colors.chipBg),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val avatar = account.avatarUrl?.takeIf { it.isNotBlank() }
-                            if (avatar != null) {
-                                AsyncImage(
-                                    model = remember(avatar, context) {
-                                        ImageRequest.Builder(context).data(avatar).crossfade(true).build()
-                                    },
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(ClassicDimens.spaceXL))
-                            }
-                        }
-                        Spacer(Modifier.width(ClassicDimens.spaceMD))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = account.nickName.ifBlank { "UID ${account.userId}" },
-                                color = colors.onSurface,
-                                style = ClassicTextStyles.subtitle,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text("UID: ${account.userId}", color = colors.secondaryText, style = ClassicTextStyles.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (isSelected) {
-                            Spacer(Modifier.width(ClassicDimens.spaceSM))
-                            Icon(Icons.Rounded.Check, contentDescription = "已选中", tint = colors.primary, modifier = Modifier.size(ClassicDimens.spaceXL))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (isMiuixStyle) {
-        MiuixBottomDialog(
-            show = show,
-            modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-            onDismissRequest = onDismiss,
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                MiuixDialogTitle(
-                    text = stringResource(R.string.miuix_switch_account),
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                if (accounts.isEmpty()) {
-                    MiuixText("暂无可用账号", color = colors.secondaryText, fontSize = 14.sp)
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState())
-                            .selectableGroup(),
-                    ) {
-                        accounts.forEach { account ->
-                            val isSelected = account.index == selectedIndex
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .miuixRowClip()
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = {
-                                            onSelect(account.index)
-                                            onDismiss()
-                                        },
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                MiuixText(
-                                    text = account.nickName.ifBlank { stringResource(R.string.post_sheet_account_unnamed) },
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                MiuixRadioButton(
-                                    selected = isSelected,
-                                    onClick = null,
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                MiuixTextButton(
-                    text = stringResource(android.R.string.cancel),
-                    onClick = onDismiss,
-                    minHeight = 48.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    } else if (show) {
-        ClassicAlertDialog(
-            onDismissRequest = onDismiss,
-            title = "切换发帖账号",
-            confirmText = "关闭",
-            onConfirm = onDismiss,
-            content = { listBody() },
-        )
     }
 }

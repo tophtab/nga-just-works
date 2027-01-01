@@ -15,6 +15,13 @@ import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,6 +89,11 @@ class SettingsAiFragment : BasePreferenceFragment() {
     private var miuixDialog: MiuixSettingsDialogSpec? = null
     private var testCall: Call? = null
     private var modelsCall: Call? = null
+    private var loadJob: Job? = null
+    private var modelsJob: Job? = null
+    private var testJob: Job? = null
+    private var saveJob: Job? = null
+    private var saving = false
     private var testGeneration = 0L
 
     private var endpoint = ""
@@ -143,20 +155,31 @@ class SettingsAiFragment : BasePreferenceFragment() {
     }
 
     private fun loadConfiguration() {
+        loadJob?.cancel()
         endpoint = ""; model = ""; pendingApiKey = ""; hasSavedConfig = false; hasChanges = false
         modelEditorState.clearModels()
         profilePromptEditorState.reset(AiProfilePrompt.DEFAULT)
-        try {
-            configStore.load()?.let { config ->
-                hasSavedConfig = true
-                endpoint = config.endpoint
-                model = config.model
-                profilePromptEditorState.reset(config.profilePrompt)
+        refreshRows()
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val config = configStore.loadAsync()
+                if (!isAdded || view == null) return@launch
+                if (config != null) {
+                    hasSavedConfig = true
+                    endpoint = config.endpoint
+                    model = config.model
+                    profilePromptEditorState.reset(config.profilePrompt)
+                }
+                refreshRows()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: AiConfigStore.StorageException) {
+                if (!isAdded || view == null) return@launch
+                refreshRows()
+                ToastUtils.error(error.message)
+            } finally {
+                loadJob = null
             }
-            refreshRows()
-        } catch (error: AiConfigStore.StorageException) {
-            refreshRows()
-            ToastUtils.error(error.message)
         }
     }
 
@@ -229,6 +252,8 @@ class SettingsAiFragment : BasePreferenceFragment() {
         profilePromptEditorState.selectStyle(style)
         profilePromptEditorState.setCustomText(customText)
         return try {
+            loadJob?.cancel()
+            loadJob = null
             val previous = profilePromptEditorState.getPrompt()
             val updated = profilePromptEditorState.confirm()
             hasChanges = hasChanges || previous != updated
@@ -241,6 +266,7 @@ class SettingsAiFragment : BasePreferenceFragment() {
     }
 
     private fun startModelDiscovery(generation: Long, isStillOpen: () -> Boolean, onUpdated: () -> Unit) {
+        modelsJob?.cancel()
         fun finish(models: List<String>?) {
             if (!isStillOpen() || !isAdded || !isResumed) return
             val accepted = if (models == null) modelEditorState.loadFailed(generation) else modelEditorState.modelsLoaded(generation, models)
@@ -249,13 +275,33 @@ class SettingsAiFragment : BasePreferenceFragment() {
                 onUpdated()
             }
         }
-        try {
-            modelsCall = client.listModels(endpoint, currentApiKey(), object : AiSummaryClient.ModelsCallback {
-                override fun onSuccess(models: List<String>) { mainHandler.post { finish(models) } }
-                override fun onError(error: AiError) { mainHandler.post { finish(null) } }
-            })
-        } catch (_: Exception) {
-            finish(null)
+        val requestEndpoint = endpoint
+        val pendingKeySnapshot = pendingApiKey
+        modelsJob = viewLifecycleOwner.lifecycleScope.launch {
+            var createdCall: Call? = null
+            try {
+                createdCall = withContext(Dispatchers.IO) {
+                    val apiKey = pendingKeySnapshot.ifEmpty { configStore.loadAsync()?.apiKey.orEmpty() }
+                    ensureActive()
+                    client.listModels(requestEndpoint, apiKey, object : AiSummaryClient.ModelsCallback {
+                        override fun onSuccess(models: List<String>) { mainHandler.post { finish(models) } }
+                        override fun onError(error: AiError) { mainHandler.post { finish(null) } }
+                    })
+                }
+                if (!isStillOpen() || !isAdded || !isResumed || !modelEditorState.isActive(generation)) {
+                    createdCall.cancel()
+                    return@launch
+                }
+                modelsCall = createdCall
+            } catch (error: CancellationException) {
+                createdCall?.cancel()
+                throw error
+            } catch (_: Exception) {
+                createdCall?.cancel()
+                finish(null)
+            } finally {
+                modelsJob = null
+            }
         }
     }
 
@@ -568,11 +614,15 @@ class SettingsAiFragment : BasePreferenceFragment() {
 
     private fun invalidateModelDiscovery() {
         modelEditorState.close()
+        modelsJob?.cancel()
+        modelsJob = null
         modelsCall?.cancel()
         modelsCall = null
     }
 
     private fun updateField(key: String, value: String) {
+        loadJob?.cancel()
+        loadJob = null
         invalidateConnectionTest()
         invalidateModelDiscovery()
         when (key) {
@@ -594,48 +644,89 @@ class SettingsAiFragment : BasePreferenceFragment() {
         refreshRows()
     }
 
-    private fun currentConfiguration() = AiConfig(endpoint, currentApiKey(), model, profilePromptEditorState.getPrompt())
-    private fun currentApiKey() = pendingApiKey.ifEmpty { configStore.load()?.apiKey.orEmpty() }
+    private suspend fun currentApiKeyAsync(pendingKeySnapshot: String = pendingApiKey): String =
+        pendingKeySnapshot.ifEmpty { configStore.loadAsync()?.apiKey.orEmpty() }
 
     private fun saveConfiguration() {
+        if (saving) return
+        loadJob?.cancel()
+        loadJob = null
         invalidateConnectionTest()
         dismissEditor()
-        try {
-            val config = currentConfiguration()
-            configStore.save(config)
-            endpoint = config.endpoint; model = config.model; pendingApiKey = ""
-            hasSavedConfig = true; hasChanges = false
-            refreshRows()
-            ToastUtils.success(R.string.ai_settings_saved)
-        } catch (error: Exception) {
-            if (error !is AiConfigStore.StorageException && error !is IllegalArgumentException) throw error
-            ToastUtils.error(error.message)
+        val targetEndpoint = endpoint
+        val targetModel = model
+        val pendingKeySnapshot = pendingApiKey
+        val targetPrompt = profilePromptEditorState.getPrompt()
+        saving = true
+        saveJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val apiKey = currentApiKeyAsync(pendingKeySnapshot)
+                val config = AiConfig(targetEndpoint, apiKey, targetModel, targetPrompt)
+                configStore.saveAsync(config)
+                if (!isAdded || view == null) return@launch
+                endpoint = config.endpoint
+                model = config.model
+                pendingApiKey = ""
+                hasSavedConfig = true
+                hasChanges = false
+                refreshRows()
+                ToastUtils.success(R.string.ai_settings_saved)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (error !is AiConfigStore.StorageException && error !is IllegalArgumentException) throw error
+                if (isAdded && view != null) {
+                    ToastUtils.error(error.message)
+                }
+            } finally {
+                saving = false
+                saveJob = null
+            }
         }
     }
 
     private fun testConnection() {
         invalidateConnectionTest()
         dismissEditor()
-        val config = try {
-            currentConfiguration()
-        } catch (error: Exception) {
-            if (error !is AiConfigStore.StorageException && error !is IllegalArgumentException) throw error
-            testSummary = error.message
-            refreshRows()
-            ToastUtils.error(error.message)
-            return
-        }
+        val targetEndpoint = endpoint
+        val targetModel = model
+        val pendingKeySnapshot = pendingApiKey
+        val targetPrompt = profilePromptEditorState.getPrompt()
         val generation = testGeneration
         testEnabled = false
         testSummary = getString(R.string.ai_settings_testing)
         refreshRows()
-        try {
-            testCall = client.testConnection(config, object : AiSummaryClient.Callback {
-                override fun onSuccess(text: String) { mainHandler.post { finishConnectionTest(generation, null) } }
-                override fun onError(error: AiError) { mainHandler.post { finishConnectionTest(generation, error.message) } }
-            })
-        } catch (_: RuntimeException) {
-            finishConnectionTest(generation, getString(R.string.ai_settings_test_failed))
+        testJob = viewLifecycleOwner.lifecycleScope.launch {
+            var createdCall: Call? = null
+            try {
+                createdCall = withContext(Dispatchers.IO) {
+                    val apiKey = currentApiKeyAsync(pendingKeySnapshot)
+                    val config = AiConfig(targetEndpoint, apiKey, targetModel, targetPrompt)
+                    ensureActive()
+                    client.testConnection(config, object : AiSummaryClient.Callback {
+                        override fun onSuccess(text: String) { mainHandler.post { finishConnectionTest(generation, null) } }
+                        override fun onError(error: AiError) { mainHandler.post { finishConnectionTest(generation, error.message) } }
+                    })
+                }
+                if (generation != testGeneration || !isAdded || !isResumed) {
+                    createdCall.cancel()
+                    return@launch
+                }
+                testCall = createdCall
+            } catch (error: CancellationException) {
+                createdCall?.cancel()
+                throw error
+            } catch (error: Exception) {
+                createdCall?.cancel()
+                val message = when (error) {
+                    is AiConfigStore.StorageException, is IllegalArgumentException -> error.message
+                    is RuntimeException -> getString(R.string.ai_settings_test_failed)
+                    else -> throw error
+                }
+                finishConnectionTest(generation, message)
+            } finally {
+                testJob = null
+            }
         }
     }
 
@@ -657,6 +748,8 @@ class SettingsAiFragment : BasePreferenceFragment() {
 
     private fun invalidateConnectionTest() {
         testGeneration++
+        testJob?.cancel()
+        testJob = null
         testCall?.cancel()
         testCall = null
         testEnabled = true
@@ -672,8 +765,19 @@ class SettingsAiFragment : BasePreferenceFragment() {
     }
 
     override fun onResume() { super.onResume(); setTitle(getString(R.string.ai_settings_title)) }
-    override fun onPause() { invalidateConnectionTest(); dismissEditor(); super.onPause() }
+    override fun onPause() {
+        loadJob?.cancel()
+        loadJob = null
+        invalidateConnectionTest()
+        dismissEditor()
+        super.onPause()
+    }
     override fun onDestroyView() {
+        loadJob?.cancel()
+        loadJob = null
+        saveJob?.cancel()
+        saveJob = null
+        saving = false
         invalidateConnectionTest()
         dismissEditor()
         pendingApiKey = ""

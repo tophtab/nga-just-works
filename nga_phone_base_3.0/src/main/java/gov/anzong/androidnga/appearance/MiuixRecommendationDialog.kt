@@ -10,6 +10,7 @@ import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 import sp.phone.common.Constants
 import sp.phone.theme.ThemeManager
 
@@ -49,20 +50,8 @@ class MiuixRecommendationDialog : DialogFragment() {
             dismissAllowingStateLoss()
             return
         }
-        val host = requireView()
-        if (host.parent == null) {
-            // Fragment view owners exist now; never attach earlier in onCreateView.
-            requireActivity().initializeViewTreeOwners()
-            val decor = requireActivity().window.decorView as ViewGroup
-            mHostParent = decor
-            decor.addView(
-                host,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                ),
-            )
-        }
+        // Fragment view owners exist now; never attach earlier in onCreateView.
+        mHostParent = MiuixDecorOverlayHost.attach(requireActivity(), requireView())
     }
 
     override fun onResume() {
@@ -71,11 +60,7 @@ class MiuixRecommendationDialog : DialogFragment() {
     }
 
     override fun onDestroyView() {
-        val host = view
-        val parent = mHostParent
-        if (parent != null && host != null && host.parent === parent) {
-            parent.removeView(host)
-        }
+        MiuixDecorOverlayHost.detach(view, mHostParent)
         mHostParent = null
         super.onDestroyView()
     }

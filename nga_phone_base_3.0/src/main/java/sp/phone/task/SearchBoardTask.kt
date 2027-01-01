@@ -8,8 +8,6 @@ import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.core.board.data.BoardEntity
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.util.StringUtils
 
@@ -30,18 +28,12 @@ object SearchBoardTask {
         val title: String?,
     )
 
-    fun executeSearch(
-        boardName: String,
-        onResult: (Result) -> Unit,
-    ): Job = TaskCoroutineBridge.sharedScope.launch {
-        val result = suspendRunCatching {
-            withContext(Dispatchers.IO) {
-                val url = "https://bbs.nga.cn/forum.php?&__output=8&key=" + StringUtils.encodeUrl(boardName, "gbk")
-                resolveBoard(RetrofitHelper.getInstance().serviceKt.getString(url))
-            }
-        }.getOrElse { Result(Status.FAILURE, null) }
-        onResult(result)
-    }
+    suspend fun search(boardName: String): Result = suspendRunCatching {
+        withContext(Dispatchers.IO) {
+            val url = "https://bbs.nga.cn/forum.php?&__output=8&key=" + StringUtils.encodeUrl(boardName, "gbk")
+            resolveBoard(RetrofitHelper.getInstance().serviceKt.getString(url))
+        }
+    }.getOrElse { Result(Status.FAILURE, null) }
 
     private fun resolveBoard(payload: String): Result {
         val decoded = decodeBoard(payload) ?: return Result(Status.EMPTY, null)

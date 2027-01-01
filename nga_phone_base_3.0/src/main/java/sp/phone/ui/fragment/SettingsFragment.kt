@@ -11,6 +11,8 @@ import android.os.LocaleList
 import android.view.View
 import android.webkit.WebSettings
 import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
 import com.justwen.androidnga.ui.compose.miuix.MiuixConfirmationDialogs
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
@@ -75,7 +77,7 @@ class SettingsFragment : BasePreferenceFragment(),
     private var activeCategoryId: String? = null
     private var searchQuery: String = ""
     private var clearFocusTrigger: Int = 0
-    private var cachedAiModel: String? = null
+    private var cachedAiModel: String? = AiConfigStore.summary.value.model?.takeIf(String::isNotBlank)
     private var miuixUserAgentDialog: MiuixSettingsDialogSpec? = null
 
     private var searchSession: SearchSession? = null
@@ -132,13 +134,29 @@ class SettingsFragment : BasePreferenceFragment(),
         super.onCreate(savedInstanceState)
         activeCategoryId = savedInstanceState?.getString(STATE_ACTIVE_CATEGORY_ID)
         searchQuery = savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty()
-        refreshAiSummary()
+        cachedAiModel = AiConfigStore.summary.value.model?.takeIf(String::isNotBlank)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
         syncNavigationUi()
+        viewLifecycleOwner.lifecycleScope.launch {
+            AiConfigStore.summary.collect { summary ->
+                if (!summary.loaded) return@collect
+                val nextModel = summary.model?.takeIf(String::isNotBlank)
+                if (cachedAiModel != nextModel) {
+                    cachedAiModel = nextModel
+                    refreshRows()
+                }
+            }
+        }
+        if (!AiConfigStore.summary.value.loaded) {
+            val store = AiConfigStore(requireContext())
+            viewLifecycleOwner.lifecycleScope.launch {
+                store.ensureSummaryLoaded()
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -274,12 +292,6 @@ class SettingsFragment : BasePreferenceFragment(),
         CATEGORY_NETWORK -> "网络与存储"
         CATEGORY_ABOUT -> if (isMiuixHost(activity)) getString(R.string.about) else "关于与更新"
         else -> null
-    }
-
-    private fun refreshAiSummary() {
-        cachedAiModel = runCatching {
-            AiConfigStore(requireContext()).load()?.model?.takeIf(String::isNotBlank)
-        }.getOrNull()
     }
 
     private fun prefSwitch(
@@ -795,7 +807,6 @@ class SettingsFragment : BasePreferenceFragment(),
     override fun onImageDomainSaved() = refreshRows()
 
     override fun onResume() {
-        refreshAiSummary()
         syncNavigationUi()
         super.onResume()
         PreferenceUtils.getDefaultPreferences().registerOnSharedPreferenceChangeListener(preferenceListener)

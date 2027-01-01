@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.justwen.androidnga.ui.compose.miuix.MiuixAction
 import com.justwen.androidnga.ui.compose.miuix.MiuixActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
@@ -104,7 +105,10 @@ internal fun MiuixMyProfileScreen(
     }
     val session = remember(lifecycleOwner, profileTarget?.query, customLoader) {
         val handler = Handler(Looper.getMainLooper())
-        val controller = MiuixMyProfileController(customLoader ?: MiuixMyProfileTaskLoader(), target = profileTarget) {
+        val controller = MiuixMyProfileController(
+            customLoader ?: MiuixMyProfileTaskLoader(scope = lifecycleOwner.lifecycleScope),
+            target = profileTarget,
+        ) {
             stateHolder.value = it
         }
         // Seed the very first composition from the account cache, never from disk or network here.
