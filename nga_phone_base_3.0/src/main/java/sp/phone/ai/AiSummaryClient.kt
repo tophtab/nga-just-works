@@ -333,8 +333,8 @@ class AiSummaryClient {
             }
         }
 
-        private fun createTransport(timeoutMillis: Long): OkHttpClient {
-            return OkHttpClient.Builder()
+        private val sharedBaseTransport: OkHttpClient by lazy {
+            OkHttpClient.Builder()
                 .cookieJar(CookieJar.NO_COOKIES)
                 .authenticator(Authenticator.NONE)
                 .proxyAuthenticator(Authenticator.NONE)
@@ -344,6 +344,11 @@ class AiSummaryClient {
                 .followSslRedirects(false)
                 .retryOnConnectionFailure(false)
                 .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT))
+                .build()
+        }
+
+        private fun createTransport(timeoutMillis: Long): OkHttpClient {
+            return sharedBaseTransport.newBuilder()
                 .connectTimeout(minOf(timeoutMillis, 15_000L), TimeUnit.MILLISECONDS)
                 .readTimeout(minOf(timeoutMillis, 45_000L), TimeUnit.MILLISECONDS)
                 .writeTimeout(minOf(timeoutMillis, 15_000L), TimeUnit.MILLISECONDS)

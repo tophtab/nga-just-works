@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import okhttp3.Dispatcher
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -57,7 +58,7 @@ class ArticleNativeRecoveryTest {
             override fun retryAccounts() = alternates.map { ArticleAccount.from(true, it, "fixture") }
             override fun isWebViewFallbackEnabled() = browser
         }
-        val client = ArticleByteClient.newClient().newBuilder().addInterceptor { chain ->
+        val client = ArticleByteClient.newClient().newBuilder().dispatcher(Dispatcher()).addInterceptor { chain ->
             val request = chain.request()
             val operation = trace.ops.last()
             check(request.header("Cookie") == operation.account.cookieHeader())
