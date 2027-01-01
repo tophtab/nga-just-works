@@ -9,7 +9,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
-import android.preference.PreferenceManager
 import androidx.core.app.NotificationCompat
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwent.androidnga.bu.UserManager as AccountUserManager
@@ -160,8 +159,7 @@ class NotificationController private constructor() {
         }
 
         if (recentReplyList.isNotEmpty()) {
-            @Suppress("DEPRECATION")
-            PreferenceManager.getDefaultSharedPreferences(ContextUtils.getContext())
+            ContextUtils.getDefaultSharedPreferences()
                 .edit()
                 .putInt(PreferenceKey.KEY_REPLY_COUNT, recentReplyList.size)
                 .apply()

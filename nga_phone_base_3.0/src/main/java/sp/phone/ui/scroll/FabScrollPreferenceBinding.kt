@@ -17,7 +17,7 @@ class FabScrollPreferenceBinding(target: Target) :
     }
 
     private val preferences: SharedPreferences =
-        ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
+        ContextUtils.getDefaultSharedPreferences()
     private var target: Target? = target
 
     init {
