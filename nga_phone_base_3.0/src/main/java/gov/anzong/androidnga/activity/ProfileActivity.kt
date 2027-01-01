@@ -30,6 +30,7 @@ import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.profile.ClassicProfileCallbacks
 import gov.anzong.androidnga.ui.profile.ClassicProfileScreen
 import gov.anzong.androidnga.ui.profile.ClassicProfileUiState
+import gov.anzong.androidnga.ui.profile.toClassicProfileSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -513,7 +514,7 @@ class ProfileActivity : BaseActivity() {
         val copiedUid = copied.uid
         if (!copiedUid.isNullOrEmpty() && !avatarUrl.isNullOrEmpty()) AccountUserManager.setAvatarUrl(copiedUid, avatarUrl)
         uiState = uiState.copy(
-            profile = copied,
+            profile = copied.toClassicProfileSnapshot(),
             avatarUrl = avatarUrl,
             isLoading = false,
             errorMessage = null,

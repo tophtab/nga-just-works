@@ -57,7 +57,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -424,6 +426,61 @@ fun ClassicOverflowIconButton(
             imageVector = Icons.Default.MoreVert,
             contentDescription = contentDescription,
             tint = tint,
+        )
+    }
+}
+
+@Composable
+fun ClassicOverflowIconButton(
+    onClick: () -> Unit,
+    tint: ColorProducer,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "更多选项",
+) {
+    val expressive = isExpressiveComposition
+    val interactionSource = remember { MutableInteractionSource() }
+    val painter = rememberVectorPainter(Icons.Default.MoreVert)
+    if (expressive) {
+        Box(
+            modifier = modifier
+                .padding(start = 4.dp)
+                .size(40.dp)
+                .clip(ClassicShapes.pill)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = tint, bounded = true),
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painter,
+                tint = tint,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        return
+    }
+    Box(
+        modifier = modifier
+            .width(40.dp)
+            .height(48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = tint, bounded = false, radius = 20.dp),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(start = 6.dp, end = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painter,
+            tint = tint,
+            contentDescription = contentDescription,
         )
     }
 }
