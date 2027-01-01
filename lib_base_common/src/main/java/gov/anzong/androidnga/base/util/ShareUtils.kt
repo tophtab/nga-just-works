@@ -26,16 +26,6 @@ object ShareUtils {
         }
     }
 
-
-    fun shareImage(context: Context, file: File) {
-        try {
-            val contentUri = FileProvider.getUriForFile(context, context.packageName, file)
-            shareImageUri(context, contentUri, "image/jpeg")
-        } catch (e: IllegalArgumentException) {
-            ToastUtils.error("分享失败！")
-        }
-    }
-
     fun shareImageUri(context: Context, uri: Uri, mimeType: String = "image/*") {
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {

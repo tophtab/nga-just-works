@@ -16,13 +16,6 @@ object ForumUtils {
         return context.resources.getStringArray(R.array.nga_domain)[index]
     }
 
-    fun getAvailableDomainNoHttp(): String {
-        val context = ContextUtils.getContext()
-        val sp = ContextUtils.getDefaultSharedPreferences(context)
-        val index = (sp.getString(PreferenceKey.KEY_NGA_DOMAIN, "1") ?: "1").toInt()
-        return context.resources.getStringArray(R.array.nga_domain_no_http)[index]
-    }
-
     /**
      * @param statusCode
      * @return 返回子板块是否被订阅
