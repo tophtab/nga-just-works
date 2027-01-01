@@ -3,7 +3,6 @@ package sp.phone.ui.fragment
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -222,12 +221,8 @@ class SettingsAiFragment : BasePreferenceFragment() {
             created.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         created.window?.decorView?.let { decor ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
-            }
+            decor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            decor.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         }
         dialog = created
         created.show()
