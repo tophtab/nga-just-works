@@ -30,15 +30,27 @@ internal data class ReaderPaginationViewport(val firstVisibleIndex: Int, val scr
 internal fun readerPagerPosition(currentPage: Int, currentPageOffsetFraction: Float): Float =
     currentPage + currentPageOffsetFraction
 
-/** Center a five-tab window on the live pager position without a separate strip animation. */
+/** Prefer a centered odd-sized viewport when five labels no longer fit. */
+internal fun readerVisibleSlots(count: Int, available: Int, gap: Int, minWidth: Int): Int {
+    val preferred = count.coerceIn(1, READER_PAGINATION_VISIBLE_SLOTS)
+    val fits = ((available + gap) / (minWidth + gap).coerceAtLeast(1)).coerceAtLeast(1)
+    return when {
+        fits >= preferred -> preferred
+        fits >= 3 -> 3
+        else -> 1
+    }
+}
+
+/** Keep the selected label centered during fractional swipes. */
 internal fun readerPaginationViewport(
     position: Float,
     pageCount: Int,
     tabWidthPx: Int,
     spacingPx: Int,
+    slots: Int = READER_PAGINATION_VISIBLE_SLOTS,
 ): ReaderPaginationViewport {
     val count = pageCount.coerceAtLeast(0)
-    val visible = count.coerceAtMost(READER_PAGINATION_VISIBLE_SLOTS)
+    val visible = count.coerceAtMost(slots)
     if (count == 0 || count <= visible || tabWidthPx <= 0) return ReaderPaginationViewport(0, 0)
     val current = (if (position.isFinite()) position else 0f).coerceIn(0f, (count - 1).toFloat())
     val centerOffset = (visible - 1) / 2f
@@ -57,12 +69,7 @@ internal fun readerTabIndicatorOffset(
     spacing: Int,
 ): Float = anchorOffset + (position - anchorIndex) * (tabWidth + spacing)
 
-/**
- * Resolves Miuix reader page tab pixel width to keep the same 5-page viewport proportion as
- * Classic and Expressive:
- * - 1..5 pages distribute evenly across [available] (accounting for [spacing] between tabs);
- * - >5 pages size each slot so 5 pages plus 4 gaps fit cleanly within [available].
- */
+/** Distribute the measured slots evenly, rounding down so the outer edge is never clipped. */
 internal fun readerTabWidth(
     count: Int,
     available: Int,

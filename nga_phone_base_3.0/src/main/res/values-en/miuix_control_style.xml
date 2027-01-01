@@ -4,4 +4,5 @@
     <string name="setting_miuix_pager_gesture">Page switching gestures</string>
     <string name="miuix_pager_gesture_default">Default</string>
     <string name="miuix_pager_gesture_cross_axis">Cross-Axis</string>
+    <string name="setting_miuix_controls_summary">Applies to page buttons, menus and dialogs. Choose the bottom bar style separately.</string>
 </resources>

@@ -184,8 +184,11 @@ internal class BookmarkDrag(
         }
         // Resolve the row before the column. Classic labels can wrap, and a partial final row
         // has no LazyGridItemInfo at all for the unoccupied cells after its last board.
+        // An empty last section has no tiles. Its heading owns the remaining visible space.
+        val last = sections.last()
         val row = layout.visibleItemsInfo.firstOrNull {
-            y >= it.offset.y && y < it.offset.y + it.size.height
+            y >= it.offset.y && (y < it.offset.y + it.size.height ||
+                (it.index == last.firstTile - 1 && last.boards.isEmpty()))
         } ?: return null
         val section = sections.firstOrNull { row.index in (it.firstTile - 1) until (it.firstTile + it.boards.size) }
             ?: return null

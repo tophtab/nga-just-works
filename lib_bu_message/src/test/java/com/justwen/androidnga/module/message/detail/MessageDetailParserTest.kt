@@ -39,6 +39,41 @@ class MessageDetailParserTest {
     }
 
     @Test
+    fun mixedLinksKeepEachTargetAndTheSurroundingText() {
+        val content = "前文 [url=https://a.example/one?q=1&x=2]查看[/url] 和 " +
+            "[url=https://b.example/two][b]查看[/b][/url]<br/>末尾 [url]https://c.example[/url]。"
+        val raw = golden.replace("合成<br/>正文", content)
+        val info = (MessageDetailParser.parse(raw, 2) as ApiResult.Success<MessageDetailInfo>).data
+        val row = info.messageEntryList.first()
+        val expected = listOf(
+            "前文 " to false,
+            "=https://a.example/one?q=1&x=2]查看" to true,
+            " 和 " to false,
+            "=https://b.example/two][b]查看[/b]" to true,
+            "\n末尾 " to false,
+            "https://c.example" to true,
+            "。" to false,
+        )
+        assertEquals(expected, sections(row.content))
+        assertEquals(expected.size, row.contentSections.size)
+    }
+
+    @Test
+    fun malformedTagsStayPlainWithoutSwallowingAdjacentLinks() {
+        val prefix = "[篮球][/url][url=]缺地址[/url][url]未闭合\n"
+        val links = "[url=/read.php?tid=1]查看[/url][url=/read.php?tid=2]查看[/url]"
+        val suffix = "[/url]\n[url=https://example.com]未闭合"
+        assertEquals(
+            listOf(prefix to false, "=/read.php?tid=1]查看" to true, "=/read.php?tid=2]查看" to true, suffix to false),
+            sections(prefix + links + suffix),
+        )
+    }
+
+    private fun sections(content: String) = buildList {
+        MessageDetailParser.forEachContentSection(content) { text, isLink -> add(text to isLink) }
+    }
+
+    @Test
     fun invalidPageFragmentIsSplicedOut() {
         val raw = "{\"data\":{\"0\":{\"currentPage\":1,\"nextPage\":0,\"allUsers\":\"1 甲\"," +
             "\"userInfo\":{},\"allmsgs\":{\"0\":{\"content\":\"hi\",\"subject\":\"s\",\"time\":0,\"from\":\"1\"}}," +

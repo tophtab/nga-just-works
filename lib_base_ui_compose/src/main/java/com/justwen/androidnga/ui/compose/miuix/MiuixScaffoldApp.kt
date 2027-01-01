@@ -6,7 +6,13 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -14,6 +20,8 @@ import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarNavigationIcon
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Miuix counterpart of the classic `ScaffoldApp`: the same [TopAppBarData] / FAB inputs drive a
@@ -29,6 +37,7 @@ fun MiuixScaffoldApp(
 ) {
     MiuixPage(
         title = topAppBarData.title,
+        topBarVisible = topAppBarData.visible,
         largeTitle = largeTitle,
         navIcon = if (topAppBarData.showNavigationIcon) {
             when (topAppBarData.navigationIcon) {
@@ -38,6 +47,14 @@ fun MiuixScaffoldApp(
         } else MiuixNavIcon.None,
         onNavigationClick = topAppBarData.navigationIconAction,
         actions = {
+            topAppBarData.leadingProgressLabel?.let { label ->
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    InfiniteProgressIndicator(
+                        color = MiuixTheme.colorScheme.primary, size = 20.dp,
+                        modifier = Modifier.semantics { contentDescription = label },
+                    )
+                }
+            }
             MiuixActions(topAppBarData.optionMenuData.orEmpty().map { it.toMiuixAction() })
         },
         floatingActionButton = {

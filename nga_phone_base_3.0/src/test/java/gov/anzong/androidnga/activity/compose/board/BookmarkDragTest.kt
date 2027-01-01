@@ -263,6 +263,57 @@ class BookmarkDragTest {
         return split
     }
 
+    @Test fun lastEmptyGroupAcceptsTheBlankAreaUntilItHasABoard() {
+        for (expressive in listOf(false, true)) withGrid(count = 3) {
+            val groups = splitAt(4)
+            val last = groups.items.last()
+            showHome(expressive)
+            val blank = Offset(center(3).x, decor.height - 96f)
+            val heading = semantics().single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == last.name } == true
+            }.boundsInWindow
+            assertTrue(blank.y > heading.bottom + bounds(3).height)
+            dragTo(center(3), blank, cancel = true)
+            assertEquals(groups, vm.bookmarkGroups.value)
+            dragTo(center(3), blank) {
+                assertEquals(groups, vm.bookmarkGroups.value)
+                assertEquals(groups, ForumBoardRepository.readBookmarkData(app.filesDir).groups)
+            }
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(3), members(last.id))
+            drawFrames(8)
+            dragTo(center(2), blank)
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(3), members(last.id))
+            assertEquals(listOf(1, 2), members(groups.firstId))
+        }
+    }
+
+    @Test fun lastEmptyGroupHasDropSpaceAfterEdgeScrolling() {
+        for (expressive in listOf(false, true)) withGrid(count = 42) {
+            val last = splitAt(43).items.last()
+            showHome(expressive)
+            val send = pointer()
+            val from = center(1)
+            val bottom = semantics().single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+                .boundsInWindow.bottom
+            val edge = Offset(from.x, bottom - 20f)
+            send(MotionEvent.ACTION_DOWN, from)
+            drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 5)
+            send(MotionEvent.ACTION_MOVE, edge)
+            drawFrames(150)
+            val heading = semantics().single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == last.name } == true
+            }.boundsInWindow
+            assertTrue("Need blank space below $heading at $edge", !heading.isEmpty && edge.y > heading.bottom + 8f)
+            send(MotionEvent.ACTION_UP, edge)
+            drawFrames(20)
+            vm.refreshBookmarkBoards()
+            assertEquals(listOf(1), members(last.id))
+            assertEquals((1..42).toList(), order().sorted())
+        }
+    }
+
     @Test fun directDropsUseTheCardSlotInBothDirectionsAndAppendInTheUnusedLastCell() {
         for (expressive in listOf(false, true)) withGrid(count = 8) {
             val groups = splitAt(5)

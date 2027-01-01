@@ -137,7 +137,7 @@ data class PostBodyTokens(
 
     val miuixAttachButtonBackground: Color get() = if (isDark) Color(0xFF3A3A3A) else Color.White
 
-    val miuixAttachButtonTint: Color get() = if (isDark) Color(0xFF277AF7) else Color(0xFF3482FF)
+    val miuixAttachButtonTint: Color get() = if (isDark) Color(0xFF277AF7) else Color(0xFF0B61CC)
 
     val classicAttachBorderColor: Color get() = Color(0xFFB9986E)
 

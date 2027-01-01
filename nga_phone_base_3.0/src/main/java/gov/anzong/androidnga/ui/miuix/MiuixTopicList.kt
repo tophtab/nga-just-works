@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -126,7 +127,7 @@ class MiuixTopicRow(
     val subjectLength: Int? = null,
 ) {
     internal val titleTagRanges = MiuixTitleTagRanges.subjectRanges(title.toString(), subjectLength)
-    val people: String = listOfNotNull(author, lastReply?.let { "· $it" }).joinToString(" ")
+    val people: String = listOfNotNull(author, lastReply).filter { it.isNotBlank() }.joinToString(" · ")
 
     private var styledTitle: AnnotatedString? = null
     private var styledFor = 0L
@@ -591,14 +592,20 @@ private fun TopicRowContent(
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val author = Modifier.weight(1f).then(if (row.author != null) personIcon else Modifier)
-            BasicText(
-                row.people, modifier = author.padding(start = 4.dp, end = 12.dp), style = metaStyle,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            row.replies?.let { replies ->
-                BasicText(replies, modifier = replyCount, style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (row.people.isNotEmpty() || !row.replies.isNullOrBlank()) {
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (row.people.isNotEmpty()) {
+                    val author = Modifier.weight(1f).then(if (!row.author.isNullOrBlank()) personIcon else Modifier)
+                    BasicText(
+                        row.people, modifier = author.padding(start = 4.dp, end = 12.dp), style = metaStyle,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                row.replies?.takeIf { it.isNotBlank() }?.let { replies ->
+                    BasicText(replies, modifier = replyCount, style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

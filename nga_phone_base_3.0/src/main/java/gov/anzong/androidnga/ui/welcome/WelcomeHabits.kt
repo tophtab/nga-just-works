@@ -53,6 +53,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -61,7 +62,6 @@ internal fun WelcomeHabits(flow: WelcomeFlow, style: String) {
     val miuix = style == Constants.UI_STYLE_MIUIX
     val classic = style == Constants.UI_STYLE_CLASSIC
     val colors = MaterialTheme.colorScheme
-    val accent = if (miuix) colors.onSurfaceVariant else LocalClassicColors.current.accent
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 10.dp)) {
         listOf(
@@ -70,9 +70,13 @@ internal fun WelcomeHabits(flow: WelcomeFlow, style: String) {
             R.string.welcome_account_group to listOf(WelcomeToggle.CLIPBOARD, null),
         ).forEachIndexed { group, (title, items) ->
             if (classic && group != 0) HorizontalDivider(color = LocalClassicColors.current.divider)
-            Text(stringResource(title), color = accent, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = if (classic) 16.dp else 24.dp,
-                    top = if (miuix) 4.dp else 12.dp, bottom = 7.dp))
+            if (miuix) {
+                SmallTitle(text = stringResource(title))
+            } else {
+                Text(stringResource(title), color = LocalClassicColors.current.accent,
+                    fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = if (classic) 16.dp else 24.dp, top = 12.dp, bottom = 7.dp))
+            }
             val rows: @Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth()) {
                     items.forEachIndexed { i, item ->

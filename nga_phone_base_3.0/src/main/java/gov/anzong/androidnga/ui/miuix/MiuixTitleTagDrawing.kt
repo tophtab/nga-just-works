@@ -21,24 +21,7 @@ internal fun Modifier.miuixTitleTagBackgrounds(
 ): Modifier {
     if (ranges.isEmpty()) return this
     return drawWithCache {
-        val boxes = layout()?.let { result ->
-            val visibleLines = (0 until result.lineCount).map { line ->
-                MiuixVisibleTextLine(
-                    result.getLineStart(line),
-                    result.getLineEnd(line, visibleEnd = true),
-                )
-            }
-            ranges.flatMap { range ->
-                MiuixTitleTagRanges.visibleLineSegments(range, visibleLines).flatMap { segment ->
-                    // Keep separate visual runs for bidi text rather than filling their union.
-                    val glyphBoxes = (segment.start until segment.end).map { offset ->
-                        val glyph = result.getBoundingBox(offset)
-                        MiuixTitleTagBox(glyph.left, glyph.top, glyph.right, glyph.bottom)
-                    }
-                    MiuixTitleTagGeometry.mergeGlyphBoxes(glyphBoxes)
-                }
-            }
-        }.orEmpty()
+        val boxes = layout()?.tagBoxes(ranges).orEmpty()
         val radius = CornerRadius(4.dp.toPx())
         onDrawBehind {
             // Do not paint outside the Text viewport or behind clipped/ellipsized overflow.
@@ -52,6 +35,31 @@ internal fun Modifier.miuixTitleTagBackgrounds(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun TextLayoutResult.tagBoxes(ranges: List<MiuixTitleTagRange>): List<MiuixTitleTagBox> {
+    // Parsed ranges are in text order. The title may wrap even when all its tags fit on line one.
+    if (lineCount > 0 && !isLineEllipsized(0) && ranges.last().end <= getLineEnd(0, visibleEnd = true)) {
+        return ranges.map { range ->
+            MiuixTitleTagGeometry.contiguousBox(range) { getBoundingBox(it) } ?: return visibleTagBoxes(ranges)
+        }
+    }
+    return visibleTagBoxes(ranges)
+}
+
+private fun TextLayoutResult.visibleTagBoxes(ranges: List<MiuixTitleTagRange>): List<MiuixTitleTagBox> {
+    val visibleLines = List(lineCount) { line ->
+        MiuixVisibleTextLine(getLineStart(line), getLineEnd(line, visibleEnd = true))
+    }
+    return ranges.flatMap { range ->
+        MiuixTitleTagRanges.visibleLineSegments(range, visibleLines).flatMap { segment ->
+            val glyphBoxes = (segment.start until segment.end).map { offset ->
+                val glyph = getBoundingBox(offset)
+                MiuixTitleTagBox(glyph.left, glyph.top, glyph.right, glyph.bottom)
+            }
+            MiuixTitleTagGeometry.mergeGlyphBoxes(glyphBoxes)
         }
     }
 }

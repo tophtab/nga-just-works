@@ -51,6 +51,7 @@ class MessagePostActivity : BaseComposeActivity() {
     @Composable
     override fun ContentView() {
         MessagePostScreen(
+            sending = viewModel.isSending,
             newPostMode = viewModel.isNewPostMode,
             recipient = viewModel.recipient,
             subject = viewModel.subject,
@@ -66,6 +67,7 @@ class MessagePostActivity : BaseComposeActivity() {
     override fun MiuixContentView(page: MiuixPageContent) {
         MiuixMessageComposer(
             page = page,
+            sending = viewModel.isSending,
             newPostMode = viewModel.isNewPostMode,
             recipient = viewModel.recipient,
             subject = viewModel.subject,

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
@@ -63,8 +64,8 @@ private fun Modifier.boardSegmentPanel(): Modifier {
 
 /** The same segmented surface for a static heading or a continuously moving pager indicator. */
 @Composable
-fun Modifier.boardSegmentTrack(): Modifier =
-    boardSegmentGutters().boardSegmentPanel().height(BoardSegmentHeight).clip(CircleShape)
+fun Modifier.boardSegmentTrack(contentHeight: Dp = BoardSegmentHeight): Modifier =
+    boardSegmentGutters().boardSegmentPanel().height(contentHeight.coerceAtLeast(BoardSegmentHeight)).clip(CircleShape)
 
 @Composable
 fun Modifier.boardSegmentIndicator(): Modifier = background(boardIndicatorColor(), CircleShape)

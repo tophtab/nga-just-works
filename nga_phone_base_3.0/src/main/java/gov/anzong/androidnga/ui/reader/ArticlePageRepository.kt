@@ -19,13 +19,11 @@ import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheReplay
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.mvp.model.thread.ArticleOperation
-import sp.phone.mvp.model.thread.ArticleQueryKind
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.param.ArticleListParam
 import sp.phone.param.TopicListParam
 import sp.phone.replycontext.ReplyContextResolver
 import sp.phone.task.LikeTask
-import java.util.concurrent.ConcurrentHashMap
 
 interface ArticleReaderEnvironment {
     fun isWebViewFallbackEnabled(): Boolean = true
@@ -89,7 +87,7 @@ interface ArticlePageRepository {
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean): Result<VoteOutcome>
     suspend fun vote(tid: Int, pid: Int, isUpvote: Boolean, cookie: String?): Result<VoteOutcome> =
         vote(tid, pid, isUpvote)
-    suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData? = null): Result<Unit>
+    suspend fun cacheThread(param: ArticleListParam, pageData: ThreadData?): Result<Unit>
 }
 
 class DefaultArticlePageRepository(
@@ -102,7 +100,6 @@ class DefaultArticlePageRepository(
     private val bookmarkPoster: (suspend (headers: Map<String, String>, fields: Map<String, String>) -> String)? = null,
 ) : ArticlePageRepository {
     private val articleListModel by lazy { ArticleListModel(ioDispatcher = ioDispatcher) }
-    private val loadedPages = ConcurrentHashMap<Pair<Int, Int>, ThreadData>()
 
     override fun origin(): String = originProvider?.invoke() ?: articleListModel.getOrigin()
 
@@ -175,15 +172,7 @@ class DefaultArticlePageRepository(
     }
 
     override suspend fun loadScopedPage(operation: ArticleOperation): Result<ThreadData> =
-        articleListModel.loadScopedPage(operation).onSuccess { data ->
-            val tid = data.pagingInfo?.resolvedTid?.takeIf { it > 0 } ?: operation.key.query.tid
-            val effectivePage = data.pagingInfo?.effectivePage ?: operation.page
-            if (operation.key.query.kind == ArticleQueryKind.FULL && operation.account.owner == operation.key.owner &&
-                tid > 0 && effectivePage > 0
-            ) {
-                loadedPages[tid to effectivePage] = data
-            }
-        }
+        articleListModel.loadScopedPage(operation)
 
     override suspend fun findBookmark(tid: Int, account: ArticleAccount): Result<Map<Int, Int>> =
         findBookmark(tid, account, forceRefresh = false)
@@ -281,7 +270,6 @@ class DefaultArticlePageRepository(
         val pageParam = (param.clone() as ArticleListParam).apply { page = page.coerceAtLeast(1) }
         if (!ArticlePageCache.isCacheableContext(pageParam)) return Result.failure(IllegalArgumentException("当前页面不支持缓存"))
         val data = pageData
-            ?: loadedPages[pageParam.tid to pageParam.page]
             ?: return Result.failure(IllegalStateException("页面数据不完整，无法缓存"))
         val cacheParam = ArticlePageCache.prepare(pageParam, data)
             ?: return Result.failure(IllegalStateException("页面数据不完整，无法缓存"))

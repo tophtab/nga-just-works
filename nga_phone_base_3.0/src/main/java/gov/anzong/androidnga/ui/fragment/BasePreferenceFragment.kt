@@ -67,7 +67,7 @@ abstract class BasePreferenceFragment : Fragment(), MiuixFragment {
     }
 
     /** Re-reads every row of the active Compose settings surface after preference state changed in code. */
-    protected fun refreshRows() {
+    protected open fun refreshRows() {
         miuixHost?.refresh()
         classicHost?.refresh()
     }

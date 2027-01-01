@@ -150,14 +150,27 @@ internal fun MiuixHomeScreen(
         val context = LocalContext.current
         val configuration = LocalConfiguration.current
         val tablet = remember(context, configuration) { TabletSplit.isTabletDevice(context) }
-        // Defer offscreen tab pre-composition until after the first frame draws so cold start
-        // only composes/measures the visible destination.
-        var beyondViewportPageCount by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) {
-            withFrameNanos { }
-            beyondViewportPageCount = ids.lastIndex
+        // First draw just the restored destination. Advance one radius per pair of idle
+        // frames so the neighbour has a draw of its own before the far tab is composed.
+        // Never block actual page selection, recreate a visited tab or delay its cache lookup.
+        var beyondViewportPageCount by remember(pager) { mutableIntStateOf(0) }
+        LaunchedEffect(pager) {
+            var idleFrames = 0
+            while (beyondViewportPageCount < ids.lastIndex) {
+                withFrameNanos { }
+                if (pager.isScrollInProgress || navigationPending || favoriteReordering) {
+                    idleFrames = 0
+                } else if (++idleFrames == 2) {
+                    beyondViewportPageCount++
+                    idleFrames = 0
+                }
+            }
         }
-        val navigationSurface = miuixHomeNavigationSurface(config.style)
+        // Direct taps keep the lens animation. A gesture owns the lens through the pager's fling.
+        val navigationSurface = miuixHomeNavigationSurface(
+            config.style,
+            swipePager = pager.takeIf { config.style == "liquid" && !navigationPending && it.isScrollInProgress },
+        )
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val persistentRail = MiuixHomeNavigationPolicy.rail(tablet, maxWidth.value, MIUIX_HOME_RAIL_WIDTH_DP)
             val bottomSearch = !persistentRail && navigationSurface.supportsBottomSearch
@@ -245,7 +258,7 @@ internal fun MiuixHomeScreen(
 }
 
 internal fun miuixHomeActions(bottomSearch: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) = buildList {
-    if (!bottomSearch) add(MiuixAction("搜索用户", icon = NgaSymbolIcons.Search, alwaysShow = true, onClick = onSearch))
+    if (!bottomSearch) add(MiuixAction("搜索", icon = NgaSymbolIcons.Search, alwaysShow = true, onClick = onSearch))
     add(MiuixAction("设置", icon = NgaSymbolIcons.Settings, alwaysShow = true, badgeCount = 0, onClick = onSettings))
 }
 
@@ -269,7 +282,11 @@ internal fun MiuixHomeTopBar(
             color = chrome.topBarColor,
             actionIconPadding = MiuixCardHorizontalMargin,
             actions = {
-                val gap = if (tablet && glassButtonsEnabled) 12.dp else 0.dp
+                val gap = when {
+                    !glassButtonsEnabled -> 0.dp
+                    tablet -> 12.dp
+                    else -> 8.dp
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                     MiuixActions(actions)
                 }

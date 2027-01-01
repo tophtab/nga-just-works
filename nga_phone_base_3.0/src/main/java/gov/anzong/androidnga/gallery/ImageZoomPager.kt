@@ -19,11 +19,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
-import sp.phone.theme.ThemeManager
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
+import com.justwen.androidnga.ui.compose.miuix.isMiuixComposition
+import gov.anzong.androidnga.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +46,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
@@ -328,56 +332,58 @@ private fun ZoomableImagePage(
             },
         contentAlignment = Alignment.Center,
     ) {
-        SubcomposeAsyncImage(
-            model = imageRequest,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
-            onSuccess = { state ->
-                imageSize = state.painter.intrinsicSize
-            },
-            loading = {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (ThemeManager.getInstance().isMiuixStyle()) {
-                        MiuixLoading()
-                    } else {
-                        CircularProgressIndicator(color = LocalClassicColors.current.accent)
+        val miuix = isMiuixComposition
+        var attempt by remember(url) { mutableIntStateOf(0) }
+        // Coil 2: restart only this painter. The pager, transforms and sibling requests stay alive.
+        key(attempt) {
+            SubcomposeAsyncImage(
+                model = imageRequest,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                onSuccess = { state ->
+                    imageSize = state.painter.intrinsicSize
+                },
+                loading = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (miuix) {
+                            MiuixLoading()
+                        } else {
+                            CircularProgressIndicator(color = LocalClassicColors.current.accent)
+                        }
                     }
-                }
-            },
-            error = {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val errorColor = if (ThemeManager.getInstance().isMiuixStyle()) {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    } else {
-                        LocalClassicColors.current.textSecondary
+                },
+                error = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val failure = stringResource(R.string.gallery_load_failed)
+                        if (miuix) {
+                            MiuixMessage(failure, actionText = stringResource(R.string.btn_reload), onAction = { attempt++ })
+                        } else {
+                            Text(failure, color = LocalClassicColors.current.textSecondary)
+                        }
                     }
-                    Text(
-                        text = "图片加载失败",
-                        color = errorColor,
+                },
+                success = {
+                    SubcomposeAsyncImageContent(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                            },
+                        contentScale = ContentScale.Fit,
                     )
-                }
-            },
-            success = {
-                SubcomposeAsyncImageContent(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
-                        },
-                    contentScale = ContentScale.Fit,
-                )
-            },
-        )
+                },
+            )
+        }
     }
 }
 

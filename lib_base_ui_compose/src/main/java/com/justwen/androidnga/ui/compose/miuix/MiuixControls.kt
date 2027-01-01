@@ -236,13 +236,20 @@ fun MiuixControlTextButton(
     minHeight: Dp = ButtonDefaults.MinHeight,
     colors: TextButtonColors = ButtonDefaults.textButtonColors(),
     insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
+    destructive: Boolean = false,
 ) {
     if (!glassButtonsEnabled) {
-        TextButton(text, onClick, modifier, enabled, minHeight = minHeight, colors = colors, insideMargin = insideMargin)
+        val buttonColors = if (destructive) {
+            ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error)
+        } else colors
+        TextButton(text, onClick, modifier, enabled, minHeight = minHeight, colors = buttonColors, insideMargin = insideMargin)
         return
     }
-    val role = if (colors == ButtonDefaults.textButtonColorsPrimary()) GlassDialogButtonRole.Primary
-        else GlassDialogButtonRole.Normal
+    val role = when {
+        destructive -> GlassDialogButtonRole.Destructive
+        colors == ButtonDefaults.textButtonColorsPrimary() -> GlassDialogButtonRole.Primary
+        else -> GlassDialogButtonRole.Normal
+    }
     val source = remember { MutableInteractionSource() }
     GlassDialogButton(onClick, modifier.glassPress(source, enabled), enabled, role,
         minHeight = minHeight, insideMargin = insideMargin, interactionSource = source) {

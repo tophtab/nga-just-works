@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -94,6 +95,7 @@ internal fun liquidNavigationIndicatorColor(isDark: Boolean): Color =
 internal fun MiuixLiquidNavigationBar(
     items: List<NavigationItem>,
     selectedIndex: Int,
+    swipePager: PagerState?,
     onSelect: (Int) -> Unit,
     backdrop: LayerBackdrop,
     onSearch: (() -> Unit)?,
@@ -129,10 +131,23 @@ internal fun MiuixLiquidNavigationBar(
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
         val capsuleWidth = if (onSearch == null) maxWidth else maxWidth - barHeight - gap
         val slotWidth = (capsuleWidth - 8.dp) / items.size
-        // The leading rim travels first; the trailing one catches up at rest. Work in slots so
-        // changing width or showing the search lens never animates a stale pixel offset.
-        val lead by animateFloatAsState(selected.toFloat(), tween(220), label = "liquidLead")
-        val trail by animateFloatAsState(selected.toFloat(), tween(if (floating) 360 else 300), label = "liquidTrail")
+        // Read fractional progress only in the layer. Dropping the animated branch during drags
+        // prevents its trailing edge from replaying a stale selection when the pager settles.
+        val lensMotion = if (swipePager != null) {
+            Modifier.graphicsLayer {
+                val slot = swipePager.currentPage + swipePager.currentPageOffsetFraction
+                translationX = direction * slotWidth.toPx() * slot.coerceIn(0f, items.lastIndex.toFloat())
+            }
+        } else {
+            val lead by animateFloatAsState(selected.toFloat(), tween(220), label = "liquidLead")
+            val trail by animateFloatAsState(selected.toFloat(), tween(if (floating) 360 else 300), label = "liquidTrail")
+            Modifier.graphicsLayer {
+                translationX = direction * slotWidth.toPx() * (lead + trail) / 2f
+                val stretch = abs(lead - trail).coerceAtMost(.48f)
+                scaleX = 1f + stretch
+                scaleY = 1f - .18f * stretch
+            }
+        }
         val reflection = remember(isDark) {
             Brush.linearGradient(
                 0f to Color.White.copy(alpha = if (isDark) .56f else .96f),
@@ -166,12 +181,8 @@ internal fun MiuixLiquidNavigationBar(
                         .padding(5.dp)
                         .width((slotWidth - 2.dp).coerceAtLeast(0.dp))
                         .fillMaxHeight()
-                        .graphicsLayer {
-                            translationX = direction * slotWidth.toPx() * (lead + trail) / 2f
-                            val stretch = abs(lead - trail).coerceAtMost(.48f)
-                            scaleX = 1f + stretch
-                            scaleY = 1f - .18f * stretch
-                        }
+                        .then(lensMotion)
+                        .testTag("miuix_liquid_indicator")
                         // Keep the selection layer as a clipped neutral pill. A second backdrop
                         // shader here produced a transient rectangular surface while it moved.
                         .clip(CircleShape)

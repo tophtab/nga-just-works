@@ -39,9 +39,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import com.justwen.androidnga.ui.compose.widget.BoardSegmentGap
 import com.justwen.androidnga.ui.compose.widget.boardSegmentIndicator
@@ -50,7 +54,7 @@ import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Reader-local five-slot strip: a discrete TabRow index cannot express partial swipes. */
+/** Reader-local adaptive strip: a discrete TabRow index cannot express partial swipes. */
 @Composable
 internal fun MiuixReaderPageTabs(
     selection: ReaderPaginationSelection,
@@ -64,29 +68,46 @@ internal fun MiuixReaderPageTabs(
     val pagePosition by remember(pagerState) {
         derivedStateOf { readerPagerPosition(pagerState.currentPage, pagerState.currentPageOffsetFraction) }
     }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val styles = MiuixTheme.textStyles
+    // Numeric labels may be sparse. Bound both styles by the widest digit, not pages.size.
+    val digits = remember(selection.pages) { selection.pages.maxOf { it.length } }
+    val labelBox = remember(measurer, styles.body2, styles.subtitle, digits) {
+        val sizes = listOf(styles.body2, styles.subtitle).map { style ->
+            val run = measurer.measure("0123456789", style, maxLines = 1, softWrap = false)
+            val widest = (0..9).maxOf { run.getBoundingBox(it).width }
+            IntSize(ceil(widest * digits).toInt(), run.size.height)
+        }
+        IntSize(sizes.maxOf { it.width }, sizes.maxOf { it.height })
+    }
+    val trackHeight = with(density) { labelBox.height.toDp() + 4.dp }
     // Only a changed data source resets manual scrolling of the strip.
     key(selection.snapGeneration) {
         BoxWithConstraints(
             modifier
                 .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
-                .boardSegmentTrack(),
+                .boardSegmentTrack(trackHeight),
         ) {
-            val density = LocalDensity.current
             val spacing = BoardSegmentGap
+            val spacingPx = with(density) { spacing.roundToPx() }
+            val slots = readerVisibleSlots(
+                selection.pages.size, constraints.maxWidth, spacingPx,
+                labelBox.width + with(density) { 8.dp.roundToPx() },
+            )
             val widthPx = with(density) {
                 readerTabWidth(
-                    count = selection.pages.size,
+                    count = slots,
                     available = constraints.maxWidth,
-                    spacing = spacing.roundToPx().toFloat(),
+                    spacing = spacingPx.toFloat(),
                     fallback = TabRowDefaults.TabRowMinWidth.toPx(),
                 )
             }
             val width = with(density) { widthPx.toDp() }
-            val spacingPx = with(density) { spacing.roundToPx() }
-            fun viewport(position: Float) = readerPaginationViewport(position, selection.pages.size, widthPx, spacingPx)
+            fun viewport(position: Float) = readerPaginationViewport(position, selection.pages.size, widthPx, spacingPx, slots)
             val initial = remember { viewport(selected.toFloat()) }
             val listState = rememberLazyListState(initial.firstVisibleIndex, initial.scrollOffsetPx)
-            LaunchedEffect(pagerState, listState, widthPx, spacingPx) {
+            LaunchedEffect(pagerState, listState, widthPx, spacingPx, slots) {
                 snapshotFlow { pagePosition }.collect { position ->
                     val target = viewport(position)
                     if (listState.firstVisibleItemIndex != target.firstVisibleIndex ||

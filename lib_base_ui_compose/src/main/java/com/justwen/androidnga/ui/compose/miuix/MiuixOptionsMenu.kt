@@ -261,7 +261,7 @@ private fun RowScope.MiuixActionRow(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .clearAndSetSemantics { }
-                            .background(Color(0xFFE53935), CircleShape)
+                            .background(Color(0xFFD72F32), CircleShape)
                             .sizeIn(minWidth = 16.dp, minHeight = 16.dp)
                             .padding(horizontal = 4.dp),
                         contentAlignment = Alignment.Center,

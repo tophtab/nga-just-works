@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -23,8 +24,36 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
+import java.util.Locale
 
 private const val SystemSender = "#SYSTEM#"
+private val timestamp = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT)
+    .withResolverStyle(ResolverStyle.STRICT)
+private val hourMinute = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private val monthDay = DateTimeFormatter.ofPattern("MM-dd", Locale.ROOT)
+
+/** Both fields come from the parser in local time. Keep the original sender, even on our own replies. */
+internal fun threadActivityTime(lastTime: String?, sent: String?, today: LocalDate): String {
+    fun parse(raw: String?): LocalDateTime? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            LocalDateTime.parse(raw, timestamp)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+    val activity = parse(lastTime) ?: parse(sent) ?: return sent.orEmpty().substringBefore(' ')
+    return when {
+        activity.toLocalDate() == today -> activity.format(hourMinute)
+        activity.year == today.year -> activity.format(monthDay)
+        else -> activity.toLocalDate().toString()
+    }
+}
 
 /** HyperOS-style list of private message threads: avatar, sender, subject, date and replies. */
 @Composable
@@ -50,6 +79,7 @@ internal fun MiuixMessageListScreen(
 @Composable
 private fun MiuixMessageThreadRow(message: MessageThreadPageInfo, onOpen: (MessageThreadPageInfo) -> Unit) {
     val sender = message.from_username.takeUnless(TextUtils::isEmpty) ?: SystemSender
+    val today = LocalDate.now()
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     BasicComponent(
         onClick = { onOpen(message) },
@@ -65,7 +95,9 @@ private fun MiuixMessageThreadRow(message: MessageThreadPageInfo, onOpen: (Messa
         endActions = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = message.time.orEmpty().substringBefore(' '),
+                    text = remember(message.lastTime, message.time, today) {
+                        threadActivityTime(message.lastTime, message.time, today)
+                    },
                     style = MiuixTheme.textStyles.footnote1,
                     color = summary,
                 )

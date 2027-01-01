@@ -120,6 +120,35 @@ class MiuixFloorActionsTest {
         }
     }
 
+    @Test fun plainHeaderSharesAColumnAndRebindsProfileTargetsAndMetadata() {
+        val opened = mutableListOf<String?>()
+        val callbacks = ArticleReaderCallbacks(onAuthorClick = { uid, _ -> opened += uid },
+            onAvatarClick = { opened += "avatar:${it.pid}" })
+        withCard(callbacks) { bind ->
+            fun label(text: String) = semantics(true).single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { span -> span.text == text } == true
+            }
+            for (id in 30..33) {
+                val item = floor(id).copy(authorId = "$id")
+                item.row.apply {
+                    authorid = id; postdate = "10:$id"; postCount = "82"
+                    if (id == 32) { yz = "-1"; fromClientModel = "android" }
+                }
+                bind(item)
+                drawFrames(4)
+                val author = label("作者")
+                val time = label("10:$id · 82 帖")
+                if (id == 32) {
+                    assertTrue(label("VIP").boundsInWindow.left > author.boundsInWindow.right)
+                    assertTrue(action("客户端").boundsInWindow.left > time.boundsInWindow.right)
+                } else assertTrue(author.layoutInfo.parentInfo === time.layoutInfo.parentInfo)
+                assertTrue(author.config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(action("用户头像").config[SemanticsActions.OnClick].action!!.invoke())
+                assertEquals(listOf("$id", "avatar:$id"), opened.takeLast(2))
+            }
+        }
+    }
+
     @Test fun idleVotesAndScoresKeepNoAnimationLayersAcrossUpdatesAndReuse() {
         val votes = mutableListOf<Pair<Int, Boolean>>()
         withCard(ArticleReaderCallbacks(onVoteFloor = { pid, up -> votes += pid to up })) { bind ->
@@ -213,6 +242,32 @@ class MiuixFloorActionsTest {
                 assertTrue(option.config[SemanticsActions.OnClick].action!!.invoke())
                 drawDialogs()
                 assertEquals(listOf(110 to BookmarkCommand.Remove), sent)
+            }
+        }
+    }
+
+    @Test fun pressingAcrossTheLastVoteAnimationFrameDeliversExactlyOneTap() {
+        val votes = mutableListOf<Pair<Int, Boolean>>()
+        withCard(ArticleReaderCallbacks(onVoteFloor = { pid, up -> votes += pid to up })) { bind ->
+            for ((label, state) in listOf("赞同" to 1, "反对" to -1)) {
+                bind(floor(109).copy(voteState = state))
+                drawFrames(12)
+                val pressedNode = action(label)
+                val center = pressedNode.boundsInWindow.center
+                val down = SystemClock.uptimeMillis()
+                fun dispatch(type: Int) {
+                    val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), type, center.x, center.y, 0)
+                    e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue(decor.dispatchTouchEvent(e)) } finally { e.recycle() }
+                }
+                dispatch(MotionEvent.ACTION_DOWN)
+                drawFrames(44)
+                assertTrue(votes.isEmpty())
+                dispatch(MotionEvent.ACTION_UP)
+                drawFrames(4)
+                assertEquals(label, listOf(109 to (state > 0)), votes)
+                assertEquals("Keep the clickable owner through the transition", pressedNode.id, action(label).id)
+                votes.clear()
             }
         }
     }

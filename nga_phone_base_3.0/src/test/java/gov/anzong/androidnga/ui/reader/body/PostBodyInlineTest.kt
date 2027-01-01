@@ -132,6 +132,17 @@ class PostBodyInlineTest {
     }
 
     @Test
+    fun attachmentLinksUseTheHigherContrastBlueOnlyOnLightSurfaces() {
+        val light = sampleTokens(isDark = false).copy(isMiuix = true)
+        val dark = sampleTokens(isDark = true).copy(isMiuix = true)
+        assertEquals(Color(0xFF0B61CC), light.miuixAttachButtonTint)
+        assertEquals(Color(0xFF277AF7), dark.miuixAttachButtonTint)
+        assertEquals(Color.White, dark.miuixMetaChipBackground(nested = true))
+        assertEquals(Color(0xFFF0F0F0), dark.miuixCollapseButtonBackground(nested = false))
+        assertEquals(Color.White, dark.miuixCollapseButtonBackground(nested = true))
+    }
+
+    @Test
     fun miuixBodyTokens_stepSurfaceDepthAndFilterAnonymousUsers() {
         val light = sampleTokens(isDark = false).copy(isMiuix = true)
         assertEquals(listOf(Color(0xFFF0F0F0), Color(0xFFE3E3E3), Color(0xFFD7D7D7), Color(0xFFD7D7D7)), listOf(0, 1, 2, 5).map(light::miuixSurfaceAtDepth))

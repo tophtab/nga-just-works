@@ -79,7 +79,7 @@ internal fun MiuixAboutPage(page: MiuixPageContent, activity: FragmentActivity, 
                         title = automatic.title, summary = automatic.summary, checked = automatic.checked,
                         enabled = automatic.enabled, onCheckedChange = automatic.onCheckedChange,
                     )
-                    ArrowPreference(
+                    BasicComponent(
                         title = check.title, enabled = check.enabled, onClick = check.onClick,
                     )
                     ArrowPreference(title = stringResource(R.string.about_changelog), onClick = openChangelog)

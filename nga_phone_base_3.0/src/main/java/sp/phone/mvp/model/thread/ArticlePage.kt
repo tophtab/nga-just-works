@@ -150,11 +150,15 @@ object ArticleNavigation {
         page = 1
     }
 
+    /** A reply in search or notifications is a scroll target, not a single-post query. */
+    fun fullThread(tid: Int, focusPid: Int) = ArticleListParam().apply {
+        this.tid = tid.coerceAtLeast(0)
+        this.focusPid = focusPid.coerceAtLeast(0)
+        page = 1
+    }
+
     fun fromSearchResult(info: ThreadPageInfo, request: TopicListParam): ArticleListParam =
-        ArticleListParam().apply {
-            tid = info.tid.coerceAtLeast(0)
-            page = 1
-            focusPid = if (request.searchPost != 0) info.pid.coerceAtLeast(0) else 0
+        fullThread(info.tid, if (request.searchPost != 0) info.pid else 0).apply {
             title = StringUtils.unEscapeHtml(info.subject)
             topicInfo = com.alibaba.fastjson2.JSON.toJSONString(info)
         }

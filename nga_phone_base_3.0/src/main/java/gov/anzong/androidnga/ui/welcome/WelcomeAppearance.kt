@@ -59,15 +59,15 @@ internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PreviewChoice(Modifier.weight(1f).testTag("welcome_classic"), stringResource(R.string.setting_ui_style_classic),
                 classicPreview(draft.color, dark), draft.style == Constants.UI_STYLE_CLASSIC) {
-                draft.style = Constants.UI_STYLE_CLASSIC
+                draft.selectStyle(Constants.UI_STYLE_CLASSIC)
             }
             PreviewChoice(Modifier.weight(1f).testTag("welcome_miuix"), stringResource(R.string.setting_ui_style_miuix),
                 miuixPreview(draft.bar, dark, draft.glass, false), draft.style == Constants.UI_STYLE_MIUIX) {
-                draft.style = Constants.UI_STYLE_MIUIX
+                draft.selectStyle(Constants.UI_STYLE_MIUIX)
             }
             PreviewChoice(Modifier.weight(1f).testTag("welcome_expressive"), stringResource(R.string.welcome_expressive),
                 expressivePreview(draft.preset, dark), draft.style == Constants.UI_STYLE_EXPRESSIVE) {
-                draft.style = Constants.UI_STYLE_EXPRESSIVE
+                draft.selectStyle(Constants.UI_STYLE_EXPRESSIVE)
             }
         }
         MiuixGroupCard { ModeSelector(draft) }
@@ -92,8 +92,12 @@ internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
             }
             MiuixGroupCard(Modifier.padding(top = 10.dp)) {
                 Column {
-                    SwitchPreference(title = stringResource(R.string.setting_miuix_controls), checked = draft.glass,
-                        onCheckedChange = { draft.glass = it })
+                    SwitchPreference(
+                        title = stringResource(R.string.setting_miuix_controls),
+                        summary = stringResource(R.string.setting_miuix_controls_summary),
+                        checked = draft.glass,
+                        onCheckedChange = { draft.glass = it },
+                    )
                     Image(painterResource(if (dark) R.drawable.welcome_night_glass else R.drawable.welcome_day_glass),
                         stringResource(R.string.welcome_glass_example), contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)

@@ -36,12 +36,16 @@ internal enum class WelcomeToggle(val key: String, val initial: Boolean) {
 }
 
 internal class WelcomeDraft(private val prefs: SharedPreferences, val signKey: String) {
-    private val installedStyle = prefs.getString(PreferenceKey.KEY_UI_STYLE, null)
-    var style by mutableStateOf(
-        if (installedStyle == null && prefs.getInt(PreferenceKey.PREVIOUS_VERSION_CODE, 0) == 0) {
-            Constants.UI_STYLE_MIUIX
-        } else Constants.normalizeUiStyle(installedStyle),
+    private val suggestion = if (prefs.getInt(PreferenceKey.PREVIOUS_VERSION_CODE, 0) == 0) {
+        Constants.UI_STYLE_MIUIX
+    } else Constants.UI_STYLE_DEFAULT
+    private var selection by mutableStateOf(
+        prefs.getString(PreferenceKey.KEY_UI_STYLE, null)?.let(Constants::normalizeUiStyle),
     )
+    val style get() = selection ?: suggestion
+    val motionStyle get() = selection ?: Constants.UI_STYLE_MIUIX
+    fun selectStyle(value: String = style) { selection = value }
+
     var mode by mutableStateOf(DarkModeOption.fromPreferences(
         prefs.getBoolean(PreferenceKey.KEY_NIGHT_MODE_FOLLOW_SYSTEM, true),
         prefs.getBoolean(PreferenceKey.NIGHT_MODE, false),
@@ -115,7 +119,11 @@ internal class WelcomeFlow(app: Application) : AndroidViewModel(app) {
         if (!prefs.getBoolean(WELCOME_SHOWN, false)) prefs.edit { putBoolean(WELCOME_SHOWN, true) }
     }
 
-    fun next() { if (!saving && page < 3) page++ }
+    fun next() {
+        if (saving || entered || page >= 3) return
+        if (page == 1) draft.selectStyle() // Continue accepts the suggestion in this draft only.
+        page++
+    }
     fun back() { if (!saving && page > 0) page-- }
     fun omitAi() {
         editAi = false

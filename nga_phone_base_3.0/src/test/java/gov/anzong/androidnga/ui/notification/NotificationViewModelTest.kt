@@ -83,6 +83,21 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun samePostEventsStayDistinctEvenWhenTheirDisplayTimesCoincide() {
+        val newer = reply("1").apply { timeStamp = "1700000001" }
+        withVm(FakeSource(ApiResult.success(listOf(reply("1"), newer)))) { vm, _ ->
+            val items = vm.uiState.value.items.map { it.copy(timeText = "刚刚") }
+            val keys = notificationRowKeys(items)
+            assertEquals(2, keys.distinct().size)
+            assertEquals(keys.reversed(), notificationRowKeys(items.reversed()))
+            val updated = items.map { it.copy(timeText = "1分钟前", isUnread = true, userName = "新昵称") }
+            val prepended = notificationRowKeys(listOf(items.first()) + updated)
+            assertEquals(3, prepended.distinct().size)
+            assertEquals(keys, prepended.drop(1))
+        }
+    }
+
+    @Test
     fun unreadFirstResponse_performsAtMostOneFollowUpAndMarksUnreadRows() {
         val source = FakeSource(
             ApiResult.success(listOf(reply("2", unread = true))),

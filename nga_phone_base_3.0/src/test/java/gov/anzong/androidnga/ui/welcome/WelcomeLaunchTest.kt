@@ -4,41 +4,24 @@ import android.app.Application
 import android.content.Intent
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.ui.platform.WindowRecomposerPolicy
-import androidx.fragment.app.FragmentActivity
-import gov.anzong.androidnga.ui.miuix.MiuixComposeTestWindow
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.lifecycle.ViewModelProvider
-import com.justwen.androidnga.base.router.ServiceRegistry
-import com.justwen.androidnga.base.service.api.IThemeManagerService
-import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.AboutActivity
 import gov.anzong.androidnga.activity.DeveloperModeActivity
 import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.activity.MiuixMainActivity
-import gov.anzong.androidnga.activity.compose.drawer.NavigationDrawerFragment
-import gov.anzong.androidnga.appearance.AppearanceExitController
-import gov.anzong.androidnga.base.util.ContextUtils
-import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
-import gov.anzong.androidnga.db.AppDatabase
-import gov.anzong.androidnga.service.ThemeManagerService
 import gov.anzong.androidnga.ui.miuix.MiuixSizeOption
-import gov.anzong.androidnga.ui.miuix.dialogNodes
+import gov.anzong.androidnga.ui.settings.DarkModeOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import gov.anzong.androidnga.ui.settings.DarkModeOption
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -51,69 +34,13 @@ import sp.phone.theme.ThemeManager
 @Config(sdk = [35], application = Application::class,
     instrumentedPackages = ["gov.anzong.androidnga.ui.welcome"], qualifiers = "zh-rCN-w390dp-h844dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class WelcomeLaunchTest {
-    private val app get() = RuntimeEnvironment.getApplication()
-    private val prefs get() = PreferenceUtils.getDefaultPreferences()
-
-    @Before fun prepare() {
-        ContextUtils.setApplication(app)
-        AppDatabase.init(app)
-        ServiceRegistry.register<IThemeManagerService>(ThemeManagerService())
-        AppearanceExitController.install(app)
-        prefs.edit().clear()
-            .putBoolean(PreferenceKey.ENABLE_NOTIFIACTION, false)
-            .putBoolean(PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES, false).commit()
-    }
-
-    private fun launch(target: Class<out MainActivity> = MainActivity::class.java) =
-        Robolectric.buildActivity(target, Intent(app, target).setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)).also {
-            shadowOf(it.get()).setIsTaskRoot(true)
-            it.setup()
-            draw()
-        }
-
-    private lateinit var window: MiuixComposeTestWindow
-
-    // Give each sandbox its own frame clock, including windows created by recreate().
-    private fun withFrames(test: () -> Unit) {
-        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { host ->
-            MiuixComposeTestWindow(host.get()).use {
-                window = it
-                WindowRecomposerPolicy.withFactory({ window.recomposer }) { test() }
-            }
-        }
-    }
-
-    private fun draw() = window.drawFrames(18)
-
-    private fun tags() = dialogNodes().map { it.second }
-    private fun click(tag: String) {
-        val node = tags().firstOrNull {
-            it.config.getOrNull(SemanticsProperties.TestTag) == tag ||
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(tag) == true ||
-                it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == tag } == true
-        } ?: error("Missing control: $tag")
-        val target = generateSequence(node) { it.parent }.first { it.config.contains(SemanticsActions.OnClick) }
-        check(target.config[SemanticsActions.OnClick].action!!.invoke())
-        draw()
-    }
-
+class WelcomeLaunchTest : WelcomeTestHost() {
     private fun assertAppearanceChoices(expected: String) {
         val styles = listOf("welcome_classic", "welcome_miuix", "welcome_expressive")
         val options = tags().filter { it.config.getOrNull(SemanticsProperties.TestTag) in styles }
         val selected = options.single { it.config[SemanticsProperties.Selected] }
         assertEquals("welcome_$expected", selected.config[SemanticsProperties.TestTag])
         assertEquals(styles, options.map { it.config[SemanticsProperties.TestTag] })
-    }
-
-    private fun assertHome(activity: MainActivity) {
-        activity.supportFragmentManager.executePendingTransactions()
-        assertFalse(activity.showingWelcome)
-        assertFalse(activity.isFinishing)
-        assertFalse(NgaUiStyle.appearanceExitInProgress)
-        assertNotNull(activity.supportFragmentManager.findFragmentByTag(NavigationDrawerFragment::class.java.simpleName))
-        assertFalse(tags().any { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("welcome_page_") == true })
     }
 
     @Test fun upgradeShowsWelcomeBeforeHome() = withFrames {

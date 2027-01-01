@@ -26,4 +26,22 @@ class ReadableMessageTextTest {
     fun keepsOrdinaryTextAndBrackets() {
         assertEquals("[篮球] 今天 [1] 楼", readableMessageText("[篮球] 今天 [1] 楼"))
     }
+
+    @Test fun sameLabelDoesNotBecomeTheTarget() {
+        for (target in listOf("https://a.example/one?x=1&y=2", "https://b.example/two#anchor")) {
+            val section = "=$target][b]查看[/b]"
+            assertEquals("查看", readableLinkLabel(section))
+            assertEquals(target, messageLinkTarget(section))
+        }
+        assertEquals("https://bbs.nga.cn/read.php?tid=12", messageLinkTarget("=/read.php?tid=12]查看"))
+        assertEquals("https://bbs.nga.cn/t", messageLinkTarget("//bbs.nga.cn/t"))
+        assertEquals("https://example.org/x", messageLinkTarget("https://example.org/x"))
+    }
+
+    @Test fun nonWebTargetsAreNotOpened() {
+        listOf("", "查看", "=javascript:alert(1)]查看", "file:///data", "content://app/a",
+            "https://bad url", "https://name@example.org", "http://", "=]查看").forEach { value ->
+            assertEquals(value, null, messageLinkTarget(value))
+        }
+    }
 }

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import gov.anzong.androidnga.BuildConfig
+import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationPolicy
 import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationRepository
 import gov.anzong.androidnga.base.util.PreferenceUtils
@@ -21,24 +22,16 @@ import sp.phone.theme.ThemeManager
 import java.util.concurrent.Executors
 
 /** Application-scoped dispatcher. Lifecycle/settings callers never touch files or the network. */
-class AppearanceStatisticsReporter private constructor(application: Application) :
+class AppearanceStatisticsReporter internal constructor(
+    application: Application,
+    coordinatorFactory: () -> AppearanceStatisticsCoordinator = { createCoordinator(application) },
+) :
     Application.ActivityLifecycleCallbacks, SharedPreferences.OnSharedPreferenceChangeListener, ComponentCallbacks {
 
-    private val app: Application = application
     private val main = Handler(Looper.getMainLooper())
     private val resumed = LinkedHashSet<Activity>()
     private val sampleRunnable = Runnable { sampleEffectiveAppearance() }
-    private val coordinator: AppearanceStatisticsCoordinator by lazy {
-        val owner = Executors.newSingleThreadExecutor { task ->
-            Thread(task, "appearance-statistics").apply { isDaemon = true }
-        }
-        AppearanceStatisticsCoordinator(
-            AppearanceStatisticsFileStore { app.noBackupFilesDir },
-            AppearanceStatisticsHttpTransport(),
-            owner,
-            System::currentTimeMillis,
-        ).also { it.start() }
-    }
+    private val coordinator by lazy(coordinatorFactory)
 
     init {
         application.registerActivityLifecycleCallbacks(this)
@@ -54,6 +47,10 @@ class AppearanceStatisticsReporter private constructor(application: Application)
     private fun sampleEffectiveAppearance() {
         // Maximum window metrics must come from a real resumed host, never an app context/pane.
         val activity = resumed.lastOrNull() ?: return
+        // The server freezes the first report. The welcome host still has the pre-setup theme,
+        // even after WELCOME_SHOWN is written. Its replacement resumes after confirm or skip.
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (activity is MainActivity && activity.showingWelcome) return
         val appearance = ThemeManager.getInstance().getUiStyle()
         val bottomBar = if (appearance == "miuix") MiuixHomeNavigationPolicy.platformStyle(
             MiuixHomeNavigationRepository.initialStyle(), Build.VERSION.SDK_INT,
@@ -100,4 +97,16 @@ class AppearanceStatisticsReporter private constructor(application: Application)
             instance?.scheduleSample()
         }
     }
+}
+
+private fun createCoordinator(app: Application): AppearanceStatisticsCoordinator {
+    val owner = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "appearance-statistics").apply { isDaemon = true }
+    }
+    return AppearanceStatisticsCoordinator(
+        AppearanceStatisticsFileStore { app.noBackupFilesDir },
+        AppearanceStatisticsHttpTransport(),
+        owner,
+        System::currentTimeMillis,
+    ).also { it.start() }
 }

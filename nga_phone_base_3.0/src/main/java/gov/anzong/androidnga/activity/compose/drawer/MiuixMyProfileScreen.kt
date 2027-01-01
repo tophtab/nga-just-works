@@ -358,9 +358,14 @@ private fun MiuixProfileContentList(
                         Column(Modifier.padding(horizontal = 16.dp).padding(top = if (isOther) 16.dp else 4.dp, bottom = 16.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("签名", style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
-                                if (!isOther) actions.signatureAction()?.let { edit ->
-                                    Box(Modifier.heightIn(min = 48.dp).miuixRowClip().clickable(role = Role.Button, onClick = edit),
-                                        contentAlignment = Alignment.Center) {
+                                if (!isOther) {
+                                    // Keep the preloaded header the same size when the pager grants edit access.
+                                    val edit = if (visible) actions.signatureAction() else null
+                                    Box(
+                                        modifier = Modifier.heightIn(min = 48.dp).miuixRowClip()
+                                            .clickable(enabled = edit != null, role = Role.Button) { edit?.invoke() },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Text("更改签名", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
                                     }
                                 }

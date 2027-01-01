@@ -119,4 +119,53 @@ class MiuixBookmarkHeadingTest {
             }
         }
     }
+
+    @Test fun mixedScriptsHaveTheSameTileBaselineAndBottomAtBothScales() {
+        ContextUtils.setApplication(RuntimeEnvironment.getApplication())
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
+            MiuixComposeTestWindow(owner.get()).use { window ->
+                val vm = ForumBoardViewModel
+                val old = vm.bookmarkBoardsLiveData.value
+                val groups = vm.bookmarkGroups.value
+                val names = listOf("Dota2", "魔法", "中A")
+                val scale = androidx.compose.runtime.mutableFloatStateOf(1f)
+                try {
+                    vm.bookmarkGroups.value = BookmarkGroups()
+                    vm.bookmarkBoardsLiveData.value = names.mapIndexed { i, label ->
+                        BoardEntity().apply { fid = 182 + i; name = label }
+                    }
+                    window.setContent {
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        NgaMiuixTheme {
+                            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                                androidx.compose.ui.unit.Density(density.density, scale.floatValue)) {
+                                ForumBoardBookmarkContent(false, vm, false)
+                            }
+                        }
+                    }
+                    for (factor in listOf(1f, 1.6f)) {
+                        scale.floatValue = factor
+                        window.drawFrames(18)
+                        val tiles = names.map { name -> window.semantics().single {
+                            it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == name
+                        }.boundsInRoot }
+                        assertTrue(tiles.all { !it.isEmpty })
+                        assertEquals("$factor: $tiles", 1, tiles.map { it.bottom }.distinct().size)
+                        val baselines = names.map { name ->
+                            val node = window.semantics(true).single {
+                                it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == name
+                            }
+                            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+                            node.boundsInRoot.top + results.single().firstBaseline
+                        }
+                        assertTrue("$factor: $baselines", baselines.max() - baselines.min() <= 1f)
+                    }
+                } finally {
+                    vm.bookmarkBoardsLiveData.value = old
+                    vm.bookmarkGroups.value = groups
+                }
+            }
+        }
+    }
 }

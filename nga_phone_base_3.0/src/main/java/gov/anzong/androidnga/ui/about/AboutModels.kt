@@ -4,9 +4,10 @@ import androidx.annotation.DrawableRes
 import gov.anzong.androidnga.R
 
 private const val LOGO_TAPS = 5
-private const val LOGO_TAP_INTERVAL_MS = 600L
+internal const val LOGO_TAP_INTERVAL_MS = 600L
 
-internal fun aboutLogoTapHandler(uptimeMillis: () -> Long, onUnlock: () -> Unit): () -> Unit {
+/** Returns the current streak, resetting to zero on unlock. */
+internal fun aboutLogoTapHandler(uptimeMillis: () -> Long, onUnlock: () -> Unit): () -> Int {
     var lastTap = 0L
     var taps = 0
     return {
@@ -17,6 +18,7 @@ internal fun aboutLogoTapHandler(uptimeMillis: () -> Long, onUnlock: () -> Unit)
             taps = 0
             onUnlock()
         }
+        taps
     }
 }
 
@@ -45,7 +47,7 @@ data class AboutItem(
 
 data class AboutActions(
     val onLogoTap: () -> Unit,
-    val onShowChangelog: () -> Unit,
+    val onAppRowTap: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onOpenLicense: (String) -> Unit,
     val onOpenDebug: () -> Unit,
@@ -64,7 +66,7 @@ fun buildAboutSections(
                 title = appName,
                 iconRes = R.mipmap.ic_launcher,
                 onLogoTap = actions.onLogoTap,
-                onClick = actions.onShowChangelog,
+                onClick = actions.onAppRowTap,
             ),
             AboutItem(
                 id = "version",

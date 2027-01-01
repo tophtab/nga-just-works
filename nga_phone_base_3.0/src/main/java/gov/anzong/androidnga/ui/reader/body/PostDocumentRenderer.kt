@@ -181,6 +181,32 @@ fun PostDocumentRenderer(
     callbacks: PostBodyCallbacks = PostBodyCallbacks(),
     modifier: Modifier = Modifier,
 ) {
+    // A single unstyled paragraph needs neither a rich text environment nor nested block
+    // layouts. Keep the same selection owner, font, alignment and line metrics as PostInlineText.
+    if (tokens.isMiuix && document.comments.isEmpty() && document.attachments.isEmpty() &&
+        document.signature.isEmpty()
+    ) {
+        val paragraph = document.blocks.singleOrNull() as? PostBlock.Paragraph
+        val plain = paragraph?.inlines?.singleOrNull() as? PostInline.Text
+        if (plain != null) {
+            val scale = LocalDensity.current.fontScale
+            TextSelectionContainer(modifier = modifier.fillMaxWidth()) {
+                BasicText(
+                    text = plain.text,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = TextStyle(
+                        color = tokens.textColor,
+                        fontSize = cssPxToSp(tokens.fontSizeSp, scale),
+                        lineHeight = resolvePostTextLineHeight(tokens, tokens.fontSizeSp, scale, false, false),
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = tokens.bodyFontFamily,
+                        textAlign = TextAlign.Start,
+                    ),
+                )
+            }
+            return
+        }
+    }
     val allImages = remember(document) { document.imageUrls.ifEmpty { collectImageUrls(document) } }
     val env = remember(tokens, showImages, allImages, callbacks) { PostBodyEnv(tokens, showImages, allImages, callbacks) }
     CompositionLocalProvider(LocalPostBodyEnv provides env) {
@@ -1302,38 +1328,11 @@ private fun ImageBlockView(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (revealed) {
-            val context = LocalContext.current
-            var intrinsicSizePx by remember(block.url) { mutableStateOf<Pair<Int, Int>?>(null) }
-            val imageRequest = remember(context, block.url) {
-                ImageRequest.Builder(context).data(block.url).size(coil.size.Size.ORIGINAL).crossfade(false).build()
-            }
-            val renderImage: @Composable (Float) -> Unit = { maxWidthDp ->
-                val sizeModifier = intrinsicSizePx?.let { (iw, ih) ->
-                    resolveImageDisplayDp(iw, ih, maxWidthDp)?.let { (wDp, hDp) ->
-                        Modifier.width(wDp.dp).height(hDp.dp)
-                    }
-                } ?: if (inlineFlow) Modifier.size(48.dp) else Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = block.caption ?: "帖子图片",
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { state ->
-                        val d = state.result.drawable
-                        val w = d.intrinsicWidth
-                        val h = d.intrinsicHeight
-                        if (w > 0 && h > 0) intrinsicSizePx = w to h
-                    },
-                    modifier = sizeModifier
-                        .clip(RoundedCornerShape(cornerRadiusDp.dp))
-                        .let { if (tokens.isClassic) it else it.background(tokens.collapseBackground) }
-                        .clickable(onClick = onOpen),
-                )
-            }
             if (containerMaxWidthDp != null) {
-                renderImage(containerMaxWidthDp.coerceAtLeast(1f))
+                PostImagePreview(block, tokens, containerMaxWidthDp.coerceAtLeast(1f), inlineFlow, cornerRadiusDp.dp, onOpen)
             } else {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    renderImage(maxWidth.value.coerceAtLeast(1f))
+                    PostImagePreview(block, tokens, maxWidth.value.coerceAtLeast(1f), inlineFlow, cornerRadiusDp.dp, onOpen)
                 }
             }
         } else if (tokens.isClassic) {
@@ -1409,7 +1408,7 @@ private fun AlbumBlockView(block: PostBlock.Album) {
             text = block.title?.takeIf { it.isNotBlank() } ?: "相册 (${block.images.size} 张)",
             style = tokens.bodyTextStyle(color = tokens.textColor, fontSize = (tokens.fontSizeSp * 0.92f).sp, fontWeight = FontWeight.SemiBold),
         )
-        val context = LocalContext.current
+        val previews = LocalReaderPreviews.current ?: remember { ReaderPreviews() }
         for (rowImages in block.images.chunked(3)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (img in rowImages) {
@@ -1419,15 +1418,7 @@ private fun AlbumBlockView(block: PostBlock.Album) {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (env.showImages) {
-                            val imageRequest = remember(context, img.url) {
-                                ImageRequest.Builder(context).data(img.url).crossfade(false).build()
-                            }
-                            AsyncImage(
-                                model = imageRequest,
-                                contentDescription = img.caption ?: "相册图片",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            AlbumThumbnail(previews, img)
                         } else {
                             BasicText("图片", style = TextStyle(color = tokens.secondaryTextColor, fontSize = 12.sp))
                         }

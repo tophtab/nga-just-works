@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -47,7 +46,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** A single active account per group. Deletion has its own target and confirmation. */
@@ -112,11 +111,7 @@ internal fun MiuixUserManagerPage(
                                         }
                                     },
                                     endActions = {
-                                        Checkbox(
-                                            state = ToggleableState(isActive),
-                                            onClick = null,
-                                            modifier = Modifier.clearAndSetSemantics { },
-                                        )
+                                        RadioButton(isActive, null, modifier = Modifier.clearAndSetSemantics { })
                                     },
                                 )
                                 IconButton(onClick = {

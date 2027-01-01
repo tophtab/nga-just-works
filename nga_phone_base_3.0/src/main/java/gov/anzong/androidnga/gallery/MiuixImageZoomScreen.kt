@@ -18,6 +18,7 @@ fun MiuixImageZoomScreen(
     onPageSelected: (Int) -> Unit,
     onConfirmDownloadAll: () -> Unit,
     onDismissDownloadAll: () -> Unit,
+    onToggleControls: () -> Unit = {},
 ) {
     MiuixConfirmationDialog(
         show = uiState.showDownloadAllDialog,
@@ -38,6 +39,7 @@ fun MiuixImageZoomScreen(
                     urls = uiState.urls,
                     initialIndex = initialIndex,
                     onPageSelected = onPageSelected,
+                    onTap = onToggleControls,
                 )
             }
         }

@@ -32,7 +32,27 @@ data class RecentNotificationItem(
     val typeText: String,
     val timeText: String,
     val isUnread: Boolean,
+    val eventType: Int? = null,
+    val eventTimestamp: String? = null,
 )
+
+/** NGA has no notification id. Number exact repeats from the oldest end so prepends keep old keys. */
+internal fun notificationRowKeys(items: List<RecentNotificationItem>): List<String> {
+    val occurrences = HashMap<String, Int>()
+    return items.asReversed().map { item ->
+        val id = buildString {
+            fun part(value: String) { append(value.length).append(':').append(value) }
+            part(item.tidStr)
+            part(item.pidStr)
+            part(item.userId.ifEmpty { item.userName })
+            part(item.eventType?.toString() ?: item.typeText)
+            part(item.eventTimestamp.orEmpty())
+        }
+        val ordinal = occurrences[id] ?: 0
+        occurrences[id] = ordinal + 1
+        "notification:$ordinal:$id"
+    }.asReversed()
+}
 
 data class NotificationUiState(
     val isInitialLoading: Boolean = true,
@@ -113,6 +133,8 @@ class NotificationViewModel(
                             typeText = notificationTypeLabel(info.type),
                             timeText = timeFormatter(info.timeStamp),
                             isUnread = info.pidStr in unreadPids,
+                            eventType = info.type,
+                            eventTimestamp = info.timeStamp,
                         )
                     }
                     _uiState.update {

@@ -53,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +67,6 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -167,12 +165,14 @@ internal fun MiuixSettingsDialog(
                                     Text(title, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                                         style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                                     Spacer(Modifier.width(16.dp))
-                                    DomainIndicator(selected, request.show)
                                 } else {
                                     Text(title, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
                                     Spacer(Modifier.width(12.dp))
-                                    RadioButton(selected, null)
                                 }
+                                RadioButton(
+                                    selected, null, enabled = request.show,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                         }
                     }
@@ -211,17 +211,6 @@ internal fun MiuixSettingsDialog(
             }
         }
     }
-}
-
-/** The parent owns single selection. The circular indicator has no second action. */
-@Composable
-private fun DomainIndicator(selected: Boolean, enabled: Boolean) {
-    Checkbox(
-        state = ToggleableState(selected),
-        onClick = null,
-        enabled = enabled,
-        modifier = Modifier.clearAndSetSemantics { },
-    )
 }
 
 @Composable

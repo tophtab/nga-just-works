@@ -28,6 +28,7 @@ import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 @Composable
 internal fun MessagePostScreen(
     newPostMode: Boolean = true,
+    sending: Boolean = false,
     recipient: String = "",
     subject: String = "",
     content: String = "",
@@ -55,6 +56,7 @@ internal fun MessagePostScreen(
                     singleLine = true,
                     value = recipient,
                     onValueChange = onRecipientChange,
+                    readOnly = sending,
                     placeholder = "输入ID/用户名",
                 )
             }
@@ -68,6 +70,7 @@ internal fun MessagePostScreen(
                 singleLine = true,
                 value = subject,
                 onValueChange = onSubjectChange,
+                readOnly = sending,
                 placeholder = "标题",
             )
         }
@@ -84,6 +87,7 @@ internal fun MessagePostScreen(
                     .height(240.dp),
                 value = content,
                 onValueChange = onContentChange,
+                readOnly = sending,
                 placeholder = "内容",
             )
 
@@ -96,6 +100,7 @@ internal fun MessagePostScreen(
                     containerColor = colors.primary,
                     contentColor = colors.toolbarText,
                 ),
+                enabled = !sending,
                 onClick = onSend,
             ) {
                 Text(

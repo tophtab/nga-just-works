@@ -68,6 +68,7 @@ fun MiuixConfirmationDialog(
     onDismissFinished: () -> Unit = {},
     confirmEnabled: Boolean = true,
     emphasizeMessage: Boolean = false,
+    destructive: Boolean = false,
 ) {
     val contentState = remember { ConfirmationContentState() }
     val requested = ConfirmationContent(title, message, confirmText, cancelText)
@@ -102,7 +103,8 @@ fun MiuixConfirmationDialog(
                 }
                 Spacer(Modifier.height(24.dp))
                 MiuixDialogButtons(confirmText = displayed.confirmText, dismissText = displayed.cancelText,
-                    onDismiss = onNegative, onConfirm = onConfirm, confirmEnabled = show && confirmEnabled)
+                    onDismiss = onNegative, onConfirm = onConfirm, confirmEnabled = show && confirmEnabled,
+                    destructive = destructive)
             }
         }
     }
@@ -193,6 +195,7 @@ object MiuixConfirmationDialogs {
         positive: DialogInterface.OnClickListener?,
         negative: DialogInterface.OnClickListener?,
         emphasizeMessage: Boolean = false,
+        destructive: Boolean = false,
     ): Boolean {
         val activity = fragment.activity ?: return true
         if (!isMiuixHost(activity)) return false
@@ -200,7 +203,7 @@ object MiuixConfirmationDialogs {
             activity.isFinishing || activity.isDestroyed || fragment.parentFragmentManager.isStateSaved) return true
         if (active[owner]?.isShowing == true) return true
         val dialog = MiuixConfirmationWindow(activity, owner, title, message, positiveText, negativeText, positive, negative,
-            dismissOnOwnerStop = true, emphasizeMessage = emphasizeMessage)
+            dismissOnOwnerStop = true, emphasizeMessage = emphasizeMessage, destructive = destructive)
         active[owner] = dialog
         dialog.setOnDismissListener { if (active[owner] === dialog) active.remove(owner) }
         dialog.show()
@@ -223,6 +226,7 @@ private class MiuixConfirmationWindow(
     negative: DialogInterface.OnClickListener?,
     private val dismissOnOwnerStop: Boolean,
     private val emphasizeMessage: Boolean = false,
+    private val destructive: Boolean = false,
 ) : Dialog(activity) {
     private val state = MiuixConfirmationState(
         Runnable { positive?.onClick(this, DialogInterface.BUTTON_POSITIVE) },
@@ -314,6 +318,7 @@ private class MiuixConfirmationWindow(
                         onCancel = { if (cancelable) state.cancel() },
                         onDismissFinished = ::finishClose,
                         emphasizeMessage = emphasizeMessage,
+                        destructive = destructive,
                     )
                 }
             }

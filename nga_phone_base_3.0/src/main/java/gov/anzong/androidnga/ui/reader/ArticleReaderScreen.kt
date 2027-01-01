@@ -56,7 +56,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -116,6 +118,7 @@ import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
 import com.justwen.androidnga.ui.compose.miuix.MiuixHostMenuActions
 import com.justwen.androidnga.ui.compose.miuix.MiuixLoading
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuEntry
+import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixMessage
 import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
@@ -131,6 +134,8 @@ import gov.anzong.androidnga.ui.miuix.MiuixReaderPageTabs
 import gov.anzong.androidnga.ui.miuix.ReaderPaginationSelection
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
+import gov.anzong.androidnga.ui.reader.body.LocalReaderPreviews
+import gov.anzong.androidnga.ui.reader.body.ReaderPreviews
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -145,6 +150,7 @@ import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults as MiuixFabDefau
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -255,15 +261,31 @@ fun ArticleReaderScreen(
                 avatarSizePx = uiState.avatarSizePx,
             )
             val showPageTabs = !uiState.isSingleReplyMode && pageCount > 1
-            // Single-page Compose threads need the same blurred chrome. Keep native TextureViews
-            // out of the recorded layer; ForumWebFragment stays in its non-recording shell.
-            val canCapturePageContent = remember(uiState.pages) {
-                uiState.pages.values.none { page ->
-                    page is ArticlePageState.Content && page.hasNativeVideo
-                }
-            }
+            // Disable capture before a jump starts, including the interval between a tab click
+            // and Pager's first layout. Observe the predicate, not the per-frame drag offset.
             val pageLabels = remember(pageNumbers) { pageNumbers.map(Int::toString) }
             val pageTap = remember(uiState.tid, pageNumbers) { mutableStateOf<Int?>(null) }
+            val videoHosts = remember(pagerState) { mutableIntStateOf(0) }
+            val changingPage by remember(pagerState, pageTap, selectedIndex) {
+                derivedStateOf {
+                    pageTap.value != null || pagerState.isScrollInProgress ||
+                        pagerState.currentPage != selectedIndex || pagerState.settledPage != selectedIndex ||
+                        pagerState.currentPageOffsetFraction != 0f
+                }
+            }
+            val safe = videoHosts.intValue == 0 && canSampleReaderPages(
+                uiState.pages, pageNumbers, selectedIndex, changingPage,
+            )
+            // Stop immediately. Resume only after the previous surface has had a frame to detach.
+            var captureReady by remember { mutableStateOf(safe) }
+            LaunchedEffect(safe) {
+                if (safe && !captureReady) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
+                captureReady = safe
+            }
+            val canCapturePageContent = safe && captureReady
             var pagination by remember(uiState.tid) {
                 mutableStateOf(ReaderPaginationSelection(pages = pageLabels, selected = selectedIndex))
             }
@@ -322,6 +344,7 @@ fun ArticleReaderScreen(
                     pageListStates = null,
                     pagerState = pagerState,
                     miuixPageTap = pageTap,
+                    videoHosts = videoHosts,
                     modifier = Modifier.fillMaxSize().nestedScroll(fabScrollConnection),
                 )
             }
@@ -492,6 +515,49 @@ fun ArticleReaderScreen(
     }
 }
 
+// When the pager is idle, cached models outside the visible page and its two neighbours
+// cannot draw into the backdrop. Neighbours are slots: offline page numbers can be sparse.
+internal fun canSampleReaderPages(
+    pages: Map<Int, ArticlePageState>,
+    slots: List<Int>,
+    selected: Int,
+    changingPage: Boolean,
+): Boolean {
+    if (changingPage || selected !in slots.indices) {
+        return pages.values.none { it is ArticlePageState.Content && it.hasNativeVideo }
+    }
+    for (index in (selected - 1)..(selected + 1)) {
+        val page = slots.getOrNull(index) ?: continue
+        if ((pages[page] as? ArticlePageState.Content)?.hasNativeVideo == true) return false
+    }
+    return true
+}
+
+@Composable
+private fun ReaderRecovery(
+    cached: Boolean,
+    message: String,
+    retry: () -> Unit,
+    exit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!cached) {
+        MiuixMessage(message, modifier, stringResource(R.string.btn_reload), retry)
+        return
+    }
+    Column(
+        modifier = modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        MiuixText(stringResource(R.string.reader_cache_unavailable), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        MiuixControlTextButton(
+            text = stringResource(R.string.reader_retry_cached), onClick = retry,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        MiuixControlTextButton(text = stringResource(R.string.reader_return_to_cache), onClick = exit)
+    }
+}
+
 @Composable
 private fun ArticleReaderPagerContent(
     uiState: ArticleReaderUiState,
@@ -507,6 +573,7 @@ private fun ArticleReaderPagerContent(
     pagerState: PagerState,
     modifier: Modifier = Modifier,
     miuixPageTap: MutableState<Int?>? = null,
+    videoHosts: MutableIntState? = null,
 ) {
     val pageNumbers = uiState.resolvedPageNumbers
     val pageCount = pageNumbers.size.coerceAtLeast(1)
@@ -554,31 +621,48 @@ private fun ArticleReaderPagerContent(
 
     val authorLocations = authorLocationsFlow.collectAsState()
     val isSinglePidMode = uiState.requestParam.pid != 0
-    MiuixHorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
-        val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
-        ArticleReaderPageBody(
-            pageNumber = pageNum,
-            isActivePage = pageNum == uiState.currentPage,
-            pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
-            authorLocations = authorLocations,
-            pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
-            hasQuoteReturn = uiState.canReturnFromQuote,
-            showImages = uiState.showImages,
-            showAvatars = uiState.showAvatars,
-            showSignatures = uiState.showSignatures,
-            isCacheMode = uiState.isCacheMode,
-            isSingleReplyMode = uiState.isSingleReplyMode,
-            isSinglePidMode = isSinglePidMode,
-            highlightPid = uiState.highlightPid,
-            tokens = tokens,
-            currentUserId = currentUserId,
-            scrollToTopTrigger = scrollToTopTrigger,
-            callbacks = callbacks,
-            miuixPage = miuixPage,
-            showAttachments = showAttachments,
-            useSolidBg = useSolidBg,
-            pageListStates = pageListStates,
-        )
+    val previews = remember(uiState.tid, currentUserId, uiState.requestParam.readerGeneration) { ReaderPreviews() }
+    val floorIcons = if (miuixPage != null) rememberFloorIcons() else emptyMap()
+    val labels = if (miuixPage != null) rememberFloorLabels(tokens) else null
+    CompositionLocalProvider(
+        LocalReaderPreviews provides previews,
+        LocalFloorIcons provides floorIcons,
+        LocalFloorLabels provides labels,
+    ) {
+        MiuixHorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
+            val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
+            val model = uiState.pages[pageNum] ?: ArticlePageState.Idle
+            // A retained or pinned slot may still own a native view after it leaves the viewport.
+            if (videoHosts != null && model is ArticlePageState.Content && model.hasNativeVideo) {
+                DisposableEffect(videoHosts) {
+                    videoHosts.intValue++
+                    onDispose { videoHosts.intValue-- }
+                }
+            }
+            ArticleReaderPageBody(
+                pageNumber = pageNum,
+                isActivePage = pageNum == uiState.currentPage,
+                pageState = model,
+                authorLocations = authorLocations,
+                pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
+                hasQuoteReturn = uiState.canReturnFromQuote,
+                showImages = uiState.showImages,
+                showAvatars = uiState.showAvatars,
+                showSignatures = uiState.showSignatures,
+                isCacheMode = uiState.isCacheMode,
+                isSingleReplyMode = uiState.isSingleReplyMode,
+                isSinglePidMode = isSinglePidMode,
+                highlightPid = uiState.highlightPid,
+                tokens = tokens,
+                currentUserId = currentUserId,
+                scrollToTopTrigger = scrollToTopTrigger,
+                callbacks = callbacks,
+                miuixPage = miuixPage,
+                showAttachments = showAttachments,
+                useSolidBg = useSolidBg,
+                pageListStates = pageListStates,
+            )
+        }
     }
 }
 
@@ -657,11 +741,23 @@ private fun ArticleReaderPageBody(
 
         is ArticlePageState.Error -> {
             val failedText = stringResource(R.string.error_load_failed)
+            // Loading removes this action. Also coalesce rapid taps if the same error is emitted immediately.
+            val lastRetry = remember(pageNumber, isCacheMode) { androidx.compose.runtime.mutableLongStateOf(-500L) }
+            val retry: () -> Unit = {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (isActiveState && now - lastRetry.longValue >= 500L) {
+                    lastRetry.longValue = now
+                    callbacks.onRefreshPage(pageNumber)
+                }
+            }
             val errorList: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
                 LazyColumn(modifier = listModifier, contentPadding = padding) {
                     item(key = "error_$pageNumber", contentType = "error") {
                         if (miuixPage != null) {
-                            MiuixMessage(text = failedText, modifier = Modifier.fillParentMaxSize())
+                            ReaderRecovery(
+                                isCacheMode, failedText, retry, callbacks.onBack,
+                                Modifier.fillParentMaxSize(),
+                            )
                         } else {
                             Box(
                                 modifier = Modifier
@@ -686,7 +782,7 @@ private fun ArticleReaderPageBody(
                 if (isCacheMode) {
                     errorList(listModifier, listPadding)
                 } else {
-                    MiuixPullToRefresh(miuixPage, isRefreshing = false, { callbacks.onRefreshPage(pageNumber) }) {
+                    MiuixPullToRefresh(miuixPage, isRefreshing = false, retry) {
                         errorList(listModifier, listPadding)
                     }
                 }

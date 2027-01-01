@@ -72,6 +72,54 @@ class AboutDeveloperModeTest {
     private fun SemanticsNode.hasText(label: String) = config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
     private fun SemanticsNode.click() = assertTrue(config[SemanticsActions.OnClick].action!!.invoke())
 
+    private fun MiuixComposeTestWindow.tap(
+        activity: FragmentActivity, point: Offset, end: Int = MotionEvent.ACTION_UP,
+    ) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, end)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { activity.dispatchTouchEvent(event) } finally { event.recycle() }
+            drawFrames(3)
+        }
+    }
+
+    @Test fun appRowCountsTitleWhitespaceAndIconTogetherWithoutOpeningNotes() = forEachStyle { style ->
+        if (style == "miuix") return@forEachStyle
+        Robolectric.buildActivity(AboutActivity::class.java).setup().use { about ->
+            val activity = about.get()
+            drawFrames(18)
+            val title = activity.getString(R.string.start_title)
+            val row = activity.nodes().single { it.hasText(title) }.boundsInWindow
+            val text = row.center
+            val blank = Offset(row.right - 12f, text.y)
+            val icon = activity.nodes().single { it.describes(title) }.boundsInWindow.center
+            var notes = 0
+            activity.supportFragmentManager.addFragmentOnAttachListener { _, fragment ->
+                if (fragment is VersionUpgradeDialogFragment) notes++
+            }
+            // An interrupted streak must not trigger either action or contribute to the next one.
+            tap(activity, text)
+            tap(activity, icon)
+            drawFrames(42)
+            assertEquals(0, notes)
+            for (points in listOf(List(5) { text }, List(5) { blank }, listOf(text, icon, blank, icon, text))) {
+                tap(activity, text, MotionEvent.ACTION_CANCEL)
+                points.take(4).forEach { tap(activity, it) }
+                assertNull(style, shadowOf(activity).peekNextStartedActivity())
+                tap(activity, points.last())
+                drawFrames(42)
+                assertEquals("$style: a tap sequence must not open notes", 0, notes)
+                assertEquals(DeveloperModeActivity::class.java.name,
+                    shadowOf(activity).nextStartedActivity?.component?.className)
+                assertNull(style, shadowOf(activity).peekNextStartedActivity())
+            }
+            tap(activity, text)
+            drawFrames(42)
+            assertEquals("$style: one tap still opens the changelog", 1, notes)
+        }
+    }
+
     @Test fun onlyFiveConsecutiveLogoTapsLaunchOnePrivatePageAndReplayInTheSelectedStyle() = forEachStyle { style ->
         Robolectric.buildActivity(AboutActivity::class.java).setup().use { about ->
             val activity = about.get()
@@ -84,26 +132,15 @@ class AboutDeveloperModeTest {
             activity.supportFragmentManager.addFragmentOnAttachListener { _, fragment ->
                 if (fragment is VersionUpgradeDialogFragment) changelogs++
             }
-            fun tap(end: Int = MotionEvent.ACTION_UP, point: Offset = logo.boundsInWindow.center) {
-                val down = SystemClock.uptimeMillis()
-                for (action in listOf(MotionEvent.ACTION_DOWN, end)) {
-                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
-                    event.source = InputDevice.SOURCE_TOUCHSCREEN
-                    try { activity.dispatchTouchEvent(event) } finally { event.recycle() }
-                    drawFrames(3)
-                }
-            }
-            if (style != "miuix") {
-                tap(point = activity.nodes().single { it.hasText(title) }.boundsInWindow.center)
-                assertEquals("The rest of the row still opens the changelog", 1, changelogs)
-            }
-            tap()
+            val icon = logo.boundsInWindow.center
+            tap(activity, icon)
             drawFrames(42)
-            tap(MotionEvent.ACTION_CANCEL)
-            repeat(4) { tap() }
+            tap(activity, icon, MotionEvent.ACTION_CANCEL)
+            repeat(4) { tap(activity, icon) }
             assertNull(style, shadowOf(activity).peekNextStartedActivity())
-            tap()
-            assertEquals("The logo must not click its parent row", if (style == "miuix") 0 else 1, changelogs)
+            tap(activity, icon)
+            drawFrames(42)
+            assertEquals("The logo must not click its parent row", 0, changelogs)
             val intent = requireNotNull(shadowOf(activity).nextStartedActivity) { "$style: missing launch" }
             assertEquals(DeveloperModeActivity::class.java.name, intent.component?.className)
             assertFalse(activity.packageManager.getActivityInfo(intent.component!!, 0).exported)

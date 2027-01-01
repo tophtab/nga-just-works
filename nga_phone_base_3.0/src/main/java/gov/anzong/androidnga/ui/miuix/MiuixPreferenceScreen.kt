@@ -51,6 +51,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchClearButton
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -214,7 +215,7 @@ private fun MiuixSettingStartIcon(icon: ImageVector, key: String) {
         contentDescription = null,
         tint = MiuixTheme.colorScheme.onSurface,
         modifier = Modifier
-            .padding(end = 14.dp)
+            .padding(end = 4.dp)
             .size(24.dp)
             .testTag("miuix-setting-icon-$key"),
     )
@@ -283,13 +284,17 @@ private fun PreferenceRow(
             },
         )
 
-        is SettingsItem.Action -> ArrowPreference(
-            title = item.title,
-            summary = item.summary?.takeIf(String::isNotEmpty),
-            startAction = startAction,
-            enabled = item.enabled,
-            onClick = item.onClick,
-        )
+        is SettingsItem.Action -> if (item.showChevron) {
+            ArrowPreference(
+                title = item.title, summary = item.summary?.takeIf(String::isNotEmpty),
+                startAction = startAction, enabled = item.enabled, onClick = item.onClick,
+            )
+        } else {
+            BasicComponent(
+                title = item.title, summary = item.summary?.takeIf(String::isNotEmpty),
+                startAction = startAction, enabled = item.enabled, onClick = item.onClick,
+            )
+        }
     }
 }
 
