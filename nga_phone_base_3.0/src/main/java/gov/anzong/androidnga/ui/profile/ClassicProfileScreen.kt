@@ -23,15 +23,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,17 +43,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -57,7 +71,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -88,12 +103,74 @@ import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
 import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
 import sp.phone.common.PhoneConfiguration
-import sp.phone.http.bean.AdminForumsData
 import sp.phone.http.bean.ProfileData
 import java.math.BigInteger
+import kotlin.math.roundToInt
 
+@Immutable
+data class ClassicProfileAdminForumItem(
+    val fid: String,
+    val forumName: String,
+)
+
+@Immutable
+data class ClassicProfileReputationItem(
+    val name: String,
+    val data: String,
+)
+
+@Immutable
+data class ClassicProfileSnapshot(
+    val uid: String = "",
+    val userName: String = "",
+    val emailAddress: String? = null,
+    val phoneNumber: String? = null,
+    val memberGroup: String? = null,
+    val postCount: String? = null,
+    val money: String? = null,
+    val isMuted: Boolean = false,
+    val mutedTime: String? = null,
+    val isNuked: Boolean = false,
+    val registerDate: String? = null,
+    val ipLoc: String? = null,
+    val sign: String = "",
+    val frame: String? = null,
+    val adminForums: List<ClassicProfileAdminForumItem> = emptyList(),
+    val reputationEntries: List<ClassicProfileReputationItem> = emptyList(),
+)
+
+fun ProfileData.toClassicProfileSnapshot(): ClassicProfileSnapshot = ClassicProfileSnapshot(
+    uid = uid.orEmpty(),
+    userName = userName.orEmpty(),
+    emailAddress = emailAddress,
+    phoneNumber = phoneNumber,
+    memberGroup = memberGroup,
+    postCount = postCount,
+    money = money,
+    isMuted = isMuted,
+    mutedTime = mutedTime,
+    isNuked = isNuked,
+    registerDate = registerDate,
+    ipLoc = ipLoc,
+    sign = sign.orEmpty(),
+    frame = frame,
+    adminForums = adminForums.orEmpty().map {
+        ClassicProfileAdminForumItem(
+            fid = it.fid.orEmpty(),
+            forumName = it.forumName.readable("未命名板块"),
+        )
+    },
+    reputationEntries = reputationEntryList.orEmpty().map {
+        ClassicProfileReputationItem(
+            name = it.name.readable("声望"),
+            data = it.data.readable("0"),
+        )
+    },
+)
+
+@Immutable
 data class ClassicProfileUiState(
-    val profile: ProfileData? = null,
+    val profile: ClassicProfileSnapshot? = null,
     val avatarUrl: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -106,6 +183,7 @@ data class ClassicProfileUiState(
     val contentVersion: Long = 0L,
 )
 
+@Immutable
 data class ClassicProfileCallbacks(
     val onAvatarClick: () -> Unit,
     val onModifySignature: () -> Unit,
@@ -114,14 +192,101 @@ data class ClassicProfileCallbacks(
     val canNavigateSignature: () -> Boolean,
 )
 
-private val EXPANDED_HEADER_HEIGHT = 160.dp
-private val COLLAPSED_HEADER_HEIGHT = ClassicDimens.toolbarHeight
+@Stable
+internal class ClassicProfileCollapseState(
+    initialOffsetPx: Float = 0f,
+) {
+    var offsetPx by mutableFloatStateOf(initialOffsetPx)
+}
+
+internal interface ClassicProfileRecompositionObserver {
+    fun onLazyColumnContentComposed() {}
+    fun onBasicInfoCardComposed() {}
+    fun onSignatureCardComposed() {}
+    fun onAdminForumsCardComposed() {}
+    fun onReputationCardComposed() {}
+    fun onToolbarActionsComposed() {}
+}
+
+internal val LocalClassicProfileRecompositionObserver =
+    staticCompositionLocalOf<ClassicProfileRecompositionObserver?> { null }
+
+private data class BottomClipRectShape(val visibleHeight: Float) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline = Outline.Rectangle(Rect(0f, 0f, size.width, visibleHeight.coerceIn(0f, size.height)))
+}
+
+internal val EXPANDED_HEADER_HEIGHT = 160.dp
+internal val COLLAPSED_HEADER_HEIGHT = ClassicDimens.toolbarHeight
+private val COIN_HUNDRED = BigInteger.valueOf(100)
+private val COIN_TEN_THOUSAND = BigInteger.valueOf(10000)
+
+internal fun createProfileNestedScrollConnection(
+    collapseState: ClassicProfileCollapseState,
+    maxCollapsePx: Float,
+): NestedScrollConnection = object : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val delta = available.y
+        if (delta < 0f && collapseState.offsetPx < maxCollapsePx) {
+            val prev = collapseState.offsetPx
+            collapseState.offsetPx = (collapseState.offsetPx - delta).coerceIn(0f, maxCollapsePx)
+            return Offset(0f, -(collapseState.offsetPx - prev))
+        }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val delta = available.y
+        if (delta > 0f && collapseState.offsetPx > 0f) {
+            val prev = collapseState.offsetPx
+            collapseState.offsetPx = (collapseState.offsetPx - delta).coerceIn(0f, maxCollapsePx)
+            return Offset(0f, -(collapseState.offsetPx - prev))
+        }
+        return Offset.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (collapseState.offsetPx > 0f && collapseState.offsetPx < maxCollapsePx) {
+            val target = when {
+                available.y < -300f -> maxCollapsePx
+                available.y > 300f -> 0f
+                collapseState.offsetPx >= maxCollapsePx / 2f -> maxCollapsePx
+                else -> 0f
+            }
+            animate(initialValue = collapseState.offsetPx, targetValue = target) { value, _ ->
+                collapseState.offsetPx = value
+            }
+        }
+        return Velocity.Zero
+    }
+}
 
 @Composable
 fun ClassicProfileScreen(
     uiState: ClassicProfileUiState,
     topAppBarData: TopAppBarData,
     callbacks: ClassicProfileCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val collapseState = remember { ClassicProfileCollapseState() }
+    ClassicProfileScreenContent(
+        uiState = uiState,
+        topAppBarData = topAppBarData,
+        callbacks = callbacks,
+        collapseState = collapseState,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun ClassicProfileScreenContent(
+    uiState: ClassicProfileUiState,
+    topAppBarData: TopAppBarData,
+    callbacks: ClassicProfileCallbacks,
+    collapseState: ClassicProfileCollapseState,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicColors.current
@@ -133,106 +298,95 @@ fun ClassicProfileScreen(
 
     val density = LocalDensity.current
     val maxCollapsePx = with(density) { (EXPANDED_HEADER_HEIGHT - COLLAPSED_HEADER_HEIGHT).toPx() }
-    var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
-
-    val nestedScrollConnection = remember(maxCollapsePx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val delta = available.y
-                if (delta < 0f && collapseOffsetPx < maxCollapsePx) {
-                    val prev = collapseOffsetPx
-                    collapseOffsetPx = (collapseOffsetPx - delta).coerceIn(0f, maxCollapsePx)
-                    return Offset(0f, -(collapseOffsetPx - prev))
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                val delta = available.y
-                if (delta > 0f && collapseOffsetPx > 0f) {
-                    val prev = collapseOffsetPx
-                    collapseOffsetPx = (collapseOffsetPx - delta).coerceIn(0f, maxCollapsePx)
-                    return Offset(0f, -(collapseOffsetPx - prev))
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (collapseOffsetPx > 0f && collapseOffsetPx < maxCollapsePx) {
-                    val target = when {
-                        available.y < -300f -> maxCollapsePx
-                        available.y > 300f -> 0f
-                        collapseOffsetPx >= maxCollapsePx / 2f -> maxCollapsePx
-                        else -> 0f
-                    }
-                    animate(initialValue = collapseOffsetPx, targetValue = target) { value, _ ->
-                        collapseOffsetPx = value
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
+    val headerShadowElevationPx = with(density) {
+        if (expressive) 0f else ClassicDimens.toolbarElevation.toPx()
     }
 
-    val collapseFraction = if (maxCollapsePx > 0f) (collapseOffsetPx / maxCollapsePx).coerceIn(0f, 1f) else 0f
-    val currentHeightDp = EXPANDED_HEADER_HEIGHT - with(density) { collapseOffsetPx.toDp() }
+    val nestedScrollConnection = remember(collapseState, maxCollapsePx) {
+        createProfileNestedScrollConnection(collapseState, maxCollapsePx)
+    }
+    val collapseFractionProvider = remember(collapseState, maxCollapsePx) {
+        {
+            if (maxCollapsePx > 0f) (collapseState.offsetPx / maxCollapsePx).coerceIn(0f, 1f) else 0f
+        }
+    }
     val profile = uiState.profile
+    val recompositionObserver = LocalClassicProfileRecompositionObserver.current
 
-    Column(
+    Layout(
         modifier = modifier
             .fillMaxSize()
             .background(colors.windowBackground)
+            .clipToBounds()
             .nestedScroll(nestedScrollConnection),
-    ) {
-        ClassicProfileCollapsingHeader(
-            profile = profile,
-            avatarUrl = uiState.avatarUrl,
-            topAppBarData = topAppBarData,
-            headerHeight = currentHeightDp,
-            collapseFraction = collapseFraction,
-            onAvatarClick = callbacks.onAvatarClick,
-        )
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                profile == null && uiState.isLoading -> ClassicLoadingView()
-                profile == null && uiState.errorMessage != null -> ClassicErrorView(
-                    text = uiState.errorMessage,
-                    retryText = stringResource(R.string.btn_reload),
-                    onRetry = callbacks.onRetry,
-                )
-                profile == null -> Box(Modifier.fillMaxSize())
-                else -> {
-                    val adminForums = profile.adminForums.orEmpty()
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                        if (uiState.isLoading) {
-                            item(key = "loading-bar") {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = colors.accent,
-                                    trackColor = colors.divider,
+        content = {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    profile == null && uiState.isLoading -> ClassicLoadingView()
+                    profile == null && uiState.errorMessage != null -> ClassicErrorView(
+                        text = uiState.errorMessage,
+                        retryText = stringResource(R.string.btn_reload),
+                        onRetry = callbacks.onRetry,
+                    )
+                    profile == null -> Box(Modifier.fillMaxSize())
+                    else -> {
+                        val adminForums = profile.adminForums
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            recompositionObserver?.onLazyColumnContentComposed()
+                            if (uiState.isLoading) {
+                                item(key = "loading-bar") {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = colors.accent,
+                                        trackColor = colors.divider,
+                                    )
+                                }
+                            }
+                            item(key = "basic-info") { ProfileBasicInfoCard(profile) }
+                            item(key = "signature") {
+                                ProfileSignatureCard(
+                                    signature = profile.sign,
+                                    isSelf = uiState.isSelf,
+                                    onModifySignature = callbacks.onModifySignature,
+                                    canNavigate = callbacks.canNavigateSignature,
                                 )
                             }
+                            if (adminForums.isNotEmpty()) {
+                                item(key = "admin-forums") { ProfileAdminForumsCard(adminForums, callbacks.onOpenAdminForum) }
+                            }
+                            item(key = "reputation") { ProfileReputationCard(profile) }
+                            item(key = "bottom-spacer") { Spacer(Modifier.navigationBarsPadding().height(8.dp)) }
                         }
-                        item(key = "basic-info") { ProfileBasicInfoCard(profile) }
-                        item(key = "signature") {
-                            ProfileSignatureCard(
-                                signature = profile.sign.orEmpty(),
-                                isSelf = uiState.isSelf,
-                                onModifySignature = callbacks.onModifySignature,
-                                canNavigate = callbacks.canNavigateSignature,
-                            )
-                        }
-                        if (adminForums.isNotEmpty()) {
-                            item(key = "admin-forums") { ProfileAdminForumsCard(adminForums, callbacks.onOpenAdminForum) }
-                        }
-                        item(key = "reputation") { ProfileReputationCard(profile) }
-                        item(key = "bottom-spacer") { Spacer(Modifier.navigationBarsPadding().height(8.dp)) }
                     }
                 }
+            }
+
+            ClassicProfileCollapsingHeader(
+                profile = profile,
+                avatarUrl = uiState.avatarUrl,
+                topAppBarData = topAppBarData,
+                collapseFractionProvider = collapseFractionProvider,
+                onAvatarClick = callbacks.onAvatarClick,
+            )
+        },
+    ) { measurables, constraints ->
+        val headerPlaceable = measurables[1].measure(constraints.copy(minHeight = 0))
+        val collapsedTotalHeightPx = (headerPlaceable.height - maxCollapsePx.roundToInt()).coerceAtLeast(0)
+        val contentHeight = (constraints.maxHeight - collapsedTotalHeightPx).coerceAtLeast(0)
+        val contentPlaceable = measurables[0].measure(
+            constraints.copy(minHeight = contentHeight, maxHeight = contentHeight),
+        )
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val offsetPx = collapseState.offsetPx.coerceIn(0f, maxCollapsePx)
+            val visibleHeaderHeightPx = (headerPlaceable.height - offsetPx).coerceAtLeast(0f)
+            contentPlaceable.placeRelative(0, visibleHeaderHeightPx.roundToInt())
+            headerPlaceable.placeRelativeWithLayer(0, 0) {
+                shadowElevation = headerShadowElevationPx
+                clip = true
+                shape = BottomClipRectShape(visibleHeaderHeightPx)
             }
         }
     }
@@ -240,98 +394,142 @@ fun ClassicProfileScreen(
 
 @Composable
 private fun ClassicProfileCollapsingHeader(
-    profile: ProfileData?,
+    profile: ClassicProfileSnapshot?,
     avatarUrl: String?,
     topAppBarData: TopAppBarData,
-    headerHeight: Dp,
-    collapseFraction: Float,
+    collapseFractionProvider: () -> Float,
     onAvatarClick: () -> Unit,
 ) {
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
-    val headerBg = if (expressive) {
-        lerp(MaterialTheme.colorScheme.primaryContainer, colors.toolbarBackground, collapseFraction)
-    } else {
-        colors.primary
-    }
-    val headerContent = if (expressive) {
-        lerp(MaterialTheme.colorScheme.onPrimaryContainer, colors.toolbarText, collapseFraction)
-    } else {
-        colors.toolbarText
-    }
-    val context = LocalContext.current
-    val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
-    val displayTitle = profile?.userName?.takeIf(String::isNotBlank) ?: topAppBarData.title
-    val expandedAlpha = (1f - collapseFraction * 1.4f).coerceIn(0f, 1f)
-    val collapsedTitleAlpha = ((collapseFraction - 0.5f) * 2f).coerceIn(0f, 1f)
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
+    val toolbarBackground = colors.toolbarBackground
+    val toolbarText = colors.toolbarText
+    val classicPrimary = colors.primary
+    val titleStyle = LocalTextStyle.current.merge(
+        if (expressive) MaterialTheme.typography.titleLarge else ClassicTextStyles.toolbarTitle,
+    )
+    val subtitleStyle = LocalTextStyle.current.merge(ClassicTextStyles.subtitle)
 
-    Surface(
-        color = headerBg,
-        shadowElevation = if (expressive) 0.dp else ClassicDimens.toolbarElevation,
-        modifier = Modifier.fillMaxWidth(),
+    val headerContentColor = remember(expressive, onPrimaryContainer, toolbarText, collapseFractionProvider) {
+        ColorProducer {
+            if (expressive) {
+                lerp(onPrimaryContainer, toolbarText, collapseFractionProvider())
+            } else {
+                toolbarText
+            }
+        }
+    }
+    val headerSubContentColor = remember(expressive, onPrimaryContainer, toolbarText, collapseFractionProvider) {
+        ColorProducer {
+            val base = if (expressive) {
+                lerp(onPrimaryContainer, toolbarText, collapseFractionProvider())
+            } else {
+                toolbarText
+            }
+            base.copy(alpha = 0.85f)
+        }
+    }
+
+    val context = LocalContext.current
+    val backgroundImageRequest = remember(context, avatarUrl) {
+        avatarUrl?.takeIf(String::isNotBlank)?.let { url ->
+            ImageRequest.Builder(context).data(url).diskCachePolicy(CachePolicy.ENABLED).build()
+        }
+    }
+    val avatarImageRequest = remember(context, avatarUrl) {
+        ImageRequest.Builder(context)
+            .data(avatarUrl?.takeIf(String::isNotBlank))
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
+    }
+    val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
+    val backPainter = rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack)
+    val displayTitle = profile?.userName?.takeIf(String::isNotBlank) ?: topAppBarData.title
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val bg = if (expressive) {
+                    lerp(primaryContainer, toolbarBackground, collapseFractionProvider())
+                } else {
+                    classicPrimary
+                }
+                drawRect(bg)
+            },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(headerHeight),
+                .height(EXPANDED_HEADER_HEIGHT),
         ) {
-            if (!avatarUrl.isNullOrBlank()) {
+            if (backgroundImageRequest != null) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(avatarUrl).diskCachePolicy(CachePolicy.ENABLED).build(),
+                    model = backgroundImageRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha((if (expressive) 0.16f else 0.30f) * (1f - collapseFraction)),
+                        .graphicsLayer {
+                            alpha = (if (expressive) 0.16f else 0.30f) * (1f - collapseFractionProvider())
+                        },
                 )
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(headerBg.copy(alpha = (if (expressive) 0.72f else 0.55f) + (if (expressive) 0.28f else 0.45f) * collapseFraction)),
+                    .drawBehind {
+                        val fraction = collapseFractionProvider()
+                        val bg = if (expressive) {
+                            lerp(primaryContainer, toolbarBackground, fraction)
+                        } else {
+                            classicPrimary
+                        }
+                        val scrimAlpha = (if (expressive) 0.72f else 0.55f) +
+                            (if (expressive) 0.28f else 0.45f) * fraction
+                        drawRect(bg.copy(alpha = scrimAlpha))
+                    },
             )
 
-            if (expandedAlpha > 0.01f) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = COLLAPSED_HEADER_HEIGHT, start = 16.dp, end = 16.dp)
-                        .alpha(expandedAlpha),
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = COLLAPSED_HEADER_HEIGHT, start = 16.dp, end = 16.dp)
+                    .graphicsLayer {
+                        alpha = (1f - collapseFractionProvider() * 1.4f).coerceIn(0f, 1f)
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileExpandedAvatar(
+                    imageRequest = avatarImageRequest,
+                    displayTitle = displayTitle,
+                    fallback = fallback,
+                    hasProfile = profile != null,
+                    collapseFractionProvider = collapseFractionProvider,
+                    onAvatarClick = onAvatarClick,
+                )
+                Spacer(Modifier.width(ClassicDimens.spaceLG))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context).data(avatarUrl?.takeIf(String::isNotBlank)).diskCachePolicy(CachePolicy.ENABLED).build(),
-                        contentDescription = displayTitle,
-                        placeholder = fallback,
-                        error = fallback,
-                        fallback = fallback,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(65.dp)
-                            .clip(ClassicShapes.pill)
-                            .clickable(enabled = profile != null, onClick = onAvatarClick),
+                    BasicText(
+                        text = displayTitle,
+                        color = headerContentColor,
+                        style = titleStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(ClassicDimens.spaceLG))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceXS),
-                    ) {
-                        Text(
-                            text = displayTitle,
-                            color = headerContent,
-                            style = if (expressive) MaterialTheme.typography.titleLarge else ClassicTextStyles.toolbarTitle,
+                    if (profile != null && profile.uid.isNotBlank()) {
+                        BasicText(
+                            text = "用户ID : ${profile.uid}",
+                            color = headerSubContentColor,
+                            style = subtitleStyle,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (profile != null && !profile.uid.isNullOrBlank()) {
-                            Text(
-                                text = "用户ID : ${profile.uid}",
-                                color = headerContent.copy(alpha = 0.85f),
-                                style = ClassicTextStyles.subtitle,
-                                maxLines = 1,
-                            )
-                        }
                     }
                 }
             }
@@ -345,31 +543,75 @@ private fun ClassicProfileCollapsingHeader(
             ) {
                 IconButton(onClick = { topAppBarData.navigationIconAction?.invoke() }) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        painter = backPainter,
+                        tint = headerContentColor,
                         contentDescription = null,
-                        tint = headerContent,
                     )
                 }
-                Text(
+                BasicText(
                     text = displayTitle,
-                    color = headerContent.copy(alpha = collapsedTitleAlpha),
-                    style = if (expressive) MaterialTheme.typography.titleLarge else ClassicTextStyles.toolbarTitle,
+                    color = headerContentColor,
+                    style = titleStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = ClassicDimens.spaceSM),
+                        .padding(horizontal = ClassicDimens.spaceSM)
+                        .graphicsLayer {
+                            alpha = ((collapseFractionProvider() - 0.5f) * 2f).coerceIn(0f, 1f)
+                        },
                 )
-                ProfileToolbarActions(topAppBarData.optionMenuData.orEmpty(), iconTint = headerContent)
+                ProfileToolbarActions(
+                    menus = topAppBarData.optionMenuData.orEmpty(),
+                    iconTint = headerContentColor,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ProfileToolbarActions(menus: List<OptionMenuData>, iconTint: Color = LocalClassicColors.current.toolbarText) {
-    val alwaysShow = menus.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW && (it.icon ?: 0) != 0 }
-    val overflow = menus.filterNot { it in alwaysShow }
+private fun ProfileExpandedAvatar(
+    imageRequest: ImageRequest,
+    displayTitle: String,
+    fallback: androidx.compose.ui.graphics.painter.Painter,
+    hasProfile: Boolean,
+    collapseFractionProvider: () -> Float,
+    onAvatarClick: () -> Unit,
+) {
+    val isExpandedVisible by remember(collapseFractionProvider) {
+        derivedStateOf { (1f - collapseFractionProvider() * 1.4f) > 0.01f }
+    }
+    val clickModifier = if (hasProfile && isExpandedVisible) {
+        Modifier.clickable(onClick = onAvatarClick)
+    } else {
+        Modifier
+    }
+    AsyncImage(
+        model = imageRequest,
+        contentDescription = displayTitle,
+        placeholder = fallback,
+        error = fallback,
+        fallback = fallback,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(65.dp)
+            .clip(ClassicShapes.pill)
+            .then(clickModifier),
+    )
+}
+
+@Composable
+private fun ProfileToolbarActions(
+    menus: List<OptionMenuData>,
+    iconTint: ColorProducer,
+) {
+    LocalClassicProfileRecompositionObserver.current?.onToolbarActionsComposed()
+    val (alwaysShow, overflow) = remember(menus) {
+        val visible = menus.filter { it.type == OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW && (it.icon ?: 0) != 0 }
+        val hidden = menus.filterNot { it in visible }
+        visible to hidden
+    }
     var menuExpanded by remember { mutableStateOf(false) }
 
     alwaysShow.forEach { item ->
@@ -377,8 +619,8 @@ private fun ProfileToolbarActions(menus: List<OptionMenuData>, iconTint: Color =
         IconButton(onClick = { item.action?.invoke() }) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = item.title,
                 tint = iconTint,
+                contentDescription = item.title,
             )
         }
     }
@@ -471,16 +713,17 @@ private fun ProfilePairRow(
 }
 
 @Composable
-private fun ProfileBasicInfoCard(profile: ProfileData) {
+private fun ProfileBasicInfoCard(profile: ClassicProfileSnapshot) {
+    LocalClassicProfileRecompositionObserver.current?.onBasicInfoCardComposed()
     val colors = LocalClassicColors.current
-    val money = remember(profile.money) { profile.money?.toBigIntegerOrNull() ?: BigInteger.ZERO }
-    val hundred = BigInteger.valueOf(100)
-    val tenThousand = BigInteger.valueOf(10000)
-    val coins = listOf(
-        money.divide(tenThousand).toString() to R.drawable.gold,
-        money.remainder(tenThousand).divide(hundred).toString() to R.drawable.silver,
-        money.remainder(hundred).toString() to R.drawable.copper,
-    )
+    val coins = remember(profile.money) {
+        val money = profile.money?.toBigIntegerOrNull() ?: BigInteger.ZERO
+        listOf(
+            money.divide(COIN_TEN_THOUSAND).toString() to R.drawable.gold,
+            money.remainder(COIN_TEN_THOUSAND).divide(COIN_HUNDRED).toString() to R.drawable.silver,
+            money.remainder(COIN_HUNDRED).toString() to R.drawable.copper,
+        )
+    }
     val (stateLabel, stateColorRes) = when {
         profile.isMuted -> "已禁言" to R.color.color_state_muted
         profile.isNuked -> "NUKED(?)" to R.color.color_state_nuked
@@ -550,6 +793,7 @@ private fun ProfileSignatureCard(
     onModifySignature: () -> Unit,
     canNavigate: () -> Boolean,
 ) {
+    LocalClassicProfileRecompositionObserver.current?.onSignatureCardComposed()
     val colors = LocalClassicColors.current
     val tokens = rememberClassicPostBodyTokens(fontSizeSp = 14f, isDark = colors.isDark)
     ProfileCard {
@@ -583,7 +827,8 @@ private fun ProfileSignatureCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdminForum: (String) -> Unit) {
+private fun ProfileAdminForumsCard(adminForums: List<ClassicProfileAdminForumItem>, onOpenAdminForum: (String) -> Unit) {
+    LocalClassicProfileRecompositionObserver.current?.onAdminForumsCardComposed()
     val colors = LocalClassicColors.current
     val expressive = isExpressiveComposition
     ProfileCard {
@@ -600,7 +845,7 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
             verticalArrangement = Arrangement.spacedBy(ClassicDimens.spaceSM),
         ) {
             adminForums.forEach { forum ->
-                val fid = forum.fid.orEmpty()
+                val fid = forum.fid
                 val chipShape = if (expressive) ExpressiveShapes.pill else ClassicShapes.chip
                 Box(
                     modifier = Modifier
@@ -614,7 +859,7 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
                         .padding(horizontal = if (expressive) 12.dp else 10.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = forum.forumName.readable("未命名板块"),
+                        text = forum.forumName,
                         color = if (expressive) MaterialTheme.colorScheme.onSecondaryContainer else colors.profileAction,
                         style = ClassicTextStyles.meta,
                         maxLines = 1,
@@ -627,12 +872,19 @@ private fun ProfileAdminForumsCard(adminForums: List<AdminForumsData>, onOpenAdm
 }
 
 @Composable
-private fun ProfileReputationCard(profile: ProfileData) {
+private fun ProfileReputationCard(profile: ClassicProfileSnapshot) {
+    LocalClassicProfileRecompositionObserver.current?.onReputationCardComposed()
     val colors = LocalClassicColors.current
     val fame = remember(profile.frame) {
         profile.frame?.toDoubleOrNull()?.let { (it / 10.0).toString() } ?: "暂无资料"
     }
-    val entries = listOf("威望" to fame) + profile.reputationEntryList.orEmpty().map { it.name.readable("声望") to it.data.readable("0") }
+    val entryRows = remember(fame, profile.reputationEntries) {
+        val entries = buildList(profile.reputationEntries.size + 1) {
+            add("威望" to fame)
+            profile.reputationEntries.forEach { add(it.name to it.data) }
+        }
+        entries.chunked(3)
+    }
     ProfileCard {
         ProfileCardTitle(":: 声望 ::")
         Text(
@@ -642,7 +894,7 @@ private fun ProfileReputationCard(profile: ProfileData) {
             modifier = Modifier.padding(bottom = ClassicDimens.spaceSM),
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            entries.chunked(3).forEach { rowEntries ->
+            entryRows.forEach { rowEntries ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
