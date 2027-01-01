@@ -134,6 +134,7 @@ import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -554,11 +555,14 @@ private fun ArticleReaderPagerContent(
 
     val authorLocations = authorLocationsFlow.collectAsState()
     val isSinglePidMode = uiState.requestParam.pid != 0
+    val lastPageNumber = pageNumbers.lastOrNull() ?: 1
     MiuixHorizontalPager(pagerState, modifier = modifier, overscrollEffect = null, key = { pageNumbers.getOrElse(it) { it + 1 } }) { pageIndex ->
         val pageNum = pageNumbers.getOrElse(pageIndex) { pageIndex + 1 }
         ArticleReaderPageBody(
             pageNumber = pageNum,
             isActivePage = pageNum == uiState.currentPage,
+            isLastPage = pageNum == lastPageNumber,
+            totalPages = uiState.totalPages,
             pageState = uiState.pages[pageNum] ?: ArticlePageState.Idle,
             authorLocations = authorLocations,
             pendingAnchor = uiState.pendingAnchor?.takeIf { it.page == pageNum },
@@ -587,6 +591,8 @@ private fun ArticleReaderPagerContent(
 private fun ArticleReaderPageBody(
     pageNumber: Int,
     isActivePage: Boolean,
+    isLastPage: Boolean,
+    totalPages: Int,
     pageState: ArticlePageState,
     authorLocations: State<Map<Int, Map<Int, String>>>,
     pendingAnchor: ArticleScrollAnchor?,
@@ -708,6 +714,36 @@ private fun ArticleReaderPageBody(
 
         is ArticlePageState.Content -> {
             val bottomClearance = if (isCacheMode || isSingleReplyMode) 16.dp else if (hasQuoteReturn) 160.dp else 80.dp
+            val bottomRefreshTracker = remember(pageNumber) { BottomRefreshTracker() }
+            LaunchedEffect(pageState.isRefreshing, totalPages, pageState.floors.size) {
+                bottomRefreshTracker.onRefreshState(pageState.isRefreshing, totalPages, pageState.floors.size)?.let { nextTotal ->
+                    ToastUtils.info("已有新页，共 ${nextTotal} 页")
+                }
+            }
+            LaunchedEffect(bottomRefreshTracker.active, pageState.isRefreshing) {
+                if (bottomRefreshTracker.active && !pageState.isRefreshing) {
+                    delay(120)
+                    bottomRefreshTracker.cancelIfNeverStarted()
+                }
+            }
+            val topRefreshing = pageState.isRefreshing && !bottomRefreshTracker.active
+            val bottomRefreshEnabled = canBottomPullRefresh(
+                isCacheMode = isCacheMode,
+                isSingleReplyMode = isSingleReplyMode,
+                isSinglePidMode = isSinglePidMode,
+                isLastPage = isLastPage,
+                hasFloors = pageState.floors.isNotEmpty(),
+            )
+            val bottomPullState = rememberBottomPullRefreshState(
+                enabled = bottomRefreshEnabled,
+                isBottomRefreshing = bottomRefreshTracker.active,
+                isExternalRefreshing = topRefreshing,
+                canScrollForward = { listState.canScrollForward },
+                onRefresh = {
+                    bottomRefreshTracker.markTriggered(totalPages, pageState.floors.size)
+                    callbacks.onRefreshPage(pageNumber)
+                },
+            )
             val listContent: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
                 LazyColumn(state = listState, modifier = listModifier, contentPadding = padding) {
                     if (pageState.floors.isEmpty()) {
@@ -765,12 +801,19 @@ private fun ArticleReaderPageBody(
             if (miuixPage != null) {
                 val basePadding = miuixListPadding(miuixPage.padding, extraBottom = bottomClearance)
                 val listPadding = PaddingValues(top = basePadding.calculateTopPadding() + 6.dp, bottom = basePadding.calculateBottomPadding())
+                val indicatorBottomPadding = (basePadding.calculateBottomPadding() - bottomClearance).coerceAtLeast(0.dp) + 16.dp
                 val listModifier = Modifier.fillMaxSize().then(miuixPage.scrollModifier)
                 if (isCacheMode) {
                     listContent(listModifier, listPadding)
                 } else {
-                    MiuixPullToRefresh(miuixPage, pageState.isRefreshing, { callbacks.onRefreshPage(pageNumber) }) {
-                        listContent(listModifier, listPadding)
+                    MiuixPullToRefresh(miuixPage, topRefreshing, { callbacks.onRefreshPage(pageNumber) }) {
+                        ArticleBottomPullRefreshBox(
+                            state = bottomPullState,
+                            isMiuix = true,
+                            indicatorBottomPadding = indicatorBottomPadding,
+                        ) {
+                            listContent(listModifier, listPadding)
+                        }
                     }
                 }
             } else {
@@ -779,11 +822,17 @@ private fun ArticleReaderPageBody(
                     listContent(Modifier.fillMaxSize(), listPadding)
                 } else {
                     ClassicPullRefreshBox(
-                        isRefreshing = pageState.isRefreshing,
+                        isRefreshing = topRefreshing,
                         onRefresh = { callbacks.onRefreshPage(pageNumber) },
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        listContent(Modifier.fillMaxSize(), listPadding)
+                        ArticleBottomPullRefreshBox(
+                            state = bottomPullState,
+                            isMiuix = false,
+                            indicatorBottomPadding = 16.dp,
+                        ) {
+                            listContent(Modifier.fillMaxSize(), listPadding)
+                        }
                     }
                 }
             }
