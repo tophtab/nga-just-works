@@ -75,34 +75,6 @@ const DAILY_STATS_SQL = `
   GROUP BY day, profile
 `;
 
-const NEW_INSTALL_STATS_SQL = `
-  SELECT date(first_seen / 1000, 'unixepoch', '+8 hours') AS day,
-    COUNT(*) AS count, SUM(COUNT(*)) OVER () AS total, COUNT(*) OVER () AS groups
-  FROM installations
-  WHERE opted_out = 0 AND last_seen >= ? AND first_seen > 0 AND first_seen >= ? AND first_seen <= ?
-  GROUP BY day
-`;
-
-function newInstallAggregate(result, dates, total) {
-  if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
-  const values = new Map(dates.map(date => [date, 0]));
-  const seen = new Set();
-  let sum = 0;
-  const declaredTotal = result.results[0]?.total ?? 0;
-  for (const row of result.results) {
-    if (!row || !values.has(row.day) || seen.has(row.day)
-        || !Number.isSafeInteger(row.count) || row.count <= 0
-        || !Number.isSafeInteger(row.groups) || row.groups !== result.results.length
-        || !Number.isSafeInteger(row.total) || row.total !== declaredTotal) throw new RequestError(503);
-    seen.add(row.day);
-    values.set(row.day, row.count);
-    sum += row.count;
-    if (!Number.isSafeInteger(sum)) throw new RequestError(503);
-  }
-  if (sum !== declaredTotal || sum > total) throw new RequestError(503);
-  return [...values].map(([date, count]) => ({ date, count }));
-}
-
 async function hashIdentity(id, salt) {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -205,6 +177,11 @@ const DIMENSION_COLUMNS = {
   tablet_split: 'tablet_split', home_layout: 'home_layout', predictive_back: 'predictive_back',
   auto_clear_cache: 'auto_clear_cache', board_tabs: 'board_tabs', auto_check_updates: 'auto_check_updates',
 };
+const DIMENSION_COLUMN_LIST = Object.values(DIMENSION_COLUMNS);
+const NULL_FIRST_PROFILE_FIELDS = Object.freeze({
+  appearance: null,
+  ...Object.fromEntries(DIMENSION_COLUMN_LIST.map(column => [column, null])),
+});
 
 function aggregateStats(result, includeUnknownAppearance = false) {
   if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
@@ -271,7 +248,6 @@ function dailyAggregate(result, dates) {
   if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
   const groups = new Map(dates.map(date => [date, []]));
   const parsedProfiles = new Map();
-  const dimensionCols = Object.values(DIMENSION_COLUMNS);
   for (const row of result.results) {
     // all_groups covers the entire query. A truncated response can omit a day in full.
     if (!row || !groups.has(row.day) || row.all_groups !== result.results.length
@@ -288,8 +264,8 @@ function dailyAggregate(result, dates) {
         throw new RequestError(503);
       }
       fields = { appearance: profile[0] };
-      for (let i = 0; i < dimensionCols.length; i++) {
-        fields[dimensionCols[i]] = profile[i + 1];
+      for (let i = 0; i < DIMENSION_COLUMN_LIST.length; i++) {
+        fields[DIMENSION_COLUMN_LIST[i]] = profile[i + 1];
       }
       parsedProfiles.set(row.profile, fields);
     }
@@ -302,23 +278,53 @@ function dailyAggregate(result, dates) {
   });
 }
 
-function firstProfileAggregate(result, installDays) {
+function firstProfileAggregate(result, dates, stockTotal) {
   if (result?.success !== true || !Array.isArray(result.results)) throw new RequestError(503);
-  const groups = new Map(installDays.map(({date}) => [date, []]));
+  const groups = new Map(dates.map(date => [date, []]));
+  const parsedProfiles = new Map();
   for (const row of result.results) {
-    if (!row || !groups.has(row.day) || row.all_groups !== result.results.length) throw new RequestError(503);
-    const profile = row.first_profile === null ? Array(10).fill(null) : JSON.parse(row.first_profile);
-    if (!Array.isArray(profile) || profile.length !== 10 || (row.first_profile !== null && profile[0] === null)) {
+    // all_groups covers the entire query. A truncated response can omit a day in full.
+    if (!row || !groups.has(row.day)
+        || !Number.isSafeInteger(row.all_groups) || row.all_groups !== result.results.length
+        || (row.first_profile !== null && typeof row.first_profile !== 'string')) {
       throw new RequestError(503);
     }
-    const columns = Object.fromEntries(Object.values(DIMENSION_COLUMNS).map((column, index) => [column, profile[index + 1]]));
-    groups.get(row.day).push({ ...columns, appearance: profile[0], count: row.count, total: row.total, groups: row.groups });
+    let fields;
+    if (row.first_profile === null) {
+      fields = NULL_FIRST_PROFILE_FIELDS;
+    } else {
+      fields = parsedProfiles.get(row.first_profile);
+      if (!fields) {
+        let profile;
+        try {
+          profile = JSON.parse(row.first_profile);
+        } catch {
+          throw new RequestError(503);
+        }
+        if (!Array.isArray(profile) || profile.length !== 10 || typeof profile[0] !== 'string' || !profile[0]) {
+          throw new RequestError(503);
+        }
+        fields = { appearance: profile[0] };
+        for (let i = 0; i < DIMENSION_COLUMN_LIST.length; i++) {
+          fields[DIMENSION_COLUMN_LIST[i]] = profile[i + 1];
+        }
+        parsedProfiles.set(row.first_profile, fields);
+      }
+    }
+    groups.get(row.day).push({ ...fields, count: row.count, total: row.total, groups: row.groups });
   }
-  return installDays.map(({date, count}) => {
+  const dailyNewInstalls = [];
+  const dailyNewProfiles = [];
+  let totalNew = 0;
+  for (const date of dates) {
     const summary = aggregateStats({ success: true, results: groups.get(date) }, true);
-    if (summary.total !== count) throw new RequestError(503);
-    return { date, observed: true, ...summary };
-  });
+    totalNew += summary.total;
+    if (!Number.isSafeInteger(totalNew)) throw new RequestError(503);
+    dailyNewInstalls.push({ date, count: summary.total });
+    dailyNewProfiles.push({ date, observed: true, ...summary });
+  }
+  if (totalNew > stockTotal) throw new RequestError(503);
+  return { dailyNewInstalls, dailyNewProfiles };
 }
 
 function combineFirstProfiles(rows, names) {
@@ -1004,14 +1010,12 @@ export default {
           const dates = Array.from({ length: days }, (_, i) => beijingDay(now - (days - 1 - i) * DAY_MS));
           const firstDay = beijingMidnight(dates[0]);
           const firstProfiles = env.DB.prepare(FIRST_PROFILE_SQL).bind(now - WINDOW_MS, firstDay, now);
-          const newInstalls = env.DB.prepare(NEW_INSTALL_STATS_SQL).bind(now - WINDOW_MS, firstDay, now);
-          const statements = [summary, firstProfiles, newInstalls];
+          const statements = [summary, firstProfiles];
           if (params.length) statements.push(env.DB.prepare(DAILY_STATS_SQL).bind(now - WINDOW_MS, dates[0], dates.at(-1)));
           const results = await env.DB.batch(statements);
           if (!Array.isArray(results) || results.length !== statements.length) throw new RequestError(503);
           const stock = aggregateStats(results[0]);
-          const newDays = newInstallAggregate(results[2], dates, stock.total);
-          const newProfiles = firstProfileAggregate(results[1], newDays);
+          const { dailyNewInstalls: newDays, dailyNewProfiles: newProfiles } = firstProfileAggregate(results[1], dates, stock.total);
           const base = {
             window_days: WINDOW_DAYS, as_of: new Date(now).toISOString(), ...stock,
             cohorts: { stock, new: combineFirstProfiles(newProfiles, Object.keys(DIMENSION_COLUMNS)) },
@@ -1019,7 +1023,7 @@ export default {
           };
           const body = !params.length ? base : {
             ...base, time_zone: 'Asia/Shanghai',
-            history_days: days, daily: dailyAggregate(results[3], dates), daily_new_profiles: newProfiles,
+            history_days: days, daily: dailyAggregate(results[2], dates), daily_new_profiles: newProfiles,
           };
           schedulePruneExpired(env, ctx, now);
           return jsonResponse(body);
