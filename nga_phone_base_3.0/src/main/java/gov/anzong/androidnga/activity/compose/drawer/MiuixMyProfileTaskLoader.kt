@@ -5,13 +5,12 @@ import kotlinx.coroutines.launch
 import sp.phone.common.User
 import sp.phone.http.bean.ProfileData
 import sp.phone.task.JsonProfileLoadTask
-import sp.phone.task.TaskCoroutineBridge
 
 /** Read-only adapter: retain the established endpoint, parser, cookies and ProfileData DTO. */
 internal class MiuixMyProfileTaskLoader(
     private val cache: MiuixMyProfileCache? = null,
     private val readOwner: () -> MiuixMyProfileOwner? = MiuixMyProfileAccountCache::currentOwner,
-    private val scope: CoroutineScope = TaskCoroutineBridge.sharedScope,
+    private val scope: CoroutineScope,
     private val loadProfile: suspend (String) -> Result<ProfileData> = { query ->
         JsonProfileLoadTask(quiet = true).load(query)
     },
