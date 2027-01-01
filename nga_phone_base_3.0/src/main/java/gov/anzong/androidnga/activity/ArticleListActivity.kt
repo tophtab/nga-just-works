@@ -117,11 +117,4 @@ open class ArticleListActivity : BaseActivity() {
 
     /** The reader renders with a Miuix shell in the Miuix appearance. */
     override fun isMiuixPage(): Boolean = isMiuixStyle
-
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        supportFragmentManager.findFragmentById(android.R.id.content)
-            ?.onActivityResult(requestCode, resultCode, data)
-        super.onActivityResult(requestCode, resultCode, data)
-    }
 }

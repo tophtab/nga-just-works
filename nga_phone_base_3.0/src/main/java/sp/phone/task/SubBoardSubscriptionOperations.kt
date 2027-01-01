@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Parcel
 import com.justwent.androidnga.bu.UserManager
+import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.base.util.ToastUtils
 import kotlinx.coroutines.launch
 import sp.phone.common.User
@@ -240,7 +241,7 @@ object SubBoardSubscriptionOperations {
     ) {
         val key = Key(session, parent, board)
         // Only stable key/token/task are captured, never the screen or a row view.
-        TaskCoroutineBridge.sharedScope.launch {
+        NgaClientApp.appScope.launch {
             val result = task.setSubscribed(board, subscribed)
             finish(key, change, result.isSuccess, result.exceptionOrNull()?.message)
         }

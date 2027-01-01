@@ -194,14 +194,14 @@ test('authenticated stats aggregate unique switches and return exactly counts wi
   await worker.fetch(post('/v1/appearance', report(1, 'classic', OTHER_ID)), env, {});
   assert.deepEqual(await legacyStats(env), unknownStats(now, 2, 1, 1, 0, 2));
   const reads = calls.filter(call => call.method === 'all');
-  assert.equal(reads.length, 9);
+  assert.equal(reads.length, 6);
   assert.equal(batchCalls.length, 3);
-  assert.ok(batchCalls.every(batch => batch.count === 3));
+  assert.ok(batchCalls.every(batch => batch.count === 2));
   for (let index = 0; index < batchCalls.length; index++) {
     const summary = reads.find(call => call.sql === batchCalls[index].sql[0]);
     const firstProfiles = reads.find(call => call.sql === batchCalls[index].sql[1]);
-    const newInstalls = reads.find(call => call.sql === batchCalls[index].sql[2]);
-    assert.ok(summary && firstProfiles && newInstalls);
+    assert.ok(summary && firstProfiles);
+    assert.match(firstProfiles.sql, /first_seen/i);
     assert.match(firstProfiles.sql, /GROUP BY day, first_profile/i);
     assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(firstProfiles.sql));
     assert.match(summary.sql, /GROUP BY/i);
@@ -209,8 +209,6 @@ test('authenticated stats aggregate unique switches and return exactly counts wi
     assert.match(summary.sql, /COALESCE\(ui_style, appearance\)/i);
     assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(summary.sql));
     assert.deepEqual(summary.values, [now - 30 * 24 * 60 * 60 * 1000]);
-    assert.match(newInstalls.sql, /first_seen/i);
-    assert.ok(!/id_hash|SELECT \*|LIMIT/i.test(newInstalls.sql));
   }
 });
 

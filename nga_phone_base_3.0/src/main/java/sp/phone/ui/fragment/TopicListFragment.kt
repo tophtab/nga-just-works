@@ -7,6 +7,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.core.os.BundleCompat
 import androidx.core.view.MenuProvider
@@ -50,6 +51,22 @@ open class TopicListFragment :
     private val boardActionTargets = WeakHashMap<MenuItem, BoardAction>()
 
     private var lastSyncedPage1Version = 0L
+
+    private val subBoardLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            mergeSavedSubBoards(data)
+            projectSubBoardConfirmation()
+            rebuildBoardTabs()
+            if (data != null &&
+                data.getBooleanExtra(BoardSubListFragment.EXTRA_ORDER_CHANGED, false) &&
+                !data.getBooleanExtra(BoardSubListFragment.EXTRA_SUBSCRIPTION_CHANGED, false)
+            ) return@registerForActivityResult
+            mRequestParam?.let { viewModel.loadPage(1, it) }
+        }
+    }
 
     private fun aliveActivity(): Activity? =
         activity?.takeUnless { it.isFinishing || it.isDestroyed }
@@ -341,24 +358,7 @@ open class TopicListFragment :
                 SubBoardSubscriptionOperations.snapshot(session, subBoardParentFid(), rows, true),
             )
         }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, ActivityUtils.REQUEST_CODE_SUB_BOARD)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == ActivityUtils.REQUEST_CODE_SUB_BOARD && resultCode == Activity.RESULT_OK) {
-            mergeSavedSubBoards(data)
-            projectSubBoardConfirmation()
-            rebuildBoardTabs()
-            if (data != null &&
-                data.getBooleanExtra(BoardSubListFragment.EXTRA_ORDER_CHANGED, false) &&
-                !data.getBooleanExtra(BoardSubListFragment.EXTRA_SUBSCRIPTION_CHANGED, false)
-            ) return
-            mRequestParam?.let { viewModel.loadPage(1, it) }
-        }
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
+        subBoardLauncher.launch(intent)
     }
 
     private fun mergeSavedSubBoards(data: Intent?) {

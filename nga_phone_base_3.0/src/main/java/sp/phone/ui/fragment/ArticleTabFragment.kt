@@ -12,6 +12,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.BundleCompat
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
@@ -85,7 +86,15 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     protected lateinit var requestParam: ArticleListParam
         private set
     private var postCommentResultKey = ""
+    private var gotoResultKey = ""
     private var aiSummaryDialog: AiSummaryDialog? = null
+    private val topicPostLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            handleTopicPostResult(result.data)
+        }
+    }
     protected val shareViewModel: ArticleShareViewModel
         get() = ViewModelProvider(requireActivity())[ArticleShareViewModel::class.java]
 
@@ -120,8 +129,12 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         } else {
             readerViewModel.applyDisplayPrefs(prefs)
         }
+        val generation = readerViewModel.uiState.value.requestParam.readerGeneration
+        gotoResultKey = "goto:${requestParam.tid}:${requestParam.page}:$generation"
+        requireActivity().supportFragmentManager.setFragmentResultListener(gotoResultKey, this) { _, result ->
+            handleGotoResult(result)
+        }
         if (!requestParam.loadCache) {
-            val generation = readerViewModel.uiState.value.requestParam.readerGeneration
             postCommentResultKey = "post_comment:${requestParam.tid}:${requestParam.page}:$generation"
             requireActivity().supportFragmentManager.setFragmentResultListener(postCommentResultKey, this) { _, result ->
                 val tid = result.getInt(PostParam.EXTRA_REPLY_REFRESH_TID, 0)
@@ -266,7 +279,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             if (fid != 0) putExtra(ParamKey.KEY_FID, fid)
             putExtra(ParamKey.KEY_ACTION, action)
         }
-        navigation.launch(this, request, intent, resolvedTid > 0, true)
+        navigation.launch(this, request, intent, resolvedTid > 0, topicPostLauncher::launch)
     }
 
     private fun commentFloor(floor: ArticleFloorItem) {
@@ -297,7 +310,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             .withString(ParamKey.KEY_ACTION, "modify")
             .withString("prefix", ArticleSourceText.editableContent(row.content))
             .apply { if (fid != 0) withInt(ParamKey.KEY_FID, fid) }
-            .navigation(activity, ActivityUtils.REQUEST_CODE_TOPIC_POST)
+            .navigation(activity, topicPostLauncher::launch)
     }
 
     private fun toggleOnlyAuthor(floor: ArticleFloorItem) {
@@ -408,7 +421,6 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun showGotoDialog() {
         val state = readerViewModel.uiState.value
         val pageData = currentPageData()
@@ -422,8 +434,8 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
                 putInt("floor_max", maxOf(localMax ?: 0, estimatedMax))
                 putBoolean("can_page", state.totalPages > 0)
                 putBoolean("can_floor", canGoToFloor())
+                putString(GotoDialogFragment.RESULT_KEY_ARGUMENT, gotoResultKey)
             }
-            setTargetFragment(this@ArticleTabFragment, ActivityUtils.REQUEST_CODE_JUMP_PAGE)
         }
         val fm = requireActivity().supportFragmentManager
         fm.findFragmentByTag(GOTO_TAG)?.let { fm.beginTransaction().remove(it).commit() }
@@ -439,41 +451,36 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     private fun canGoToFloor(): Boolean = currentPageData().let { canEstimateFloorPage(it) || maxKnownFloor(it) != null }
 
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        when {
-            requestCode == ActivityUtils.REQUEST_CODE_TOPIC_POST && resultCode == Activity.RESULT_OK -> {
-                val key = PostParam.EXTRA_REPLY_REFRESH_TID
-                val refreshEnabled = PhoneConfiguration.getInstance().needUpdateAfterPost()
-                if (data != null && data.hasExtra(key)) {
-                    val tid = data.getIntExtra(key, 0)
-                    shareViewModel.handleReplySuccess(tid, readerViewModel.uiState.value.currentPage, refreshEnabled)
-                    readerViewModel.handleReplySuccess(tid, refreshEnabled)
-                } else {
-                    // Unmarked edit/legacy results refresh the current page unconditionally (matching 6.5.1).
-                    shareViewModel.setRefreshPage(readerViewModel.uiState.value.currentPage)
-                    readerViewModel.refreshCurrentPage()
-                }
+    private fun handleTopicPostResult(data: Intent?) {
+        val key = PostParam.EXTRA_REPLY_REFRESH_TID
+        val refreshEnabled = PhoneConfiguration.getInstance().needUpdateAfterPost()
+        if (data != null && data.hasExtra(key)) {
+            val tid = data.getIntExtra(key, 0)
+            shareViewModel.handleReplySuccess(tid, readerViewModel.uiState.value.currentPage, refreshEnabled)
+            readerViewModel.handleReplySuccess(tid, refreshEnabled)
+        } else {
+            // Unmarked edit/legacy results refresh the current page unconditionally (matching 6.5.1).
+            shareViewModel.setRefreshPage(readerViewModel.uiState.value.currentPage)
+            readerViewModel.refreshCurrentPage()
+        }
+    }
+
+    private fun handleGotoResult(result: Bundle) {
+        if (result.containsKey("page")) {
+            readerViewModel.selectPage(result.getInt("page", 1).coerceIn(1, readerViewModel.uiState.value.totalPages.coerceAtLeast(1)))
+        } else if (canGoToFloor()) {
+            val floor = result.getInt("floor", 0)
+            val state = readerViewModel.uiState.value
+            val pageData = currentPageData()
+            val pagingInfo = pageData?.pagingInfo
+            val targetPage = when {
+                pageData?.rowList?.any { ArticleRowPresentation.hasFloor(it) && it.lou == floor } == true -> state.currentPage
+                pagingInfo != null -> pagingInfo.candidatePage(floor)
+                floor >= 0 -> ((floor / 20) + 1).coerceIn(1, state.totalPages.coerceAtLeast(1))
+                else -> null
             }
-            requestCode == ActivityUtils.REQUEST_CODE_JUMP_PAGE && resultCode == Activity.RESULT_OK && data != null -> {
-                if (data.hasExtra("page")) {
-                    readerViewModel.selectPage(data.getIntExtra("page", 1).coerceIn(1, readerViewModel.uiState.value.totalPages.coerceAtLeast(1)))
-                } else if (canGoToFloor()) {
-                    val floor = data.getIntExtra("floor", 0)
-                    val state = readerViewModel.uiState.value
-                    val pageData = currentPageData()
-                    val pagingInfo = pageData?.pagingInfo
-                    val targetPage = when {
-                        pageData?.rowList?.any { ArticleRowPresentation.hasFloor(it) && it.lou == floor } == true -> state.currentPage
-                        pagingInfo != null -> pagingInfo.candidatePage(floor)
-                        floor >= 0 -> ((floor / 20) + 1).coerceIn(1, state.totalPages.coerceAtLeast(1))
-                        else -> null
-                    }
-                    if (targetPage != null && targetPage >= 1) readerViewModel.jumpToAnchor(targetPage, floor = floor)
-                    else ToastUtils.info("当前内容中未找到目标楼层，无法确定其他页的位置")
-                }
-            }
-            else -> super.onActivityResult(requestCode, resultCode, data)
+            if (targetPage != null && targetPage >= 1) readerViewModel.jumpToAnchor(targetPage, floor = floor)
+            else ToastUtils.info("当前内容中未找到目标楼层，无法确定其他页的位置")
         }
     }
 

@@ -2,11 +2,15 @@ package sp.phone.task
 
 import android.content.Context
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
+import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.common.util.NLog
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sp.phone.util.StringUtils
 import java.util.Calendar
@@ -40,17 +44,19 @@ object CheckInTask {
         cal1.time = Date(checkInLastTime)
         cal2.time = Date()
         if (cal1.get(Calendar.DAY_OF_YEAR) != cal2.get(Calendar.DAY_OF_YEAR)) {
-            TaskCoroutineBridge.launchFireAndForget("CheckInTask") {
-                val result = withContext(Dispatchers.IO) {
-                    RetrofitHelper.getInstance().serviceKt.postUrl(Utils.getNGAHost() + CHECK_IN_PATH)
-                }
-                val msg = StringUtils.getStringBetween(result, 0, "{\"0\":\"", "\"},\"time\"").result
-                if (msg != null && msg.contains("签到成功")) {
-                    ToastUtils.info("签到成功")
-                }
-                if (msg != null && (msg.contains("签到成功") || msg.contains("今天已经签到"))) {
-                    PreferenceUtils.putData(PreferenceKey.CHECK_IN_LAST_TIME, System.currentTimeMillis())
-                }
+            NgaClientApp.appScope.launch {
+                suspendRunCatching {
+                    val result = withContext(Dispatchers.IO) {
+                        RetrofitHelper.getInstance().serviceKt.postUrl(Utils.getNGAHost() + CHECK_IN_PATH)
+                    }
+                    val msg = StringUtils.getStringBetween(result, 0, "{\"0\":\"", "\"},\"time\"").result
+                    if (msg != null && msg.contains("签到成功")) {
+                        ToastUtils.info("签到成功")
+                    }
+                    if (msg != null && (msg.contains("签到成功") || msg.contains("今天已经签到"))) {
+                        PreferenceUtils.putData(PreferenceKey.CHECK_IN_LAST_TIME, System.currentTimeMillis())
+                    }
+                }.onFailure { NLog.e("CheckInTask", it.message ?: it.javaClass.simpleName) }
             }
         } else if (!auto) {
             ToastUtils.info("今天已经签过到了！")

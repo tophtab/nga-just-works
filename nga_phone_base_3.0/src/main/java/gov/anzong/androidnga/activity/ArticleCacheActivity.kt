@@ -7,21 +7,22 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import gov.anzong.androidnga.base.util.ToastUtils
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import gov.anzong.androidnga.ui.reader.ArticleReaderEvent
 import gov.anzong.androidnga.ui.reader.ArticleReaderHostActions
 import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
 import gov.anzong.androidnga.ui.reader.applyDisplayPrefs
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
 import gov.anzong.androidnga.ui.reader.readReaderDisplayPrefs
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.thread.ArticleAccounts
 import sp.phone.mvp.model.thread.ArticleCacheEntry
 import sp.phone.mvp.model.thread.ArticleCacheStore
 import sp.phone.param.ArticleListParam
 import sp.phone.param.ParamKey
-import sp.phone.task.TaskCoroutineBridge
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
 
 /** Reads one validated cache entry; its tabs always carry actual stored page numbers. */
@@ -29,7 +30,6 @@ class ArticleCacheActivity : BaseActivity() {
 
     private var requestParam: ArticleListParam? = null
     private var entry: ArticleCacheEntry? = null
-    private var cacheLoad: Job? = null
     private var readerViewModel: ArticleReaderViewModel? = null
     private var aiSummaryDialog: AiSummaryDialog? = null
 
@@ -56,17 +56,19 @@ class ArticleCacheActivity : BaseActivity() {
             return
         }
         title = param.title
-        cacheLoad = TaskCoroutineBridge.runAsync(
-            work = { ArticleCacheStore(filesDir).pages(parsedEntry, ArticleAccounts.currentOwner()) },
-            onResult = { pages ->
+        lifecycleScope.launch {
+            suspendRunCatching {
+                withContext(Dispatchers.IO) {
+                    ArticleCacheStore(filesDir).pages(parsedEntry, ArticleAccounts.currentOwner())
+                }
+            }.onSuccess { pages ->
                 if (!isFinishing && !isDestroyed && ownerMatches()) {
                     if (pages.isEmpty()) failLoad() else initViews(pages)
                 }
-            },
-            onError = {
+            }.onFailure {
                 if (!isFinishing && !isDestroyed) failLoad()
-            },
-        )
+            }
+        }
     }
 
     private fun ownerMatches(): Boolean {
@@ -160,7 +162,6 @@ class ArticleCacheActivity : BaseActivity() {
     override fun onDestroy() {
         aiSummaryDialog?.dismiss()
         aiSummaryDialog = null
-        cacheLoad?.cancel()
         super.onDestroy()
     }
 }

@@ -36,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import sp.phone.ai.AiConfig
 import sp.phone.ai.AiConfigAndPromptTest.MemoryFile
 import sp.phone.ai.AiConfigAndPromptTest.MemoryKeys
 import sp.phone.ai.AiConfigStore
@@ -148,6 +149,26 @@ internal class MiuixAiSettingsFlowTest : AiSettingsWindow() {
             assertTrue(nodes().any { it.hasText(AiError.AUTHENTICATION.message) })
             assertTrue(nodes().none { it.hasText("private-body") || it.hasText("offline-fixture") })
             assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test
+    fun settingsHubUpdatesAiModelFromSummarySnapshotWithoutMainThreadReload() {
+        AiConfigStore.resetSummaryForTest()
+        val store = AiConfigStore(MemoryFile(), MemoryKeys())
+        try {
+            val hub = SettingsFragment()
+            withSettings(fragment = hub) { _ ->
+                store.save(AiConfig("https://example.test/v1", "sk-1", "async-summary-model"))
+                drawFrames(12)
+                assertEquals("async-summary-model", ReflectionHelpers.getField<String?>(hub, "cachedAiModel"))
+
+                store.clear()
+                drawFrames(12)
+                assertNull(ReflectionHelpers.getField<String?>(hub, "cachedAiModel"))
+            }
+        } finally {
+            AiConfigStore.resetSummaryForTest()
         }
     }
 }

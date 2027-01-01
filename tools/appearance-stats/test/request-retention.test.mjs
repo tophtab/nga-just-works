@@ -61,7 +61,7 @@ test('GET /admin/api/stats excludes expired rows before background pruning compl
   const response1 = await worker.fetch(new Request(BASE + '/admin/api/stats'), env, ctx1);
   assert.equal(response1.status, 200);
   assert.equal((await response1.json()).total, 0);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   assert.equal(ctx1.pending.length, 1);
   // Expired rows remain physically present until the background prune completes.
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 2);
@@ -102,7 +102,7 @@ test('duplicate background pruning is skipped within cooldown and resumes after 
   assert.equal(res2.status, 200);
   assert.equal((await res2.json()).total, 0);
   assert.equal(ctx2.pending.length, 0);
-  assert.equal(calls.length - callsBefore, 3);
+  assert.equal(calls.length - callsBefore, 2);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 2);
 
   // Once cooldown elapses: background prune runs again and physically deletes expired rows.
@@ -170,6 +170,6 @@ test('missing ctx.waitUntil skips background pruning cleanly without throwing', 
   const response = await worker.fetch(new Request(BASE + '/admin/api/stats'), env, { access: { aud: 'local-test-only' } });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).total, 0);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM installations').get().n, 2);
 });

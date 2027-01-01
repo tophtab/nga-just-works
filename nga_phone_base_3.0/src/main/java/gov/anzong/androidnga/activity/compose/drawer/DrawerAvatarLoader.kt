@@ -1,9 +1,9 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import com.justwent.androidnga.bu.UserManager
+import gov.anzong.androidnga.NgaClientApp
 import kotlinx.coroutines.launch
 import sp.phone.task.JsonProfileLoadTask
-import sp.phone.task.TaskCoroutineBridge
 import sp.phone.util.FunctionUtils
 
 /**
@@ -24,7 +24,7 @@ object DrawerAvatarLoader {
         users.filter { it.userId.isNotEmpty() && it.userId != excludeUid && it.avatarUrl.isNullOrEmpty() }
             .forEach { user ->
                 if (!requested.add(user.userId)) return@forEach
-                TaskCoroutineBridge.sharedScope.launch {
+                NgaClientApp.appScope.launch {
                     JsonProfileLoadTask().load("uid=${user.userId}")
                         .onSuccess { data ->
                             val url = FunctionUtils.parseAvatarUrl(data.avatarUrl)
