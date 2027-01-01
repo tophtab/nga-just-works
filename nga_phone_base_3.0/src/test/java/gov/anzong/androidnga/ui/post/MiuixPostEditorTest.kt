@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
@@ -415,12 +416,12 @@ class MiuixPostEditorTest {
         override fun isMiuixStyle() = false
     }
 
-    private fun withEditor(block: Editor.() -> Unit) = withEditor(Appearance.Miuix, block)
+    private fun withEditor(block: Editor.() -> Unit) = withEditor(Appearance.Miuix, block = block)
 
-    private fun withEditor(appearance: Appearance, block: Editor.() -> Unit) {
+    private fun withEditor(appearance: Appearance, night: Boolean = false, block: Editor.() -> Unit) {
         val previous = ServiceRegistry.getOrNull<IThemeManagerService>()
         ServiceRegistry.register<IThemeManagerService>(object : IThemeManagerService {
-            override fun isNightMode() = false
+            override fun isNightMode() = night
             override fun getThemeIndex() = 2
             override fun getTheme() = 0
             override fun isMiuixStyle() = appearance == Appearance.Miuix
@@ -497,6 +498,42 @@ class MiuixPostEditorTest {
         }
 
         fun clickCategory() = click(label(R.string.miuix_post_editor_category))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun nightSendStaysLegibleAndDimsWhileUploading() = withEditor(Appearance.Miuix, night = true) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
+        val previous = prefs.getString(key, null)
+        fun contrast(label: String): Double {
+            window.drawFrames(12)
+            val center = nodes(label).single().boundsInWindow.center
+            val x = center.x.toInt()
+            val y = center.y.toInt()
+            val bitmap = window.capture()
+            // At mdpi the glyph fits inside 28dp and the fill extends to at least 22dp.
+            val fill = bitmap.getPixel(x, y - 16)
+            val pixels = IntArray(28 * 28)
+            bitmap.getPixels(pixels, 0, 28, x - 14, y - 14, 28, 28)
+            bitmap.recycle()
+            return pixels.maxOf { ColorUtils.calculateContrast(it, fill) }
+        }
+        try {
+            for (floating in listOf(false, true)) for (glass in listOf(false, true)) {
+                MiuixControls.setGlassEnabled(glass, prefs)
+                state = state.copy(isFloatingSendButton = floating, isUploading = false, isSending = false)
+                val ready = contrast("发送")
+                state = state.copy(isUploading = true)
+                val uploading = contrast("发送")
+                state = state.copy(isUploading = false, isSending = true)
+                val sending = contrast("正在发送")
+                val mode = "floating=$floating glass=$glass: $ready / $uploading / $sending"
+                assertTrue(mode, uploading < ready)
+                assertTrue(mode, ready >= 4.5 && sending >= 4.5)
+            }
+        } finally {
+            prefs.edit().putString(key, previous).commit()
+        }
     }
 
     @Test fun uploadLocksBothSendVariantsAndTheImageSlotUntilItFinishes() = withEditor {

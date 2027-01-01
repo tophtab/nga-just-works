@@ -132,22 +132,38 @@ class PostBodyInlineTest {
     }
 
     @Test
-    fun attachmentLinksUseTheHigherContrastBlueOnlyOnLightSurfaces() {
+    fun miuixCollapseAndAttachmentFollowTheReaderPalette() {
         val light = sampleTokens(isDark = false).copy(isMiuix = true)
         val dark = sampleTokens(isDark = true).copy(isMiuix = true)
         assertEquals(Color(0xFF0B61CC), light.miuixAttachButtonTint)
-        assertEquals(Color(0xFF277AF7), dark.miuixAttachButtonTint)
-        assertEquals(Color.White, dark.miuixMetaChipBackground(nested = true))
-        assertEquals(Color(0xFFF0F0F0), dark.miuixCollapseButtonBackground(nested = false))
-        assertEquals(Color.White, dark.miuixCollapseButtonBackground(nested = true))
+        assertEquals(Color(0xFF333333), light.miuixCollapseButtonText)
+        assertEquals(Color(0xFF86B8FF), dark.miuixAttachButtonTint)
+        assertEquals(Color(0xFFE3E3E3), dark.miuixCollapseButtonText)
+        assertEquals(Color(0xFF2D2D2D), dark.miuixCollapseButtonBackground(nested = false))
+        assertEquals(Color(0xFF404040), dark.miuixCollapseButtonBackground(nested = true))
+    }
+
+    @Test
+    fun miuixQuoteBadgesSeparateJumpLinksFromLabelsInBothThemes() {
+        val light = sampleTokens().copy(isMiuix = true)
+        val dark = light.copy(isDark = true)
+        assertEquals(Color(0xFF383838), dark.miuixMetaChipBackground(surfaceDepth = 1))
+        for (depth in 1..4) {
+            assertTrue(dark.miuixMetaChipBackground(depth) != dark.miuixSurfaceAtDepth(depth - 1))
+        }
+        assertEquals(Color(0xFF86B8FF), dark.miuixMetaChipText(clickable = true))
+        assertEquals(Color(0xFFE6E6E6), dark.miuixMetaChipText(clickable = false))
+        assertEquals(Color(0xFF0B61CC), light.miuixMetaChipText(clickable = true))
+        assertEquals(Color.Black, light.miuixMetaChipText(clickable = false))
+        assertEquals(Color(0xFF0962D9), light.miuixMetaAuthorColor(clickable = true))
     }
 
     @Test
     fun miuixBodyTokens_stepSurfaceDepthAndFilterAnonymousUsers() {
         val light = sampleTokens(isDark = false).copy(isMiuix = true)
         assertEquals(listOf(Color(0xFFF0F0F0), Color(0xFFE3E3E3), Color(0xFFD7D7D7), Color(0xFFD7D7D7)), listOf(0, 1, 2, 5).map(light::miuixSurfaceAtDepth))
-        assertEquals(Color(0xFFE3E3E3), light.miuixMetaChipBackground(nested = false))
-        assertEquals(Color.White, light.miuixMetaChipBackground(nested = true))
+        assertEquals(Color(0xFFE3E3E3), light.miuixMetaChipBackground(surfaceDepth = 0))
+        assertEquals(Color.White, light.miuixMetaChipBackground(surfaceDepth = 1))
         assertEquals(Color(0xFFF0F0F0), light.miuixCollapseButtonBackground(nested = false))
         assertEquals(Color.White, light.miuixCollapseButtonBackground(nested = true))
 

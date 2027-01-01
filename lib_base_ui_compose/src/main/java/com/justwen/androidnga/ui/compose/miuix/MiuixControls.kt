@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -158,14 +159,19 @@ val miuixFabIconColor @Composable get() = with(MiuixTheme.colorScheme) {
 }
 
 @Composable
-fun MiuixControlFab(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun MiuixControlFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    solidContainerColor: Color = MiuixTheme.colorScheme.primary,
+    content: @Composable () -> Unit,
+) {
     if (glassButtonsEnabled) {
         GlassFloatingActionButton(onClick = onClick, modifier = modifier.semantics { role = Role.Button },
             backdrop = LocalButtonChrome.current.recording(), shadow = GlassShadows.Float,
             material = GlassTopAppBarDefaults.buttonMaterial(), fill = MiuixTheme.colorScheme.surfaceContainer,
             size = 60.dp, shape = remember { GlassShape(30.dp, extension = 1f) }, content = content)
     } else {
-        FloatingActionButton(onClick = onClick, modifier = modifier, content = content)
+        FloatingActionButton(onClick = onClick, modifier = modifier, containerColor = solidContainerColor, content = content)
     }
 }
 

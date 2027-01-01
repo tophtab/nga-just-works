@@ -55,6 +55,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixIcons
 import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
+import com.justwen.androidnga.ui.compose.miuix.glassButtonsEnabled
 import com.justwen.androidnga.ui.compose.miuix.miuixActionPill
 import com.justwen.androidnga.ui.compose.miuix.miuixFabIconColor
 import gov.anzong.androidnga.R
@@ -92,7 +93,7 @@ internal fun MiuixTopicPostScreen(
                     if (state.isSending) {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                             InfiniteProgressIndicator(
-                                color = scheme.primary,
+                                color = if (isDark) scheme.onPrimaryVariant else scheme.primary,
                                 size = 20.dp,
                                 modifier = Modifier.semantics { contentDescription = "正在发送" },
                             )
@@ -102,7 +103,13 @@ internal fun MiuixTopicPostScreen(
                             onClick = { if (!state.isUploading) actions.onSubmit() },
                             enabled = !state.isUploading, minWidth = 44.dp, minHeight = 44.dp,
                         ) {
-                            MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
+                            val tint = when {
+                                !isDark -> scheme.onBackground
+                                !state.isUploading -> scheme.onPrimaryVariant
+                                glassButtonsEnabled -> scheme.onSurface // The glass host already dims its content.
+                                else -> scheme.disabledOnSurface
+                            }
+                            MiuixIcon(NgaSymbolIcons.Send, "发送", tint = tint)
                         }
                     }
                 }
@@ -200,6 +207,7 @@ internal fun MiuixTopicPostScreen(
                     }
                     if (state.isFloatingSendButton) {
                         MiuixPostSendFab(
+                            isDark = isDark,
                             isSending = state.isSending,
                             uploading = state.isUploading,
                             onClick = actions.onSubmit,
@@ -281,13 +289,14 @@ internal fun MiuixTopicPostScreen(
 
 @Composable
 private fun MiuixPostSendFab(
+    isDark: Boolean,
     isSending: Boolean,
     uploading: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MiuixTheme.colorScheme
     if (uploading) {
-        val colors = MiuixTheme.colorScheme
         Box(
             modifier.size(60.dp).background(colors.surfaceContainer, CircleShape)
                 .semantics(mergeDescendants = true) {
@@ -300,13 +309,15 @@ private fun MiuixPostSendFab(
         }
         return
     }
+    val tint = if (isDark && glassButtonsEnabled) colors.onPrimaryVariant else miuixFabIconColor
     MiuixControlFab(
         onClick = { if (!isSending) onClick() },
         modifier = modifier,
+        solidContainerColor = if (isDark) colors.primaryVariant else colors.primary,
     ) {
         if (isSending) {
             InfiniteProgressIndicator(
-                color = miuixFabIconColor,
+                color = tint,
                 size = 22.dp,
                 modifier = Modifier.semantics { contentDescription = "正在发送" },
             )
@@ -314,7 +325,7 @@ private fun MiuixPostSendFab(
             MiuixIcon(
                 imageVector = NgaSymbolIcons.Send,
                 contentDescription = "发送",
-                tint = miuixFabIconColor,
+                tint = tint,
             )
         }
     }
