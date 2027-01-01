@@ -6,11 +6,9 @@ import android.app.ProgressDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.base.router.AppRouter
-import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.LauncherSubActivity
 import gov.anzong.androidnga.arouter.ARouterConstants
 import gov.anzong.androidnga.common.util.NLog
@@ -18,32 +16,16 @@ import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.ui.fragment.TopicHistoryFragment
 import sp.phone.ui.fragment.dialog.MiuixLegacyProgressFragment
-import sp.phone.ui.fragment.dialog.SearchDialogFragment
 
 class ActivityUtils private constructor() {
 
     private var df: DialogFragment? = null
-
-    fun noticeSaying(context: Context?) {
-        notice("", "", context)
-    }
-
-    fun noticeSayingWithProgressBar(context: Context?) {
-        noticebar("", "", context)
-    }
 
     fun noticeSaying(str: String?, context: Context?) {
         if (str != null && str.indexOf(";") != -1) {
             notice("", str.replace(";", "-----"), context)
         } else {
             notice("", str, context)
-        }
-    }
-
-    fun noticeError(error: String?, context: Context?) {
-        if (context != null) {
-            HttpUtil.switchServer()
-            notice(context.getString(R.string.error), error, context)
         }
     }
 
@@ -75,49 +57,6 @@ class ActivityUtils private constructor() {
         }
     }
 
-    private fun noticebar(title: String?, content: String?, c: Context?) {
-        if (c == null) return
-        NLog.d(TAG, "progress dialog")
-        val b = Bundle().apply {
-            putString("title", title)
-            putString("content", content)
-        }
-        synchronized(lock) {
-            try {
-                val dialogFragment: DialogFragment = SayingDialogFragmentWithProgressBar().apply {
-                    arguments = b
-                }
-                val fa = c as FragmentActivity
-                val fm = fa.supportFragmentManager
-                val ft = fm.beginTransaction()
-                val prev = fm.findFragmentByTag(dialogTag)
-                if (prev != null) {
-                    ft.remove(prev)
-                }
-                ft.commit()
-                dialogFragment.show(fm, dialogTag)
-                this.df = dialogFragment
-            } catch (e: Exception) {
-                NLog.e(this.javaClass.simpleName, NLog.getStackTraceString(e))
-            }
-        }
-    }
-
-    fun noticebarsetprogress(i: Int) {
-        NLog.d(TAG, "trying setprocess$i")
-        val current = df
-        if (current is SayingDialogFragmentWithProgressBar) {
-            // Keep updates delivered before the fragment's first view is attached.
-            current.setProgress(i)
-        }
-    }
-
-    fun clear() {
-        synchronized(lock) {
-            this.df = null
-        }
-    }
-
     fun dismiss() {
         synchronized(lock) {
             NLog.d(TAG, "trying dissmiss dialog")
@@ -140,45 +79,6 @@ class ActivityUtils private constructor() {
             } else {
                 df = null
             }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    class SayingDialogFragmentWithProgressBar : MiuixLegacyProgressFragment() {
-
-        private var progressDialog: ProgressDialog? = null
-
-        override fun isHorizontalProgress(): Boolean = true
-
-        override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-            val d = ProgressDialog(activity)
-            progressDialog = d
-            val b = arguments
-            if (b != null) {
-                val title = b.getString("title")
-                val content = b.getString("content")
-                if (!StringUtils.isEmpty(title)) {
-                    d.setTitle(title)
-                }
-                if (!StringUtils.isEmpty(content)) {
-                    d.setMessage(content)
-                }
-            }
-
-            d.setCanceledOnTouchOutside(true)
-            d.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
-            d.isIndeterminate = false
-            d.max = 100
-            d.progress = getMiuixProgress()
-            d.setCancelable(true)
-
-            setStyle(STYLE_NO_FRAME, android.R.style.Theme)
-            return d
-        }
-
-        fun setProgress(i: Int) {
-            setMiuixProgress(i)
-            progressDialog?.progress = i
         }
     }
 
@@ -255,28 +155,6 @@ class ActivityUtils private constructor() {
             } else if (context != null) {
                 intent.setClass(context, PhoneConfiguration.getInstance().topicActivityClass)
                 context.startActivity(intent)
-            }
-        }
-
-        fun startSearchDialog(activity: AppCompatActivity?, bundle: Bundle?) {
-            if (activity == null) return
-            if (!UserManagerImpl.getInstance().hasValidUser()) {
-                startLoginActivity(activity)
-                return
-            }
-            val df: DialogFragment = SearchDialogFragment().apply {
-                arguments = bundle
-            }
-            val tag = SearchDialogFragment::class.java.simpleName
-            val fm = activity.supportFragmentManager
-            val ft = fm.beginTransaction()
-            val prev = fm.findFragmentByTag(tag)
-            if (prev != null) {
-                ft.remove(prev)
-            }
-            try {
-                df.show(ft, tag)
-            } catch (_: Exception) {
             }
         }
 

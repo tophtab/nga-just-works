@@ -2,7 +2,6 @@ package com.justwen.androidnga.ui
 
 import android.app.Activity
 import android.content.Context
-import android.os.Build
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.View
@@ -93,9 +92,7 @@ fun configureNavigationBar(
     applyDecorBackground: Boolean,
 ) {
     window.navigationBarColor = backgroundColor
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        window.isNavigationBarContrastEnforced = false
-    }
+    window.isNavigationBarContrastEnforced = false
     if (applyDecorBackground) {
         window.decorView.setBackgroundColor(backgroundColor)
     }

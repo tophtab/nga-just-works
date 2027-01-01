@@ -30,7 +30,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import sp.phone.common.Constants
-import sp.phone.util.ActivityUtils
 
 /** Real Android/window regressions. Not run by the offline probe; use a disposable test install. */
 @RunWith(AndroidJUnit4::class)
@@ -79,33 +78,6 @@ class RemainingMiuixDialogsInstrumentedTest {
             scenario.onActivity { activity ->
                 activity.supportFragmentManager.executePendingTransactions()
                 assertNull(activity.supportFragmentManager.findFragmentByTag("remaining-avatar"))
-                assertFalse(activity.isFinishing)
-            }
-        }
-    }
-
-    @Test fun horizontalProgressArrivingBeforeShowSurvivesRecreationAndBackCancelsOnlyTheSurface() {
-        ActivityScenario.launch(ReaderFixtureActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                ActivityUtils.SayingDialogFragmentWithProgressBar().apply {
-                    arguments = Bundle().apply { putString("content", "Progress fixture") }
-                    setProgress(57)
-                }.showNow(activity.supportFragmentManager, "remaining-progress")
-            }
-            await { progress() == 0.57f }
-            scenario.recreate()
-            await { progress() == 0.57f && surfaces().size == 1 }
-            scenario.onActivity { activity ->
-                val fragment = activity.supportFragmentManager.findFragmentByTag("remaining-progress")
-                assertNull((fragment as androidx.fragment.app.DialogFragment).dialog)
-                (fragment as ActivityUtils.SayingDialogFragmentWithProgressBar).setProgress(83)
-            }
-            await { progress() == 0.83f }
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-            await { surfaces().isEmpty() }
-            scenario.onActivity { activity ->
-                activity.supportFragmentManager.executePendingTransactions()
-                assertNull(activity.supportFragmentManager.findFragmentByTag("remaining-progress"))
                 assertFalse(activity.isFinishing)
             }
         }
@@ -198,8 +170,6 @@ class RemainingMiuixDialogsInstrumentedTest {
     private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag)
     private fun surfaces() = trees().filter { tree -> tree.nodes.any { it.tag() == "remaining_dialog_floating_surface" } }
     private fun tagged(tag: String) = surfaces().flatMap { it.nodes }.single { it.tag() == tag }
-    private fun progress() = surfaces().flatMap { it.nodes }
-        .firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) }?.current
     private fun await(check: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 5000
         do {

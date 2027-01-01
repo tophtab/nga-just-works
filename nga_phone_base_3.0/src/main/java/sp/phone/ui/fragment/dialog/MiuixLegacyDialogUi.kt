@@ -23,7 +23,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,7 +48,6 @@ import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 import gov.anzong.androidnga.ui.miuix.fragmentActivity
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -100,10 +98,10 @@ object MiuixLegacyDialogUi {
         content = content, onFinished = onFinished, observeActivity = false,
     )
 
-    fun createProgressFragment(activity: FragmentActivity, title: String?, message: String?, horizontal: Boolean,
+    fun createProgressFragment(activity: FragmentActivity, title: String?, message: String?,
                                onClose: Runnable, onFinished: Runnable): MiuixLegacyDialogSurface = MiuixLegacyDialogSurface(
         activity, title, message, null, null, null, onClose,
-        onFinished = onFinished, observeActivity = false, progressEnabled = true, horizontal = horizontal,
+        onFinished = onFinished, observeActivity = false, progressEnabled = true,
     )
 }
 
@@ -112,15 +110,12 @@ private class MiuixLegacyDialogState(val cancelable: Boolean) {
     private val completion = LegacyDialogCompletion(cancelable)
     var show by mutableStateOf(true)
         private set
-    var progressValue by mutableIntStateOf(0)
-        private set
 
     fun confirm(action: Runnable?) = completion.confirm(Runnable { show = false; action?.run() })
     fun cancel(action: Runnable?) = completion.cancel(Runnable { show = false; action?.run() })
     fun cancelForHost(action: Runnable?) = completion.cancelForHost(Runnable { show = false; action?.run() })
     fun dismissSilently() = completion.dismissSilently().also { show = false }
     fun finishDismiss(release: Runnable) = completion.finishDismiss(release)
-    fun setProgress(value: Int) { progressValue = LegacyDialogCompletion.clampProgress(value) }
 }
 
 /** One transparent Compose attachment; WindowDialog alone owns the scrim and painted surface. */
@@ -136,7 +131,6 @@ class MiuixLegacyDialogSurface internal constructor(
     private val onFinished: Runnable? = null,
     private val observeActivity: Boolean = true,
     private val progressEnabled: Boolean = false,
-    private val horizontal: Boolean = false,
 ) {
     private val state = MiuixLegacyDialogState(cancelable)
     private var parent: ViewGroup? = null
@@ -149,7 +143,7 @@ class MiuixLegacyDialogSurface internal constructor(
             MiuixLegacyDialogSheet(
                 title = title, message = message, content = content, choices = choices,
                 selectedIndex = selectedIndex, positiveText = positiveText, negativeText = negativeText,
-                state = state, progressEnabled = progressEnabled, horizontal = horizontal,
+                state = state, progressEnabled = progressEnabled,
                 onConfirm = { state.confirm(onConfirm) },
                 onCancel = { state.cancel(onCancel) },
                 onSelect = { index -> state.confirm(Runnable { onSelect?.invoke(index) }) },
@@ -168,8 +162,6 @@ class MiuixLegacyDialogSurface internal constructor(
         parent = MiuixDecorOverlayHost.attach(activity, view) ?: run { dismissNow(); return }
         if (observeActivity) activity.lifecycle.addObserver(lifecycleObserver)
     }
-
-    fun setProgress(value: Int) { state.setProgress(value) }
 
     /** Used by the WebView parent and stopped Activities to settle a JS result without animation. */
     fun dismissNow() {
@@ -198,7 +190,7 @@ class MiuixLegacyDialogSurface internal constructor(
 private fun MiuixLegacyDialogSheet(
     title: String?, message: String?, content: View?, choices: List<String>?, selectedIndex: Int,
     positiveText: String?, negativeText: String?, state: MiuixLegacyDialogState,
-    progressEnabled: Boolean, horizontal: Boolean,
+    progressEnabled: Boolean,
     onConfirm: () -> Unit, onCancel: () -> Unit, onSelect: (Int) -> Unit,
     onDismissFinished: () -> Unit,
 ) {
@@ -239,16 +231,10 @@ private fun MiuixLegacyDialogSheet(
                     }
                     if (progressEnabled) {
                         Spacer(Modifier.height(16.dp))
-                        if (horizontal) {
-                            LinearProgressIndicator(progress = { state.progressValue / 100f }, modifier = Modifier.fillMaxWidth())
-                            Text(stringResource(R.string.miuix_remaining_progress, state.progressValue),
-                                Modifier.padding(top = 8.dp), color = MiuixTheme.colorScheme.onSurface)
-                        } else {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 24.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text(stringResource(R.string.miuix_remaining_loading), color = MiuixTheme.colorScheme.onSurface)
-                            }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 24.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(stringResource(R.string.miuix_remaining_loading), color = MiuixTheme.colorScheme.onSurface)
                         }
                     }
                 }
