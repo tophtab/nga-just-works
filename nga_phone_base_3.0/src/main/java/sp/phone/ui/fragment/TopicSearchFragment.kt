@@ -7,6 +7,7 @@ import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.os.BundleCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.justwen.androidnga.base.router.AppRouter
@@ -54,8 +55,7 @@ open class TopicSearchFragment : BaseFragment(), MiuixFragment {
     private var observedAccountSession: SubBoardSubscriptionOperations.Session? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        @Suppress("DEPRECATION")
-        mRequestParam = arguments?.getParcelable(ParamKey.KEY_PARAM)
+        mRequestParam = arguments?.let { BundleCompat.getParcelable(it, ParamKey.KEY_PARAM, TopicListParam::class.java) }
         observedAccountSession = SubBoardSubscriptionOperations.session()
         super.onCreate(savedInstanceState)
         viewModel = ViewModelProvider(this)[TopicListViewModel::class.java]

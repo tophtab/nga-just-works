@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.ui.miuix
 
-import android.os.Build
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
 import android.util.TypedValue
@@ -260,8 +259,7 @@ private fun SecretSettingsInput(request: MiuixSettingsDialogSpec, holder: Array<
             isSaveEnabled = false
             isSaveFromParentEnabled = false
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+            importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
             // setSingleLine installs its own transformation. Apply masking last.
@@ -282,9 +280,7 @@ private fun SecretSettingsInput(request: MiuixSettingsDialogSpec, holder: Array<
         edit.setTextColor(colors.onSurface.toArgb())
         edit.setHintTextColor(field.labelColor.toArgb())
         edit.highlightColor = colors.primary.copy(alpha = 0.2f).toArgb()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            edit.textCursorDrawable = edit.textCursorDrawable?.mutate()?.apply { setTint(colors.primary.toArgb()) }
-        }
+        edit.textCursorDrawable = edit.textCursorDrawable?.mutate()?.apply { setTint(colors.primary.toArgb()) }
     })
     LaunchedEffect(request.id) {
         withFrameNanos { }
@@ -303,8 +299,7 @@ private fun SecureSettingsWindow() {
         view.isSaveEnabled = false
         view.isSaveFromParentEnabled = false
         view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            view.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        view.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         (view.parent as? DialogWindowProvider)?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { /* The complete dialog window is disposed; do not clear another owner's flag. */ }
     }
