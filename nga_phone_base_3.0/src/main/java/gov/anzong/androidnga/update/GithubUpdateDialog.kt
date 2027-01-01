@@ -78,6 +78,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.MainActivity
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -397,27 +398,29 @@ class GithubUpdateSheetFragment : DialogFragment() {
     override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View? {
         if (!presentation.usesMiuix) return null
         dismissedNotified = false
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            if (miuixSheetState.pendingDismiss) return@apply
-            setContent {
-                val current = release ?: return@setContent
-                NgaMiuixTheme {
-                    MiuixGithubUpdateSheet(
-                        release = current,
-                        state = miuixSheetState,
-                        publishedDate = DateFormat.getMediumDateFormat(context).format(Date.from(current.publishedAt)),
-                        transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
-                        onUpdate = install::start,
-                        onSelectSource = ::chooseDownloadSource,
-                        onLeave = ::leaveSheet,
-                        onOpen = ::openExternal,
-                        onSkip = { skipRelease(current) },
-                        onDismissFinished = ::finishMiuixDismiss,
-                    )
+        val ctx = requireContext()
+        return MiuixDecorOverlayHost.createComposeView(
+            activity = requireActivity(),
+            context = ctx,
+            content = if (miuixSheetState.pendingDismiss) null else ({
+                release?.let { current ->
+                    NgaMiuixTheme {
+                        MiuixGithubUpdateSheet(
+                            release = current,
+                            state = miuixSheetState,
+                            publishedDate = DateFormat.getMediumDateFormat(ctx).format(Date.from(current.publishedAt)),
+                            transfer = install.ui.collectAsStateWithLifecycle(this@GithubUpdateSheetFragment).value,
+                            onUpdate = install::start,
+                            onSelectSource = ::chooseDownloadSource,
+                            onLeave = ::leaveSheet,
+                            onOpen = ::openExternal,
+                            onSkip = { skipRelease(current) },
+                            onDismissFinished = ::finishMiuixDismiss,
+                        )
+                    }
                 }
-            }
-        }
+            }),
+        )
     }
 
     private fun skipRelease(current: GithubRelease): Boolean {
@@ -427,7 +430,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
     }
 
     override fun onDestroyView() {
-        miuixHostParent?.let { decor -> if (view?.parent === decor) decor.removeView(view) }
+        MiuixDecorOverlayHost.detach(view, miuixHostParent)
         miuixHostParent = null
         if (this::presentation.isInitialized && presentation.usesMiuix && (isRemoving || activity?.isFinishing == true)) markDismissed()
         super.onDestroyView()
@@ -458,13 +461,7 @@ class GithubUpdateSheetFragment : DialogFragment() {
         super.onStart()
         if (!presentation.usesMiuix) return
         if (miuixSheetState.pendingDismiss && miuixHostParent == null) { finishMiuixDismiss(); return }
-        val host = requireView()
-        if (host.parent == null) {
-            requireActivity().initializeViewTreeOwners()
-            val decor = requireActivity().window.decorView as ViewGroup
-            decor.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            miuixHostParent = decor
-        }
+        miuixHostParent = MiuixDecorOverlayHost.attach(requireActivity(), requireView())
     }
 
     companion object {

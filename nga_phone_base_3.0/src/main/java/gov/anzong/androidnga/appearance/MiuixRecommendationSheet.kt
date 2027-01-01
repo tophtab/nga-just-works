@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -29,10 +28,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
-import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -67,12 +66,10 @@ object MiuixRecommendationUi {
         onDontRemind: () -> Boolean,
         onConfirm: () -> Boolean,
         onDismissFinished: Runnable,
-    ): ComposeView = ComposeView(activity).apply {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setViewTreeNavigationEventDispatcherOwner(activity)
+    ): ComposeView = MiuixDecorOverlayHost.createComposeView(
+        activity = activity,
         // No animation will run for a previously dismissed, recreated view; onStart cleans it up.
-        if (!state.show) return@apply
-        setContent {
+        content = if (!state.show) null else ({
             val dark = remember { NgaUiStyle.isNightMode() }
             val controller = remember(dark) {
                 ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
@@ -115,6 +112,6 @@ object MiuixRecommendationUi {
                     }
                 }
             }
-        }
-    }
+        }),
+    )
 }
