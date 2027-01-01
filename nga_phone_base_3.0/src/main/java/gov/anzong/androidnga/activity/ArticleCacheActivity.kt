@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity
 
 import android.os.Bundle
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -32,11 +33,10 @@ class ArticleCacheActivity : BaseActivity() {
     private var readerViewModel: ArticleReaderViewModel? = null
     private var aiSummaryDialog: AiSummaryDialog? = null
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
         setComposeEnabled(true)
-        requestParam = intent.getParcelableExtra(ParamKey.KEY_PARAM)
+        requestParam = IntentCompat.getParcelableExtra(intent, ParamKey.KEY_PARAM, ArticleListParam::class.java)
         super.onCreate(savedInstanceState)
         val param = requestParam
         if (param == null || !param.loadCache || param.pid != 0 ||

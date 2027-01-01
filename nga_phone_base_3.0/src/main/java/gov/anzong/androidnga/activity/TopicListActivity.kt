@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.MenuItem
+import androidx.core.os.BundleCompat
 import androidx.fragment.app.Fragment
 import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.R
@@ -30,7 +31,6 @@ open class TopicListActivity : BaseActivity() {
         intent.putExtra(ParamKey.KEY_PARAM, mRequestParam)
     }
 
-    @Suppress("DEPRECATION")
     private fun getRequestParam(): TopicListParam? {
         val bundle = intent.extras
         val url = intent.dataString
@@ -48,7 +48,7 @@ open class TopicListActivity : BaseActivity() {
                 stid = StringUtils.getUrlParameter(url, "stid")
             }
         } else if (bundle != null) {
-            requestParam = bundle.getParcelable(ParamKey.KEY_PARAM)
+            requestParam = BundleCompat.getParcelable(bundle, ParamKey.KEY_PARAM, TopicListParam::class.java)
             if (requestParam == null) {
                 requestParam = TopicListParam().apply {
                     fid = bundle.getInt(ParamKey.KEY_FID, 0)

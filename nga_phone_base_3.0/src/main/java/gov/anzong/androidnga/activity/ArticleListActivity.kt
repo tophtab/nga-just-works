@@ -2,6 +2,7 @@ package gov.anzong.androidnga.activity
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.core.os.BundleCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import sp.phone.mvp.viewmodel.ArticleShareViewModel
@@ -35,7 +36,6 @@ open class ArticleListActivity : BaseActivity() {
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun parseArticleListParam(): ArticleListParam? {
         val bundle = intent.extras
         val url = intent.dataString
@@ -43,7 +43,7 @@ open class ArticleListActivity : BaseActivity() {
         if (url != null) {
             param = ArticleLinkParser.parse(url)
         } else if (bundle != null) {
-            param = bundle.getParcelable(ParamKey.KEY_PARAM)
+            param = BundleCompat.getParcelable(bundle, ParamKey.KEY_PARAM, ArticleListParam::class.java)
             if (param == null) {
                 param = ArticleListParam().apply {
                     tid = bundle.getInt(ParamKey.KEY_TID, 0)
