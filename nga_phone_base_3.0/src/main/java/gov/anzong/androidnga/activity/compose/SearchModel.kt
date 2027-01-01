@@ -73,15 +73,12 @@ class SearchModel {
 
     fun putHistory(searchMode: Int, key: String): List<String>? {
         val keyList = getHistoryKeyList(searchMode)
-        if (!keyList.contains(key)) {
-            keyList.add(0, key)
-            if (keyList.size > SEARCH_KEY_MAX_COUNT) {
-                keyList.removeAt(keyList.size - 1)
-            }
-            saveHistory(searchMode, keyList)
-            return keyList.toList()
-        }
-        return null
+        if (key.isBlank() || keyList.firstOrNull() == key) return null
+        keyList.remove(key)
+        keyList.add(0, key)
+        if (keyList.size > SEARCH_KEY_MAX_COUNT) keyList.removeAt(keyList.lastIndex)
+        saveHistory(searchMode, keyList)
+        return keyList.toList()
     }
 
     fun deleteHistory(searchMode: Int, key: String): List<String>? {

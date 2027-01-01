@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -48,13 +49,13 @@ private data class MiuixHomeDestination(
 /** API33 glass hosts share one opaque recording and one trailing search action. */
 @RequiresApi(33)
 @Composable
-private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
+private fun miuixGlassHomeSurface(liquid: Boolean, swipePager: PagerState? = null): MiuixHomeNavigationSurface {
     val backdrop = rememberMiuixChromeBackdropApi33()
     val chrome = rememberMiuixChromeSurfaceApi33(backdrop)
     val destinations = MIUIX_HOME_NAV_IDS.map { id ->
         MiuixHomeDestination(id, miuixHomeCategoryTitle(id), miuixHomeDestinationIcon(id, false))
     }
-    return remember(backdrop, chrome, liquid, destinations) {
+    return remember(backdrop, chrome, liquid, destinations, swipePager) {
         MiuixHomeNavigationSurface(
             chrome = chrome,
             drawsBehindBar = true,
@@ -79,6 +80,7 @@ private fun miuixGlassHomeSurface(liquid: Boolean): MiuixHomeNavigationSurface {
                             )
                         },
                         selectedIndex = selectedIndex,
+                        swipePager = swipePager,
                         onSelect = { index -> destinations.getOrNull(index)?.id?.let(onSelect) },
                         backdrop = backdrop,
                         onSearch = onSearch,
@@ -149,4 +151,5 @@ internal fun miuixOs4HomeSurface(): MiuixHomeNavigationSurface = miuixGlassHomeS
 
 @RequiresApi(33)
 @Composable
-internal fun miuixLiquidHomeSurface(): MiuixHomeNavigationSurface = miuixGlassHomeSurface(liquid = true)
+internal fun miuixLiquidHomeSurface(swipePager: PagerState?): MiuixHomeNavigationSurface =
+    miuixGlassHomeSurface(liquid = true, swipePager = swipePager)

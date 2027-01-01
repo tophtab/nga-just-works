@@ -3,7 +3,6 @@ package com.justwen.androidnga.ui.compose.miuix
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Clear
 import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.Contacts
@@ -27,7 +26,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 object NgaSymbolIcons {
     val Add by lazy { MiuixIcons.Symbol.Add.toImageVector() }
     val Back by lazy { MiuixIcons.Symbol.Back.toImageVector() }
-    val Clear by lazy { MiuixIcons.Symbol.Clear.toImageVector() }
     val Close by lazy { MiuixIcons.Symbol.Close.toImageVector() }
     val Community by lazy { MiuixIcons.Symbol.Community.toImageVector() }
     val Contacts by lazy { MiuixIcons.Symbol.Contacts.toImageVector() }

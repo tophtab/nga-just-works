@@ -183,12 +183,14 @@ fun ClassicFilledTextField(
     containerColor: Color = LocalClassicColors.current.editorBackground,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    readOnly: Boolean = false,
 ) {
     TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
         enabled = enabled,
+        readOnly = readOnly,
         textStyle = textStyle,
         placeholder = placeholder?.let { { Text(text = it, style = textStyle) } },
         singleLine = singleLine,

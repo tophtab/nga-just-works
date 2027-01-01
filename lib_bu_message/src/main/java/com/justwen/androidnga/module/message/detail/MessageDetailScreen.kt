@@ -55,17 +55,19 @@ internal fun MessageDetailItem(
 ) {
     val colors = LocalClassicColors.current
     val annotatedText = buildAnnotatedString {
-        messageInfo.contentSections.forEach { section ->
-            val text = section.first.orEmpty()
+        messageInfo.contentSections.forEachIndexed { index, section ->
+            val value = section.first.orEmpty()
             val isLink = section.second == true
-            if (!isLink) {
+            val target = if (isLink) messageLinkTarget(value) else null
+            val text = if (isLink && value.startsWith('=')) readableLinkLabel(value) else value
+            if (target == null) {
                 withStyle(SpanStyle(color = colors.textPrimary, fontSize = ClassicTextStyles.itemTitle.fontSize)) {
                     append(text)
                 }
             } else {
                 withLink(
                     LinkAnnotation.Clickable(
-                        tag = "URL",
+                        tag = "message:$index",
                         styles = TextLinkStyles(
                             style = SpanStyle(
                                 color = colors.link,
@@ -74,7 +76,7 @@ internal fun MessageDetailItem(
                                 textDecoration = TextDecoration.Underline,
                             ),
                         ),
-                        linkInteractionListener = { onOpenLink(text) },
+                        linkInteractionListener = { onOpenLink(target) },
                     ),
                 ) {
                     append(text)

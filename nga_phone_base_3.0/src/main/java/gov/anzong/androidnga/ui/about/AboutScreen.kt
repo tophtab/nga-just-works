@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -114,7 +115,7 @@ private fun AboutItemRow(item: AboutItem) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                style = if (item.isAppIcon) {
+                style = if (item.onLogoTap != null) {
                     ClassicTextStyles.cardTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
                 } else {
                     ClassicTextStyles.itemTitle
@@ -134,23 +135,27 @@ private fun AboutItemRow(item: AboutItem) {
 }
 
 @Composable
-internal fun AboutAppIcon(@DrawableRes iconRes: Int, size: Dp, modifier: Modifier = Modifier) {
+internal fun AboutAppIcon(@DrawableRes iconRes: Int, title: String, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val bitmap = remember(context, iconRes, px) {
         ContextCompat.getDrawable(context, iconRes)?.toBitmap(width = px, height = px)?.asImageBitmap()
     }
-    if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier.size(size))
+    if (bitmap != null) Image(bitmap, contentDescription = title, modifier = modifier.size(size))
 }
 
 @Composable
 private fun AboutItemIcon(item: AboutItem) {
     val colors = LocalClassicColors.current
-    val boxSize = if (item.isAppIcon) 48.dp else 36.dp
-    Box(modifier = Modifier.size(boxSize), contentAlignment = Alignment.Center) {
-        if (item.isAppIcon) {
-            AboutAppIcon(item.iconRes, boxSize)
-        } else {
+    if (item.onLogoTap != null) {
+        AboutAppIcon(
+            iconRes = item.iconRes,
+            title = item.title,
+            size = 48.dp,
+            modifier = Modifier.clickable(role = Role.Button, onClick = item.onLogoTap),
+        )
+    } else {
+        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(item.iconRes),
                 contentDescription = null,

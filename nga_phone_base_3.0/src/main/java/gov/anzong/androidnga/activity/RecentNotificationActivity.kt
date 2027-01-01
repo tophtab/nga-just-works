@@ -32,6 +32,7 @@ import sp.phone.common.NotificationController
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.mvp.model.entity.RecentReplyInfo
+import sp.phone.mvp.model.thread.ArticleNavigation
 import sp.phone.param.ParamKey
 
 class RecentNotificationActivity : BaseComposeActivity() {
@@ -132,12 +133,10 @@ class RecentNotificationActivity : BaseComposeActivity() {
     private fun openArticle(item: RecentNotificationItem) {
         val tid = item.tidStr.toIntOrNull() ?: return
         val pid = item.pidStr.toIntOrNull() ?: return
-        val intent = Intent(this, PhoneConfiguration.getInstance().articleActivityClass).apply {
-            putExtra(ParamKey.KEY_TID, tid)
-            putExtra(ParamKey.KEY_PID, pid)
-            putExtra(ParamKey.KEY_TITLE, item.title)
-            putExtra(ParamKey.KEY_SEARCH_POST, 1)
-        }
+        if (tid < 0 || pid < 0 || (tid == 0 && pid == 0)) return
+        val param = ArticleNavigation.fullThread(tid, focusPid = pid).apply { title = item.title }
+        val intent = Intent(this, PhoneConfiguration.getInstance().articleActivityClass)
+            .putExtra(ParamKey.KEY_PARAM, param)
         TabletSplit.preparePageTransition(this, intent)
         startActivity(intent)
     }

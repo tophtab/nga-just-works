@@ -22,17 +22,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Icon
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -44,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.Painter
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
 import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
@@ -67,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -79,13 +84,13 @@ import gov.anzong.androidnga.core.ast.LinkKind
 import gov.anzong.androidnga.ui.reader.body.PostBodyCallbacks
 import gov.anzong.androidnga.ui.reader.body.PostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.PostDocumentRenderer
-import sp.phone.http.bean.ThreadRowInfo
 import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.util.FunctionUtils
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val FloorCardShape = RoundedCornerShape(16.dp)
 private val MiuixWarningOrange = Color(0xFFFF9800)
 private val MiuixWarningRed = Color(0xFFE53935)
 
@@ -279,6 +284,47 @@ internal fun formatClientToast(fromClient: String?, clientModel: String?): Strin
     }
 }
 
+internal class FloorLabels(base: TextStyle, tokens: PostBodyTokens) {
+    val author = base.merge(color = tokens.accentColor, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+    val metadata = base.merge(color = tokens.secondaryTextColor, fontSize = 11.sp, lineHeight = 16.sp)
+    val floor = base.merge(color = tokens.secondaryTextColor, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    val score = base.merge(color = tokens.secondaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.Normal)
+    val votedScore = score.copy(color = tokens.accentColor, fontWeight = FontWeight.SemiBold)
+}
+
+internal val LocalFloorLabels = staticCompositionLocalOf<FloorLabels?> { null }
+
+@Composable
+internal fun rememberFloorLabels(tokens: PostBodyTokens): FloorLabels {
+    val base = LocalTextStyle.current
+    return remember(base, tokens) { FloorLabels(base, tokens) }
+}
+
+// These vector resources are reused at the same icon sizes throughout a reader. Keep their
+// painters in the reader composition, not a process cache; density/theme invalidation still works.
+internal val LocalFloorIcons = staticCompositionLocalOf<Map<Int, Painter>> { emptyMap() }
+
+@Composable
+internal fun rememberFloorIcons(): Map<Int, Painter> {
+    val avatar = painterResource(R.drawable.ic_person)
+    val like = painterResource(R.drawable.ic_miuix_like)
+    val dislike = painterResource(R.drawable.ic_miuix_dislike)
+    val reply = painterResource(R.drawable.ic_miuix_reply)
+    val more = painterResource(R.drawable.ic_miuix_more)
+    return remember(avatar, like, dislike, reply, more) {
+        mapOf(
+            R.drawable.ic_person to avatar,
+            R.drawable.ic_miuix_like to like,
+            R.drawable.ic_miuix_dislike to dislike,
+            R.drawable.ic_miuix_reply to reply,
+            R.drawable.ic_miuix_more to more,
+        )
+    }
+}
+
+@Composable
+private fun floorIcon(@DrawableRes res: Int) = LocalFloorIcons.current[res] ?: painterResource(res)
+
 @Composable
 fun ArticleFloorCard(
     floor: ArticleFloorItem,
@@ -300,7 +346,6 @@ fun ArticleFloorCard(
         callbacks.floorBodyCallbacks { currentFloor }
     }
 
-    val cardShape = RoundedCornerShape(16.dp)
     val base = MiuixTheme.colorScheme.surfaceContainer
     val primary = MiuixTheme.colorScheme.primary
     val bg = if (isHighlighted) lerp(base, primary, if (tokens.isDark) 0.14f else 0.08f) else base
@@ -308,14 +353,14 @@ fun ArticleFloorCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(cardShape)
+            .clip(FloorCardShape)
             .background(bg)
-            .then(if (isHighlighted) Modifier.border(1.5.dp, primary.copy(alpha = 0.75f), cardShape) else Modifier)
+            .then(if (isHighlighted) Modifier.border(1.5.dp, primary.copy(alpha = 0.75f), FloorCardShape) else Modifier)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         FloorHeaderRow(floor, authorLocation, tokens, showAvatars, callbacks.onAuthorClick, callbacks.onAvatarClick)
-        Spacer(Modifier.height(10.dp))
         PostDocumentRenderer(
+            modifier = Modifier.padding(top = 10.dp),
             document = floor.document,
             tokens = tokens,
             showImages = showImages,
@@ -327,7 +372,6 @@ fun ArticleFloorCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FloorHeaderRow(
     floor: ArticleFloorItem,
@@ -342,18 +386,17 @@ private fun FloorHeaderRow(
     val canClickAuthor = hasUser && !floor.isAnonymous
     val authorUid = floor.authorId.takeIf { it.isNotBlank() && !floor.isAnonymous }
     val authorName = floor.authorName.takeIf(String::isNotBlank) ?: "匿名用户"
-    val statusColor = remember(row, floor.isInBlackList, tokens.accentColor) {
-        resolveAuthorStatusColor(row, floor.isInBlackList, tokens.accentColor)
+    val vip = row.yz == "-1"
+    val muted = (!row.muteTime.isNullOrEmpty() && row.muteTime != "0") || row.isMuted
+    val statusColor = when {
+        row.isanonymous -> MiuixWarningRed
+        floor.isInBlackList -> MiuixWarningOrange
+        vip -> MiuixWarningRed
+        muted -> MiuixWarningOrange
+        else -> tokens.accentColor
     }
-    val statusBadges = remember(row, floor.isInBlackList) {
-        buildList {
-            if (row.yz == "-1") add("VIP" to MiuixWarningRed)
-            else if ((!row.muteTime.isNullOrEmpty() && row.muteTime != "0") || row.isMuted) add("传说" to MiuixWarningOrange)
-            if (floor.isInBlackList) add("屏蔽" to MiuixWarningOrange)
-            if (row.isanonymous) add("匿名" to MiuixWarningRed)
-        }
-    }
-    val metadata = remember(floor.postDate, row.postCount, authorLocation, row.fromClientModel, hasUser) {
+    val labels = LocalFloorLabels.current ?: rememberFloorLabels(tokens)
+    val metadata = remember(row.postdate, row.postCount, authorLocation, row.fromClientModel, hasUser) {
         miuixPostMetadata(row, authorLocation)
     }
 
@@ -364,94 +407,83 @@ private fun FloorHeaderRow(
             clickable = hasUser,
             onClick = { onAvatarClick(floor) },
         )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
+        Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val hasBadges = vip || muted || floor.isInBlackList || row.isanonymous || floor.isOp || floor.isPinned
+            FloorHeaderLine(hasBadges, spacing = 5.dp) { modifier ->
+                BasicText(
                     text = authorName,
-                    color = statusColor,
-                    fontSize = 14.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = if (statusColor == tokens.accentColor) labels.author else labels.author.copy(color = statusColor),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clickable(enabled = hasUser) {
-                            if (canClickAuthor) onAuthorClick(authorUid, authorName)
-                            else ToastUtils.info("这白痴匿名了,神马都看不到")
-                        },
+                    modifier = modifier.clickable(enabled = hasUser) {
+                        if (canClickAuthor) onAuthorClick(authorUid, authorName)
+                        else ToastUtils.info("这白痴匿名了,神马都看不到")
+                    },
                 )
-                statusBadges.forEach { (label, color) ->
-                    FloorBadgeChip(label, color.copy(alpha = 0.14f), color)
-                }
-                if (floor.isOp) FloorBadgeChip("楼主", tokens.accentColor.copy(alpha = 0.14f), tokens.accentColor)
-                if (floor.isPinned) FloorBadgeChip("置顶", tokens.chipBackground, tokens.chipTextColor)
+                if (vip) FloorBadgeChip("VIP", MiuixWarningRed)
+                else if (muted) FloorBadgeChip("传说", MiuixWarningOrange)
+                if (floor.isInBlackList) FloorBadgeChip("屏蔽", MiuixWarningOrange)
+                if (row.isanonymous) FloorBadgeChip("匿名", MiuixWarningRed)
+                if (floor.isOp) FloorBadgeChip("楼主", tokens.accentColor)
+                if (floor.isPinned) FloorBadgeChip("置顶", tokens.chipTextColor, tokens.chipBackground)
             }
-            if (metadata.text.isNotBlank() || metadata.clientIconRes != null) {
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (metadata.text.isNotBlank()) {
-                        Text(
+            val hasText = metadata.text.isNotEmpty()
+            if (hasText || metadata.clientIconRes != null) {
+                FloorHeaderLine(metadata.clientIconRes != null) { modifier ->
+                    if (hasText) {
+                        BasicText(
                             text = metadata.text,
-                            color = tokens.secondaryTextColor,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
+                            style = labels.metadata,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = modifier,
                         )
                     }
                     metadata.clientIconRes?.let { iconRes ->
-                        if (metadata.text.isNotBlank()) {
-                            Text(" · ", color = tokens.secondaryTextColor, fontSize = 11.sp, lineHeight = 16.sp)
-                        }
+                        if (hasText) Text(" · ", color = tokens.secondaryTextColor, fontSize = 11.sp, lineHeight = 16.sp)
                         Image(
                             painter = painterResource(iconRes),
                             contentDescription = floor.deviceSummary.ifBlank { "客户端" },
                             colorFilter = ColorFilter.tint(tokens.secondaryTextColor),
-                            modifier = Modifier
-                                .size(13.dp)
-                                .clickable {
-                                    ToastUtils.info(formatClientToast(row.fromClient, row.fromClientModel))
-                                },
+                            modifier = Modifier.size(13.dp).clickable {
+                                ToastUtils.info(formatClientToast(row.fromClient, row.fromClientModel))
+                            },
                         )
                     }
                 }
             }
         }
         if (floor.floorLabel.isNotBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
+            BasicText(
                 floor.floorLabel,
-                color = tokens.secondaryTextColor,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 8.dp),
+                style = labels.floor,
             )
         }
     }
 }
 
-private fun resolveAuthorStatusColor(row: ThreadRowInfo, isBlacklisted: Boolean, defaultAccent: Color): Color = when {
-    row.isanonymous -> MiuixWarningRed
-    isBlacklisted -> MiuixWarningOrange
-    row.yz == "-1" -> MiuixWarningRed
-    (!row.muteTime.isNullOrEmpty() && row.muteTime != "0") || row.isMuted -> MiuixWarningOrange
-    else -> defaultAccent
+// Plain text goes straight into the header column. Only badges or a client icon need
+// a weighted row so the trailing content stays visible when the label is ellipsized.
+@Composable
+private inline fun FloorHeaderLine(
+    hasExtras: Boolean,
+    spacing: Dp = 0.dp,
+    content: @Composable (labelModifier: Modifier) -> Unit,
+) {
+    if (hasExtras) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            content(Modifier.weight(1f, fill = false))
+        }
+    } else {
+        content(Modifier)
+    }
 }
 
 @Composable
 private fun FloorAvatar(avatarUrl: String?, tokens: PostBodyTokens, clickable: Boolean, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val avatarSizeDp = remember(density, tokens.avatarSizePx) {
-        with(density) { tokens.avatarSizePx.coerceAtLeast(1).toDp() }
-    }
+    val avatarSizeDp = with(LocalDensity.current) { tokens.avatarSizePx.coerceAtLeast(1).toDp() }
+    val person = if (avatarUrl.isNullOrBlank()) floorIcon(R.drawable.ic_person) else painterResource(R.drawable.ic_person)
     val modifier = Modifier
         .size(avatarSizeDp)
         .clip(CircleShape)
@@ -459,26 +491,30 @@ private fun FloorAvatar(avatarUrl: String?, tokens: PostBodyTokens, clickable: B
         .clickable(enabled = clickable, role = Role.Image, onClick = onClick)
 
     if (!avatarUrl.isNullOrBlank()) {
+        val context = LocalContext.current
         val request = remember(context, avatarUrl) {
             ImageRequest.Builder(context).data(avatarUrl).crossfade(false).build()
         }
         AsyncImage(
             model = request,
             contentDescription = "用户头像",
-            placeholder = painterResource(R.drawable.ic_person),
-            error = painterResource(R.drawable.ic_person),
+            placeholder = person,
+            error = person,
             contentScale = ContentScale.Crop,
             modifier = modifier,
         )
     } else {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_person), contentDescription = "用户头像", tint = tokens.secondaryTextColor, modifier = Modifier.size(20.dp))
-        }
+        Icon(
+            person,
+            contentDescription = "用户头像",
+            tint = tokens.secondaryTextColor,
+            modifier = modifier.wrapContentSize().size(20.dp),
+        )
     }
 }
 
 @Composable
-private fun FloorBadgeChip(text: String, backgroundColor: Color, textColor: Color) {
+private fun FloorBadgeChip(text: String, textColor: Color, backgroundColor: Color = textColor.copy(alpha = 0.14f)) {
     Box(
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(backgroundColor).padding(horizontal = 5.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
@@ -558,11 +594,10 @@ private fun FloorActionRow(
 private fun FloorScore(floorKey: Int, score: Int, voted: Boolean, tokens: PostBodyTokens) {
     var settled by remember(floorKey) { mutableStateOf<Int?>(score) }
     val label: @Composable (Int) -> Unit = { value ->
-        Text(
+        val labels = LocalFloorLabels.current ?: rememberFloorLabels(tokens)
+        BasicText(
             text = value.toString(),
-            color = if (voted) tokens.accentColor else tokens.secondaryTextColor,
-            fontSize = 12.sp,
-            fontWeight = if (voted) FontWeight.SemiBold else FontWeight.Normal,
+            style = if (voted) labels.votedScore else labels.score,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
     }
@@ -611,15 +646,18 @@ private fun MiuixVoteThumbAction(
 ) {
     // Null only while the effect is running. A reversal cancels it and keeps the live values.
     var settled by remember(floorKey) { mutableStateOf<Boolean?>(active) }
-    FloorIconButton(onClick, vote = true) {
+    val target = Modifier.clickable(
+        interactionSource = null, indication = null, role = Role.Button, onClick = onClick,
+    ).padding(horizontal = 8.dp, vertical = 6.dp)
+    Box(target, contentAlignment = Alignment.Center) {
         if (settled == active) {
             Icon(
-                painter = painterResource(if (active) filledIconRes else outlineIconRes),
+                painter = floorIcon(if (active) filledIconRes else outlineIconRes),
                 contentDescription = contentDescription,
                 tint = if (active) activeTint else inactiveTint,
                 modifier = Modifier.size(18.dp),
             )
-            return@FloorIconButton
+            return@Box
         }
         val scale = remember { Animatable(1f) }
         val rotation = remember { Animatable(0f) }
@@ -679,7 +717,7 @@ private fun MiuixVoteThumbAction(
         ) {
             if (filled < 1f) {
                 Icon(
-                    painter = painterResource(outlineIconRes),
+                    painter = floorIcon(outlineIconRes),
                     contentDescription = if (filled < 0.5f) contentDescription else null,
                     tint = inactiveTint,
                     modifier = Modifier.size(18.dp).graphicsLayer { alpha = 1f - filled },
@@ -698,31 +736,19 @@ private fun MiuixVoteThumbAction(
 }
 
 @Composable
-private fun FloorIconButton(onClick: () -> Unit, vote: Boolean = false, content: @Composable () -> Unit) {
-    // Inline floor actions keep their compact hit areas and vote animation in both styles.
-    val click = if (vote) {
-        Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-    } else {
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
-    }
-    Box(click.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) { content() }
-}
-
-@Composable
 private fun FloorIconAction(
     @DrawableRes iconRes: Int,
     contentDescription: String,
     tint: Color,
     onClick: () -> Unit,
 ) {
-    FloorIconButton(onClick) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+    Icon(
+        painter = floorIcon(iconRes),
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = Modifier.size(34.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+            .padding(8.dp),
+    )
 }
 
 @Composable
@@ -731,17 +757,20 @@ private fun FloorOverflowButton(
     onOpen: () -> Unit,
     menuActions: @Composable () -> List<FloorOverflowAction>,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
+    // No popup host for untouched rows. Keep it through its exit animation, then release it.
+    var expanded by remember { mutableStateOf<Boolean?>(null) }
     Box {
-        FloorIconButton({ onOpen(); expanded = true }) {
-            Icon(painterResource(R.drawable.ic_miuix_more), contentDescription = "更多操作", tint = tokens.secondaryTextColor, modifier = Modifier.size(18.dp))
+        FloorIconAction(R.drawable.ic_miuix_more, "更多操作", tokens.secondaryTextColor) {
+            onOpen()
+            expanded = true
         }
+        val showing = expanded ?: return@Box
         MiuixControlPopup(
-            show = expanded,
+            show = showing,
             popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
             alignment = PopupPositionProvider.Align.TopEnd,
             onDismissRequest = { expanded = false },
+            onDismissFinished = { if (expanded == false) expanded = null },
         ) {
             // Both hosts mount this content only while showing or dismissing the menu.
             val actions = menuActions()

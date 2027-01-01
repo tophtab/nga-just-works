@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.WindowMetricsCalculator
@@ -282,7 +284,7 @@ private fun homeFillsScreen(): Boolean {
 @Composable
 private fun ForumBoardGroupView(title: String, modifier: Modifier = Modifier) {
     if (isMiuixComposition) {
-        SmallTitle(text = title)
+        SmallTitle(text = title, insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp))
         return
     }
     if (isExpressiveComposition) {
@@ -325,6 +327,7 @@ private fun ForumBoardGridItemView(
     child: BoardEntity,
     forumBoardViewModel: ForumBoardViewModel,
     modifier: Modifier = Modifier,
+    labelModifier: Modifier = Modifier,
     clickEnabled: Boolean = true,
     drag: BookmarkDrag? = null,
 ) {
@@ -381,12 +384,17 @@ private fun ForumBoardGridItemView(
         Text(
             text = child.name,
             color = if (miuix) miuixBoardTextColor() else LocalClassicColors.current.textPrimary,
-            style = if (expressive) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+            style = when {
+                miuix -> MiuixTheme.textStyles.body2
+                expressive -> MaterialTheme.typography.labelLarge
+                else -> MaterialTheme.typography.bodyMedium
+            },
             textAlign = if (expressive) TextAlign.Center else TextAlign.Start,
             maxLines = if (miuix || expressive) 1 else Int.MAX_VALUE,
             overflow = if (miuix || expressive) TextOverflow.Ellipsis else TextOverflow.Clip,
             modifier = Modifier
                 .padding(vertical = 4.dp)
+                .then(labelModifier)
                 .then(if (miuix || expressive) Modifier.padding(horizontal = 8.dp) else Modifier),
         )
         Spacer(Modifier.height(tileInset))
@@ -486,6 +494,7 @@ internal fun ForumBoardBookmarkContent(
     contentBottomPadding: Dp = 0.dp,
     onReorderActiveChanged: (Boolean) -> Unit = {},
 ) {
+    val labelInsets = if (isMiuixComposition) Modifier.miuixBoardLabelInsets() else Modifier
     val allBookmarks by forumBoardViewModel.bookmarkBoardsLiveData.collectAsState()
     val groups by forumBoardViewModel.bookmarkGroups.collectAsState()
     val miuix = isMiuixComposition
@@ -496,7 +505,8 @@ internal fun ForumBoardBookmarkContent(
     val gridState = key(selectedId) { rememberLazyGridState() }
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val edgeSize = with(LocalDensity.current) { 72.dp.toPx() }
+    val dragEdge = 72.dp
+    val edgeSize = with(LocalDensity.current) { dragEdge.toPx() }
     var lifted by remember { mutableStateOf<BookmarkDrag?>(null) }
     val draggedKey = lifted?.takeUnless { it.released }?.key
     var suppressClickKey by remember { mutableStateOf<String?>(null) }
@@ -549,10 +559,14 @@ internal fun ForumBoardBookmarkContent(
     }
 
     val currentSections by rememberUpdatedState(sections)
-    val drop = lifted?.destination
-    val highlight = if (!miuix && drop != null) {
-        val color = if (expressive) MaterialTheme.colorScheme.primary else LocalClassicColors.current.accent
-        Modifier.background(color.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dropColor = when {
+        sections.size == 1 -> null // Includes Miuix, which shows one tab at a time.
+        expressive -> MaterialTheme.colorScheme.primary
+        else -> LocalClassicColors.current.accent
+    }
+    val overlay = if (dropColor != null) {
+        Modifier.bookmarkDropOverlay(gridState, sections, dropColor) { lifted }
     } else Modifier
 
     fun editGroup(group: BookmarkGroup) {
@@ -602,14 +616,20 @@ internal fun ForumBoardBookmarkContent(
         }
         // A lone group has no tab strip. Keep the empty add action flush with the bar.
         val cardGap = if (miuix && groups.items.size == 1 && allBookmarks.isNotEmpty()) 4.dp else 0.dp
+        // Keep a drop area below the final empty heading even when the grid scrolls to the end.
+        val bottomGap = when {
+            sections.size > 1 && sections.last().boards.isEmpty() -> dragEdge
+            expressive -> 12.dp
+            else -> 0.dp
+        }
         LazyVerticalGrid(
             columns = boardGridColumns(),
             state = gridState,
             contentPadding = PaddingValues(
                 top = if (expressive) 0.dp else LocalMiuixHomeContentTopPadding.current + cardGap,
-                bottom = contentBottomPadding + if (expressive) 12.dp else 0.dp,
+                bottom = contentBottomPadding + bottomGap,
             ),
-            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp).then(overlay),
         ) {
             if (inlineAccountHint) {
                 item(key = "__account_hint", span = { GridItemSpan(maxLineSpan) }) {
@@ -622,7 +642,10 @@ internal fun ForumBoardBookmarkContent(
                 val bookmarks = section.boards
                 if (!miuix) {
                     item(key = "heading:$groupId", span = { GridItemSpan(maxLineSpan) }) {
-                        BookmarkHeading(section.group, if (drop?.groupId == groupId) highlight else Modifier, ::editGroup)
+                        val highlight = if (dropColor != null && lifted?.destination?.groupId == groupId) {
+                            Modifier.background(dropColor.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        } else Modifier
+                        BookmarkHeading(section.group, highlight, ::editGroup)
                     }
                 }
                 itemsIndexed(bookmarks, key = { _, board -> bookmarkStableKey(board) }) { index, child ->
@@ -650,7 +673,6 @@ internal fun ForumBoardBookmarkContent(
                             }.then(if (miuix) Modifier else Modifier.background(fill, card))
                         }
                         miuix -> Modifier.animateItem(fadeInSpec = null, placementSpec = BookmarkPlacement, fadeOutSpec = null)
-                        drop?.groupId == groupId && drop.slot == index -> highlight
                         else -> Modifier
                     }
                     val accessibilityActions = listOf(
@@ -665,15 +687,16 @@ internal fun ForumBoardBookmarkContent(
                     ForumBoardGridItemView(
                         child = child,
                         forumBoardViewModel = forumBoardViewModel,
+                        labelModifier = labelInsets,
                         clickEnabled = draggedKey == null && suppressClickKey != stableKey,
                         drag = drag,
                         modifier = movement
                             .semantics { customActions = accessibilityActions }
-                            .pointerInput(stableKey, gridItemOffset, edgeSize, groupId, groups) {
+                            .pointerInput(stableKey, gridItemOffset, edgeSize, groupId, groups, rtl) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { grab ->
                                         lifted = BookmarkDrag(stableKey, latestIndex, gridItemOffset, groupId,
-                                            forumBoardViewModel, currentSections, grab)
+                                            forumBoardViewModel, currentSections, grab, rtl)
                                         suppressClickKey = stableKey
                                         notifyReordering(true)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -730,6 +753,7 @@ fun ForumBoardContent(
         )
         return
     }
+    val labelInsets = if (isMiuixComposition) Modifier.miuixBoardLabelInsets() else Modifier
     val revision = forumBoardViewModel.boardContentRevision
     val boardList = remember(boardData.id, revision) { boardRenderSnapshot(boardData) }
     val expressive = !isMiuixComposition && isExpressiveComposition
@@ -744,9 +768,11 @@ fun ForumBoardContent(
         boardList.forEach { group ->
             if (group.board.type == BoardEntity.BoardType.GROUP) {
                 item(span = { GridItemSpan(maxLineSpan) }) { ForumBoardGroupView(group.board.name) }
-                items(group.children.size) { i -> ForumBoardGridItemView(group.children[i], forumBoardViewModel) }
+                items(group.children.size) { i ->
+                    ForumBoardGridItemView(group.children[i], forumBoardViewModel, labelModifier = labelInsets)
+                }
             } else {
-                item { ForumBoardGridItemView(group.board, forumBoardViewModel) }
+                item { ForumBoardGridItemView(group.board, forumBoardViewModel, labelModifier = labelInsets) }
             }
         }
         if (includeSystemBottomInset) navigationBarSpacerItem()

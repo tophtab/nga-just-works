@@ -302,7 +302,7 @@ class AiConfigAndPromptTest {
         }.toByteArray()
     }
 
-    private class MemoryFile : AiConfigStore.RecordFile {
+    internal class MemoryFile : AiConfigStore.RecordFile {
         var bytes: ByteArray? = null
         var failWrites = false
         var failDeletes = false
@@ -317,7 +317,7 @@ class AiConfigAndPromptTest {
         }
     }
 
-    private class MemoryKeys : AiConfigStore.KeyProvider {
+    internal class MemoryKeys : AiConfigStore.KeyProvider {
         var key: SecretKey? = null
         var created = 0
         var failReads = false

@@ -336,6 +336,29 @@ class MiuixBottomDialogTest {
         }
     }
 
+    @Test fun destructiveActionsKeepTheirCompactGap() {
+        for (glass in listOf(true, false)) {
+            withDialog({
+                NgaMiuixTheme(glassControls = glass) {
+                    MiuixPage(title = "") {
+                        com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog(show = true, onDismissRequest = {}, onDismissFinished = {}) {
+                            MiuixDialogButtons(
+                                confirmText = "清除", dismissText = "取消", destructive = true,
+                                onConfirm = {}, onDismiss = {},
+                            )
+                        }
+                    }
+                }
+            }) {
+                val cancel = textAction("取消").boundsInRoot
+                val confirm = textAction("清除").boundsInRoot
+                val density = dialogNodes().first().first.resources.displayMetrics.density
+                assertEquals(12f * density, confirm.left - cancel.right, 1f)
+                assertEquals(cancel.width, confirm.width, 1f)
+            }
+        }
+    }
+
     @Test fun jumpFieldAndActionsStayAboveNavigationAndIme() {
         for (glass in listOf(true, false)) {
             val jump = ReaderJump(1, 12, 235, canPage = false, canFloor = true, floorDraft = "123")

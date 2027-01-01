@@ -130,7 +130,7 @@ class HomeDrawerMenuLayoutTest {
         var searches = 0
         for (bottomSearch in listOf(false, true)) {
             val actions = miuixHomeActions(bottomSearch, { searches++ }, { settings++ })
-            assertEquals(if (bottomSearch) listOf("设置") else listOf("搜索用户", "设置"), actions.map { it.title })
+            assertEquals(if (bottomSearch) listOf("设置") else listOf("搜索", "设置"), actions.map { it.title })
             assertTrue(actions.all { it.alwaysShow && it.icon != null })
             actions.forEach { it.onClick() }
         }

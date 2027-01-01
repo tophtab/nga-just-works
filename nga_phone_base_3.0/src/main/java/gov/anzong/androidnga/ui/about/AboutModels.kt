@@ -3,6 +3,25 @@ package gov.anzong.androidnga.ui.about
 import androidx.annotation.DrawableRes
 import gov.anzong.androidnga.R
 
+private const val LOGO_TAPS = 5
+internal const val LOGO_TAP_INTERVAL_MS = 600L
+
+/** Returns the current streak, resetting to zero on unlock. */
+internal fun aboutLogoTapHandler(uptimeMillis: () -> Long, onUnlock: () -> Unit): () -> Int {
+    var lastTap = 0L
+    var taps = 0
+    return {
+        val now = uptimeMillis()
+        taps = if (now - lastTap <= LOGO_TAP_INTERVAL_MS) taps + 1 else 1
+        lastTap = now
+        if (taps == LOGO_TAPS) {
+            taps = 0
+            onUnlock()
+        }
+        taps
+    }
+}
+
 object AboutLinks {
     const val PROJECT_URL = "https://github.com/tophtab/nga-just-works"
     const val RELEASES_URL = "$PROJECT_URL/releases"
@@ -21,13 +40,14 @@ data class AboutItem(
     val title: String,
     val subtitle: String? = null,
     @DrawableRes val iconRes: Int = 0,
-    val isAppIcon: Boolean = false,
+    val onLogoTap: (() -> Unit)? = null,
     val onClick: (() -> Unit)? = null,
     val onLongClick: (() -> Unit)? = null,
 )
 
 data class AboutActions(
-    val onShowChangelog: () -> Unit,
+    val onLogoTap: () -> Unit,
+    val onAppRowTap: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onOpenLicense: (String) -> Unit,
     val onOpenDebug: () -> Unit,
@@ -45,8 +65,8 @@ fun buildAboutSections(
                 id = "app_name",
                 title = appName,
                 iconRes = R.mipmap.ic_launcher,
-                isAppIcon = true,
-                onClick = actions.onShowChangelog,
+                onLogoTap = actions.onLogoTap,
+                onClick = actions.onAppRowTap,
             ),
             AboutItem(
                 id = "version",

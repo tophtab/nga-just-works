@@ -23,7 +23,11 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -32,11 +36,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +76,8 @@ import gov.anzong.androidnga.common.util.EmoticonUtils
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private const val EMOTICON_COLUMNS = 4
+
 @Immutable
 private data class EmoticonEntry(
     val rawIndex: Int,
@@ -80,13 +87,27 @@ private data class EmoticonEntry(
     val needsLightBackdropInDark: Boolean,
 )
 
-@Immutable
-private data class EmoticonGroupData(
+private class EmoticonGroup(
     val groupIndex: Int,
-    val key: String,
+    key: String,
     val label: String,
-    val items: List<EmoticonEntry>,
-)
+) {
+    // Construct each page on demand and retain its order only for this panel's lifetime.
+    val entries by lazy(LazyThreadSafetyMode.NONE) {
+        val rawGroup = EmoticonUtils.EMOTICON_URL[groupIndex]
+        val needsLightBackdrop = key == "ac" || key == "a2" || key == "dt"
+        loadOrderSafely(groupIndex, rawGroup.size).map { rawIndex ->
+            val (name, fileName) = rawGroup[rawIndex]
+            EmoticonEntry(
+                rawIndex = rawIndex,
+                code = "[s:$key:$name]",
+                name = name,
+                assetUri = "file:///android_asset/$key/${fileName.substringAfterLast('/')}",
+                needsLightBackdropInDark = needsLightBackdrop,
+            )
+        }.toMutableStateList()
+    }
+}
 
 @Composable
 fun PostEmoticonPanel(
@@ -94,19 +115,18 @@ fun PostEmoticonPanel(
     onInsertEmoticon: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val initialGroups = remember { loadOrderedEmoticonGroups() }
-    val mutableGroups = remember(initialGroups) {
-        initialGroups.map { group -> mutableStateListOf<EmoticonEntry>().apply { addAll(group.items) } }
+    val groups = remember {
+        EmoticonUtils.EMOTICON_LABEL.mapIndexed { index, (key, label) -> EmoticonGroup(index, key, label) }
     }
     val scope = rememberCoroutineScope()
-    val pageCount = initialGroups.size.coerceAtLeast(1)
-    val pagerState = rememberPagerState(initialPage = 0) { pageCount }
+    val pagerState = rememberPagerState(initialPage = 0) { groups.size }
     val tabScrollState = rememberScrollState()
 
-    LaunchedEffect(pagerState.currentPage, pageCount) {
-        if (pageCount > 1 && tabScrollState.maxValue > 0) {
-            val target = (tabScrollState.maxValue * pagerState.currentPage) / (pageCount - 1)
-            tabScrollState.animateScrollTo(target)
+    val tabRequests = remember(groups) { groups.map { BringIntoViewRequester() } }
+    // Only reveal the clipped part of the actual tab, after the swipe settles.
+    LaunchedEffect(pagerState.settledPage, tabScrollState.viewportSize, tabScrollState.maxValue) {
+        if (tabScrollState.viewportSize > 0 && tabScrollState.maxValue > 0) {
+            tabRequests.getOrNull(pagerState.settledPage)?.bringIntoView()
         }
     }
 
@@ -137,11 +157,10 @@ fun PostEmoticonPanel(
                 .fillMaxWidth()
                 .weight(1f),
         ) { pageIndex ->
-            val group = initialGroups.getOrNull(pageIndex) ?: return@HorizontalPager
-            val entries = mutableGroups.getOrNull(pageIndex) ?: return@HorizontalPager
+            val group = groups[pageIndex]
             ReorderableEmoticonGrid(
                 groupIndex = group.groupIndex,
-                entries = entries,
+                entries = group.entries,
                 isMiuix = isMiuixStyle,
                 isDark = isDark,
                 onInsertEmoticon = onInsertEmoticon,
@@ -157,18 +176,22 @@ fun PostEmoticonPanel(
                     .padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 6.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(trackBg)
+                    .selectableGroup()
                     .horizontalScroll(tabScrollState)
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                initialGroups.forEachIndexed { index, group ->
+                groups.forEachIndexed { index, group ->
                     val isSelected = index == pagerState.currentPage
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (isSelected) scheme.surfaceContainer else Color.Transparent)
-                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
+                            .bringIntoViewRequester(tabRequests[index])
+                            .selectable(selected = isSelected, role = Role.Tab) {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -190,10 +213,11 @@ fun PostEmoticonPanel(
                     .fillMaxWidth()
                     .height(32.dp)
                     .background(classic.windowBackground)
+                    .selectableGroup()
                     .horizontalScroll(tabScrollState),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                initialGroups.forEachIndexed { index, group ->
+                groups.forEachIndexed { index, group ->
                     val isSelected = index == pagerState.currentPage
                     Box(
                         modifier = Modifier
@@ -209,7 +233,10 @@ fun PostEmoticonPanel(
                                     )
                                 }
                             }
-                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
+                            .bringIntoViewRequester(tabRequests[index])
+                            .selectable(selected = isSelected, role = Role.Tab) {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
                             .padding(horizontal = ClassicDimens.spaceMD),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -292,10 +319,12 @@ private fun ReorderableEmoticonGrid(
         }
 
         val cellHeight = resolveEmoticonCellHeight(maxHeight)
-        val cellPadding = with(density) { 32.toDp() }
+        // Keep the old 3× inset, but leave 40 dp for the image plus the dark backdrop in narrow cells.
+        val shortSide = minOf(maxWidth / EMOTICON_COLUMNS, cellHeight)
+        val cellPadding = ((shortSide - 44.dp) / 2).coerceIn(0.dp, 10.5.dp)
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(EMOTICON_COLUMNS),
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
@@ -423,43 +452,6 @@ internal fun resolveEmoticonCellHeight(viewportHeight: Dp): Dp =
 private fun persistEmoticonOrder(groupIndex: Int, entries: List<EmoticonEntry>) {
     runCatching {
         EmoticonOrderStore.saveOrder(groupIndex, IntArray(entries.size) { entries[it].rawIndex })
-    }
-}
-
-private fun loadOrderedEmoticonGroups(): List<EmoticonGroupData> {
-    val labels = EmoticonUtils.EMOTICON_LABEL
-    val urls = EmoticonUtils.EMOTICON_URL
-    val count = minOf(labels.size, urls.size)
-    return List(count) { groupIndex ->
-        val groupKey = labels[groupIndex].getOrElse(0) { "" }
-        val groupLabel = labels[groupIndex].getOrElse(1) { groupKey }
-        val rawGroup = urls[groupIndex]
-        val order = loadOrderSafely(groupIndex, rawGroup.size)
-        val needsLightBackdrop = groupKey == "ac" || groupKey == "a2" || groupKey == "dt"
-        val entries = buildList(order.size) {
-            for (rawIndex in order) {
-                if (rawIndex !in rawGroup.indices) continue
-                val tuple = rawGroup[rawIndex]
-                if (tuple.size < 2) continue
-                val name = tuple[0]
-                val fileName = tuple[1].substringAfterLast('/')
-                add(
-                    EmoticonEntry(
-                        rawIndex = rawIndex,
-                        code = "[s:$groupKey:$name]",
-                        name = name,
-                        assetUri = "file:///android_asset/$groupKey/$fileName",
-                        needsLightBackdropInDark = needsLightBackdrop,
-                    ),
-                )
-            }
-        }
-        EmoticonGroupData(
-            groupIndex = groupIndex,
-            key = groupKey,
-            label = groupLabel,
-            items = entries,
-        )
     }
 }
 

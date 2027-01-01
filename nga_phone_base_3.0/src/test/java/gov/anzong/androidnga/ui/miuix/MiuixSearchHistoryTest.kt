@@ -121,4 +121,18 @@ class MiuixSearchHistoryTest {
         click("千岛")
         assertEquals(listOf("千岛"), searches)
     }
+
+    @Test fun repeatsMoveToFrontOnlyInTheActiveScope() = withSearch { _, _ ->
+        val history = SearchModel()
+        history.clearHistory(SEARCH_MODE_TOPIC)
+        listOf("A", "B", "A").forEach { history.putHistory(SEARCH_MODE_TOPIC, it) }
+        assertEquals(listOf("A", "B"), SearchModel().getSearchHistory(SEARCH_MODE_TOPIC))
+        assertEquals(null, history.putHistory(SEARCH_MODE_TOPIC, "A"))
+        assertEquals(listOf("qq"), history.getSearchHistory(SEARCH_MODE_BOARD))
+        repeat(SearchModel.SEARCH_KEY_MAX_COUNT) { history.putHistory(SEARCH_MODE_TOPIC, "关键词$it") }
+        history.putHistory(SEARCH_MODE_TOPIC, "关键词0")
+        val kept = history.getSearchHistory(SEARCH_MODE_TOPIC)
+        assertEquals("关键词0", kept.first())
+        assertEquals(SearchModel.SEARCH_KEY_MAX_COUNT, kept.distinct().size)
+    }
 }

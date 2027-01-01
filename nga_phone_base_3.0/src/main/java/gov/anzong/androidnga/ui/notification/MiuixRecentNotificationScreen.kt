@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -18,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -64,6 +66,7 @@ fun MiuixRecentNotificationScreen(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
     ) {
+        val rowKeys = remember(uiState.items) { notificationRowKeys(uiState.items) }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -82,12 +85,23 @@ fun MiuixRecentNotificationScreen(
 
                 uiState.items.isEmpty() -> {
                     item(key = "miuix-notification-empty") {
-                        MiuixMessage(
-                            text = uiState.errorMessage ?: NotificationViewModel.EMPTY_MESSAGE,
-                            actionText = if (uiState.errorMessage != null) stringResource(R.string.btn_reload) else null,
-                            onAction = if (uiState.errorMessage != null) onRefresh else null,
-                            modifier = Modifier.fillParentMaxSize(),
-                        )
+                        if (uiState.errorMessage != null) {
+                            MiuixMessage(
+                                text = uiState.errorMessage,
+                                actionText = stringResource(R.string.btn_reload),
+                                onAction = onRefresh,
+                                modifier = Modifier.fillParentMaxSize(),
+                            )
+                        } else {
+                            Box(Modifier.fillParentMaxSize().padding(horizontal = 24.dp), Alignment.Center) {
+                                Text(
+                                    text = NotificationViewModel.EMPTY_MESSAGE,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -97,7 +111,7 @@ fun MiuixRecentNotificationScreen(
                     }
                     itemsIndexed(
                         items = uiState.items,
-                        key = { index, item -> "${item.tidStr}_${item.pidStr}_$index" },
+                        key = { index, _ -> rowKeys[index] },
                     ) { _, item ->
                         Card(
                             modifier = Modifier
@@ -125,7 +139,6 @@ private fun MiuixNotificationRow(
     val fallback = painterResource(com.justwen.androidnga.module.message.R.drawable.default_avatar)
     val secondaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val headlineWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
-    val bodyWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Normal
 
     BasicComponent(
         onClick = onClick,
@@ -163,7 +176,7 @@ private fun MiuixNotificationRow(
             Text(
                 text = item.typeText,
                 style = MiuixTheme.textStyles.footnote1,
-                fontWeight = bodyWeight,
+                fontWeight = FontWeight.Normal,
                 color = secondaryColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -182,7 +195,7 @@ private fun MiuixNotificationRow(
                 text = item.timeText,
                 modifier = Modifier.padding(top = 4.dp),
                 style = MiuixTheme.textStyles.footnote1,
-                fontWeight = bodyWeight,
+                fontWeight = FontWeight.Normal,
                 color = secondaryColor,
             )
         }

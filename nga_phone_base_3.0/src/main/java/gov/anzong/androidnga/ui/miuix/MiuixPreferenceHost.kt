@@ -50,6 +50,7 @@ import gov.anzong.androidnga.R
 import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
+import sp.phone.ui.fragment.SettingsAiFragment
 import sp.phone.ui.fragment.SettingsFragment
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
@@ -226,12 +227,20 @@ internal class MiuixPreferenceHost(
                     enlargeTitle = enlargeTitle,
                     onNavigationClick = { activity?.onBackPressedDispatcher?.onBackPressed() },
                     navIcon = MiuixNavIcon.Back,
-                    actions = { MiuixHostMenuActions(activity, menu) },
+                    actions = {
+                        if (fragment is SettingsAiFragment) {
+                            MiuixHostMenuActions(activity, menu, iconFor = { item ->
+                                if (item.itemId == R.id.menu_ai_settings_save) aiSaveIcon else null
+                            })
+                        } else MiuixHostMenuActions(activity, menu)
+                    },
                     topBarExtra = snapshot.searchBar?.let { bar ->
                         { MiuixSettingsSearchBar(searchBar = bar) }
                     },
                 ) { page ->
-                    if (about && activity != null) {
+                    if (fragment is SettingsAiFragment) {
+                        MiuixAiSettingsPage(page, snapshot.sections)
+                    } else if (about && activity != null) {
                         MiuixAboutPage(page, activity, snapshot.sections.flatMap { it.items })
                     } else {
                         MiuixPreferenceScreen(
@@ -245,7 +254,9 @@ internal class MiuixPreferenceHost(
                 }
             }
             dialogRequest?.let { request ->
-                MiuixSettingsDialog(request) { finishSettingsDialog(request) }
+                MiuixSettingsDialog(request, aiEditor = fragment is SettingsAiFragment) {
+                    finishSettingsDialog(request)
+                }
             }
         }
     }

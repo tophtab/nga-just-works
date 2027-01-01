@@ -1,6 +1,7 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
 import android.graphics.Color as AndroidColor
+import android.view.TextureView
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 
@@ -15,6 +16,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
+import gov.anzong.androidnga.ui.reader.ArticlePageState
+import gov.anzong.androidnga.ui.reader.canSampleReaderPages
+import sp.phone.http.bean.ThreadData
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -98,6 +104,66 @@ class MiuixChromeBlurInstrumentedTest {
                 val changedLeft = changed.getPixel(center - (60 * density).toInt(), y)
                 assertTrue("$value did not resample changed content", abs(AndroidColor.red(changedLeft) - AndroidColor.red(farLeft)) > 20)
                 changed.recycle()
+            }
+        }
+    }
+
+    /** No network or player needed: exercise a real SurfaceTexture under the reader's safety gate. */
+    @Test fun nativeSurfaceProtectsCurrentAndAdjacentPagesButNotDistantCache() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            val videoPage = mutableStateOf(0)
+            var texture: TextureView? = null
+            var sampling: Boolean? = null
+            val plain = ArticlePageState.Content(1, ThreadData(), emptyList())
+            scenario.onActivity { activity ->
+                activity.setContentView(ComposeView(activity).apply {
+                    setContent {
+                        NgaMiuixTheme {
+                            val page = videoPage.value
+                            val pages = if (page == 0) mapOf(1 to plain) else
+                                mapOf(1 to plain, page to plain.copy(page = page, hasNativeVideo = true))
+                            val surface = rememberMiuixChromeSurface(captureContent = canSampleReaderPages(pages, (1..7).toList(), 0, false))
+                            androidx.compose.runtime.SideEffect { sampling = surface.topBarColor == Color.Transparent }
+                            Box(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxSize().then(surface.contentModifier)) {
+                                    if (page in 1..2) AndroidView(
+                                        factory = { context -> TextureView(context).also { texture = it } },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                MiuixChromeTopBar(surface) { Box(Modifier.fillMaxWidth().height(80.dp)) }
+                            }
+                        }
+                    }
+                })
+            }
+            for (page in listOf(0, 7, 2, 1, 2, 7, 0)) {
+                scenario.onActivity { videoPage.value = page }
+                awaitFrames(scenario)
+                scenario.onActivity {
+                    assertTrue("Incorrect background capture for page $page", sampling == (page == 0 || page == 7))
+                    if (page in 1..2) {
+                        val current = requireNotNull(texture)
+                        assertTrue(current.isAvailable && current.isAttachedToWindow)
+                        val canvas = requireNotNull(current.lockCanvas())
+                        try { canvas.drawColor(AndroidColor.GREEN) } finally { current.unlockCanvasAndPost(canvas) }
+                    } else assertTrue(texture?.isAttachedToWindow != true)
+                }
+                if (page in 1..2) {
+                    awaitFrames(scenario)
+                    val centre = IntArray(2)
+                    scenario.onActivity {
+                        val current = requireNotNull(texture)
+                        current.getLocationOnScreen(centre)
+                        centre[0] += current.width / 2
+                        centre[1] += current.height / 2
+                    }
+                    val shot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                    try {
+                        val pixel = shot.getPixel(centre[0], centre[1])
+                        assertTrue("Native frame is missing", AndroidColor.green(pixel) > 200 && AndroidColor.red(pixel) < 60)
+                    } finally { shot.recycle() }
+                }
             }
         }
     }

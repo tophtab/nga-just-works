@@ -87,10 +87,11 @@ fun MiuixPage(
     /** False for native WebView bodies; keep their renderer out of backdrop replay. */
     captureContentForBlur: Boolean = true,
     topBarBlur: MiuixTopBarBlur = MiuixTopBarBlur.Standard,
+    topBarVisible: Boolean = true,
     content: @Composable (page: MiuixPageContent) -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
-    val chrome = rememberMiuixChromeSurface(captureContent = captureContentForBlur, topBarBlur = topBarBlur)
+    val chrome = rememberMiuixChromeSurface(captureContent = captureContentForBlur && topBarVisible, topBarBlur = topBarBlur)
     val baseTitleStyles = MiuixTheme.textStyles
     val titleStyles = remember(enlargeTitle, baseTitleStyles) {
         if (enlargeTitle) mainSettingsTitleTextStyles(baseTitleStyles) else baseTitleStyles
@@ -98,7 +99,8 @@ fun MiuixPage(
     Scaffold(
         modifier = modifier,
         containerColor = MiuixTheme.colorScheme.surface,
-        topBar = {
+        topBar = bar@{
+            if (!topBarVisible) return@bar
             val navigation: @Composable () -> Unit = {
                 if (navIcon != MiuixNavIcon.None && onNavigationClick != null) {
                     MiuixNavigationIcon(navIcon, onNavigationClick)

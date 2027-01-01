@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixListCardItem
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.MiuixUiScale
@@ -51,6 +50,8 @@ import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.SearchClearButton
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -100,18 +101,11 @@ internal fun MiuixSettingsSearchBar(
             },
             trailingIcon = if (searchBar.query.isNotEmpty()) {
                 {
-                    MiuixControlIconButton(
+                    SearchClearButton(
                         onClick = { searchBar.onQueryChange("") },
-                        minWidth = 40.dp,
-                        minHeight = 40.dp,
-                    ) {
-                        Icon(
-                            imageVector = NgaSymbolIcons.Clear,
-                            contentDescription = "清除",
-                            tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                        contentDescription = "清除",
+                        modifier = Modifier.padding(end = 6.dp).size(40.dp),
+                    )
                 }
             } else {
                 null
@@ -221,7 +215,7 @@ private fun MiuixSettingStartIcon(icon: ImageVector, key: String) {
         contentDescription = null,
         tint = MiuixTheme.colorScheme.onSurface,
         modifier = Modifier
-            .padding(end = 14.dp)
+            .padding(end = 4.dp)
             .size(24.dp)
             .testTag("miuix-setting-icon-$key"),
     )
@@ -290,13 +284,17 @@ private fun PreferenceRow(
             },
         )
 
-        is SettingsItem.Action -> ArrowPreference(
-            title = item.title,
-            summary = item.summary?.takeIf(String::isNotEmpty),
-            startAction = startAction,
-            enabled = item.enabled,
-            onClick = item.onClick,
-        )
+        is SettingsItem.Action -> if (item.showChevron) {
+            ArrowPreference(
+                title = item.title, summary = item.summary?.takeIf(String::isNotEmpty),
+                startAction = startAction, enabled = item.enabled, onClick = item.onClick,
+            )
+        } else {
+            BasicComponent(
+                title = item.title, summary = item.summary?.takeIf(String::isNotEmpty),
+                startAction = startAction, enabled = item.enabled, onClick = item.onClick,
+            )
+        }
     }
 }
 

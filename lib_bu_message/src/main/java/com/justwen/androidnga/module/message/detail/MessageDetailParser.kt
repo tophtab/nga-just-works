@@ -29,8 +29,7 @@ internal object MessageDetailParser {
 
     private val ImageRelativePrefix = Regex("\\[img\\]\\./mon_")
     private val Quote = Regex("\\[quote\\](.+?)\\[/quote\\]")
-    private val UrlSplit = Pattern.compile("\\[url]")
-    private val UrlCloseSplit = Pattern.compile("\\[/url]")
+    private val UrlTag = Regex("""\[url(?:=([^\[\]\r\n]*))?]|\[/url]""")
     private val SpaceSplit = Pattern.compile(" ")
 
     fun parse(raw: String?, page: Int): ApiResult<MessageDetailInfo> {
@@ -139,18 +138,31 @@ internal object MessageDetailParser {
             .replace("<br/>", "\n")
         row.content = content
 
-        val sections = row.contentSections
-        for (section in UrlSplit.split(row.content)) {
-            if (section.contains("[/url]")) {
-                val urlSection = UrlCloseSplit.split(section)
-                sections.add(android.util.Pair<String, Boolean>(urlSection[0], true))
-                if (urlSection.size > 1) {
-                    sections.add(android.util.Pair<String, Boolean>(urlSection[1], false))
-                }
-            } else {
-                sections.add(android.util.Pair<String, Boolean>(section, false))
-            }
+        forEachContentSection(content) { text, isLink ->
+            row.contentSections.add(android.util.Pair(text, isLink))
         }
+    }
+
+    internal fun forEachContentSection(content: String, emit: (String, Boolean) -> Unit) {
+        var plainStart = 0
+        var opening: MatchResult? = null
+        for (tag in UrlTag.findAll(content)) {
+            if (tag.value != "[/url]") {
+                // A new opener leaves any unclosed one in the preceding plain text.
+                opening = tag
+                continue
+            }
+            val open = opening ?: continue
+            opening = null
+            val target = open.groups[1]?.value
+            val body = content.substring(open.range.last + 1, tag.range.first)
+            if (body.isBlank() || target?.isBlank() == true) continue
+
+            if (plainStart < open.range.first) emit(content.substring(plainStart, open.range.first), false)
+            emit(if (target == null) body else "=$target]$body", true)
+            plainStart = tag.range.last + 1
+        }
+        if (plainStart == 0 || plainStart < content.length) emit(content.substring(plainStart), false)
     }
 
     /**

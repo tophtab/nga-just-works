@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_settings_title">AI 设置</string>
+    <string name="ai_settings_service_group">服务配置</string>
+    <string name="ai_settings_profile_group">用户画像</string>
+    <string name="ai_settings_test_hint">测试使用当前配置，不会自动保存。请点右上角保存更改。</string>
     <string name="ai_settings_endpoint_title">API 服务地址</string>
     <string name="ai_settings_endpoint_hint">如 https://api.example.com/v1</string>
     <string name="ai_settings_key_title">API Key</string>
@@ -20,6 +23,7 @@
     <string name="ai_settings_profile_prompt_detailed">详细分析风格</string>
     <string name="ai_settings_profile_prompt_custom">自定义</string>
     <string name="ai_settings_profile_prompt_hint">输入自定义提示词（最多 8192 个字符）</string>
+    <string name="ai_settings_prompt_length">%1$d / %2$d</string>
     <string name="ai_settings_save_title">保存</string>
     <string name="ai_settings_saved">AI 配置已保存</string>
     <string name="ai_settings_test_title">测试连接</string>

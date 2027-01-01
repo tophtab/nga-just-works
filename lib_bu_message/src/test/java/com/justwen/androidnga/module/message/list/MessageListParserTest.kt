@@ -67,4 +67,14 @@ class MessageListParserTest {
         val result = MessageListParser.parse("{")
         assertTrue((result as ApiResult.Failure).error is ApiError.JsonParse)
     }
+
+    @Test fun activityLabelPrefersLastReplyButFallsBackForBrokenOrMissingTime() {
+        val today = java.time.LocalDate.of(2026, 1, 17)
+        val sent = "2025-12-31 23:59:00"
+        assertEquals("07:23", threadActivityTime("2026-01-17 07:23:04", sent, today))
+        assertEquals("01-16", threadActivityTime("2026-01-16 21:43:00", sent, today))
+        assertEquals("2025-12-31", threadActivityTime("2026-02-31 00:00:00", sent, today))
+        assertEquals("2025-12-31", threadActivityTime(null, sent, today))
+        assertEquals("", threadActivityTime("", null, today))
+    }
 }

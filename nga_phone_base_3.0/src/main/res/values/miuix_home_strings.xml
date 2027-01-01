@@ -2,6 +2,7 @@
 <resources>
     <string name="bookmark_group_add">+新建收藏分组</string>
     <string name="bookmark_group_new">新建收藏分组</string>
+    <string name="bookmark_group_new_hint">长按收藏分组标题以删除或编辑，拖动板块可切换分组</string>
     <string name="bookmark_group_edit">编辑收藏分组</string>
     <string name="bookmark_group_name">分组名称</string>
     <string name="bookmark_group_duplicate">分组名称已存在</string>

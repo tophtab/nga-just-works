@@ -36,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,24 +77,33 @@ internal fun WelcomeScreen(flow: WelcomeFlow) {
         DarkModeOption.LIGHT -> false
         else -> configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
-    val style = if (page < 2) Constants.UI_STYLE_MIUIX else draft.style
-    val classic = style == Constants.UI_STYLE_CLASSIC
-    val miuix = style == Constants.UI_STYLE_MIUIX
     val view = LocalView.current
     val window = LocalActivity.current?.window
     LaunchedEffect(flow) { flow.markShown() }
     BackHandler(enabled = page > 0 || flow.saving) { flow.back() }
+    WelcomePages(page, draft.motionStyle) { step, interactive ->
+        WelcomePage(flow, step, dark, interactive)
+    }
+    // The destination owns the system bars, never whichever page happens to draw last.
+    SideEffect {
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark && (page < 2 || draft.style != Constants.UI_STYLE_CLASSIC)
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
+
+@Composable
+private fun WelcomePage(flow: WelcomeFlow, page: Int, dark: Boolean, interactive: Boolean) {
+    val draft = flow.draft
+    val style = if (page < 2) Constants.UI_STYLE_MIUIX else draft.style
+    val classic = style == Constants.UI_STYLE_CLASSIC
+    val miuix = style == Constants.UI_STYLE_MIUIX
     val body: @Composable () -> Unit = {
         val colors = MaterialTheme.colorScheme
         val background = if (classic) LocalClassicColors.current.windowBackground else colors.background
         val toolbar = if (classic) LocalClassicColors.current.primary else background
-        SideEffect {
-            if (window != null) {
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !classic && !dark
-                controller.isAppearanceLightNavigationBars = !dark
-            }
-        }
         val intro = Brush.verticalGradient(
             if (dark) listOf(Color(0xFF0F203B), Color(0xFF194885), Color(0xFF080D17))
             else listOf(Color(0xFFE7F3FF), Color(0xFFBCDEFF), Color(0xFFF8FBFF)),
@@ -104,7 +113,8 @@ internal fun WelcomeScreen(flow: WelcomeFlow) {
             if (classic) Box(Modifier.fillMaxWidth().background(toolbar).windowInsetsPadding(WindowInsets.statusBars))
             Column(
                 Modifier.windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp)
-                    .fillMaxSize().testTag("welcome_page_$page"),
+                    .fillMaxSize().testTag("welcome_page_$page")
+                    .then(if (interactive) Modifier else Modifier.clearAndSetSemantics {}),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (page != 0) {
@@ -117,7 +127,7 @@ internal fun WelcomeScreen(flow: WelcomeFlow) {
                     val ink = if (classic) Color.White else colors.onBackground
                     Row(Modifier.fillMaxWidth().background(toolbar).padding(start = 6.dp, end = 18.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = flow::back, enabled = !flow.saving,
+                        IconButton(onClick = { if (interactive && flow.page == page) flow.back() }, enabled = !flow.saving,
                             modifier = Modifier.semantics { contentDescription = backLabel }) {
                             Text("←", color = ink, fontSize = 25.sp)
                         }
@@ -126,19 +136,21 @@ internal fun WelcomeScreen(flow: WelcomeFlow) {
                         ProgressDots(page, if (classic) Color.White else colors.primary, ink)
                     }
                 }
-                key(page) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        when (page) {
-                            0 -> WelcomeIntro()
-                            1 -> WelcomeAppearance(draft, dark)
-                            2 -> WelcomeSizes(draft, miuix)
-                            3 -> WelcomeHabits(flow, style)
-                        }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (page) {
+                        0 -> WelcomeIntro()
+                        1 -> WelcomeAppearance(draft, dark)
+                        2 -> WelcomeSizes(draft, miuix)
+                        3 -> WelcomeHabits(flow, style)
                     }
                 }
                 if (page == 0) ProgressDots(0, colors.primary, colors.onBackground)
                 Button(
-                    onClick = { if (page == 3) flow.enter(false) else flow.next() },
+                    onClick = {
+                        if (interactive && flow.page == page) {
+                            if (page == 3) flow.enter(false) else flow.next()
+                        }
+                    },
                     enabled = !flow.saving && !flow.entered,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = if (classic) 16.dp else 24.dp)
                         .padding(top = if (page == 0) 20.dp else 8.dp, bottom = if (page == 0) 2.dp else 10.dp)
@@ -155,7 +167,7 @@ internal fun WelcomeScreen(flow: WelcomeFlow) {
                     if (page == 0) Text("  →", fontSize = 20.sp)
                 }
                 if (page == 0) {
-                    TextButton(onClick = { flow.enter(true) }, enabled = !flow.entered,
+                    TextButton(onClick = { if (interactive && flow.page == 0) flow.enter(true) }, enabled = !flow.entered,
                         modifier = Modifier.padding(bottom = 8.dp).testTag("welcome_skip")) {
                         Text(stringResource(R.string.welcome_skip), color = colors.onSurfaceVariant, fontSize = 15.sp)
                     }

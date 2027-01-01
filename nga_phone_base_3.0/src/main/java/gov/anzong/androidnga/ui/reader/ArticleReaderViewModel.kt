@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import gov.anzong.androidnga.common.util.NgaImageHost
 import gov.anzong.androidnga.core.ast.ForumAstParser
+import gov.anzong.androidnga.core.ast.PostBlock
 import gov.anzong.androidnga.core.data.HtmlData
 import gov.anzong.androidnga.ui.reader.body.canHostNativeVideo
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -86,8 +89,10 @@ class ArticleReaderViewModel(
     private var bookmarkOrigin: String? = null
     private var bookmarkJob: Job? = null
     private var bookmarkPagesDirty = false
+    private var previousPage: Int? = null
+    private val evictedQuotes = EvictedQuotePages()
     private val pageJobs = mutableMapOf<Int, Job>()
-    private val enrichmentJobs = mutableMapOf<String, Job>()
+    private val enrichmentJobs = mutableMapOf<Int, Job>()
     private val locationOwner: AuthorLocationOwner = locationClient.openOwner()
     private val locationPages = mutableMapOf<Int, AuthorLocationPageHandle>()
     private val resolvedReplyContexts = mutableMapOf<Int, Map<ReplyContextResolver.Target, ReplyContextResolver.ResolvedParent>>()
@@ -242,15 +247,17 @@ class ArticleReaderViewModel(
         locationOwner.synchronizeSession()
         locationOwner.setForeground(true)
         locationPages.values.forEach { it.replay() }
-        val state = _uiState.value
-        val session = readerSession ?: return
-        if (state.isCacheMode || session.isUnbound()) return
+        resetIfAccountChanged(_uiState.value.currentPage)
+    }
+
+    private fun resetIfAccountChanged(page: Int): Boolean {
+        val session = readerSession ?: return false
+        if (session.isUnbound()) return false
         val fingerprint = environment.accountFingerprint()
-        if (!session.environmentMatches(fingerprint)) {
-            if (session.ensureEnvironment(fingerprint, environment.currentOwner(), repository.origin(), state.currentPage)) {
-                resetForEnvironmentChange(session)
-            }
-        }
+        if (session.environmentMatches(fingerprint)) return false
+        if (!session.ensureEnvironment(fingerprint, environment.currentOwner(), repository.origin(), page)) return false
+        resetForEnvironmentChange(session)
+        return true
     }
 
     fun onReaderPaused() {
@@ -262,6 +269,9 @@ class ArticleReaderViewModel(
         if (page < 1) return
         val expectedGeneration = generation
         val previous = _uiState.value
+        // A cache hit can skip launchScopedPageLoad and its environment check entirely.
+        if (!forceRefresh && page in previous.pages && resetIfAccountChanged(page)) return
+        if (page != previous.currentPage) previousPage = previous.currentPage
         val abandonFocus = previous.requestParam.focusPid > 0 && previous.currentPage != page
         if (abandonFocus) pageJobs.remove(previous.currentPage)?.cancel()
         // A manual page change disposes the list effect before it can resolve its quote.
@@ -307,9 +317,8 @@ class ArticleReaderViewModel(
             }
         }
         cancelOtherPageJobs(currentPage, keepJob = null)
-        retireOtherLocationPages(currentPage)
-        resolvedReplyContexts.keys.retainAll(setOf(currentPage))
-        unverifiedReplyContextPages.retainAll(setOf(currentPage))
+        evictedQuotes.clear()
+        retireOtherPageData(currentPage)
         _uiState.update { current ->
             val retained = current.pages[currentPage]?.let { mapOf(currentPage to it) } ?: emptyMap()
             current.copy(pages = retained)
@@ -483,61 +492,50 @@ class ArticleReaderViewModel(
         val authorId = floor.authorId.trim()
         if (authorId.isEmpty() || authorId == "0" || floor.isAnonymous) return
         val banned = environment.toggleBlacklist(floor.authorName, authorId)
-        if (banned == floor.isInBlackList) return
         val expectedGeneration = generation
-        val state = _uiState.value
-        val affectedPages = state.pages.entries.mapNotNull { (pageNum, pageState) ->
-            val content = pageState as? ArticlePageState.Content ?: return@mapNotNull null
-            if (content.floors.any { !it.isAnonymous && it.authorId == authorId }) pageNum to content else null
+        val affected = _uiState.value.pages.values.filterIsInstance<ArticlePageState.Content>()
+            .filter { page -> page.floors.any { it.matchesAuthor(authorId) } }
+        // A second tap can reverse the first before its parser job returns.
+        affected.forEach { page ->
+            page.floors.forEach { if (it.matchesAuthor(authorId)) it.row.isInBlackList = banned }
         }
+        if (banned == floor.isInBlackList) return
         val ngaHost = repository.origin().trimEnd('/') + "/"
-        val cachedContexts = resolvedReplyContexts.toMap()
         coroutineScope.launch {
-            val rebuilt = withContext(defaultDispatcher) {
-                voteStore.setAccountOwner(environment.currentOwner())
-                affectedPages.associate { (pageNum, content) ->
-                    val resolvedOwner = topicOwnerName ?: resolveOwnerName(content.pageData)
-                    val effectivePage = content.pageData.pagingInfo?.effectivePage ?: pageNum
-                    val pageTid = content.pageData.pagingInfo?.resolvedTid?.takeIf { it > 0 }
-                        ?: content.pageData.threadInfo?.tid?.takeIf { it > 0 } ?: state.tid
-                    val attachmentsPrefix = content.pageData.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
-                    val resolved = cachedContexts[pageNum]
-                    val floors = content.floors.map { existing ->
-                        if (existing.isAnonymous || existing.authorId != authorId) {
-                            existing
-                        } else {
-                            existing.row.isInBlackList = banned
-                            val base = buildFloorItem(
-                                row = existing.row,
-                                pageTid = pageTid,
-                                resolvedOwner = resolvedOwner,
-                                effectivePage = effectivePage,
-                                attachmentsPrefix = attachmentsPrefix,
-                                ngaHost = ngaHost,
-                                showImages = state.showImages,
-                                showSignatures = state.showSignatures,
-                                isDark = isDarkMode,
-                            )
-                            if (!resolved.isNullOrEmpty()) {
-                                attachResolvedReplyContext(base, resolved, isDarkMode, state.showImages, ngaHost)
-                            } else {
-                                base
-                            }
+            var rebuilt = affected
+            val attached = mutableSetOf<Int>()
+            do {
+                val prefs = _uiState.value
+                val pending = if (banned) emptyMap() else resolvedReplyContexts.filterKeys { it !in attached }
+                val firstPass = rebuilt === affected
+                rebuilt = withContext(defaultDispatcher) {
+                    rebuilt.map { page ->
+                        val data = page.pageData
+                        val owner = topicOwnerName ?: resolveOwnerName(data)
+                        val prefix = data.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
+                        val resolved = pending[page.page]
+                        val floors = page.floors.map row@{ item ->
+                            if (!item.matchesAuthor(authorId)) return@row item
+                            val base = if (firstPass) buildFloorItem(
+                                row = item.row, rowTid = item.tid, resolvedOwner = owner,
+                                effectivePage = data.pagingInfo?.effectivePage ?: page.page,
+                                attachmentsPrefix = prefix, ngaHost = ngaHost, showImages = prefs.showImages,
+                                showSignatures = prefs.showSignatures, isDark = prefs.isDark, banned = banned,
+                            ) else item.updateSignature(prefs.showSignatures, prefix, ngaHost)
+                            if (resolved == null) base
+                            else attachResolvedReplyContext(base, resolved, prefs.isDark, prefs.showImages, ngaHost)
                         }
+                        page.copy(floors = floors)
                     }
-                    pageNum to content.copy(
-                        floors = floors,
-                        hasNativeVideo = floors.any { it.hasNativeVideo },
-                    )
                 }
-            }
-            if (expectedGeneration != generation) return@launch
-            if (rebuilt.isNotEmpty()) {
-                _uiState.update { current ->
-                    val merged = current.pages.toMutableMap()
-                    rebuilt.forEach { (p, next) -> if (merged[p] is ArticlePageState.Content) merged[p] = next }
-                    current.copy(pages = merged)
-                }
+                if (expectedGeneration != generation || floor.row.isInBlackList != banned) return@launch
+                // While hidden, this author couldn't receive new parents or signature edits.
+                // Catch up only those deltas, without parsing the body or a parent twice.
+                attached += pending.keys
+            } while (!banned && (prefs.showSignatures != _uiState.value.showSignatures ||
+                affected.any { it.page !in attached && it.page in resolvedReplyContexts }))
+            mergeRebuiltPages(rebuilt) { current, next, _ ->
+                if (current.matchesAuthor(authorId) && current.row.isInBlackList == banned) next else current
             }
             val label = floor.authorName.ifBlank { authorId }
             _events.tryEmit(ArticleReaderEvent.ShowMessage(if (banned) "已屏蔽 $label" else "已取消屏蔽 $label"))
@@ -564,13 +562,14 @@ class ArticleReaderViewModel(
         val current = state.pages[state.currentPage] as? ArticlePageState.Content ?: return false
         if (current.floors.none { it === source } ||
             (source.pid <= 0 && !ArticleRowPresentation.hasFloor(source.row))) return false
-        val target = state.pages.entries.sortedBy { if (it.key == state.currentPage) 0 else it.key }.firstOrNull { (_, page) ->
+        val targetPage = state.pages.entries.sortedBy { if (it.key == state.currentPage) 0 else it.key }.firstOrNull { (_, page) ->
             page is ArticlePageState.Content && page.floors.any {
                 it.tid == activeTid && if (targetPid > 0) it.pid == targetPid
                 else ArticleRowPresentation.hasFloor(it.row) && it.lou == 0
             }
-        } ?: return false // Preserve the existing external/single-post lookup path.
-        val anchor = ArticleScrollAnchor(target.key, pid = targetPid, floor = 0.takeIf { targetPid == 0 }, token = ++anchorToken)
+        }?.key ?: evictedQuotes.pageFor(activeTid, targetPid)?.takeIf { it <= state.totalPages }
+            ?: return false // Preserve the existing external/single-post lookup path.
+        val anchor = ArticleScrollAnchor(targetPage, pid = targetPid, floor = 0.takeIf { targetPid == 0 }, token = ++anchorToken)
         val sameFloor = if (targetPid > 0) source.pid == targetPid else source.lou == 0 && ArticleRowPresentation.hasFloor(source.row)
         val origin = if (sameFloor) null else ArticleScrollAnchor(state.currentPage, source.pid, source.lou.takeIf { source.pid <= 0 })
         pendingQuoteJump = PendingQuoteJump(anchor.token, origin, returning = false)
@@ -632,6 +631,10 @@ class ArticleReaderViewModel(
             return
         }
         val currentData = (state.pages[state.currentPage] as? ArticlePageState.Content)?.pageData
+        if (currentData == null) {
+            _events.tryEmit(ArticleReaderEvent.ShowMessage("页面数据不完整，无法缓存"))
+            return
+        }
         coroutineScope.launch {
             withContext(ioDispatcher) { repository.cacheThread(paramSnapshot, currentData) }
                 .onSuccess {
@@ -678,31 +681,62 @@ class ArticleReaderViewModel(
         // only toggling signatures changes whether signature blocks are parsed into the AST.
         if (nextShowSignatures == before.showSignatures) return
         val expectedGeneration = generation
-        val loadedContentPages = _uiState.value.pages.filterValues { it is ArticlePageState.Content }
-        if (loadedContentPages.isEmpty()) return
+        val loaded = before.pages.values.filterIsInstance<ArticlePageState.Content>()
+        if (loaded.isEmpty()) return
         val ngaHost = repository.origin().trimEnd('/') + "/"
-        val cachedContexts = resolvedReplyContexts.toMap()
-
         coroutineScope.launch {
-            val rebuiltPages = withContext(defaultDispatcher) {
-                loadedContentPages.mapValues { (pageNum, pageState) ->
-                    val content = pageState as ArticlePageState.Content
-                    val baseFloors = buildFloorItems(content.pageData, nextShowImages, nextShowSignatures, isDarkMode, pageNum)
-                    val resolved = cachedContexts[pageNum]
-                    val floors = if (!resolved.isNullOrEmpty()) {
-                        attachResolvedReplyContexts(baseFloors, resolved, isDarkMode, nextShowImages, ngaHost)
-                    } else {
-                        baseFloors
-                    }
-                    content.copy(floors = floors, hasNativeVideo = floors.any { it.hasNativeVideo })
+            // Parse only signatures. The live body may already contain a newly resolved parent.
+            val rebuilt = withContext(defaultDispatcher) {
+                loaded.map { page ->
+                    val prefix = page.pageData.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
+                    page.copy(floors = page.floors.map { it.updateSignature(nextShowSignatures, prefix, ngaHost) })
                 }
             }
-            if (expectedGeneration != generation) return@launch
-            _uiState.update { state ->
-                val merged = state.pages.toMutableMap()
-                rebuiltPages.forEach { (pageNum, rebuilt) -> if (merged[pageNum] is ArticlePageState.Content) merged[pageNum] = rebuilt }
-                state.copy(pages = merged)
+            if (expectedGeneration != generation || _uiState.value.showSignatures != nextShowSignatures) return@launch
+            mergeRebuiltPages(rebuilt) { current, next, _ ->
+                when {
+                    current.isInBlackList || next.isInBlackList -> current
+                    current.document.blocks === next.document.blocks -> next
+                    else -> current.withSignature(next.document.signature)
+                }
             }
+        }
+    }
+
+    private fun ArticleFloorItem.matchesAuthor(id: String) = !isAnonymous && authorId == id
+
+    private fun ArticleFloorItem.updateSignature(show: Boolean, prefix: String, ngaHost: String): ArticleFloorItem {
+        if (isInBlackList || show == isSignatureVisible || row.signature.isNullOrBlank()) return this
+        val blocks = if (show) {
+            ForumAstParser.parseBlocks(row.signature, prefix, parseContext(row, tid, ngaHost))
+        } else emptyList()
+        return withSignature(blocks)
+    }
+
+    private fun ArticleFloorItem.withSignature(signature: List<PostBlock>): ArticleFloorItem {
+        if (signature === document.signature) return this
+        val updated = document.copy(signature = signature)
+        return copy(document = updated, isSignatureVisible = signature.isNotEmpty(), hasNativeVideo = updated.canHostNativeVideo())
+    }
+
+    private fun mergeRebuiltPages(
+        rebuilt: List<ArticlePageState.Content>,
+        merge: (ArticleFloorItem, ArticleFloorItem, Int) -> ArticleFloorItem,
+    ) {
+        _uiState.update { state ->
+            val merged = state.pages.toMutableMap()
+            for (next in rebuilt) {
+                val current = merged[next.page] as? ArticlePageState.Content ?: continue
+                // An eviction and reload can reuse the page number within the same generation.
+                if (current.pageData !== next.pageData) continue
+                val floors = current.floors.mapIndexed { index, floor ->
+                    val item = merge(floor, next.floors[index], index)
+                    if (floor.score == item.score && floor.voteState == item.voteState) item
+                    else item.copy(score = floor.score, voteState = floor.voteState)
+                }
+                merged[next.page] = current.copy(floors = floors, hasNativeVideo = floors.any { it.hasNativeVideo })
+            }
+            state.copy(pages = merged)
         }
     }
 
@@ -724,9 +758,11 @@ class ArticleReaderViewModel(
         val attachmentsPrefix = data.attachmentsPrefix ?: NgaImageHost.attachmentsPrefix()
 
         return rows.map { row ->
+            val tid = row.tid.takeIf { it > 0 } ?: pageTid
+            row.voteState = if (tid > 0) voteStore.choice(tid, row.pid) else 0
             buildFloorItem(
                 row = row,
-                pageTid = pageTid,
+                rowTid = tid,
                 resolvedOwner = resolvedOwner,
                 effectivePage = effectivePage,
                 attachmentsPrefix = attachmentsPrefix,
@@ -738,9 +774,15 @@ class ArticleReaderViewModel(
         }
     }
 
+    private fun parseContext(row: ThreadRowInfo, rowTid: Int, ngaHost: String, body: String? = null) =
+        HtmlData.create(body, ngaHost).apply {
+            pid = row.pid.toString(); tid = rowTid.toString(); uid = row.authorid.toString()
+            vote = row.vote
+        }
+
     private fun buildFloorItem(
         row: ThreadRowInfo,
-        pageTid: Int,
+        rowTid: Int,
         resolvedOwner: String?,
         effectivePage: Int,
         attachmentsPrefix: String,
@@ -748,18 +790,14 @@ class ArticleReaderViewModel(
         showImages: Boolean,
         showSignatures: Boolean,
         isDark: Boolean,
+        banned: Boolean = row.isInBlackList,
     ): ArticleFloorItem {
-        val rowTid = row.tid.takeIf { it > 0 } ?: pageTid
-        val persistedVote = if (rowTid > 0) voteStore.choice(rowTid, row.pid) else 0
-        row.voteState = persistedVote
         val rawBody = ArticleSourceText.renderBody(row)
-        val htmlData = HtmlData(rawBody).apply {
+        val htmlData = parseContext(row, rowTid, ngaHost, rawBody).apply {
             this.attachmentsPrefix = attachmentsPrefix
-            isDarkMode = isDark; isShowImage = showImages; isInBackList = row.isInBlackList
+            isDarkMode = isDark; isShowImage = showImages; isInBackList = banned
             alertInfo = row.alterinfo; signature = if (showSignatures) row.signature else null
-            vote = row.vote; subject = row.subject
-            pid = row.pid.toString(); tid = rowTid.toString(); uid = row.authorid.toString()
-            setNGAHost(ngaHost)
+            subject = row.subject
             row.attachs?.let { attachmentList = ArticleConvertFactory.buildAttachmentData(it) }
             row.comments?.let { commentList = ArticleConvertFactory.buildCommentData(it) }
         }
@@ -786,7 +824,7 @@ class ArticleReaderViewModel(
             score = row.score, voteState = row.voteState,
             deviceSummary = deviceSummary,
             avatarUrl = FunctionUtils.parseAvatarUrl(row.js_escap_avatar)?.takeIf { it.isNotBlank() },
-            isInBlackList = row.isInBlackList,
+            isInBlackList = banned,
             document = document, allImageUrls = allImageUrls,
             isSignatureVisible = showSignatures && document.signature.isNotEmpty(),
             isPinned = hasFloor && row.lou == 0 && effectivePage > 1,
@@ -799,7 +837,22 @@ class ArticleReaderViewModel(
         data.threadInfo?.author?.takeIf { it.isNotBlank() }
             ?: data.rowList?.firstOrNull { ArticleRowPresentation.hasFloor(it) && it.lou == 0 && ArticleRowPresentation.hasUser(it) }?.author
 
+    private fun makeRoomFor(page: Int, requested: Int = page) {
+        val state = _uiState.value
+        val retired = state.evictionCandidate(
+            page, pageJobs.keys, previousPage, pendingQuoteJump?.origin?.page, requested,
+        ) ?: return
+        val content = state.pages[retired] as? ArticlePageState.Content
+        if (content != null && !state.isCacheMode && retired !in unverifiedReplyContextPages) {
+            evictedQuotes.remember(content, state.tid)
+        }
+        pageJobs.remove(retired)?.cancel()
+        retirePageData(retired)
+        _uiState.update { it.copy(pages = it.pages - retired) }
+    }
+
     private fun launchPageLoad(page: Int, isPrefetch: Boolean, forceRefresh: Boolean, expectedGeneration: Long) {
+        makeRoomFor(page)
         val state = _uiState.value
         val session = readerSession
         if (!state.isCacheMode && session != null) {
@@ -817,7 +870,7 @@ class ArticleReaderViewModel(
             val currentJob = coroutineContext[Job]
             try {
                 val result = withContext(ioDispatcher) { repository.loadCachedPage(paramSnapshot, page) }
-                if (expectedGeneration != generation) return@launch
+                if (expectedGeneration != generation || pageJobs[page] !== currentJob) return@launch
                 result.onSuccess { data ->
                     if (data.pagingInfo == null) {
                         data.pagingInfo = ArticlePagingInfo.normal(query, page, data)
@@ -829,7 +882,9 @@ class ArticleReaderViewModel(
                     val floors = withContext(defaultDispatcher) {
                         buildFloorItems(data, prefs.showImages, prefs.showSignatures, isDarkMode, effectivePage)
                     }
-                    if (expectedGeneration != generation) return@launch
+                    if (expectedGeneration != generation || pageJobs[page] !== currentJob) return@launch
+                    if (effectivePage != page) makeRoomFor(effectivePage, page)
+                    clearPageEnrichment(effectivePage)
                     _uiState.update { state ->
                         val resolvedTotal = if (state.isCacheMode && state.pageNumbers.isNotEmpty()) state.pageNumbers.size
                         else resolveTotalPages(data, state.totalPages, effectivePage)
@@ -846,7 +901,7 @@ class ArticleReaderViewModel(
                             next
                         }
                     }
-                    deliverPageLocations(effectivePage, data, online = !prefs.isCacheMode)
+                    deliverPageLocations(page, effectivePage, data, online = !prefs.isCacheMode)
                     if (!isPrefetch) schedulePageEnrichment(effectivePage, data, expectedGeneration)
                 }.onFailure { error ->
                     if (expectedGeneration != generation || isPrefetch) return@launch
@@ -946,6 +1001,7 @@ class ArticleReaderViewModel(
                         val adoption = session.adopt(key, data, foreground = !isPrefetch)
                         if (adoption == 0) return@launch
                         val paging = data.pagingInfo ?: return@launch
+                        clearPageEnrichment(paging.effectivePage)
                         if (outcome.alternate != null) {
                             // This is display-only data. Never persist it under the selected owner.
                             data.rawData = null
@@ -957,11 +1013,15 @@ class ArticleReaderViewModel(
                         if (adoption == 2) {
                             session.takeHandoff(sessionState.generation, paging.effectivePage)
                             generation = sessionState.generation
+                            evictedQuotes.clear()
                         }
+                        evictedQuotes.forget(paging.effectivePage)
                         val sourceOrSizeChanged = key.source != paging.source || key.pageSize != paging.pageSize
                         if (sourceOrSizeChanged) {
                             cancelOtherPageJobs(page, currentJob)
-                            retireOtherLocationPages(paging.effectivePage)
+                            retireOtherPageData(paging.effectivePage)
+                        } else if (paging.effectivePage != page) {
+                            makeRoomFor(paging.effectivePage, page)
                         }
                         var updatedTotalPages = 1
                         _uiState.update { state ->
@@ -972,15 +1032,19 @@ class ArticleReaderViewModel(
                                 state, page, paging.effectivePage, data, floors, resolvedTotal,
                                 retireOtherPages = sourceOrSizeChanged,
                             )
-                            val handoffAnchor = if (anchor != null && (focus != null || outcome.layoutChanged) && !isPrefetch) {
-                                ArticleScrollAnchor(
+                            val pending = next.pendingAnchor
+                            val handoffAnchor = when {
+                                isPrefetch || state.currentPage != page -> pending
+                                // A quote reload may change layout. Keep its exact PID and completion token.
+                                pending?.page == page && pending.token == pendingQuoteJump?.token ->
+                                    pending.copy(page = paging.effectivePage)
+                                anchor != null && (focus != null || outcome.layoutChanged) -> ArticleScrollAnchor(
                                     page = paging.effectivePage,
                                     pid = anchor.pid ?: 0,
                                     floor = anchor.floor,
                                     token = ++anchorToken,
                                 )
-                            } else {
-                                next.pendingAnchor
+                                else -> pending
                             }
                             next.copy(
                                 currentPage = sessionState.currentPage,
@@ -993,7 +1057,7 @@ class ArticleReaderViewModel(
                                 },
                             )
                         }
-                        deliverPageLocations(paging.effectivePage, data, online = !prefs.isCacheMode)
+                        deliverPageLocations(page, paging.effectivePage, data, online = !prefs.isCacheMode)
                         if (!isPrefetch) {
                             compatNotice(key, data, anchor)?.let { _events.tryEmit(ArticleReaderEvent.ShowMessage(it)) }
                             schedulePageEnrichment(paging.effectivePage, data, generation)
@@ -1025,7 +1089,7 @@ class ArticleReaderViewModel(
         val policy = ArticleAttemptPolicy()
         var currentOp = initialOperation
         var alignmentFallback: ScopedLoadOutcome.Success? = null
-        // Only explicit search-result navigation may fetch additional full pages.
+        // Only an explicit full-thread reply target may fetch additional pages.
         val replySearch = focusPid?.takeIf { initialOperation.key.query.kind == ArticleQueryKind.FULL && !isPrefetch }
             ?.let { ReplyPageLocator(initialOperation.key.query, it) }
         val appPrimaryTried = initialOperation.source == ArticleSource.APP_API
@@ -1164,15 +1228,17 @@ class ArticleReaderViewModel(
         return if (data.isContentComplete) null else "部分内容暂无法完整显示"
     }
 
-    private fun isScopedCurrent(key: ArticleRequestKey, fingerprint: String): Boolean {
+    private suspend fun isScopedCurrent(key: ArticleRequestKey, fingerprint: String): Boolean {
         val session = readerSession ?: return false
-        return session.accepts(key) &&
+        return pageJobs[key.page] === currentCoroutineContext()[Job] && session.accepts(key) &&
             session.environmentMatches(fingerprint) &&
             fingerprint == environment.accountFingerprint()
     }
 
     private fun resetForEnvironmentChange(session: ArticleReaderSession) {
         pendingQuoteJump = null
+        topicOwnerName = null
+        voteStore.setAccountOwner(environment.currentOwner())
         resetBookmark()
         cancelAllPageJobs()
         val sessionState = session.state()
@@ -1316,11 +1382,10 @@ class ArticleReaderViewModel(
             else current.copy(pages = current.pages + (page to content.copy(replyContextEnriched = true)))
         }
 
-        val rcKey = "rc:$page"
-        enrichmentJobs.remove(rcKey)?.cancel()
+        // A slow remote parent lookup must not keep every page in this snapshot alive.
         val loadedPages = state.pages.values.filterIsInstance<ArticlePageState.Content>()
             .filter { it.page == page || it.page !in unverifiedReplyContextPages }
-            .map { it.pageData }
+            .map { WeakReference(it.pageData) }
         val isCache = state.isCacheMode
         val isUnverified = page in unverifiedReplyContextPages
         val showImages = state.showImages
@@ -1330,12 +1395,13 @@ class ArticleReaderViewModel(
         val owner = environment.currentOwner()
         val activeSession = readerSession
         val activeSource = pageData.pagingInfo?.source ?: activeSession?.state()?.source
-        enrichmentJobs[rcKey] = coroutineScope.launch {
+        val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = coroutineContext[Job]
             try {
                 val resolved = withContext(ioDispatcher) {
                     ReplyContextResolver.resolveForPage(
                         currentPage = pageData,
-                        loadedPages = loadedPages,
+                        loadedPages = loadedPages.mapNotNull { it.get() },
                         isCacheMode = isCache || isUnverified,
                         remoteFetch = { param ->
                             val session = activeSession
@@ -1370,16 +1436,19 @@ class ArticleReaderViewModel(
                         },
                     )
                 }
-                if (resolved.isEmpty() || expectedGeneration != generation) return@launch
+                if (resolved.isEmpty() || expectedGeneration != generation || enrichmentJobs[page] !== currentJob) return@launch
                 resolvedReplyContexts[page] = resolved
                 applyReplyContexts(page, resolved, isDark, showImages, ngaHost, expectedGeneration)
             } finally {
-                enrichmentJobs.remove(rcKey)
+                if (enrichmentJobs[page] === currentJob) enrichmentJobs.remove(page)
             }
         }
+        enrichmentJobs[page] = job
+        job.start()
     }
 
-    private fun deliverPageLocations(page: Int, data: ThreadData, online: Boolean) {
+    private fun deliverPageLocations(requested: Int, page: Int, data: ThreadData, online: Boolean) {
+        if (requested != page && requested !in _uiState.value.pages) retirePageData(requested)
         var handle = locationPages[page]
         if (handle == null) {
             lateinit var created: AuthorLocationPageHandle
@@ -1408,15 +1477,20 @@ class ArticleReaderViewModel(
         }
     }
 
-    private fun retireOtherLocationPages(keepPage: Int) {
-        val others = locationPages.keys.filter { it != keepPage }
-        for (page in others) {
-            locationPages.remove(page)?.close()
-        }
-        _authorLocations.update { current ->
-            val retained = current[keepPage]
-            if (retained != null) mapOf(keepPage to retained) else emptyMap()
-        }
+    private fun clearPageEnrichment(page: Int) {
+        enrichmentJobs.remove(page)?.cancel()
+        resolvedReplyContexts.remove(page)
+    }
+
+    private fun retirePageData(page: Int) {
+        clearPageEnrichment(page)
+        unverifiedReplyContextPages.remove(page)
+        locationPages.remove(page)?.close()
+        _authorLocations.update { if (page in it) it - page else it }
+    }
+
+    private fun retireOtherPageData(keepPage: Int) {
+        _uiState.value.pages.keys.filter { it != keepPage }.forEach(::retirePageData)
     }
 
     private fun closeAllLocationPages() {
@@ -1443,6 +1517,7 @@ class ArticleReaderViewModel(
         showImages: Boolean,
         ngaHost: String,
     ): ArticleFloorItem {
+        if (floor.isInBlackList) return floor
         val target = ReplyContextResolver.findTarget(
             ArticleSourceText.renderBody(floor.row),
             floor.tid,
@@ -1476,15 +1551,17 @@ class ArticleReaderViewModel(
             val next = attachResolvedReplyContexts(currentContent.floors, resolved, isDark, showImages, ngaHost)
             if (next != currentContent.floors) next else null
         } ?: return
-        if (expectedGeneration != generation) return
-        val pageHasNativeVideo = updatedFloors.any { it.hasNativeVideo }
-        _uiState.update { state ->
-            val content = state.pages[page] as? ArticlePageState.Content ?: return@update state
-            state.copy(pages = state.pages + (page to content.copy(floors = updatedFloors, hasNativeVideo = pageHasNativeVideo)))
+        if (expectedGeneration != generation || resolvedReplyContexts[page] !== resolved) return
+        mergeRebuiltPages(listOf(currentContent.copy(floors = updatedFloors))) { current, next, index ->
+            val original = currentContent.floors[index]
+            if (next === original || current.isInBlackList || current.document.blocks !== original.document.blocks) current
+            else next.withSignature(current.document.signature)
         }
     }
 
     private fun cancelAllPageJobs() {
+        previousPage = null
+        evictedQuotes.clear()
         val jobs = pageJobs.values.toList() + enrichmentJobs.values.toList()
         pageJobs.clear()
         enrichmentJobs.clear()

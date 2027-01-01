@@ -498,4 +498,49 @@ class MiuixPostEditorTest {
 
         fun clickCategory() = click(label(R.string.miuix_post_editor_category))
     }
+
+    @Test fun uploadLocksBothSendVariantsAndTheImageSlotUntilItFinishes() = withEditor {
+        val image = label(R.string.miuix_post_editor_image)
+        for (floating in listOf(false, true)) {
+            state = state.copy(isUploading = true, isFloatingSendButton = floating)
+            window.drawFrames(10)
+            for (name in listOf(image, "发送")) {
+                val node = nodes(name).single()
+                assertTrue("$name, floating=$floating", node.config.contains(SemanticsProperties.Disabled))
+                node.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            }
+            assertEquals(0, submissions)
+            assertEquals(0, imagePickerRequests)
+            state = state.copy(isUploading = false)
+            window.drawFrames(10)
+            for (name in listOf(image, "发送")) {
+                assertFalse(nodes(name).single().config.contains(SemanticsProperties.Disabled))
+                assertTrue(nodes(name).single().config.contains(SemanticsActions.OnClick))
+            }
+        }
+    }
+
+    @Test fun switchingEmoticonGroupsKeepsTheSelectedLabelInView() = withEditor {
+        click(label(R.string.miuix_post_editor_emoticon))
+        window.drawFrames(30)
+        fun tab(title: String) = window.semantics().single { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == title &&
+                node.config.contains(SemanticsActions.OnClick)
+        }
+        val first = tab("AC娘")
+        assertEquals(Role.Tab, first.config.getOrNull(SemanticsProperties.Role))
+        assertTrue(first.config[SemanticsProperties.Selected])
+        for (title in listOf("外域三人组", "新版AC娘", "企鹅")) {
+            tab(title).config[SemanticsActions.OnClick].action!!.invoke()
+            window.drawFrames(70)
+            val chosen = tab(title)
+            assertTrue(title, chosen.config[SemanticsProperties.Selected])
+            assertTrue(chosen.boundsInRoot.width > 0f)
+            assertEquals(chosen.size.width.toFloat(), chosen.boundsInRoot.width, 1f)
+            assertEquals(1, window.semantics().count {
+                it.config.getOrNull(SemanticsProperties.Role) == Role.Tab &&
+                    it.config.getOrNull(SemanticsProperties.Selected) == true
+            })
+        }
+    }
 }

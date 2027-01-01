@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 
-/** Cancel + primary confirm row used at the bottom of Miuix dialogs. */
+/** Destructive confirmations use the compact gap; keep editor actions separated. */
 @Composable
 fun MiuixDialogButtons(
     confirmText: String,
@@ -17,10 +17,11 @@ fun MiuixDialogButtons(
     dismissText: String = "取消",
     confirmEnabled: Boolean = true,
     dismissEnabled: Boolean = true,
+    destructive: Boolean = false,
 ) {
     Row {
         MiuixControlTextButton(text = dismissText, onClick = onDismiss, enabled = dismissEnabled, modifier = Modifier.weight(1f), minHeight = 48.dp)
-        Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.width(if (destructive) 12.dp else 20.dp))
         MiuixControlTextButton(
             text = confirmText,
             onClick = onConfirm,
@@ -28,6 +29,7 @@ fun MiuixDialogButtons(
             modifier = Modifier.weight(1f),
             minHeight = 48.dp,
             colors = ButtonDefaults.textButtonColorsPrimary(),
+            destructive = destructive,
         )
     }
 }

@@ -1,9 +1,9 @@
 package gov.anzong.androidnga.ui.miuix
 
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
+import android.util.TypedValue
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -30,9 +30,15 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -47,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,20 +61,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.SoftwareKeyboardControllerCompat
 import com.justwen.androidnga.ui.compose.miuix.MiuixBottomDialog
 import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Same WindowDialog contract as the existing summary/update sheets, not a native AlertDialog. */
 @Composable
-internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFinished: () -> Unit) {
+internal fun MiuixSettingsDialog(
+    request: MiuixSettingsDialogSpec,
+    aiEditor: Boolean = false,
+    onDismissFinished: () -> Unit,
+) {
     // Explicit constructor, not rememberTextFieldState/rememberSaveable: no draft enters a Bundle.
     val input = remember(request.id) { TextFieldState(request.session.text) }
     val secretInput = remember(request.id) { arrayOfNulls<AppCompatEditText>(1) }
@@ -89,14 +100,17 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
             if (!request.inlineInput) input.edit { replace(0, length, "") }
         }
     }
+    // A separate Android dialog root reinstalls platform density. Keep the page's Miuix scale.
+    val editorDensity = LocalDensity.current
     MiuixBottomDialog(
         show = request.show,
         hasTextInput = true,
         modifier = Modifier.testTag("settings_floating_dialog")
-            .then(if (request.inlineInput) Modifier.windowInsetsPadding(
+            .then(if (request.inlineInput || aiEditor) Modifier.windowInsetsPadding(
                 WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)) else Modifier),
         cornerRadius = 32.dp,
         backgroundColor = MiuixTheme.colorScheme.surface,
+        enableNestedScroll = !aiEditor,
         onDismissRequest = request::dismiss,
         onDismissFinished = onDismissFinished,
     ) {
@@ -108,6 +122,16 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
             if (!request.show) { focusManager.clearFocus(); keyboard?.hide() }
         }
         if (request.secret) SecureSettingsWindow()
+        if (aiEditor) {
+            key(request.id) {
+                CompositionLocalProvider(LocalDensity provides editorDensity) {
+                    MiuixAiSettingsEditor(request, input, confirm) {
+                        SecretSettingsInput(request, secretInput, Modifier.fillMaxWidth(), confirm)
+                    }
+                }
+            }
+            return@MiuixBottomDialog
+        }
         BoxWithConstraints {
             val availableWidth = maxWidth
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
@@ -141,12 +165,14 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
                                     Text(title, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                                         style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                                     Spacer(Modifier.width(16.dp))
-                                    DomainIndicator(selected, request.show)
                                 } else {
                                     Text(title, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
                                     Spacer(Modifier.width(12.dp))
-                                    RadioButton(selected, null)
                                 }
+                                RadioButton(
+                                    selected, null, enabled = request.show,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                         }
                     }
@@ -187,17 +213,6 @@ internal fun MiuixSettingsDialog(request: MiuixSettingsDialogSpec, onDismissFini
     }
 }
 
-/** The parent owns single selection. The circular indicator has no second action. */
-@Composable
-private fun DomainIndicator(selected: Boolean, enabled: Boolean) {
-    Checkbox(
-        state = ToggleableState(selected),
-        onClick = null,
-        enabled = enabled,
-        modifier = Modifier.clearAndSetSemantics { },
-    )
-}
-
 @Composable
 private fun SettingsTextField(request: MiuixSettingsDialogSpec, input: TextFieldState,
                               focus: FocusRequester, modifier: Modifier, confirm: () -> Unit) {
@@ -231,8 +246,15 @@ private fun SettingsTextField(request: MiuixSettingsDialogSpec, input: TextField
 private fun SecretSettingsInput(request: MiuixSettingsDialogSpec, holder: Array<AppCompatEditText?>,
                                 modifier: Modifier, confirm: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val density = LocalDensity.current.density
-    AndroidView(modifier = modifier.heightIn(min = 48.dp).testTag("settings_secret_input"), factory = { context ->
+    val field = aiFieldColors()
+    val size = MiuixTheme.textStyles.body1.fontSize
+    val textSize = with(LocalDensity.current) { size.toPx() }
+    val padding = with(LocalDensity.current) { 16.dp.roundToPx() }
+    var focused by remember(request.id) { mutableStateOf(false) }
+    val surface = modifier.heightIn(min = 48.dp).testTag("settings_secret_input")
+        .squircleBackground(field.backgroundColor, 16.dp)
+        .squircleBorder(if (focused) 2.dp else 0.dp, field.borderColor, 16.dp)
+    AndroidView(modifier = surface, factory = { context ->
         AppCompatEditText(context).apply {
             holder[0] = this
             isSaveEnabled = false
@@ -241,28 +263,37 @@ private fun SecretSettingsInput(request: MiuixSettingsDialogSpec, holder: Array<
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                 importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            // setSingleLine installs its own transformation. Apply masking last.
             transformationMethod = PasswordTransformationMethod.getInstance()
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            setSingleLine(true)
             hint = request.hint
-            setTextColor(colors.onSurface.toArgb())
-            setHintTextColor(colors.onSurfaceSecondary.toArgb())
-            highlightColor = colors.primary.copy(alpha = 0.2f).toArgb()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                textCursorDrawable = textCursorDrawable?.mutate()?.apply { setTint(colors.primary.toArgb()) }
-            }
             backgroundTintList = null
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * density
-                setColor(colors.secondaryContainer.toArgb())
-            }
-            val padding = (16 * density).toInt()
-            setPadding(padding, padding, padding, padding)
+            background = null
+            setOnFocusChangeListener { _, hasFocus -> focused = hasFocus }
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_DONE) { confirm(); true } else false
             }
         }
-    }, update = { it.isEnabled = request.show })
+    }, update = { edit ->
+        edit.isEnabled = request.show
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize)
+        edit.setPadding(padding, padding, padding, padding)
+        edit.setTextColor(colors.onSurface.toArgb())
+        edit.setHintTextColor(field.labelColor.toArgb())
+        edit.highlightColor = colors.primary.copy(alpha = 0.2f).toArgb()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            edit.textCursorDrawable = edit.textCursorDrawable?.mutate()?.apply { setTint(colors.primary.toArgb()) }
+        }
+    })
+    LaunchedEffect(request.id) {
+        withFrameNanos { }
+        holder[0]?.let { edit ->
+            if (request.show && edit.requestFocus()) {
+                SoftwareKeyboardControllerCompat(edit).show()
+            }
+        }
+    }
 }
 
 @Composable

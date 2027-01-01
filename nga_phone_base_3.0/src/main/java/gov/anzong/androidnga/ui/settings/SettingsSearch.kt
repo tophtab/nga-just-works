@@ -69,6 +69,49 @@ fun buildHubSections(
         )
     }
 
+/** Keep search metadata, not the actions captured when the category tree was built. */
+internal fun buildSettingsSearchIndex(
+    categories: List<SettingsCategory>,
+    resolve: (String) -> SettingsItem?,
+): List<SettingsCategory> {
+    fun click(key: String): () -> Unit = {
+        when (val item = resolve(key)) {
+            is SettingsItem.Action -> item.onClick()
+            is SettingsItem.Choice -> item.onClick?.invoke()
+            is SettingsItem.TextInput -> item.onClick?.invoke()
+            else -> Unit
+        }
+    }
+
+    fun bind(item: SettingsItem): SettingsItem {
+        val key = item.key
+        return when (item) {
+            is SettingsItem.Action -> item.copy(onClick = click(key))
+            is SettingsItem.Switch -> item.copy(onCheckedChange = { checked ->
+                (resolve(key) as? SettingsItem.Switch)?.onCheckedChange?.invoke(checked)
+            })
+            is SettingsItem.Choice -> item.copy(
+                onClick = item.onClick?.let { click(key) },
+                onValueSelected = { value -> (resolve(key) as? SettingsItem.Choice)?.onValueSelected?.invoke(value) },
+                inlineDarkMode = item.inlineDarkMode?.copy(onFollowSystemChange = { follow ->
+                    (resolve(key) as? SettingsItem.Choice)?.inlineDarkMode?.onFollowSystemChange?.invoke(follow)
+                }),
+            )
+            is SettingsItem.TextInput -> item.copy(
+                onClick = item.onClick?.let { click(key) },
+                onValueCommitted = { value -> (resolve(key) as? SettingsItem.TextInput)?.onValueCommitted?.invoke(value) },
+            )
+        }
+    }
+
+    return categories.map { category ->
+        category.copy(
+            onOpen = category.onOpen?.let { click(category.id) },
+            sections = category.sections.map { it.copy(items = it.items.map(::bind)) },
+        )
+    }
+}
+
 fun searchSettingsCategories(
     categories: List<SettingsCategory>,
     rawQuery: String,

@@ -8,7 +8,11 @@ import com.justwen.androidnga.ui.compose.classic.ClassicScaffold
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarEx
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 
-data class TopAppBarData(val title: String) {
+data class TopAppBarData(
+    val title: String,
+    val visible: Boolean = true,
+    val leadingProgressLabel: String? = null,
+) {
     var navigationIconAction: (() -> Unit)? = null
     var navigationIcon: TopAppBarNavigationIcon = TopAppBarNavigationIcon.Back
     var showNavigationIcon: Boolean = true

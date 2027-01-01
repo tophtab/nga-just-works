@@ -223,6 +223,8 @@ class BookmarkGroupsRenderTest {
             drawDialogs()
             touch(icon("更多选项"))
             touch(label("新建收藏分组"))
+            val instructions = "长按收藏分组标题以删除或编辑，拖动板块可切换分组"
+            label(instructions)
             enter("常用")
             touch(label("确认"))
             vm.refreshBookmarkBoards()
@@ -236,6 +238,7 @@ class BookmarkGroupsRenderTest {
             drawDialogs()
             assertTrue(label("新板块").second.boundsInRoot.top >= label("常用").second.boundsInRoot.bottom)
             touch(label("常用"), hold = true)
+            assertTrue(nodes(instructions).isEmpty())
             assertEquals("常用", field().config[SemanticsProperties.EditableText].text)
             enter("常看")
             touch(label("确认"))

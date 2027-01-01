@@ -50,13 +50,19 @@ class MiuixHomeNavigationPerformanceTest {
     fun miuixOs4Clicks() = measure(miuix = true, style = "os4", mode = InputMode.CLICK)
     @Test @SdkSuppress(minSdkVersion = 33)
     fun miuixOs4Swipes() = measure(miuix = true, style = "os4", mode = InputMode.SWIPE)
+    @Test @SdkSuppress(minSdkVersion = 33)
+    fun miuixLiquidClicks() = measure(miuix = true, style = "liquid", mode = InputMode.CLICK)
+    @Test @SdkSuppress(minSdkVersion = 33)
+    fun miuixLiquidSwipes() = measure(miuix = true, style = "liquid", mode = InputMode.SWIPE)
+    @Test @SdkSuppress(minSdkVersion = 33)
+    fun miuixLiquidReverseThenOpenProfile() = measure(miuix = true, style = "liquid", mode = InputMode.REVERSE)
     @Test fun classicCategoryClicks() = measure(miuix = false, style = null, mode = InputMode.CLICK)
     @Test fun classicCategorySwipes() = measure(miuix = false, style = null, mode = InputMode.SWIPE)
 
-    private enum class InputMode { CLICK, SWIPE }
+    private enum class InputMode { CLICK, SWIPE, REVERSE }
     private data class SwitchWindow(
         val from: String, val to: String, val round: Int, val firstVisit: Boolean,
-        val startNs: Long, val endNs: Long, val after: HomeUiState,
+        val startNs: Long, val endNs: Long, val after: HomeUiState, val tapNs: Long?,
     )
 
     private fun measure(miuix: Boolean, style: String?, mode: InputMode) {
@@ -73,7 +79,8 @@ class MiuixHomeNavigationPerformanceTest {
                 .put("fixtureRowsPerRoot", OfflineHomeNavigationFixture.ROW_COUNT)
                 .put("categoryCount", fixture.categories.size).put("accounts", 0)
                 .put("offlineGuard", "no INTERNET-capable network observed; no request-count claim")
-                .put("preloadingChanged", false).put("effectsChanged", false)
+                .put("preloadingChanged", miuix).put("effectsChanged", false)
+                .put("preloadPolicy", if (miuix) "staged-idle-neighbours" else "classic")
             try {
                 ActivityScenario.launch<MainActivity>(intent).use { scenario ->
                     scenario.onActivity { activity ->
@@ -106,6 +113,7 @@ class MiuixHomeNavigationPerformanceTest {
                     val metrics = requireNotNull(captured)
                     try {
                         val sequence = when {
+                            mode == InputMode.REVERSE -> listOf("profile", "bookmark")
                             miuix && mode == InputMode.CLICK -> listOf("all", "profile", "bookmark", "profile", "all", "bookmark")
                             miuix -> listOf("all", "profile", "all", "bookmark")
                             else -> listOf(fixture.categories[0].id, fixture.categories[1].id,
@@ -118,15 +126,26 @@ class MiuixHomeNavigationPerformanceTest {
                                 val before = driver.readState()
                                 assertNotEquals("A no-op must not count as a destination switch", expected, before.selectedId)
                                 val startNs = System.nanoTime()
-                                if (mode == InputMode.CLICK) driver.tap(expected) else driver.swipeTo(expected, before.selectedId)
+                                val tapNs = when (mode) {
+                                    InputMode.CLICK -> driver.tap(expected)
+                                    InputMode.SWIPE -> {
+                                        driver.swipeTo(expected, before.selectedId)
+                                        null
+                                    }
+                                    InputMode.REVERSE -> {
+                                        if (before.selectedId == "bookmark") driver.reverseBeforeSwitch(before)
+                                        driver.tap(expected)
+                                    }
+                                }
                                 val after = driver.awaitSettled(expected)
+                                val settledNs = System.nanoTime()
                                 if (expected == "bookmark") {
                                     val returned = driver.firstVisibleFixturePosition("bookmark")
                                     assertEquals("Round trip lost the actual first visible bookmark", bookmarkPosition.first, returned.first)
                                     assertEquals("Round trip moved the bookmark viewport", bookmarkPosition.second.toDouble(), returned.second.toDouble(), 2.0)
                                 }
                                 windows += SwitchWindow(before.selectedId, expected, round, visited.add(expected),
-                                    startNs, System.nanoTime(), after)
+                                    startNs, settledNs, after, tapNs)
                             }
                         }
                         driver.awaitDraws(3)
@@ -142,6 +161,7 @@ class MiuixHomeNavigationPerformanceTest {
                             transitions.put(summary.toJson().put("from", window.from).put("to", window.to)
                                 .put("round", window.round).put("firstDestinationVisit", window.firstVisit)
                                 .put("startNs", window.startNs).put("endNs", window.endNs)
+                                .put("tapToVerifiedSettleNs", window.tapNs?.let { window.endNs - it } ?: JSONObject.NULL)
                                 .put("selectedId", window.after.selectedId).put("currentId", window.after.currentId ?: JSONObject.NULL)
                                 .put("settledId", window.after.settledId).put("visibleFixtureRows", window.after.fixtureRowCount)
                                 .put("selectedCategoryIds", JSONArray(window.after.selectedCategoryIds))
@@ -314,11 +334,13 @@ class MiuixHomeNavigationPerformanceTest {
                 "scrolling=${last?.isScrollInProgress}, rows=${last?.fixtureRowCount}", lastFailure)
         }
 
-        fun tap(id: String) {
+        fun tap(id: String): Long {
             val box = requireNotNull(readState().navigationBounds[id]) { "No visible real navigation action for $id" }
             val down = SystemClock.uptimeMillis()
+            val tapNs = System.nanoTime()
             send(MotionEvent.ACTION_DOWN, down, box.exactCenterX(), box.exactCenterY())
             send(MotionEvent.ACTION_UP, down, box.exactCenterX(), box.exactCenterY())
+            return tapNs
         }
 
         fun swipeTo(id: String, from: String) {
@@ -329,6 +351,34 @@ class MiuixHomeNavigationPerformanceTest {
             val start = box.left + box.width() * if (delta > 0) .82f else .18f
             val end = box.left + box.width() * if (delta > 0) .18f else .82f
             drag(start, box.top + box.height() * .58f, end, box.top + box.height() * .58f)
+        }
+
+        // Observe actual page movement in both directions before releasing on the original tab.
+        fun reverseBeforeSwitch(before: HomeUiState) {
+            val box = before.pagerBounds
+            val y = box.top + box.height() * .58f
+            val start = box.left + box.width() * .72f
+            val step = box.width() * .04f
+            val down = SystemClock.uptimeMillis()
+            send(MotionEvent.ACTION_DOWN, down, start, y)
+            var x = start
+            try {
+                for (i in 1..8) {
+                    SystemClock.sleep(16)
+                    x = start - i * step
+                    send(MotionEvent.ACTION_MOVE, down, x, y)
+                }
+                val away = readState()
+                assertTrue("Pager never followed the drag", away.isScrollInProgress && away.offsetFraction > .1f)
+                for (i in 7 downTo 0) {
+                    SystemClock.sleep(16)
+                    x = start - i * step
+                    send(MotionEvent.ACTION_MOVE, down, x, y)
+                }
+                val back = readState()
+                assertEquals(before.selectedId, back.currentId)
+                assertTrue("No reversal observed", abs(back.offsetFraction) < away.offsetFraction)
+            } finally { send(MotionEvent.ACTION_UP, down, x, y) }
         }
 
         fun scrollBookmark() {

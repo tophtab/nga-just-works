@@ -196,18 +196,30 @@ class AccountReorderGestureTest {
         val initial = requireNotNull(handle(uid)).boundsInWindow
         assertTrue("$style source starts visible ($direction)", initial.height > 0f)
         val source = initial.center
-        val edge = if (down) decor.height - 20f else 20f
+        val before = UserManager.accountState.value
+        val neighbor = before.users.let { if (down) it[1] else it[it.lastIndex - 1] }
+        val step = requireNotNull(handle(neighbor.userId)).boundsInWindow.center.y - source.y
+        val inset = if (style == "Miuix") 32f else 20f
+        val edge = if (down) decor.height - inset else inset
         val startedAt = SystemClock.uptimeMillis()
         fun send(action: Int, y: Float) = touch(startedAt, action, source.x, y)
-        val before = UserManager.accountState.value
         send(MotionEvent.ACTION_DOWN, source.y)
         drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 3)
         send(MotionEvent.ACTION_MOVE, edge)
-        // Keep the pointer still: the visible edge must move the list on its own.
-        drawFrames(240)
         try {
+            if (style == "Miuix") {
+                assertEquals("Hold steady during edge scrolling ($direction)", edge,
+                    requireNotNull(handle(uid)).boundsInWindow.center.y, 1f)
+            }
+            // Keep the pointer still: the visible edge must move the list on its own.
+            drawFrames(240)
             assertTrue("$style edge should bring the offscreen row into view ($direction)",
                 (handle(offscreenUid)?.boundsInWindow?.height ?: 0f) > 0f)
+            if (style == "Miuix") {
+                val last = requireNotNull(handle(uid)).boundsInWindow.center.y
+                val adjacent = requireNotNull(handle(offscreenUid)).boundsInWindow.center.y
+                assertEquals("Keep the held row inside the clipped card ($direction)", adjacent + step, last, 1f)
+            }
             assertSame(before, UserManager.accountState.value)
         } catch (failure: AssertionError) {
             send(MotionEvent.ACTION_CANCEL, edge)
@@ -216,61 +228,75 @@ class AccountReorderGestureTest {
         send(MotionEvent.ACTION_UP, edge)
     }
 
-    private fun MiuixComposeTestWindow.touch(startedAt: Long, action: Int, x: Float, y: Float) {
+    private fun MiuixComposeTestWindow.touch(startedAt: Long, action: Int, x: Float, y: Float, frames: Int = 5) {
         val event = MotionEvent.obtain(startedAt, SystemClock.uptimeMillis(), action, x, y, 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
         try { decor.dispatchTouchEvent(event) } finally { event.recycle() }
-        drawFrames(5)
+        drawFrames(frames)
     }
 
     private fun MiuixComposeTestWindow.drag(
-        style: String,
-        from: Int,
-        to: Int,
-        cancel: Boolean,
-        beforeRelease: () -> Unit = {},
+        style: String, from: Int, to: Int, cancel: Boolean, beforeRelease: () -> Unit = {},
     ) {
         val before = UserManager.accountState.value
-        val handles = before.users.take(3).map { user ->
-            val bounds = requireNotNull(handle(user.userId)).boundsInWindow
-            assertTrue("$style handle ${user.userId} is visible", bounds.height > 0f)
-            bounds.center
+        fun center(index: Int) = requireNotNull(handle(before.users[index].userId)).boundsInWindow.run {
+            assertTrue("$style handle $index is visible", height > 0f)
+            center
         }
-        if (style == "Miuix") {
-            val nickname = semantics(unmerged = true).first {
+        val origin = center(from)
+        val target = center(to).y
+        val step = center(1).y - origin.y
+        val miuix = style == "Miuix"
+        val grab = if (miuix) 9f else 0f // Grab off-center to distinguish finger and row coordinates.
+        val down = SystemClock.uptimeMillis()
+        touch(down, MotionEvent.ACTION_DOWN, origin.x, origin.y + grab)
+        drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 2)
+        fun move(rows: Float, frames: Int = 1) =
+            touch(down, MotionEvent.ACTION_MOVE, origin.x, origin.y + rows * step + grab, frames)
+        val last = if (miuix) {
+            fun nickname() = semantics(unmerged = true).first {
                 it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == before.users[from].mNickName } == true
             }.boundsInWindow
-            assertTrue("The reorder handle precedes the nickname", handles[from].x < nickname.left)
+            val title = nickname()
+            assertTrue("The reorder handle precedes the nickname", origin.x < title.left)
+            val neighbor = listOf(.25f, .55f, .78f, .96f, 1.05f).map { rows ->
+                move(rows)
+                assertEquals("Follow MOVE at $rows rows", origin.y + step * rows, center(from).y, 1f)
+                assertEquals("Whole row follows", title.top + step * rows, nickname().top, 1f)
+                (center(1).y - origin.y) / step
+            }
+            assertTrue("Neighbor must not jump then backtrack: $neighbor",
+                neighbor.zipWithNext().all { (a, b) -> b <= a + .02f && a - b < .5f })
+            assertTrue("Neighbor must give way: $neighbor", neighbor.last() in 0.02f..0.98f)
+            drawFrames(24)
+            assertEquals(origin.y, center(1).y, 1f)
+            // Reverse while the next row yields, then cross twice before the next layout.
+            move(2f, 3)
+            assertEquals(target, center(from).y, 1f)
+            move(.1f)
+            assertEquals(origin.y + .1f * step, center(from).y, 1f)
+            move(2f, 0)
+            move(.1f, 0)
+            move(1.6f, 0)
+            origin.y + 1.6f * step
+        } else {
+            move(1f, 5)
+            touch(down, MotionEvent.ACTION_MOVE, origin.x, target)
+            target
         }
-        val down = SystemClock.uptimeMillis()
-        fun event(action: Int, index: Int) {
-            val point = handles[index]
-            touch(down, action, point.x, point.y)
-        }
-        event(MotionEvent.ACTION_DOWN, from)
-        drawFrames(ViewConfiguration.getLongPressTimeout() / 16 + 2)
-        if (style == "Miuix") {
-            val point = handles[from]
-            val y = point.y + (handles[1].y - point.y) / 4f
-            touch(down, MotionEvent.ACTION_MOVE, point.x, y)
-            assertEquals("The grabbed row follows the finger before a swap", y,
-                requireNotNull(handle(before.users[from].userId)).boundsInWindow.center.y, 1f)
-        }
-        event(MotionEvent.ACTION_MOVE, 1)
-        if (style == "Miuix") {
-            val neighbor = before.users[1].userId
-            val y = requireNotNull(handle(neighbor)).boundsInWindow.center.y
-            val start = handles[1].y
-            val end = handles[from].y
-            assertTrue("The adjacent row must animate, not jump: $start -> $y -> $end",
-                y > minOf(start, end) && y < maxOf(start, end))
-            drawFrames(20)
-            assertEquals(end, requireNotNull(handle(neighbor)).boundsInWindow.center.y, 1f)
-        }
-        event(MotionEvent.ACTION_MOVE, to)
         assertSame(before, UserManager.accountState.value)
         beforeRelease()
-        event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, to)
-        if (style == "Miuix") drawFrames(20)
+        val action = if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
+        touch(down, action, origin.x, last + grab, if (miuix) 1 else 5)
+        if (!miuix) return
+        val end = if (cancel) origin.y else target
+        assertEquals("Settle from the last MOVE", last, center(from).y, 2f)
+        drawFrames(4)
+        val settling = center(from).y
+        assertTrue("Settle from $last toward $end, was $settling",
+            settling > minOf(last, end) && settling < maxOf(last, end))
+        drawFrames(36)
+        assertEquals(end, center(from).y, 1f)
+        assertEquals(if (cancel) target else origin.y + step, center(to).y, 1f)
     }
 }

@@ -47,7 +47,8 @@ class MessagePostViewModel(
     var content by mutableStateOf("")
         private set
 
-    private var isRunning = false
+    var isSending by mutableStateOf(false)
+        private set
 
     private val repository = MessagePostRepository()
 
@@ -56,15 +57,15 @@ class MessagePostViewModel(
     val events: Flow<MessagePostEvent> = resultChannel.receiveAsFlow()
 
     fun onRecipientChange(value: String) {
-        recipient = value
+        if (!isSending) recipient = value
     }
 
     fun onSubjectChange(value: String) {
-        subject = value
+        if (!isSending) subject = value
     }
 
     fun onContentChange(value: String) {
-        content = value
+        if (!isSending) content = value
     }
 
     fun send() {
@@ -76,7 +77,7 @@ class MessagePostViewModel(
             return
         }
 
-        if (isRunning) {
+        if (isSending) {
             emitFailure(ALREADY_SENDING)
             return
         }
@@ -88,10 +89,11 @@ class MessagePostViewModel(
             subject = subject,
             content = content,
         )
-        isRunning = true
+        isSending = true
         viewModelScope.launch {
             val event = repository.send(data).toEvent()
-            isRunning = false
+            // Success may be buffered while the Activity is stopped. Only failures reopen the draft.
+            if (event is MessagePostEvent.Failure) isSending = false
             resultChannel.send(event)
         }
     }

@@ -1,11 +1,24 @@
 package gov.anzong.androidnga.ui.miuix
 
 import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import org.junit.Assert.assertEquals
@@ -39,6 +52,57 @@ class MiuixTopicScrollTest {
         assertTrue(rows[0].titleTagRanges.isNotEmpty())
         assertTrue(rows[1].styledTitle(Color.Gray, Color.Blue).spanStyles.isNotEmpty())
         assertTrue("unformatted titles should not retain a Spannable per item", rows[0].title is String)
+    }
+
+    @Test fun tagBackgroundFollowsVisibleGlyphsAcrossWrappingBidiAndEllipsis() {
+        val titles = listOf("[讨论][4K] 组合", "前[abc אבג 42]后", "[  ][👩‍💻]尾", "[一行   \n二行] 末", "[一二三四五六七八九十] 后")
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
+            MiuixComposeTestWindow(owner.get()).use { window ->
+                window.setContent {
+                    Column(Modifier.background(Color.White)) {
+                        titles.forEachIndexed { index, text ->
+                            val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
+                            BasicText(
+                                text, style = TextStyle(color = Color.Transparent, fontSize = 16.sp),
+                                modifier = Modifier.width(135.dp).miuixTitleTagBackgrounds(
+                                    { layout.value }, MiuixTitleTagRanges.parse(text), Color.Magenta,
+                                ),
+                                maxLines = if (index == titles.lastIndex) 1 else 3,
+                                overflow = TextOverflow.Ellipsis, onTextLayout = { layout.value = it },
+                            )
+                        }
+                    }
+                }
+                window.drawFrames(6)
+                val image = window.capture()
+                try {
+                    for (title in titles) {
+                        val node = window.semantics(true).single { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == title }
+                        val results = mutableListOf<TextLayoutResult>()
+                        assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
+                        val layout = results.single()
+                        val ranges = MiuixTitleTagRanges.parse(title)
+                        val origin = node.boundsInWindow.topLeft
+                        for (line in 0 until layout.lineCount) {
+                            for (offset in layout.getLineStart(line) until layout.getLineEnd(line, visibleEnd = true)) {
+                                val glyph = layout.getBoundingBox(offset)
+                                if (glyph.isEmpty) continue
+                                val point = origin + glyph.center
+                                val tagged = ranges.any { offset in it.start until it.end }
+                                assertEquals("$title at $offset", if (tagged) Color.Magenta.toArgb() else Color.White.toArgb(),
+                                    image.getPixel(point.x.toInt(), point.y.toInt()))
+                            }
+                        }
+                        if (title == titles.last()) {
+                            assertTrue(layout.isLineEllipsized(0))
+                            val last = layout.getBoundingBox(layout.getLineEnd(0, visibleEnd = true) - 1)
+                            assertEquals(Color.White.toArgb(), image.getPixel((origin.x + last.right + 2).toInt(),
+                                (origin.y + last.center.y).toInt()))
+                        }
+                    }
+                } finally { image.recycle() }
+            }
+        }
     }
 
     @Test fun visibleRowsKeepTitleSpansTextAndActionsAfterReuse() {
@@ -150,6 +214,36 @@ class MiuixTopicScrollTest {
                 scroll(0f, 900f)
                 window.drawFrames(50)
                 assertEquals(listOf(2, 3), requests)
+            }
+        }
+    }
+
+    @Test fun replySummaryEndsAtTheSameBottomInsetAsTopicMetadata() {
+        val rows = listOf(
+            MiuixTopicRow(Unit, "reply", "回复内容", null, null, null, summary = "所属帖子 · 昨天"),
+            MiuixTopicRow(Unit, "topic", "普通主题", "作者", "最后回复", "16"),
+            MiuixTopicRow(Unit, "count", "作者缺失", null, null, "28"),
+        )
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
+            val state = MiuixTopicListState().apply {
+                initialLoading = false
+                hasNextPage = false
+                this.rows = rows
+            }
+            val events = MiuixTopicListCallbacks(null, {}, {})
+            MiuixComposeTestWindow(owner.get()).use { window ->
+                window.setContent { NgaMiuixTheme { MiuixTopicListPage(owner.get(), state, events) } }
+                window.drawFrames(16)
+                fun gap(label: String): Float {
+                    val line = window.semantics(true).single {
+                        it.config.getOrNull(SemanticsProperties.Text)?.any { span -> span.text == label } == true
+                    }
+                    val card = generateSequence(line.parent) { it.parent }.first { it.config.contains(SemanticsActions.OnClick) }
+                    return card.boundsInRoot.bottom - line.boundsInRoot.bottom
+                }
+                assertEquals(gap(rows[1].people), gap(rows[0].summary!!), 1f)
+                assertEquals(gap(rows[0].summary!!), gap("28"), 1f)
+                assertEquals("最后回复", MiuixTopicRow(Unit, "x", "t", "", "最后回复", null).people)
             }
         }
     }

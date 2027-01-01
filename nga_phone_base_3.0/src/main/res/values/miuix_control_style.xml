@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setting_miuix_controls">液态玻璃悬浮</string>
+    <string name="setting_miuix_controls_summary">用于页级按钮、菜单和弹窗，底栏样式单独设置。</string>
     <string name="setting_miuix_pager_gesture">页面切换手势</string>
     <string name="miuix_pager_gesture_default">默认</string>
     <string name="miuix_pager_gesture_cross_axis">跨轴拦截</string>

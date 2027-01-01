@@ -39,6 +39,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -96,7 +98,10 @@ internal fun MiuixTopicPostScreen(
                             )
                         }
                     } else {
-                        MiuixControlIconButton(onClick = actions.onSubmit, minWidth = 44.dp, minHeight = 44.dp) {
+                        MiuixControlIconButton(
+                            onClick = { if (!state.isUploading) actions.onSubmit() },
+                            enabled = !state.isUploading, minWidth = 44.dp, minHeight = 44.dp,
+                        ) {
                             MiuixIcon(NgaSymbolIcons.Send, "发送", tint = scheme.onBackground)
                         }
                     }
@@ -196,6 +201,7 @@ internal fun MiuixTopicPostScreen(
                     if (state.isFloatingSendButton) {
                         MiuixPostSendFab(
                             isSending = state.isSending,
+                            uploading = state.isUploading,
                             onClick = actions.onSubmit,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
@@ -247,6 +253,7 @@ internal fun MiuixTopicPostScreen(
                         contentDescription = stringResource(R.string.miuix_post_editor_image),
                         selected = false,
                         badgeCount = state.attachments.size,
+                        uploading = state.isUploading,
                         modifier = Modifier.weight(1f),
                         onClick = { if (!state.isUploading) actions.onPickImage() },
                     )
@@ -275,9 +282,24 @@ internal fun MiuixTopicPostScreen(
 @Composable
 private fun MiuixPostSendFab(
     isSending: Boolean,
+    uploading: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (uploading) {
+        val colors = MiuixTheme.colorScheme
+        Box(
+            modifier.size(60.dp).background(colors.surfaceContainer, CircleShape)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    disabled()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            MiuixIcon(NgaSymbolIcons.Send, "发送", tint = colors.onSurface.copy(alpha = 0.38f))
+        }
+        return
+    }
     MiuixControlFab(
         onClick = { if (!isSending) onClick() },
         modifier = modifier,
@@ -324,6 +346,7 @@ private fun MiuixToolbarIconButton(
     modifier: Modifier = Modifier,
     isToggle: Boolean = false,
     badgeCount: Int = 0,
+    uploading: Boolean = false,
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -338,7 +361,10 @@ private fun MiuixToolbarIconButton(
             onValueChange = { onClick() },
         )
     } else {
-        Modifier.clickable(interactionSource = source, indication = null, onClick = onClick)
+        Modifier.clickable(
+            enabled = !uploading, role = Role.Button,
+            interactionSource = source, indication = null, onClick = onClick,
+        )
     }
     Box(
         modifier = modifier
@@ -351,12 +377,19 @@ private fun MiuixToolbarIconButton(
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.matchParentSize().clip(CircleShape).indication(source, LocalIndication.current))
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = contentDescription,
-                tint = if (selected) scheme.primary else scheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(22.dp),
-            )
+            if (uploading) {
+                InfiniteProgressIndicator(
+                    color = scheme.primary, size = 20.dp,
+                    modifier = Modifier.semantics { this.contentDescription = contentDescription },
+                )
+            } else {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = contentDescription,
+                    tint = if (selected) scheme.primary else scheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
             if (badgeCount > 0) {
                 Box(
                     modifier = Modifier

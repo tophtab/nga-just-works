@@ -1,9 +1,13 @@
 package sp.phone.ui.fragment
 
+import android.Manifest
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.view.View
 import android.webkit.WebSettings
 import androidx.activity.OnBackPressedCallback
@@ -29,6 +33,7 @@ import gov.anzong.androidnga.activity.compose.drawer.MiuixHomeNavigationReposito
 import gov.anzong.androidnga.activity.compose.drawer.MiuixProfileStyle
 import gov.anzong.androidnga.activity.compose.filter.FilterWordFragment
 import gov.anzong.androidnga.base.util.ContextUtils
+import gov.anzong.androidnga.base.util.PermissionUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.base.util.ThreadUtils
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -38,6 +43,7 @@ import gov.anzong.androidnga.ui.TabletSplit
 import gov.anzong.androidnga.ui.fragment.BasePreferenceFragment
 import gov.anzong.androidnga.ui.miuix.MiuixSettingsDialogSpec
 import gov.anzong.androidnga.ui.miuix.SettingsDialogSession
+import gov.anzong.androidnga.ui.miuix.aiSettingsPreview
 import gov.anzong.androidnga.ui.miuix.dismissSettingsDialog
 import gov.anzong.androidnga.ui.miuix.showSettingsDialog
 import gov.anzong.androidnga.ui.settings.DarkModeControl
@@ -47,6 +53,7 @@ import gov.anzong.androidnga.ui.settings.SettingsItem
 import gov.anzong.androidnga.ui.settings.SettingsSearchBarState
 import gov.anzong.androidnga.ui.settings.SettingsSection
 import gov.anzong.androidnga.ui.settings.buildHubSections
+import gov.anzong.androidnga.ui.settings.buildSettingsSearchIndex
 import gov.anzong.androidnga.ui.settings.findSettingInCategories
 import gov.anzong.androidnga.ui.settings.searchSettingsCategories
 import gov.anzong.androidnga.util.AppCacheCoordinator
@@ -70,6 +77,37 @@ class SettingsFragment : BasePreferenceFragment(),
     private var clearFocusTrigger: Int = 0
     private var cachedAiModel: String? = null
     private var miuixUserAgentDialog: MiuixSettingsDialogSpec? = null
+
+    private var searchSession: SearchSession? = null
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (searchSession != null) refreshRows()
+    }
+
+    // These can change without a default-preference write, including while the query stays nonblank.
+    private data class SearchInputs(
+        val accountVersion: Long,
+        val canNotify: Boolean,
+        val locales: LocaleList,
+        val miuix: Boolean,
+        val expressive: Boolean,
+        val night: Boolean,
+        val aiModel: String?,
+    )
+
+    private class SearchSession(
+        val inputs: SearchInputs,
+        categories: List<SettingsCategory>,
+        private var resolve: ((String) -> SettingsItem?)?,
+    ) {
+        var index = buildSettingsSearchIndex(categories) { key -> resolve?.invoke(key) }
+            private set
+
+        fun close() {
+            // A row can outlive its page during the slide. Release both its host and the rest of the tree.
+            resolve = null
+            index = emptyList()
+        }
+    }
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -140,24 +178,81 @@ class SettingsFragment : BasePreferenceFragment(),
         )
     }
 
+    private fun searchInputs(): SearchInputs {
+        val theme = ThemeManager.getInstance()
+        return SearchInputs(
+            accountVersion = UserManager.accountState.value.version,
+            canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                PermissionUtils.hasPermission(context, Manifest.permission.POST_NOTIFICATIONS),
+            locales = resources.configuration.locales,
+            miuix = theme.isMiuixStyle,
+            expressive = theme.isExpressiveStyle(),
+            night = theme.isNightMode(),
+            aiModel = cachedAiModel,
+        )
+    }
+
+    private fun hasActiveSearchHost() = isResumed && !isStateSaved && activity?.isFinishing == false
+
+    private fun searchIndex(): List<SettingsCategory> {
+        if (!hasActiveSearchHost()) {
+            endSearchSession()
+            // Keep the outgoing page readable without letting it dispatch into the next host.
+            return buildSettingsSearchIndex(buildCategories()) { null }
+        }
+        val inputs = searchInputs()
+        searchSession?.takeIf { it.inputs == inputs }?.let { return it.index }
+        endSearchSession()
+        val session = SearchSession(inputs, buildCategories(), ::resolveSearchItem)
+        searchSession = session
+        return session.index
+    }
+
+    private fun resolveSearchItem(key: String): SettingsItem? {
+        if (!hasActiveSearchHost()) return null
+        if (searchSession?.inputs != searchInputs()) {
+            refreshRows()
+            return null
+        }
+        // A tap may arrive from a departing row. Only dispatch a current, enabled match.
+        return searchSettingsCategories(buildCategories(), searchQuery)
+            .firstNotNullOfOrNull { section -> section.items.firstOrNull { it.key == key && it.enabled } }
+    }
+
+    private fun endSearchSession() {
+        searchSession?.close()
+        searchSession = null
+    }
+
+    override fun refreshRows() {
+        endSearchSession()
+        super.refreshRows()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (searchSession != null) refreshRows()
+    }
+
     override fun buildSections(): List<SettingsSection> {
-        val categories = buildCategories()
         val activeId = activeCategoryId
+        if (activeId == null && searchQuery.isNotBlank()) {
+            return searchSettingsCategories(searchIndex(), searchQuery)
+        }
+        val categories = buildCategories()
         if (activeId != null) {
             return categories.firstOrNull { it.id == activeId }?.sections
                 ?: buildHubSections(categories, ::openCategory)
-        }
-        if (searchQuery.isNotBlank()) {
-            return searchSettingsCategories(categories, searchQuery)
         }
         return buildHubSections(categories, ::openCategory)
     }
 
     private fun onSearchQueryChanged(query: String) {
-        if (searchQuery == query) return
+        if (!hasActiveSearchHost() || activeCategoryId != null || searchQuery == query) return
         searchQuery = query
         syncNavigationUi()
-        refreshRows()
+        // Only typing into an active search can reuse the index; all other refreshes invalidate it.
+        if (query.isBlank()) refreshRows() else super.refreshRows()
     }
 
     private fun syncNavigationUi() {
@@ -406,6 +501,7 @@ class SettingsFragment : BasePreferenceFragment(),
                                 add(SettingsItem.Switch(
                                     key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE,
                                     title = getString(R.string.setting_miuix_controls),
+                                    summary = getString(R.string.setting_miuix_controls_summary),
                                     checked = MiuixControls.isGlassEnabled(),
                                     keywords = listOf("按钮", "菜单", "样式", "弹窗", "悬浮", "玻璃", "Glass"),
                                     onCheckedChange = { enabled ->
@@ -601,10 +697,12 @@ class SettingsFragment : BasePreferenceFragment(),
             SettingsCategory(
                 id = AI_SETTINGS_KEY,
                 title = getString(R.string.ai_settings_title),
-                summary = cachedAiModel ?: "未配置",
+                summary = cachedAiModel?.let { if (isMiuixHost(activity)) aiSettingsPreview(it) else it } ?: "未配置",
                 icon = NgaMiuixIcons.Sparkles,
                 groupIndex = 1,
-                keywords = listOf("AI", "模型", "接口", "提示词", "API", "Key", "Endpoint", "总结", "画像", "摘要"),
+                // A shortened Miuix preview must not hide matches in the middle of a model ID.
+                keywords = listOf("AI", "模型", "接口", "提示词", "API", "Key", "Endpoint", "总结", "画像", "摘要") +
+                    listOfNotNull(cachedAiModel?.takeIf { isMiuixHost(activity) }),
                 onOpen = { openFragment(LauncherSubActivity::class.java, AI_SETTINGS_FRAGMENT_CLASS) },
             ),
             SettingsCategory(
@@ -700,10 +798,13 @@ class SettingsFragment : BasePreferenceFragment(),
         refreshAiSummary()
         syncNavigationUi()
         super.onResume()
+        PreferenceUtils.getDefaultPreferences().registerOnSharedPreferenceChangeListener(preferenceListener)
         refreshRows()
     }
 
     override fun onPause() {
+        PreferenceUtils.getDefaultPreferences().unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        endSearchSession()
         miuixUserAgentDialog?.let { request ->
             miuixUserAgentDialog = null
             dismissSettingsDialog(this, request)
@@ -739,7 +840,8 @@ class SettingsFragment : BasePreferenceFragment(),
                 getText(android.R.string.cancel),
                 DialogInterface.OnClickListener { _, _ -> clearCache() },
                 null,
-                true,
+                emphasizeMessage = true,
+                destructive = true,
             )
         ) {
             return

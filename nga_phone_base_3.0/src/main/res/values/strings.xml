@@ -321,6 +321,9 @@
 
     <!-- common widget -->
     <string name="btn_reload">重试</string>
+    <string name="reader_cache_unavailable">暂时无法读取这一页的缓存</string>
+    <string name="reader_retry_cached">重新读取缓存</string>
+    <string name="reader_return_to_cache">返回缓存列表</string>
     <string name="btn_loadmore">加载更多</string>
 
     <!-- common toast -->
@@ -390,6 +393,8 @@
     <string name="menu_search_reply">搜索回复</string>
     <string name="menu_open_by_browser">通过浏览器打开</string>
     <string name="menu_download_all">下载全部图片</string>
+    <string name="gallery_saving">正在保存图片</string>
+    <string name="gallery_load_failed">图片加载失败</string>
     <string name="menu_oppose">反对</string>
     <string name="menu_support">支持</string>
 

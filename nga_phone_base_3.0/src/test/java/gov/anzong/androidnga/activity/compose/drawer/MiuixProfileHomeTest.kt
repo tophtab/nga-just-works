@@ -116,12 +116,21 @@ class MiuixProfileHomeTest {
                 }
             }
             drawFrames(12)
+            fun signaturePositions() = listOf("签名", "签名示例").map { label(it).single().boundsInRoot.top }
+            val preloaded = signaturePositions()
+            fun checkFrames(count: Int) = repeat(count) {
+                drawFrames(1)
+                assertEquals("Settling the profile tab must not shift the signature", preloaded, signaturePositions())
+            }
             repeat(2) {
                 active.value = true
-                drawFrames(12)
-                assertEquals(1, label("更改签名").size)
+                checkFrames(12)
+                val edit = label("更改签名").single().config
+                assertTrue(edit.contains(SemanticsActions.OnClick))
+                assertFalse(edit.contains(SemanticsProperties.Disabled))
                 active.value = false
-                drawFrames(4)
+                checkFrames(4)
+                assertTrue(label("更改签名").single().config.contains(SemanticsProperties.Disabled))
             }
             active.value = true
             drawFrames(8)
@@ -145,6 +154,11 @@ class MiuixProfileHomeTest {
             tap("我的主题")
             assertEquals(listOf(MiuixProfileLink.Topics), clicked)
             clicked.clear()
+            val list = semantics().single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 2400f))
+            drawFrames(45)
+            assertEquals(1, label("更改签名").size)
+            assertTrue("Classic profile ends at the signature", label("资料操作").isEmpty())
             MiuixHomeNavigationRepository.selectProfileStyle("grouped")
             assertEquals("grouped", prefs.getString(key, null))
             drawFrames(16)
@@ -218,5 +232,17 @@ class MiuixProfileHomeTest {
         } finally {
             UserManager.clearUsersInMemory()
         }
+    }
+
+    @Test fun deferredProfileStillOpensImmediatelyOnAnEarlyTap() = withWindow {
+        setContent { MiuixHomeScreen(ForumBoardViewModel, {}, {}, {}, {}, {}) }
+        drawFrames(1)
+        assertFalse("Profile should not be warmed together with the neighbour", semantics(true).any { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "未登录" } == true
+        })
+        tap("个人资料")
+        drawFrames(60)
+        assertEquals(1, label("未登录").size)
+        assertTrue(label("正在读取个人资料").isEmpty())
     }
 }

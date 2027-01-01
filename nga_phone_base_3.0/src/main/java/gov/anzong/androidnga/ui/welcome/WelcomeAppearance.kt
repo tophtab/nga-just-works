@@ -5,7 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,10 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,17 +40,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.justwen.androidnga.ui.compose.classic.classicColorsFor
 import com.justwen.androidnga.ui.compose.expressive.expressivePresetColorScheme
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlPopup
 import com.justwen.androidnga.ui.compose.miuix.MiuixGroupCard
-import com.justwen.androidnga.ui.compose.miuix.MiuixMenuColumn
-import com.justwen.androidnga.ui.compose.miuix.MiuixMenuItem
-import com.justwen.androidnga.ui.compose.miuix.MiuixPopupMenu
+import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
+import com.justwen.androidnga.ui.compose.miuix.miuixMenuBackdrop
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.compose.drawer.MIUIX_BOTTOM_BAR_STYLES
 import gov.anzong.androidnga.ui.settings.DarkModeOption
 import sp.phone.common.Constants
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 
 @Composable
 internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
@@ -66,15 +59,15 @@ internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PreviewChoice(Modifier.weight(1f).testTag("welcome_classic"), stringResource(R.string.setting_ui_style_classic),
                 classicPreview(draft.color, dark), draft.style == Constants.UI_STYLE_CLASSIC) {
-                draft.style = Constants.UI_STYLE_CLASSIC
+                draft.selectStyle(Constants.UI_STYLE_CLASSIC)
             }
             PreviewChoice(Modifier.weight(1f).testTag("welcome_miuix"), stringResource(R.string.setting_ui_style_miuix),
                 miuixPreview(draft.bar, dark, draft.glass, false), draft.style == Constants.UI_STYLE_MIUIX) {
-                draft.style = Constants.UI_STYLE_MIUIX
+                draft.selectStyle(Constants.UI_STYLE_MIUIX)
             }
             PreviewChoice(Modifier.weight(1f).testTag("welcome_expressive"), stringResource(R.string.welcome_expressive),
                 expressivePreview(draft.preset, dark), draft.style == Constants.UI_STYLE_EXPRESSIVE) {
-                draft.style = Constants.UI_STYLE_EXPRESSIVE
+                draft.selectStyle(Constants.UI_STYLE_EXPRESSIVE)
             }
         }
         MiuixGroupCard { ModeSelector(draft) }
@@ -99,8 +92,12 @@ internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
             }
             MiuixGroupCard(Modifier.padding(top = 10.dp)) {
                 Column {
-                    SwitchPreference(title = stringResource(R.string.setting_miuix_controls), checked = draft.glass,
-                        onCheckedChange = { draft.glass = it })
+                    SwitchPreference(
+                        title = stringResource(R.string.setting_miuix_controls),
+                        summary = stringResource(R.string.setting_miuix_controls_summary),
+                        checked = draft.glass,
+                        onCheckedChange = { draft.glass = it },
+                    )
                     Image(painterResource(if (dark) R.drawable.welcome_night_glass else R.drawable.welcome_day_glass),
                         stringResource(R.string.welcome_glass_example), contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
@@ -148,25 +145,19 @@ private fun PreviewChoice(
 
 @Composable
 private fun ModeSelector(draft: WelcomeDraft) {
-    var expanded by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    Box {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { expanded = true }.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.settings_appearance_dark_mode), color = colors.onSurface, fontSize = 16.sp)
-            Text(DarkModeOption.labelFor(draft.mode) + "  ⌄", color = colors.onSurfaceVariant, fontSize = 14.sp)
-        }
-        MiuixControlPopup(show = expanded, popupPositionProvider = MiuixPopupMenu.AnchoredMenuPositionProvider,
-            alignment = PopupPositionProvider.Align.TopEnd, onDismissRequest = { expanded = false }) {
-            MiuixMenuColumn {
-                DarkModeOption.values.forEachIndexed { index, mode ->
-                    MiuixMenuItem(DarkModeOption.labelFor(mode), DarkModeOption.values.size, draft.mode == mode, index) {
-                        expanded = false
-                        draft.mode = mode
-                    }
-                }
-            }
-        }
+    val title = stringResource(R.string.settings_appearance_dark_mode)
+    val selected = DarkModeOption.values.indexOf(draft.mode)
+    val select: (Int) -> Unit = { draft.mode = DarkModeOption.values[it] }
+    if (glassControlsEnabled) {
+        GlassDropdownPreference(
+            title = title, items = DarkModeOption.entries, selectedIndex = selected,
+            onSelectedIndexChange = select, backdrop = miuixMenuBackdrop, renderInRootScaffold = false,
+        )
+    } else {
+        WindowDropdownPreference(
+            title = title, items = DarkModeOption.entries, selectedIndex = selected,
+            onSelectedIndexChange = select,
+        )
     }
 }
 

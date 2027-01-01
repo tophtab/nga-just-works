@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -56,7 +57,9 @@ class ImageZoomActivity : BaseComposeActivity() {
         )[ImageZoomViewModel::class.java]
     }
 
-    private val pageTitleState by lazy { mutableStateOf(viewModel.uiState.value.pageTitle) }
+    private val toolbarState by lazy { mutableStateOf(viewModel.uiState.value) }
+    private var showControls by mutableStateOf(true)
+    private val showSaveProgress get() = isMiuixStyle && toolbarState.value.isDownloading
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +71,7 @@ class ImageZoomActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.uiState.collect { pageTitleState.value = it.pageTitle }
+                    viewModel.uiState.collect { toolbarState.value = it }
                 }
                 launch {
                     viewModel.events.collect { event ->
@@ -87,20 +90,26 @@ class ImageZoomActivity : BaseComposeActivity() {
     }
 
     override fun getTopAppBarData(): TopAppBarData =
-        TopAppBarData(title = pageTitleState.value).apply {
+        TopAppBarData(
+            title = toolbarState.value.pageTitle,
+            visible = showControls,
+            leadingProgressLabel = if (showSaveProgress) getString(R.string.gallery_saving) else null,
+        ).apply {
             optionMenuData = getOptionMenuData()
             navigationIconAction = { onBackPressedDispatcher.onBackPressed() }
         }
 
     override fun getOptionMenuData(): List<OptionMenuData> = buildList {
-        add(
-            OptionMenuData(
-                title = "下载保存",
-                icon = R.drawable.btn_ic_save,
-                type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
-                action = viewModel::downloadCurrent,
-            ),
-        )
+        if (!showSaveProgress) {
+            add(
+                OptionMenuData(
+                    title = "下载保存",
+                    icon = R.drawable.btn_ic_save,
+                    type = OptionMenuData.OPTION_MENU_TYPE_ALWAYS_SHOW,
+                    action = viewModel::downloadCurrent,
+                ),
+            )
+        }
         add(
             OptionMenuData(
                 title = getString(R.string.share),
@@ -140,6 +149,7 @@ class ImageZoomActivity : BaseComposeActivity() {
         val startIndex = remember { uiState.currentIndex }
         MiuixImageZoomScreen(
             page = page,
+            onToggleControls = { showControls = !showControls },
             uiState = uiState,
             initialIndex = startIndex,
             onPageSelected = viewModel::onPageSelected,
