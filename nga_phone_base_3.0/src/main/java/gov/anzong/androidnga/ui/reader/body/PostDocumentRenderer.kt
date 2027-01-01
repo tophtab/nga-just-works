@@ -636,14 +636,14 @@ private fun ClassicQuoteHeaderRow(header: QuoteHeader) {
 private fun MiuixMetaChip(
     label: String,
     tokens: PostBodyTokens,
-    nested: Boolean,
+    background: Color,
     metaSize: TextUnit,
     onClick: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(tokens.miuixMetaChipBackground(nested))
+            .background(background)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(horizontal = 6.dp, vertical = 1.dp),
     ) {
@@ -670,7 +670,7 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
     val timestamp = header.timestamp?.takeIf { it.isNotBlank() }
     val metaPx = (tokens.fontSizeSp * 0.85f).coerceAtLeast(11f)
     val metaSize = cssSp(metaPx)
-    val nested = env.surfaceDepth > 0
+    val chipBackground = tokens.miuixMetaChipBackground(env.surfaceDepth)
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -679,12 +679,12 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         when {
-            hasPid -> MiuixMetaChip("回复", tokens, nested, metaSize) {
+            hasPid -> MiuixMetaChip("回复", tokens, chipBackground, metaSize) {
                 env.callbacks.onQuoteJump(header.pid, header.tid)
             }
             hasTid -> {
-                MiuixMetaChip("回复", tokens, nested, metaSize)
-                MiuixMetaChip("主题", tokens, nested, metaSize) {
+                MiuixMetaChip("回复", tokens, chipBackground, metaSize)
+                MiuixMetaChip("主题", tokens, chipBackground, metaSize) {
                     env.callbacks.onQuoteJump(header.pid, header.tid)
                 }
             }
@@ -695,12 +695,12 @@ private fun MiuixQuoteHeaderRow(header: QuoteHeader) {
                     "引用"
                 },
                 tokens = tokens,
-                nested = nested,
+                background = chipBackground,
                 metaSize = metaSize,
             )
         }
         if (author != null) {
-            MiuixMetaChip("发布者", tokens, nested, metaSize)
+            MiuixMetaChip("发布者", tokens, chipBackground, metaSize)
             BasicText(
                 text = author,
                 style = tokens.bodyTextStyle(

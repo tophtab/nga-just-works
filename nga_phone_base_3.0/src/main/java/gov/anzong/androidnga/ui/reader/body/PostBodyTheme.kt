@@ -116,9 +116,15 @@ data class PostBodyTokens(
         }
     }
 
-    fun miuixMetaChipBackground(nested: Boolean): Color = if (nested) Color.White else Color(0xFFE3E3E3)
+    // The header is one level inside its card. At depth 2 the card itself uses the first stepped fill.
+    fun miuixMetaChipBackground(surfaceDepth: Int): Color = when {
+        !isDark && surfaceDepth > 0 -> Color.White
+        isDark && surfaceDepth == 2 -> miuixSurfaceAtDepth(2)
+        else -> miuixSurfaceAtDepth(1)
+    }
 
-    fun miuixMetaChipText(clickable: Boolean): Color = if (clickable) Color(0xFF0962D9) else Color.Black
+    fun miuixMetaChipText(clickable: Boolean): Color =
+        if (clickable) miuixAttachButtonTint else miuixMetaAuthorColor(clickable = false)
 
     fun miuixMetaAuthorColor(clickable: Boolean): Color = when {
         isDark && clickable -> Color(0xFF86B8FF)
@@ -131,13 +137,17 @@ data class PostBodyTokens(
 
     val miuixAttachTitleColor: Color get() = if (isDark) Color.White.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.6f)
 
-    fun miuixCollapseButtonBackground(nested: Boolean): Color = if (nested) Color.White else Color(0xFFF0F0F0)
+    fun miuixCollapseButtonBackground(nested: Boolean): Color = when {
+        !nested -> miuixSurfaceAtDepth(0)
+        isDark -> Color(0xFF404040)
+        else -> Color.White
+    }
 
-    val miuixCollapseButtonText: Color get() = Color(0xFF333333)
+    val miuixCollapseButtonText: Color get() = if (isDark) Color(0xFFE3E3E3) else Color(0xFF333333)
 
     val miuixAttachButtonBackground: Color get() = if (isDark) Color(0xFF3A3A3A) else Color.White
 
-    val miuixAttachButtonTint: Color get() = if (isDark) Color(0xFF277AF7) else Color(0xFF0B61CC)
+    val miuixAttachButtonTint: Color get() = if (isDark) Color(0xFF86B8FF) else Color(0xFF0B61CC)
 
     val classicAttachBorderColor: Color get() = Color(0xFFB9986E)
 
