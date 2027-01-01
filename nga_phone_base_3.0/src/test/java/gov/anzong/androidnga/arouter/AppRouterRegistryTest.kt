@@ -85,7 +85,9 @@ class AppRouterRegistryTest {
 
         // Passing null context would do nothing even without interception,
         // so we assert the interceptor ran and short-circuited cleanly.
-        AppRouter.build("/test/protected").navigation(null)
+        var launchInvoked = false
+        AppRouter.build("/test/protected").navigation(null) { launchInvoked = true }
         assertEquals(listOf("/test/protected"), intercepted)
+        assertEquals(false, launchInvoked)
     }
 }

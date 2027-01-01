@@ -12,6 +12,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
 import gov.anzong.androidnga.BuildConfig
@@ -44,6 +45,15 @@ class TopicCacheFragment : TopicSearchFragment() {
 
     private var hasLoadedOwner = false
     private var visibleOwner: String? = null
+
+    private val importCacheLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data ?: return@registerForActivityResult
+            importCacheTopic(data.data)
+        }
+    }
 
     override fun isRefreshEnabled(): Boolean = false
 
@@ -139,16 +149,6 @@ class TopicCacheFragment : TopicSearchFragment() {
         startActivity(intent)
     }
 
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQUEST_IMPORT_CACHE && resultCode == Activity.RESULT_OK) {
-            if (data == null) return
-            importCacheTopic(data.data)
-        } else {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
-    }
-
     private fun currentCacheOwner(): String? = ArticleAccounts.currentOwner()
 
     private fun loadCachePage() {
@@ -188,7 +188,6 @@ class TopicCacheFragment : TopicSearchFragment() {
         }, Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
-    @Suppress("DEPRECATION")
     private fun showFileChooser() {
         PermissionUtils.request(this, { granted ->
             if (granted) {
@@ -197,7 +196,7 @@ class TopicCacheFragment : TopicSearchFragment() {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
                     }
-                    startActivityForResult(intent, REQUEST_IMPORT_CACHE)
+                    importCacheLauncher.launch(intent)
                 } catch (_: ActivityNotFoundException) {
                     ToastUtils.warn("系统不支持导入")
                 }

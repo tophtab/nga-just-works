@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.core.app.ActivityCompat.startActivityForResult
 import androidx.core.content.ContextCompat.startActivity
 import androidx.fragment.app.Fragment
 
@@ -23,7 +22,6 @@ import sp.phone.param.ParamKey
 
 import sp.phone.ui.fragment.dialog.BoardSettingsActions
 import sp.phone.util.ARouterUtils
-import sp.phone.util.ActivityUtils
 
 class NavigationDrawerViewModel : ViewModel() {
 
@@ -44,10 +42,7 @@ class NavigationDrawerViewModel : ViewModel() {
     }
 
     fun startLoginPage(activity: Activity) {
-        ARouterUtils.build(ARouterConstants.ACTIVITY_LOGIN)
-            .navigation(
-                activity, 1
-            )
+        ARouterUtils.build(ARouterConstants.ACTIVITY_LOGIN).navigation(activity)
     }
 
     fun startProfilePage(activity: Activity, user: User) {
@@ -107,11 +102,11 @@ class NavigationDrawerViewModel : ViewModel() {
             .navigation(context)
     }
 
-    fun startSettingsPage(activity: Activity) {
+    fun startSettingsPage(activity: Activity, launch: (Intent) -> Unit) {
         val intent = Intent(activity, SettingsActivity::class.java)
         val legacySlide = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isMiuixHost(activity)
         if (legacySlide) intent.putExtra(SettingsActivity.EXTRA_HOME_SLIDE, true)
-        startActivityForResult(activity, intent, ActivityUtils.REQUEST_CODE_SETTING, null)
+        launch(intent)
         if (legacySlide) MiuixTransitions.applyLegacyOpen(activity)
     }
 }
