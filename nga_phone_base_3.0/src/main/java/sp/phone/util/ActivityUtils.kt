@@ -217,12 +217,6 @@ class ActivityUtils private constructor() {
 
         internal val lock: Any = Any()
 
-        const val REQUEST_CODE_LOGIN: Int = 1
-        const val REQUEST_CODE_SETTING: Int = 2
-        const val REQUEST_CODE_TOPIC_POST: Int = 3
-        const val REQUEST_CODE_JUMP_PAGE: Int = 4
-        const val REQUEST_CODE_SUB_BOARD: Int = 4
-
         fun getInstance(): ActivityUtils {
             if (instance == null) {
                 instance = ActivityUtils()
@@ -231,9 +225,7 @@ class ActivityUtils private constructor() {
         }
 
         fun startLoginActivity(context: Context?) {
-            if (context is Activity) {
-                AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context, 1)
-            } else if (context != null) {
+            if (context != null) {
                 AppRouter.build(ARouterConstants.ACTIVITY_LOGIN).navigation(context)
             }
         }

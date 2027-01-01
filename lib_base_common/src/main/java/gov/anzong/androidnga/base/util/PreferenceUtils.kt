@@ -23,10 +23,7 @@ object PreferenceUtils {
 
     @Suppress("UNCHECKED_CAST", "DEPRECATION")
     fun transfer(context: Context) {
-        val defaultPref = context.getSharedPreferences(
-            "${context.packageName}_preferences",
-            Context.MODE_PRIVATE,
-        )
+        val defaultPref = ContextUtils.getDefaultSharedPreferences(context)
         if (defaultPref.getBoolean(KEY_DEPRECATED_PREF_TRANSFERRED, false)) {
             return
         }

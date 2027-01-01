@@ -1,7 +1,6 @@
 package gov.anzong.androidnga.activity
 
 import android.Manifest
-import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.os.Build
@@ -30,7 +29,6 @@ import gov.anzong.androidnga.ui.welcome.WelcomeScreen
 import gov.anzong.androidnga.update.GithubUpdateDialog
 import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.VersionUpgradeDialogFragment
-import sp.phone.util.ActivityUtils
 
 open class MainActivity : BaseActivity() {
 
@@ -222,18 +220,6 @@ open class MainActivity : BaseActivity() {
                 )
                 .commit()
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (!NgaUiStyle.appearanceExitInProgress &&
-            requestCode == ActivityUtils.REQUEST_CODE_SETTING &&
-            resultCode == Activity.RESULT_OK
-        ) {
-            recreate()
-        }
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
     }
 
     companion object {

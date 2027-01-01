@@ -1,6 +1,5 @@
 package com.justwen.androidnga.base.network.retrofit
 
-import android.content.Context
 import android.text.TextUtils
 import android.webkit.WebSettings
 import com.justwen.androidnga.base.network.retrofit.converter.JsonStringConvertFactory
@@ -35,7 +34,7 @@ class RetrofitHelper private constructor() {
 
     init {
         val context = ContextUtils.getContext()
-        val sp = context.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        val sp = ContextUtils.getDefaultSharedPreferences(context)
         mBaseUrl = ForumUtils.getAvailableDomain()
         mRetrofit = createRetrofit()
 

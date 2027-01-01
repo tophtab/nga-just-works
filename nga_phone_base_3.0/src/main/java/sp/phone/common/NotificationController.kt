@@ -9,10 +9,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
-import android.preference.PreferenceManager
 import androidx.core.app.NotificationCompat
 import com.justwen.androidnga.base.activity.ARouterConstants
 import com.justwent.androidnga.bu.UserManager as AccountUserManager
+import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.activity.RecentNotificationActivity
 import gov.anzong.androidnga.base.util.ContextUtils
@@ -24,7 +24,6 @@ import kotlinx.coroutines.launch
 import sp.phone.mvp.model.entity.NotificationInfo
 import sp.phone.mvp.model.entity.RecentReplyInfo
 import sp.phone.task.ForumNotificationTask
-import sp.phone.task.TaskCoroutineBridge
 
 class NotificationController private constructor() {
 
@@ -108,7 +107,7 @@ class NotificationController private constructor() {
         syncAccount(UserManagerImpl.getInstance().activeUser)
         val request = mOwnedBadge.begin() ?: return
         val task = mNotificationTask ?: ForumNotificationTask().also { mNotificationTask = it }
-        TaskCoroutineBridge.sharedScope.launch {
+        NgaClientApp.appScope.launch {
             task.queryNotification(request.cookie())
                 .onSuccess { data ->
                     syncAccount(UserManagerImpl.getInstance().activeUser)
@@ -160,8 +159,7 @@ class NotificationController private constructor() {
         }
 
         if (recentReplyList.isNotEmpty()) {
-            @Suppress("DEPRECATION")
-            PreferenceManager.getDefaultSharedPreferences(ContextUtils.getContext())
+            ContextUtils.getDefaultSharedPreferences()
                 .edit()
                 .putInt(PreferenceKey.KEY_REPLY_COUNT, recentReplyList.size)
                 .apply()

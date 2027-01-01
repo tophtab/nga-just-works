@@ -1,6 +1,5 @@
 package sp.phone.common
 
-import android.content.Context
 import android.content.SharedPreferences
 import gov.anzong.androidnga.activity.ArticleListActivity
 import gov.anzong.androidnga.activity.PostActivity
@@ -75,8 +74,7 @@ class PhoneConfiguration private constructor() :
     }
 
     private fun initialize() {
-        val sp = ContextUtils.getContext()
-            .getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        val sp = ContextUtils.getDefaultSharedPreferences()
         sp.registerOnSharedPreferenceChangeListener(this)
         mNotificationSoundEnabled =
             sp.getBoolean(PreferenceKey.NOTIFIACTION_SOUND, Constants.NOTIFICATION_SOUND_DEFAULT)
@@ -157,7 +155,7 @@ class PhoneConfiguration private constructor() :
     }
 
     fun useSolidColorBackground(): Boolean =
-        ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
+        ContextUtils.getDefaultSharedPreferences()
             .getBoolean(PreferenceKey.KEY_USE_SOLID_COLOR_BG, true)
 
     var showPostAttachments: Boolean
@@ -193,7 +191,7 @@ class PhoneConfiguration private constructor() :
 
     /** This optional presentation preference is read live, never cached across settings. */
     fun isHidePostReplyOnScroll(): Boolean =
-        ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
+        ContextUtils.getDefaultSharedPreferences()
             .getBoolean(PreferenceKey.HIDE_POST_REPLY_ON_SCROLL, false)
 
     /** This optional presentation preference is read live, never cached across settings. */

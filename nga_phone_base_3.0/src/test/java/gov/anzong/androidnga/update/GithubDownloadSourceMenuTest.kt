@@ -48,11 +48,10 @@ class GithubDownloadSourceMenuTest {
     }
 
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
-    @Suppress("DEPRECATION")
     private fun exercise(miuix: Boolean, glass: Boolean, expressive: Boolean = false) {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val old = prefs.getString(key, null)
         val previous = ServiceRegistry.getOrNull<IThemeManagerService>()

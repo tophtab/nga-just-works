@@ -3,7 +3,6 @@ package gov.anzong.androidnga.ui.miuix
 import android.app.Application
 import android.content.SharedPreferences
 import android.os.SystemClock
-import android.preference.PreferenceManager
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Box
@@ -29,6 +28,7 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.MiuixPagerGesture
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.glassControlsEnabled
+import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.settings.DarkModeControl
 import gov.anzong.androidnga.ui.settings.DarkModeOption
@@ -45,7 +45,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-@Suppress("DEPRECATION") // Same default SharedPreferences namespace as the production app.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w390dp-h840dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,7 +69,7 @@ class MiuixAppearanceOptionsTest {
 
     @Test fun glassDefaultsOnAndTheOldStringChoiceStillControlsTheLiveTheme() {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
-            val prefs = PreferenceManager.getDefaultSharedPreferences(controller.get())
+            val prefs = ContextUtils.getDefaultSharedPreferences(controller.get())
             val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
             preserve(prefs, key)
             prefs.edit().remove(key).commit()
@@ -107,7 +106,7 @@ class MiuixAppearanceOptionsTest {
     @Test fun theFloatingGlassControlIsPresentedAsAToggleAndUpdatesTheOldPreference() {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
             val context = controller.get()
-            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val prefs = ContextUtils.getDefaultSharedPreferences(context)
             val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
             preserve(prefs, key)
             prefs.edit().remove(key).commit()
@@ -155,7 +154,7 @@ class MiuixAppearanceOptionsTest {
 
     @Test fun pagerObservesTheModeAndDoesNotBypassSwipeLocksOrClassic() {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
-            val prefs = PreferenceManager.getDefaultSharedPreferences(controller.get())
+            val prefs = ContextUtils.getDefaultSharedPreferences(controller.get())
             val key = PreferenceKey.KEY_MIUIX_PAGER_GESTURE
             preserve(prefs, key)
             prefs.edit().remove(key).commit()

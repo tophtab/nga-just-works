@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -75,6 +76,16 @@ class ProfileActivity : BaseActivity() {
 
     private var profileJob: Job? = null
     private var uiState by mutableStateOf(ClassicProfileUiState())
+
+    private val changeSignLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val editGeneration = signatureEditGeneration
+        signatureEditGeneration = -1L
+        if (result.resultCode == Activity.RESULT_OK && isSameLoginGeneration(editGeneration)) {
+            invalidateProfileDataAndRefresh()
+        }
+    }
 
     private val isAlive: Boolean get() = !isFinishing && !isDestroyed
 
@@ -330,8 +341,8 @@ class ProfileActivity : BaseActivity() {
         if (!isCurrentProfile()) return
         val profile = profileData ?: return
         val intent = Intent(this, PhoneConfiguration.getInstance().signPostActivityClass).putExtra("prefix", profile.sign)
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQUEST_CODE_CHANGE_SIGN)
+        signatureEditGeneration = if (isCurrentProfile()) dataGeneration else -1L
+        changeSignLauncher.launch(intent)
     }
 
     private fun openAvatarDialog() {
@@ -413,28 +424,6 @@ class ProfileActivity : BaseActivity() {
     }
 
     private fun dismissAiSummary() { aiSummaryDialog?.dismiss(); aiSummaryDialog = null }
-
-    @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
-    override fun startActivityForResult(intent: Intent, requestCode: Int) {
-        if (requestCode == REQUEST_CODE_CHANGE_SIGN) {
-            signatureEditGeneration = if (isCurrentProfile()) dataGeneration else -1L
-        }
-        super.startActivityForResult(intent, requestCode)
-    }
-
-    @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQUEST_CODE_CHANGE_SIGN) {
-            val editGeneration = signatureEditGeneration
-            signatureEditGeneration = -1L
-            if (resultCode == Activity.RESULT_OK && isSameLoginGeneration(editGeneration)) {
-                invalidateProfileDataAndRefresh()
-            }
-        }
-        super.onActivityResult(requestCode, resultCode, data)
-    }
 
     private fun isSameLoginGeneration(generation: Long): Boolean {
         val accounts = profileAccounts ?: return false
@@ -553,7 +542,6 @@ class ProfileActivity : BaseActivity() {
     companion object {
         private const val STATE_CACHE_INSTANCE = "profile.data.cache.instance"
         private const val STATE_SIGNATURE_EDIT = "profile.data.signature.edit"
-        private const val REQUEST_CODE_CHANGE_SIGN = 321
 
         private fun resolveQuery(intent: Intent?): String? {
             if (intent == null) return null

@@ -2,7 +2,6 @@ package com.justwen.androidnga.ui.compose.miuix
 
 import android.content.SharedPreferences
 import android.os.Build
-import android.preference.PreferenceManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey.KEY_MIUIX_CONTROL_STYLE
 import top.yukonga.miuix.kmp.basic.Button
@@ -91,10 +91,9 @@ internal fun rememberGlassControls(): Boolean =
     rememberMiuixPreference(KEY_MIUIX_CONTROL_STYLE, MiuixControls::isGlassEnabled)
 
 @Composable
-@Suppress("DEPRECATION") // Match the existing default preference namespace without a global Activity reference.
 internal fun <T> rememberMiuixPreference(key: String, read: (SharedPreferences) -> T): T {
     val context = LocalContext.current.applicationContext
-    val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val prefs = remember(context) { ContextUtils.getDefaultSharedPreferences(context) }
     var value by remember(prefs, key) { mutableStateOf(read(prefs)) }
     DisposableEffect(prefs, key) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->

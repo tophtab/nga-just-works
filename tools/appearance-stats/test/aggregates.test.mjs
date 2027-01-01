@@ -102,18 +102,17 @@ test('one transactional D1 batch supplies all ten current groups and new-install
   await worker.fetch(post('/v1/appearance', v2()), env, {});
   const data = await stats(env); assert.ok(data.versions);
   const reads = calls.filter(call => call.method !== 'run');
-  assert.equal(reads.length, 3); assert.ok(reads.every(read => read.method === 'all'));
-  assert.equal(batchCalls.length, 1); assert.equal(batchCalls[0].count, 3);
+  assert.equal(reads.length, 2); assert.ok(reads.every(read => read.method === 'all'));
+  assert.equal(batchCalls.length, 1); assert.equal(batchCalls[0].count, 2);
   const summary = reads.find(read => /GROUP BY/i.test(read.sql));
   for (const key of ['appearance', 'ui_style', 'version_name', 'bottom_bar_style', 'tablet_mode', 'tablet_split', 'home_layout', 'predictive_back', 'auto_clear_cache', 'board_tabs', 'auto_check_updates']) assert.ok(summary.sql.includes(key));
   assert.match(summary.sql, /GROUP BY/i); assert.match(summary.sql, /COUNT\s*\(/i);
   assert.ok(reads.every(read => !/id_hash|SELECT \*|LIMIT/i.test(read.sql)));
   assert.equal(summary.values.length, 1);
-  const [, firstProfiles, newInstalls] = reads;
+  const [, firstProfiles] = reads;
+  assert.match(firstProfiles.sql, /first_seen/i);
   assert.match(firstProfiles.sql, /GROUP BY day, first_profile/i);
-  assert.match(newInstalls.sql, /first_seen/i);
-  assert.match(newInstalls.sql, /GROUP BY day/i);
-  assert.deepEqual(firstProfiles.values, newInstalls.values);
+  assert.equal(firstProfiles.values.length, 3);
 });
 
 test('a write after the transactional D1 batch cannot mix old summary with newer style groups', async t => {

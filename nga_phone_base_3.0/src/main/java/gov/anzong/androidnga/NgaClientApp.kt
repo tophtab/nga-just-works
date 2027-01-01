@@ -31,6 +31,9 @@ import gov.anzong.androidnga.ui.TabletSplit
 import gov.anzong.androidnga.update.BackgroundUpdate
 import gov.anzong.androidnga.util.AutoClearCache
 import gov.anzong.androidnga.util.AutoClearCachePolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import sp.phone.common.UserManagerImpl
 import sp.phone.common.VersionUpgradeHelper
 import sp.phone.task.CheckInTask
@@ -148,6 +151,8 @@ open class NgaClientApp : Application(), ImageLoaderFactory {
         private const val IMAGE_MEMORY_CACHE_PERCENT = 0.33
         private const val IMAGE_DISK_CACHE_MAX_BYTES = 256L * 1024L * 1024L
         private var sNewVersion = false
+
+        val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
         /** Miuix outline icons used instead of the classic Material ones in the Miuix appearance. */
         private fun registerMiuixIcons() {

@@ -1,8 +1,6 @@
 package sp.phone.ui.fragment.dialog
 
-import android.app.Activity
 import android.app.Dialog
-import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -11,7 +9,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.DialogFragment
 import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import gov.anzong.androidnga.R
-import sp.phone.util.ActivityUtils
 
 class GotoDialogFragment : DialogFragment() {
 
@@ -90,20 +87,21 @@ class GotoDialogFragment : DialogFragment() {
         super.onSaveInstanceState(outState)
     }
 
-    @Suppress("DEPRECATION")
     private fun dispatchJumpResult(page: Boolean, value: Int): Boolean {
-        val target = targetFragment ?: return false
-        val intent = Intent()
-        if (page) {
-            intent.putExtra("page", value)
-        } else {
-            intent.putExtra("floor", value)
+        val key = arguments?.getString(RESULT_KEY_ARGUMENT) ?: return false
+        val result = Bundle().apply {
+            if (page) {
+                putInt("page", value)
+            } else {
+                putInt("floor", value)
+            }
         }
-        target.onActivityResult(ActivityUtils.REQUEST_CODE_JUMP_PAGE, Activity.RESULT_OK, intent)
+        parentFragmentManager.setFragmentResult(key, result)
         return true
     }
 
-    private companion object {
+    companion object {
+        const val RESULT_KEY_ARGUMENT = "goto_result_key"
         private const val STATE_PAGE_MODE = "goto_page_mode"
         private const val STATE_PAGE_DRAFT = "goto_page_draft"
         private const val STATE_FLOOR_DRAFT = "goto_floor_draft"

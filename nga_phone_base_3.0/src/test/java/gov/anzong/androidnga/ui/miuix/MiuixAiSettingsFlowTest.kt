@@ -36,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import sp.phone.ai.AiConfig
 import sp.phone.ai.AiConfigAndPromptTest.MemoryFile
 import sp.phone.ai.AiConfigAndPromptTest.MemoryKeys
 import sp.phone.ai.AiConfigStore
@@ -150,6 +151,26 @@ internal class MiuixAiSettingsFlowTest : AiSettingsWindow() {
             assertEquals(3, server.requestCount)
         }
     }
+
+    @Test
+    fun settingsHubUpdatesAiModelFromSummarySnapshotWithoutMainThreadReload() {
+        AiConfigStore.resetSummaryForTest()
+        val store = AiConfigStore(MemoryFile(), MemoryKeys())
+        try {
+            val hub = SettingsFragment()
+            withSettings(fragment = hub) { _ ->
+                store.save(AiConfig("https://example.test/v1", "sk-1", "async-summary-model"))
+                drawFrames(12)
+                assertEquals("async-summary-model", ReflectionHelpers.getField<String?>(hub, "cachedAiModel"))
+
+                store.clear()
+                drawFrames(12)
+                assertNull(ReflectionHelpers.getField<String?>(hub, "cachedAiModel"))
+            }
+        } finally {
+            AiConfigStore.resetSummaryForTest()
+        }
+    }
 }
 
 internal abstract class AiSettingsWindow {
@@ -176,7 +197,6 @@ internal abstract class AiSettingsWindow {
     protected fun field() = nodes().single { it.config.contains(SemanticsActions.SetText) }
     protected fun replace(value: String) = assertTrue(field().config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
 
-    @Suppress("DEPRECATION")
     protected fun withSettings(
         glass: Boolean = false,
         fragment: BasePreferenceFragment = SettingsAiFragment(),
@@ -184,7 +204,7 @@ internal abstract class AiSettingsWindow {
     ) {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val before = prefs.getString(key, null)
         try {

@@ -1,9 +1,11 @@
 package gov.anzong.androidnga.activity.compose.drawer
 
+import android.app.Activity
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,6 +75,7 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import com.justwen.androidnga.ui.compose.expressive.ExpressiveShapes
 import com.justwen.androidnga.ui.compose.expressive.isExpressiveComposition
+import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.widget.M3ScaffoldApp
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
@@ -91,6 +94,14 @@ class NavigationDrawerFragment : BaseComposeFragment() {
 
     private val viewModel: NavigationDrawerViewModel by lazy {
         ViewModelProvider(this).get(NavigationDrawerViewModel::class.java)
+    }
+
+    private val settingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (!NgaUiStyle.appearanceExitInProgress && result.resultCode == Activity.RESULT_OK) {
+            activity?.recreate()
+        }
     }
 
     // ForumBoardViewModel is an app-wide object (its constructor is private). lifecycle >= 2.9
@@ -135,7 +146,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
             notificationCount = notificationCount,
             onLogin = { viewModel.startLoginPage(activity) },
             onSearch = { viewModel.startSearchActivity(activity) },
-            onSettings = { viewModel.startSettingsPage(activity) },
+            onSettings = { viewModel.startSettingsPage(activity, settingsLauncher::launch) },
             onProfileLink = { link ->
                 when (link) {
                     MiuixProfileLink.Topics -> viewModel.startPostPage(activity, false)
@@ -468,7 +479,7 @@ class NavigationDrawerFragment : BaseComposeFragment() {
                             ClassicDivider()
                         }
                         val footerItem = buildClassicDrawerFooterItem {
-                            viewModel.startSettingsPage(requireActivity())
+                            viewModel.startSettingsPage(requireActivity(), settingsLauncher::launch)
                         }
                         NavigationItem(
                             label = footerItem.label,

@@ -62,11 +62,10 @@ class BookmarkGroupsRenderTest {
     private val vm get() = ForumBoardViewModel
 
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
-    @Suppress("DEPRECATION")
     private fun withWindow(glass: Boolean, check: MiuixComposeTestWindow.(FragmentActivity) -> Unit) {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val original = prefs.getString(key, null)
         MiuixControls.setGlassEnabled(glass, prefs)

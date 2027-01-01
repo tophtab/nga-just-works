@@ -100,7 +100,7 @@ test('daily aggregates reject truncated, duplicate, unsafe and out-of-window gro
   for (const transform of transformations) {
     env.DB = {...db,batch:async statements=>{
       const results=await actualBatch(statements);
-      results[3]={...results[3],results:transform(results[3].results)};
+      results[2]={...results[2],results:transform(results[2].results)};
       return results;
     }};
     const result=await requestStats(env,'?days=30');
@@ -132,9 +132,9 @@ test('daily aggregates reject malformed JSON, non-10-element arrays, and null ap
       ...db,
       batch: async statements => {
         const results = await actualBatch(statements);
-        results[3] = {
-          ...results[3],
-          results: results[3].results.map(row => ({ ...row, profile: badProfile })),
+        results[2] = {
+          ...results[2],
+          results: results[2].results.map(row => ({ ...row, profile: badProfile })),
         };
         return results;
       },
@@ -153,9 +153,9 @@ test('admin stats queries use installations_active_last_seen composite index and
   const response = await requestStats(env, '?days=30');
   assert.equal(response.status, 200);
   assert.equal(batchCalls.length, 1);
-  assert.equal(batchCalls[0].count, 4);
+  assert.equal(batchCalls[0].count, 3);
 
-  const [statsSql, firstProfileSql, newInstallSql, dailyStatsSql] = batchCalls[0].sql;
+  const [statsSql, firstProfileSql, dailyStatsSql] = batchCalls[0].sql;
   assert.ok(!/json_extract|json_array_length/i.test(dailyStatsSql), 'DAILY_STATS_SQL must not call json_extract or json_array_length');
   assert.match(dailyStatsSql, /GROUP BY day, profile/i);
 
@@ -168,7 +168,6 @@ test('admin stats queries use installations_active_last_seen composite index and
   const plans = [
     ['STATS_SQL', statsSql, [cutoff]],
     ['FIRST_PROFILE_SQL', firstProfileSql, [cutoff, firstDay, now]],
-    ['NEW_INSTALL_STATS_SQL', newInstallSql, [cutoff, firstDay, now]],
     ['DAILY_STATS_SQL', dailyStatsSql, [cutoff, '2026-12-17', '2027-01-15']],
   ];
   for (const [name, sql, params] of plans) {
@@ -267,4 +266,144 @@ test('new dimensions keep the first event and account for unknown legacy profile
   const after = await (await requestStats(env, '?days=7')).json();
   assert.deepEqual(after.daily_new_installs.slice(-2).map(row => row.count), [1, 1]);
   assert.equal(after.cohorts.new.miuix, 0);
+});
+
+test('first-profile aggregates fail closed on malformed D1 result, truncation, out-of-window day, overflow and sum > stock.total', async t => {
+  const { env, db } = fixture(t);
+  let now = midnight('2027-01-01');
+  t.mock.method(Date, 'now', () => now);
+  await report(env, ID, 1, 'classic');
+  now += 86_400_000;
+  await report(env, OTHER_ID, 1, 'expressive');
+  const actualBatch = db.batch.bind(db);
+
+  for (const badResult of [null, {}, { success: false, results: [] }, { success: true, results: null }]) {
+    env.DB = {
+      ...db,
+      batch: async statements => {
+        const results = await actualBatch(statements);
+        results[1] = badResult;
+        return results;
+      },
+    };
+    const response = await requestStats(env, '?days=7');
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'service_unavailable' });
+  }
+
+  const transformations = [
+    rows => rows.slice(0, 1), // all_groups truncation omitting a full day
+    rows => rows.map(row => ({ ...row, all_groups: rows.length + 1 })),
+    rows => rows.map(row => ({ ...row, day: '1900-01-01' })), // out-of-window date
+    rows => rows.map(row => ({ ...row, count: 2, total: 2 })), // sum (4) > stock.total (2)
+    rows => rows.map(row => ({ ...row, count: Number.MAX_SAFE_INTEGER, total: Number.MAX_SAFE_INTEGER })),
+    rows => rows.map(row => ({ ...row, count: '1' })),
+    rows => [rows[0], rows[0]],
+  ];
+  for (const transform of transformations) {
+    env.DB = {
+      ...db,
+      batch: async statements => {
+        const results = await actualBatch(statements);
+        results[1] = { ...results[1], results: transform(results[1].results) };
+        return results;
+      },
+    };
+    for (const query of ['', '?days=7']) {
+      const response = await requestStats(env, query);
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), { error: 'service_unavailable' });
+    }
+  }
+});
+
+test('first-profile aggregates reject corrupted first_profile JSON and invalid profile shapes with 503', async t => {
+  const { env, db } = fixture(t);
+  const now = midnight('2027-01-01');
+  t.mock.method(Date, 'now', () => now);
+  await report(env, ID, 1, 'classic');
+  const actualBatch = db.batch.bind(db);
+
+  const invalidProfiles = [
+    '{malformed',
+    'not-json',
+    '{}',
+    'null',
+    JSON.stringify(['classic']),
+    JSON.stringify(['classic', null, null, null, null, null, null, null, null]),
+    JSON.stringify(['classic', null, null, null, null, null, null, null, null, null, null]),
+    JSON.stringify([null, null, null, null, null, null, null, null, null, null]),
+    JSON.stringify(['', null, null, null, null, null, null, null, null, null]),
+    123,
+  ];
+  for (const badProfile of invalidProfiles) {
+    env.DB = {
+      ...db,
+      batch: async statements => {
+        const results = await actualBatch(statements);
+        results[1] = {
+          ...results[1],
+          results: results[1].results.map(row => ({ ...row, first_profile: badProfile })),
+        };
+        return results;
+      },
+    };
+    const response = await requestStats(env, '?days=7');
+    assert.equal(response.status, 503, `expected 503 for first_profile=${String(badProfile)}`);
+    assert.deepEqual(await response.json(), { error: 'service_unavailable' });
+  }
+});
+
+test('cached first-profile aggregation preserves exact equivalence across zero-new days, repeated profiles and NULL legacy rows', async t => {
+  const { env, sqlite } = fixture(t);
+  let now = midnight('2027-04-01') + 60_000;
+  t.mock.method(Date, 'now', () => now);
+
+  // Day 1 (2027-04-01): two installations with identical first_profile + one legacy NULL first_profile
+  await report(env, '00000000-0000-4000-8000-000000000011', 1, 'classic');
+  await report(env, '00000000-0000-4000-8000-000000000012', 1, 'classic');
+  sqlite.prepare(`INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out, first_seen, first_profile)
+    VALUES (?, 'classic', 1, ?, 0, ?, NULL)`).run('e'.repeat(64), now, now);
+
+  // Day 2 (2027-04-02): zero new installs
+
+  // Day 3 (2027-04-03): same classic first_profile repeats across days + one expressive + one legacy NULL
+  now = midnight('2027-04-03') + 60_000;
+  await report(env, '00000000-0000-4000-8000-000000000013', 1, 'classic');
+  await report(env, '00000000-0000-4000-8000-000000000014', 1, 'expressive');
+  sqlite.prepare(`INSERT INTO installations (id_hash, appearance, sequence, last_seen, opted_out, first_seen, first_profile)
+    VALUES (?, 'miuix', 1, ?, 0, ?, NULL)`).run('d'.repeat(64), now, now);
+
+  const summaryResp = await requestStats(env);
+  assert.equal(summaryResp.status, 200);
+  const summary = await summaryResp.json();
+  assert.equal(summary.daily_new_install_window_days, 30);
+  assert.deepEqual(summary.daily_new_installs.slice(-3), [
+    { date: '2027-04-01', count: 3 },
+    { date: '2027-04-02', count: 0 },
+    { date: '2027-04-03', count: 3 },
+  ]);
+  assert.equal(summary.cohorts.new.total, 6);
+  assert.equal(summary.cohorts.new.classic, 3);
+  assert.equal(summary.cohorts.new.expressive, 1);
+  assert.equal(summary.cohorts.new.miuix, 0);
+  assert.equal(summary.cohorts.new.appearance_unknown, 2);
+
+  const dailyResp = await requestStats(env, '?days=7');
+  assert.equal(dailyResp.status, 200);
+  const daily = await dailyResp.json();
+  assert.deepEqual(daily.daily_new_installs.slice(-3), [
+    { date: '2027-04-01', count: 3 },
+    { date: '2027-04-02', count: 0 },
+    { date: '2027-04-03', count: 3 },
+  ]);
+  assert.equal(daily.daily_new_profiles.length, 7);
+  const [day1, day2, day3] = daily.daily_new_profiles.slice(-3);
+  assert.equal(day1.observed, true);
+  assert.deepEqual([day1.total, day1.classic, day1.expressive, day1.appearance_unknown], [3, 2, 0, 1]);
+  assert.equal(day2.observed, true);
+  assert.deepEqual([day2.total, day2.classic, day2.expressive, day2.appearance_unknown], [0, 0, 0, 0]);
+  assert.equal(day3.observed, true);
+  assert.deepEqual([day3.total, day3.classic, day3.expressive, day3.appearance_unknown], [3, 1, 1, 1]);
+  assert.deepEqual(daily.cohorts.new, summary.cohorts.new);
 });
