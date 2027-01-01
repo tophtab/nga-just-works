@@ -51,13 +51,12 @@ class ArticleReplyNavigation {
         }
     }
 
-    @Suppress("DEPRECATION")
     fun launch(
         source: Fragment,
         request: Request?,
         intent: Intent,
         targetCurrent: Boolean,
-        activityResult: Boolean,
+        launchIntent: (Intent) -> Unit,
     ) {
         if (request == null || request.sequence != sequence || !busy) {
             return
@@ -77,11 +76,7 @@ class ArticleReplyNavigation {
         }
         try {
             intent.setClass(activity, PhoneConfiguration.getInstance().postActivityClass)
-            if (activityResult) {
-                activity.startActivityForResult(intent, ActivityUtils.REQUEST_CODE_TOPIC_POST)
-            } else {
-                source.startActivityForResult(intent, ActivityUtils.REQUEST_CODE_TOPIC_POST)
-            }
+            launchIntent(intent)
         } catch (failure: RuntimeException) {
             busy = false
             throw failure

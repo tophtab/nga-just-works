@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Matrix
 import android.os.Build
-import android.os.Bundle
 import android.view.animation.AnimationUtils
 import android.view.animation.Transformation
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
@@ -21,7 +20,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import sp.phone.util.ActivityUtils
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [32, 35], application = Application::class)
@@ -31,12 +29,6 @@ class SettingsLaunchTransitionTest {
         override var isMiuixStyle = true
         override var isExpressiveStyle = false
         val events = mutableListOf<String>()
-
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-        override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-            super.startActivityForResult(intent, requestCode, options)
-            events.add("launch")
-        }
 
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         override fun overridePendingTransition(enterAnim: Int, exitAnim: Int) {
@@ -53,16 +45,19 @@ class SettingsLaunchTransitionTest {
                 val home = owner.get()
                 home.isMiuixStyle = miuix
                 home.isExpressiveStyle = expressive
-                NavigationDrawerViewModel().startSettingsPage(home)
+                var launchedIntent: Intent? = null
+                NavigationDrawerViewModel().startSettingsPage(home) { intent ->
+                    launchedIntent = intent
+                    home.events.add("launch")
+                }
                 val shadow = shadowOf(home)
-                val launch = shadow.nextStartedActivityForResult
-                assertEquals(SettingsActivity::class.java.name, launch.intent.component?.className)
-                assertEquals(ActivityUtils.REQUEST_CODE_SETTING, launch.requestCode)
+                val launch = requireNotNull(launchedIntent)
+                assertEquals(SettingsActivity::class.java.name, launch.component?.className)
                 if (!miuix || Build.VERSION.SDK_INT >= 34) {
                     assertEquals(listOf("launch"), home.events)
                 } else {
                     assertEquals(listOf("launch", "motion"), home.events)
-                    assertTrue(launch.intent.getBooleanExtra(SettingsActivity.EXTRA_HOME_SLIDE, false))
+                    assertTrue(launch.getBooleanExtra(SettingsActivity.EXTRA_HOME_SLIDE, false))
                     assertEquals(R.anim.miuix_open_enter, shadow.pendingTransitionEnterAnimationResourceId)
                     assertEquals(R.anim.miuix_open_exit, shadow.pendingTransitionExitAnimationResourceId)
                 }
