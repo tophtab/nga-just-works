@@ -3,14 +3,10 @@ package sp.phone.util
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
-import android.provider.DocumentsContract
-import android.provider.MediaStore
 import androidx.fragment.app.FragmentManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
@@ -202,57 +198,5 @@ object FunctionUtils {
         val trailingColor = out.lowercase().lastIndexOf("[color")
         if (trailingColor >= 0) out = out.substring(0, trailingColor)
         return existQuote + out.replace("&nbsp;", " ").trim()
-    }
-
-    @Suppress("DEPRECATION")
-    fun getPath(context: Context, uri: Uri?): String? {
-        if (uri == null) return null
-        return when {
-            DocumentsContract.isDocumentUri(context, uri) -> {
-                val docId = DocumentsContract.getDocumentId(uri)
-                when (uri.authority) {
-                    "com.android.externalstorage.documents" -> {
-                        val parts = docId.split(":")
-                        if ("primary".equals(parts[0], ignoreCase = true)) {
-                            "${Environment.getExternalStorageDirectory()}/${parts[1]}"
-                        } else null
-                    }
-                    "com.android.providers.downloads.documents" -> {
-                        val contentUri = ContentUris.withAppendedId(
-                            Uri.parse("content://downloads/public_downloads"),
-                            docId.toLong(),
-                        )
-                        getDataColumn(context, contentUri, null, null)
-                    }
-                    "com.android.providers.media.documents" -> {
-                        val parts = docId.split(":")
-                        val contentUri = when (parts[0]) {
-                            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                            else -> null
-                        }
-                        getDataColumn(context, contentUri, "_id=?", arrayOf(parts[1]))
-                    }
-                    else -> null
-                }
-            }
-            "content".equals(uri.scheme, ignoreCase = true) -> getDataColumn(context, uri, null, null)
-            "file".equals(uri.scheme, ignoreCase = true) -> uri.path
-            else -> null
-        }
-    }
-
-    private fun getDataColumn(
-        context: Context,
-        uri: Uri?,
-        selection: String?,
-        selectionArgs: Array<String>?,
-    ): String? {
-        if (uri == null) return null
-        context.contentResolver.query(uri, arrayOf("_data"), selection, selectionArgs, null)?.use { cursor ->
-            if (cursor.moveToFirst()) return cursor.getString(cursor.getColumnIndexOrThrow("_data"))
-        }
-        return null
     }
 }
