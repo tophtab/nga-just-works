@@ -37,6 +37,8 @@ import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import sp.phone.ai.AiConfigStore
 import sp.phone.ai.AiError
 import sp.phone.ai.AiSummaryClient
@@ -131,6 +133,7 @@ class AiSummaryDialog private constructor(
                     SettingsAiFragment.open(context)
                 }
             },
+            Dispatchers.IO.asExecutor(),
         )
 
         classicDialog?.setOnShowListener {
