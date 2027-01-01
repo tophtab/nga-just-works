@@ -7,5 +7,4 @@
     <string name="miuix_remaining_vote_title">投票/投注</string>
     <string name="miuix_remaining_close">关闭</string>
     <string name="miuix_remaining_loading">请稍候</string>
-    <string name="miuix_remaining_progress">%1$d%%</string>
 </resources>
