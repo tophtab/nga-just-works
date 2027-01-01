@@ -1,7 +1,6 @@
 package gov.anzong.androidnga.ui.miuix
 
 import android.app.Application
-import android.preference.PreferenceManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,7 +32,6 @@ import org.robolectric.annotation.GraphicsMode
 import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.SettingsFragment
 
-@Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w390dp-h840dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,7 +40,7 @@ class MiuixInterfaceScaleTest {
 
     @Test fun liveDensityAppliesOnceAcrossNestedThemesAndPreservesSystemFontScale() {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
-            val prefs = PreferenceManager.getDefaultSharedPreferences(owner.get())
+            val prefs = ContextUtils.getDefaultSharedPreferences(owner.get())
             val original = prefs.all[key] as? Int
             try {
                 prefs.edit().remove(key).commit()
@@ -93,7 +91,7 @@ class MiuixInterfaceScaleTest {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
         AppDatabase.init(app)
-        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val original = prefs.all[key] as? Int
         val manager = ThemeManager.getInstance()
         val style = ThemeManager::class.java.getDeclaredField("mMiuixStyle").apply { isAccessible = true }

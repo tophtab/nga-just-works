@@ -51,7 +51,7 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     private var mNightModeFollowSystem: Boolean = false
 
     init {
-        val sp = mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        val sp = ContextUtils.getDefaultSharedPreferences(mContext)
         sp.registerOnSharedPreferenceChangeListener(this)
         mNightMode = sp.getBoolean(PreferenceKey.NIGHT_MODE, false)
         mThemeIndex = (sp.getString(PreferenceKey.MATERIAL_THEME, Constants.MATERIAL_THEME_DEFAULT)
@@ -121,7 +121,7 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
     /** Called after the old UI has left, or reconciled on the next process start. */
     fun applySavedAppearance() {
         mUiStyle = readUiStyle(
-            mContext.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE),
+            ContextUtils.getDefaultSharedPreferences(mContext),
         )
         mMiuixStyle = mUiStyle == Constants.UI_STYLE_MIUIX
         notifyAppearanceChanged()
@@ -168,7 +168,7 @@ class ThemeManager private constructor() : SharedPreferences.OnSharedPreferenceC
         }
 
     fun setNightMode(isNightMode: Boolean) {
-        val sp = ContextUtils.getSharedPreferences(PreferenceKey.PERFERENCE)
+        val sp = ContextUtils.getDefaultSharedPreferences()
         sp.edit().putBoolean(PreferenceKey.NIGHT_MODE, isNightMode).apply()
     }
 

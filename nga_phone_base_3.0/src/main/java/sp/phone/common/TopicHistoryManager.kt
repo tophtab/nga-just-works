@@ -1,7 +1,6 @@
 package sp.phone.common
 
 import android.content.Context
-import android.preference.PreferenceManager
 import com.alibaba.fastjson2.JSON
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
@@ -17,8 +16,7 @@ class TopicHistoryManager private constructor() {
     private val mTopicList: MutableList<ThreadPageInfo>
 
     init {
-        @Suppress("DEPRECATION")
-        val topicStr = PreferenceManager.getDefaultSharedPreferences(mContext)
+        val topicStr = ContextUtils.getDefaultSharedPreferences(mContext)
             .getString(PreferenceKey.KEY_TOPIC_HISTORY, null)
         mTopicList = if (topicStr != null) {
             JSON.parseArray(topicStr, ThreadPageInfo::class.java) ?: ArrayList()
@@ -59,8 +57,7 @@ class TopicHistoryManager private constructor() {
 
     private fun commit() {
         val topicStr = JSON.toJSONString(mTopicList)
-        @Suppress("DEPRECATION")
-        PreferenceManager.getDefaultSharedPreferences(mContext)
+        ContextUtils.getDefaultSharedPreferences(mContext)
             .edit()
             .putString(PreferenceKey.KEY_TOPIC_HISTORY, topicStr)
             .apply()
