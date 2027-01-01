@@ -2,6 +2,7 @@ package sp.phone.mvp.model.entity
 
 import android.os.Parcel
 import android.os.Parcelable
+import androidx.core.os.ParcelCompat
 import com.alibaba.fastjson2.annotation.JSONField
 import gov.anzong.androidnga.common.base.JavaBean
 
@@ -72,12 +73,11 @@ open class Board() : Parcelable, JavaBean {
         }
     }
 
-    @Suppress("DEPRECATION")
     protected constructor(parcel: Parcel) : this() {
         fid = parcel.readInt()
         name = parcel.readString()
         mStid = parcel.readInt()
-        boardKey = parcel.readParcelable(BoardKey::class.java.classLoader)
+        boardKey = ParcelCompat.readParcelable(parcel, BoardKey::class.java.classLoader, BoardKey::class.java)
         boardHead = parcel.readString()
     }
 

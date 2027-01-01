@@ -13,6 +13,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.os.BundleCompat
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -102,8 +103,9 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        requestParam = arguments?.getParcelable(ParamKey.KEY_PARAM) ?: ArticleListParam()
+        requestParam = arguments?.let {
+            BundleCompat.getParcelable(it, ParamKey.KEY_PARAM, ArticleListParam::class.java)
+        } ?: ArticleListParam()
         requestParam.page = maxOf(1, requestParam.page)
         shareViewModel.initializeReader(requestParam)
         readerViewModel = ViewModelProvider(this)[ArticleReaderViewModel::class.java]

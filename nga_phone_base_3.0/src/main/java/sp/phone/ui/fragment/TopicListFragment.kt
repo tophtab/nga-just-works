@@ -8,6 +8,8 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.IntentCompat
+import androidx.core.os.BundleCompat
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
 import com.justwen.androidnga.base.router.AppRouter
@@ -72,10 +74,9 @@ open class TopicListFragment :
     override fun onCreate(savedInstanceState: Bundle?) {
         boardTabsEnabled = BoardSubTabs.isEnabled()
         if (savedInstanceState != null) {
-            @Suppress("DEPRECATION")
-            boardHomeParam = savedInstanceState.getParcelable(STATE_HOME)
-            @Suppress("DEPRECATION")
-            val saved: ArrayList<SubBoard>? = savedInstanceState.getParcelableArrayList(STATE_SUBS)
+            boardHomeParam = BundleCompat.getParcelable(savedInstanceState, STATE_HOME, TopicListParam::class.java)
+            val saved: ArrayList<SubBoard>? =
+                BundleCompat.getParcelableArrayList(savedInstanceState, STATE_SUBS, SubBoard::class.java)
             val sameOwner = PROCESS_TOKEN == savedInstanceState.getString(STATE_PROCESS) &&
                 SubBoardSubscriptionOperations.session().resultToken() == savedInstanceState.getString(STATE_SESSION)
             if (saved != null && sameOwner) {
@@ -367,8 +368,9 @@ open class TopicListFragment :
         val dataSession = data.getStringExtra(BoardSubListFragment.EXTRA_SUBSCRIPTION_SESSION)
         if (dataSession != null && dataSession != session.resultToken()) return
         if (data.getIntExtra(ParamKey.KEY_FID, 0) != subBoardParentFid() || subBoardRows().isEmpty()) return
-        @Suppress("DEPRECATION")
-        val saved: List<SubBoard> = data.getParcelableArrayListExtra(BoardSubListFragment.EXTRA_SUB_BOARDS) ?: return
+        val saved: List<SubBoard> =
+            IntentCompat.getParcelableArrayListExtra(data, BoardSubListFragment.EXTRA_SUB_BOARDS, SubBoard::class.java)
+                ?: return
         for (board in subBoardRows()) {
             saved.firstOrNull {
                 board.type == it.type && board.fid == it.fid && board.stid == it.stid &&

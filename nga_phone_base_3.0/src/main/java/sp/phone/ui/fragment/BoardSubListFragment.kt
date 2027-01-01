@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.core.os.BundleCompat
 import com.justwen.androidnga.base.router.AppRouter
 import com.justwen.androidnga.ui.compose.classic.ClassicDimens
 import com.justwen.androidnga.ui.compose.classic.ClassicSwitch
@@ -104,7 +105,6 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
     private val itemKeyIds = IdentityHashMap<SubBoard, Long>()
     private var nextItemKeyId = 1L
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         val bundle = arguments
         pageTitle = "${bundle?.getString(ParamKey.KEY_TITLE).orEmpty()} - 子板块"
@@ -113,7 +113,9 @@ class BoardSubListFragment : BaseFragment(), MiuixFragment, SubBoardSubscription
         orderEnabled = BoardSubTabs.isEnabled()
         orderScope = currentOrderScope()
         orderSessionToken = bundle?.getString(EXTRA_SUBSCRIPTION_SESSION) ?: subscriptionSession.resultToken()
-        val rawBoards: List<SubBoard>? = bundle?.getParcelableArrayList(EXTRA_SUB_BOARDS)
+        val rawBoards: List<SubBoard>? = bundle?.let {
+            BundleCompat.getParcelableArrayList(it, EXTRA_SUB_BOARDS, SubBoard::class.java)
+        }
         boardList = if (orderEnabled) orderStore.project(orderScope, rawBoards) else ArrayList(rawBoards.orEmpty())
         val parentFid = bundle?.getInt(ParamKey.KEY_FID) ?: 0
         subscriptionState.attach(parentFid, subscriptionSession, boardList)
