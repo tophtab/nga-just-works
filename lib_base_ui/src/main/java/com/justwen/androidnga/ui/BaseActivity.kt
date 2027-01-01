@@ -13,44 +13,25 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
-import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
+import com.justwen.androidnga.ui.compose.ActivityAppearanceShell
 import com.justwen.androidnga.ui.compose.expressive.expressiveViewShell
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
-import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
-import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
-import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
-import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import com.justwen.androidnga.ui.compose.miuix.miuixViewShell
-import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
 
-abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
+abstract class BaseActivity private constructor(
+    private val appearanceShell: ActivityAppearanceShell,
+) : AppCompatActivity(), MiuixChromeOwner by appearanceShell {
+
+    constructor() : this(ActivityAppearanceShell())
 
     protected var mNaviBarHeight: Int = 0
 
-    final override val miuixChrome = MiuixChromeState()
-
-    final override var isMiuixStyle: Boolean = false
-        private set
-
-    final override var isExpressiveStyle: Boolean = false
-        private set
-
-    private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
-        isMiuixStyle = NgaUiStyle.isMiuix()
-        isExpressiveStyle = NgaUiStyle.isExpressive()
+        appearanceShell.captureAppearance()
         initTheme()
         super.onCreate(savedInstanceState)
         // Before initHandleBackEvent, so that callback keeps running first.
-        PredictiveBack.install(this)
-        edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
-            activity = this,
-            isMiuixStyle = isMiuixStyle,
-        )
-        if (isMiuixStyle) {
-            MiuixTransitions.apply(this, edgeSwipeBackHelper == null)
-        }
+        appearanceShell.onCreateAfterSuper(activity = this)
         initContentView()
         initHandleBackEvent()
         initEdgeToEdge()
@@ -60,7 +41,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        edgeSwipeBackHelper?.onPostCreate(resolveWindowBackgroundColor())
+        appearanceShell.onPostCreate(::resolveWindowBackgroundColor)
     }
 
     private fun initHandleBackEvent() {
@@ -104,7 +85,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             window = window,
             backgroundColor = resolveWindowBackgroundColor(),
             lightNavigationBars = lightNavigationBars,
-            applyDecorBackground = edgeSwipeBackHelper == null,
+            applyDecorBackground = !appearanceShell.hasEdgeSwipeBack,
         )
     }
 
@@ -169,7 +150,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
     override fun onResume() {
         super.onResume()
         // The appearance may have been switched on another screen; rebuild with the new one.
-        recreateIfAppearanceChanged()
+        appearanceShell.onResume(this)
     }
 
     open fun setupToolbar(toolbar: Toolbar = findViewById(R.id.toolbar)) {

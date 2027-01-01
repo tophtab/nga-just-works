@@ -1,22 +1,20 @@
 package sp.phone.mvp.model.thread
 
 import com.justwen.androidnga.base.network.retrofit.NgaCdnCookieStore
+import com.justwen.androidnga.base.network.retrofit.NgaTransportPrimitives
 import com.justwen.androidnga.base.network.retrofit.converter.NgaGbkDecoder
 import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.nio.ByteBuffer
@@ -25,7 +23,6 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.MalformedInputException
-import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -106,32 +103,11 @@ class ArticleByteClient(
     companion object {
         const val MAX_BODY_BYTES = 4 * 1024 * 1024
         private const val MAX_ATTEMPTS = 3
-        private val allowedCharsets = setOf("UTF-8", "UTF8", "GBK", "GB2312", "GB18030")
 
-        fun newClient(): OkHttpClient = OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .cookieJar(CookieJar.NO_COOKIES)
-            .authenticator(Authenticator.NONE)
-            .proxyAuthenticator(Authenticator.NONE)
-            .build()
+        fun newClient(): OkHttpClient = NgaTransportPrimitives.newIsolatedClient()
 
-        fun validateOrigin(origin: String): String {
-            val uri = try {
-                URI(origin)
-            } catch (_: Exception) {
-                throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-            }
-            val host = uri.host?.lowercase(Locale.ROOT)
-            if (uri.scheme != "https" || host == null || !NgaCdnCookieStore.isNgaHost(host) ||
-                uri.rawUserInfo != null || uri.port !in listOf(-1, 443) || uri.rawQuery != null ||
-                uri.rawFragment != null || uri.rawPath !in listOf("", "/") || uri.rawAuthority?.contains('%') == true
-            ) {
-                throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-            }
-            return "https://$host"
-        }
+        fun validateOrigin(origin: String): String =
+            NgaTransportPrimitives.normalizeHttpsOrigin(origin) ?: throw ArticleFailure(ArticleFailureKind.PROTOCOL)
 
         fun request(operation: ArticleOperation, cdnCookie: String? = null): Request {
             val origin = validateOrigin(operation.origin)
@@ -182,19 +158,9 @@ class ArticleByteClient(
         private fun decode(response: Response, operation: ArticleOperation): String {
             val body = response.body ?: throw ArticleFailure(ArticleFailureKind.EMPTY)
             val declared = body.contentLength()
-            if (declared > MAX_BODY_BYTES) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-            val bytes = ByteArrayOutputStream()
-            body.byteStream().use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (bytes.size().toLong() + count > MAX_BODY_BYTES) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-                    bytes.write(buffer, 0, count)
-                }
-            }
-            if (bytes.size() == 0) throw ArticleFailure(ArticleFailureKind.EMPTY)
-            val encoded = bytes.toByteArray()
+            val encoded = NgaTransportPrimitives.readBoundedBytes(body, MAX_BODY_BYTES)
+                ?: throw ArticleFailure(ArticleFailureKind.PROTOCOL)
+            if (encoded.isEmpty()) throw ArticleFailure(ArticleFailureKind.EMPTY)
             val bom = encoded.size >= 3 && encoded[0] == 0xef.toByte() &&
                 encoded[1] == 0xbb.toByte() && encoded[2] == 0xbf.toByte()
             val first = encoded.firstPayloadByte(if (bom) 3 else 0)
@@ -264,11 +230,8 @@ class ArticleByteClient(
             length: Int,
             charset: Charset,
         ): String {
-            val decoder = charset.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
             return try {
-                decoder.decode(ByteBuffer.wrap(bytes, offset, length)).toString()
+                NgaTransportPrimitives.decodeStrict(bytes, charset, offset, length)
             } catch (error: MalformedInputException) {
                 if (offset + length == bytes.size && truncatedTail(bytes, offset, length, charset)) {
                     throw TruncatedTail()
@@ -317,35 +280,15 @@ class ArticleByteClient(
         ): Boolean {
             if (length <= 0) return false
             return try {
-                charset.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes, offset, length))
+                NgaTransportPrimitives.decodeStrict(bytes, charset, offset, length)
                 true
             } catch (_: CharacterCodingException) {
                 false
             }
         }
 
-        internal fun charset(contentType: String?): Charset {
-            if (contentType == null) return Charset.forName("GBK")
-            val pieces = contentType.split(';').drop(1).map(String::trim)
-            val declarations = pieces.filter { it.substringBefore('=').trim().equals("charset", true) }
-            if (declarations.isEmpty()) {
-                if (pieces.any { it.startsWith("charset", true) }) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-                return Charset.forName("GBK")
-            }
-            if (declarations.size != 1 || '=' !in declarations[0]) throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-            val declared = declarations[0].substringAfter('=').trim()
-            val name = if (declared.startsWith('"') && declared.endsWith('"') && declared.length > 2) {
-                declared.substring(1, declared.length - 1)
-            } else {
-                declared
-            }
-            if (name.uppercase(Locale.ROOT) !in allowedCharsets) {
-                throw ArticleFailure(ArticleFailureKind.PROTOCOL)
-            }
-            return Charset.forName(name)
-        }
+        internal fun charset(contentType: String?): Charset =
+            NgaTransportPrimitives.parseAllowedCharset(contentType)
+                ?: throw ArticleFailure(ArticleFailureKind.PROTOCOL)
     }
 }

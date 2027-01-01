@@ -108,6 +108,78 @@ test('daily aggregates reject truncated, duplicate, unsafe and out-of-window gro
   }
 });
 
+test('daily aggregates reject malformed JSON, non-10-element arrays, and null appearance entries', async t => {
+  const { env, db } = fixture(t);
+  const now = midnight('2027-01-01');
+  t.mock.method(Date, 'now', () => now);
+  await report(env, ID, 1, 'classic');
+  const actualBatch = db.batch.bind(db);
+  const invalidProfiles = [
+    '{malformed',
+    'not-json',
+    '{}',
+    'null',
+    JSON.stringify(['classic']),
+    JSON.stringify(['classic', null, null, null, null, null, null, null, null]),
+    JSON.stringify(['classic', null, null, null, null, null, null, null, null, null, null]),
+    JSON.stringify([null, null, null, null, null, null, null, null, null, null]),
+    JSON.stringify(['', null, null, null, null, null, null, null, null, null]),
+    null,
+    123,
+  ];
+  for (const badProfile of invalidProfiles) {
+    env.DB = {
+      ...db,
+      batch: async statements => {
+        const results = await actualBatch(statements);
+        results[3] = {
+          ...results[3],
+          results: results[3].results.map(row => ({ ...row, profile: badProfile })),
+        };
+        return results;
+      },
+    };
+    const result = await requestStats(env, '?days=30');
+    assert.equal(result.status, 503, `expected 503 for profile=${String(badProfile)}`);
+    assert.deepEqual(await result.json(), { error: 'service_unavailable' });
+  }
+});
+
+test('admin stats queries use installations_active_last_seen composite index and DAILY_STATS_SQL groups by day, profile', async t => {
+  const { env, sqlite, batchCalls } = fixture(t);
+  const now = midnight('2027-01-15');
+  t.mock.method(Date, 'now', () => now);
+  await report(env, ID, 1, 'classic');
+  const response = await requestStats(env, '?days=30');
+  assert.equal(response.status, 200);
+  assert.equal(batchCalls.length, 1);
+  assert.equal(batchCalls[0].count, 4);
+
+  const [statsSql, firstProfileSql, newInstallSql, dailyStatsSql] = batchCalls[0].sql;
+  assert.ok(!/json_extract|json_array_length/i.test(dailyStatsSql), 'DAILY_STATS_SQL must not call json_extract or json_array_length');
+  assert.match(dailyStatsSql, /GROUP BY day, profile/i);
+
+  const indexes = sqlite.prepare('PRAGMA index_list(installations)').all().map(row => row.name);
+  assert.ok(indexes.includes('installations_last_seen'), 'existing installations_last_seen index must be preserved');
+  assert.ok(indexes.includes('installations_active_last_seen'), 'new composite index must exist');
+
+  const cutoff = now - 30 * 86_400_000;
+  const firstDay = midnight('2026-12-17');
+  const plans = [
+    ['STATS_SQL', statsSql, [cutoff]],
+    ['FIRST_PROFILE_SQL', firstProfileSql, [cutoff, firstDay, now]],
+    ['NEW_INSTALL_STATS_SQL', newInstallSql, [cutoff, firstDay, now]],
+    ['DAILY_STATS_SQL', dailyStatsSql, [cutoff, '2026-12-17', '2027-01-15']],
+  ];
+  for (const [name, sql, params] of plans) {
+    const details = sqlite.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params).map(row => row.detail).join('\n');
+    assert.match(details, /installations_active_last_seen/, `${name} must use installations_active_last_seen, got:\n${details}`);
+  }
+  const prunePlan = sqlite.prepare('EXPLAIN QUERY PLAN DELETE FROM installations WHERE last_seen < ?')
+    .all(cutoff).map(row => row.detail).join('\n');
+  assert.match(prunePlan, /installations_last_seen/, `pruneExpired must still use installations_last_seen, got:\n${prunePlan}`);
+});
+
 test('new install calendar window and future times do not silently shift with device time or style', async t => {
   const {env,sqlite}=fixture(t);
   const now=midnight('2027-02-01')+12345; t.mock.method(Date,'now',()=>now);

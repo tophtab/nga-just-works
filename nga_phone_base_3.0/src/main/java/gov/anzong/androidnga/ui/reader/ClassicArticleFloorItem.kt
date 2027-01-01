@@ -361,14 +361,6 @@ private fun ClassicFloorFooter(
     val addressable = floor.tid > 0 && (floor.pid > 0 || (hasFloor && floor.lou == 0))
     val scoreKnown = row.presentation?.scoreKnown ?: true
     val canReply = !isCacheMode && ArticleRowPresentation.canReply(row)
-    val overflowActions = rememberFloorOverflowActions(
-        floor = floor,
-        isCacheMode = isCacheMode,
-        isSingleReplyMode = isSingleReplyMode,
-        isCurrentUser = isCurrentUser,
-        callbacks = callbacks,
-    )
-    var menuExpanded by remember { mutableStateOf(false) }
 
     val expressive = isExpressiveComposition
     if (expressive) {
@@ -446,36 +438,17 @@ private fun ClassicFloorFooter(
                     )
                 }
             }
-            Box(
+            ClassicFloorOverflowButton(
+                tint = scheme.onSurfaceVariant,
+                onOpen = callbacks.onOverflowOpen,
                 modifier = Modifier
                     .size(34.dp)
                     .clip(ExpressiveShapes.pill)
                     .background(scheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
+                iconPadding = 2.dp,
             ) {
-                ClassicFloorActionIcon(
-                    iconRes = R.drawable.ic_more_ver_24dp,
-                    contentDescription = "更多",
-                    tint = scheme.onSurfaceVariant,
-                    iconPadding = 2.dp,
-                    onClick = { callbacks.onOverflowOpen(); menuExpanded = true },
-                )
-                ClassicOverflowDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    overlapAnchor = false,
-                ) {
-                    overflowActions.forEach { action ->
-                        ClassicOverflowMenuItem(
-                            text = action.label,
-                            enabled = action.enabled,
-                            onClick = {
-                                menuExpanded = false
-                                action.onClick()
-                            },
-                        )
-                    }
-                }
+                rememberFloorOverflowActions(floor, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks)
             }
         }
         return
@@ -525,28 +498,55 @@ private fun ClassicFloorFooter(
                 onClick = { callbacks.onReplyFloor(floor) },
             )
         }
-        Box(modifier = Modifier.padding(start = 4.dp)) {
-            ClassicFloorActionIcon(
-                iconRes = R.drawable.ic_more_ver_24dp,
-                contentDescription = "更多",
-                tint = ClassicActionIconColor,
-                onClick = { callbacks.onOverflowOpen(); menuExpanded = true },
-            )
-            ClassicOverflowDropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                overlapAnchor = false,
-            ) {
-                overflowActions.forEach { action ->
-                    ClassicOverflowMenuItem(
-                        text = action.label,
-                        enabled = action.enabled,
-                        onClick = {
-                            menuExpanded = false
-                            action.onClick()
-                        },
-                    )
-                }
+        ClassicFloorOverflowButton(
+            tint = ClassicActionIconColor,
+            onOpen = callbacks.onOverflowOpen,
+            modifier = Modifier.padding(start = 4.dp),
+        ) {
+            rememberFloorOverflowActions(floor, isCacheMode, isSingleReplyMode, isCurrentUser, callbacks)
+        }
+    }
+}
+
+@Composable
+private fun ClassicFloorOverflowButton(
+    tint: Color,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    iconPadding: Dp = 0.dp,
+    menuActions: @Composable () -> List<FloorOverflowAction>,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = contentAlignment,
+    ) {
+        ClassicFloorActionIcon(
+            iconRes = R.drawable.ic_more_ver_24dp,
+            contentDescription = "更多",
+            tint = tint,
+            iconPadding = iconPadding,
+            onClick = {
+                onOpen()
+                menuExpanded = true
+            },
+        )
+        ClassicOverflowDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            overlapAnchor = false,
+        ) {
+            menuActions().forEach { action ->
+                ClassicOverflowMenuItem(
+                    text = action.label,
+                    enabled = action.enabled,
+                    onClick = {
+                        menuExpanded = false
+                        action.onClick()
+                    },
+                )
             }
         }
     }

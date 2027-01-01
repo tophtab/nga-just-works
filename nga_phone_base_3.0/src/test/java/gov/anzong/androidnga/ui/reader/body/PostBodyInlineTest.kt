@@ -341,6 +341,11 @@ class PostBodyInlineTest {
         assertEquals(0, parseDurationHintMs("https://img.nga.cn/a.mp3"))
         assertEquals("00:00", formatMediaTime(0))
         assertEquals("01:05", formatMediaTime(65_400))
+        assertEquals(0, resolveSeekTargetMs(0.5f, 0))
+        assertEquals(0, resolveSeekTargetMs(0.5f, -100))
+        assertEquals(0, resolveSeekTargetMs(-0.2f, 10_000))
+        assertEquals(5_000, resolveSeekTargetMs(0.5f, 10_000))
+        assertEquals(10_000, resolveSeekTargetMs(1.5f, 10_000))
 
         val idA = Any()
         val idB = Any()

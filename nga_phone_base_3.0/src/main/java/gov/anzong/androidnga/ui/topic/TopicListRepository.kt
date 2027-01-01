@@ -14,7 +14,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import sp.phone.mvp.model.convert.ErrorConvertFactory
 import sp.phone.mvp.model.convert.TopicConvertFactory
@@ -152,24 +157,40 @@ class TopicListRepository(
         }
     }
 
+    private class PageParseFailureException(val errorMessage: String?) : Exception()
+
     /**
-     * Loads pages 1..[totalPage] sequentially and merges them atomically.
-     * A failed page never publishes a partially merged replacement ranking.
+     * Loads pages 1..[totalPage] concurrently with bounded concurrency and merges them atomically
+     * in ascending page order. Any failed page cancels sibling requests and never publishes a
+     * partially merged replacement ranking.
      */
     suspend fun loadTwentyFourList(
         param: TopicListParam,
         totalPage: Int,
     ): TopicRepoResult<TopicListInfo> = safeCall {
-        val pages = ArrayList<TopicListInfo>(totalPage.coerceAtLeast(0))
+        if (totalPage <= 0) {
+            return@safeCall TopicRepoResult.Success(TopicListInfo())
+        }
         val domain = domainProvider()
-        for (page in 1..totalPage) {
-            val js = getString(buildTopicListUrl(domain, page, param))
-            val parsed = convertFactory.getTopicListInfo(js, 0)
-                ?: return@safeCall TopicRepoResult.Failure(bodyErrorMapper(js))
-            pages.add(parsed)
+        val semaphore = Semaphore(TWENTY_FOUR_FETCH_CONCURRENCY)
+        val pages = try {
+            coroutineScope {
+                (1..totalPage).map { page ->
+                    async {
+                        semaphore.withPermit {
+                            val js = getString(buildTopicListUrl(domain, page, param))
+                            val parsed = convertFactory.getTopicListInfo(js, 0)
+                                ?: throw PageParseFailureException(bodyErrorMapper(js))
+                            page to parsed
+                        }
+                    }
+                }.awaitAll()
+            }.sortedBy { it.first }
+        } catch (e: PageParseFailureException) {
+            return@safeCall TopicRepoResult.Failure(e.errorMessage)
         }
         val merged = TopicListInfo()
-        for (pageInfo in pages) {
+        for ((_, pageInfo) in pages) {
             if (merged.name == null) {
                 merged.name = pageInfo.name
                 merged.subBoardList.addAll(pageInfo.subBoardList)
@@ -214,6 +235,10 @@ class TopicListRepository(
         val entry = info.cacheEntry ?: throw IOException("Missing cache handle")
         ArticleCacheStore(filesDirProvider()).delete(entry, owner)
         TopicRepoResult.Success("删除成功！")
+    }
+
+    companion object {
+        internal const val TWENTY_FOUR_FETCH_CONCURRENCY = 4
     }
 }
 

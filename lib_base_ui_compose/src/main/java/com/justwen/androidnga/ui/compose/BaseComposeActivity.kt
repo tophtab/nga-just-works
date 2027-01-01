@@ -5,27 +5,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.fragment.app.FragmentActivity
 import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.classic.ClassicColors
 import com.justwen.androidnga.ui.compose.classic.ClassicScaffold
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
-import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
-import com.justwen.androidnga.ui.compose.classic.classicColorsFor
-import com.justwen.androidnga.ui.compose.expressive.expressiveColorsFor
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
-import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageBox
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
 import com.justwen.androidnga.ui.compose.miuix.MiuixScaffoldApp
-import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
-import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
-import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
-import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
 import com.justwen.androidnga.ui.compose.widget.OptionMenuData
 import com.justwen.androidnga.ui.compose.widget.TopAppBarData
 
@@ -60,17 +51,11 @@ internal fun NgaComposePage(
     }
 }
 
-abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
+abstract class BaseComposeActivity private constructor(
+    private val appearanceShell: ActivityAppearanceShell,
+) : FragmentActivity(), MiuixChromeOwner by appearanceShell {
 
-    override val miuixChrome = MiuixChromeState()
-
-    final override var isMiuixStyle: Boolean = false
-        private set
-
-    final override var isExpressiveStyle: Boolean = false
-        private set
-
-    private var edgeSwipeBackHelper: EdgeSwipeBackHelper? = null
+    constructor() : this(ActivityAppearanceShell())
 
     /** Controls whether the Miuix top bar uses a collapsible large title or a compact bar. */
     open val useMiuixLargeTitle: Boolean
@@ -85,59 +70,34 @@ abstract class BaseComposeActivity : FragmentActivity(), MiuixChromeOwner {
         get() = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        isMiuixStyle = NgaUiStyle.isMiuix()
-        isExpressiveStyle = NgaUiStyle.isExpressive()
+        appearanceShell.captureAppearance()
         ServiceRegistry.getOrNull<IThemeManagerService>()?.getTheme()?.takeIf { it != 0 }?.let(::setTheme)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        PredictiveBack.install(this)
-        val nativeSplit = isMiuixStyle && isNativeSplitTransition
-        edgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+        appearanceShell.onCreateAfterSuper(
             activity = this,
-            isMiuixStyle = isMiuixStyle,
-            nativeSplitTransition = nativeSplit,
+            nativeSplitTransition = isMiuixStyle && isNativeSplitTransition,
             swipeBackEnabled = enableClassicSwipeBack,
         )
-        if (isMiuixStyle && !nativeSplit) {
-            MiuixTransitions.apply(this, edgeSwipeBackHelper == null)
-        }
         buildContentView()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        edgeSwipeBackHelper?.onPostCreate(resolveContainerBackgroundArgb())
+        appearanceShell.onPostCreate(::resolveContainerBackgroundArgb)
     }
 
     override fun onResume() {
         super.onResume()
-        if (recreateIfAppearanceChanged()) {
-            return
-        }
-        edgeSwipeBackHelper?.setContentBackgroundColor(resolveContainerBackgroundArgb())
+        appearanceShell.onResume(this, ::resolveContainerBackgroundArgb)
     }
 
-    private fun resolveContainerBackgroundArgb(): Int {
-        val tm = ServiceRegistry.getOrNull<IThemeManagerService>()
-        val isDark = tm?.isNightMode() == true
-        if (isMiuixStyle) {
-            return if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
-        }
-        val colors = if (isExpressiveStyle) {
-            expressiveColorsFor(
-                context = this,
-                darkTheme = isDark,
-                presetKey = tm?.getExpressiveColorScheme(),
-                dynamicColor = tm?.isExpressiveDynamicColor() == true,
-            )
-        } else {
-            classicColorsFor(
-                darkTheme = isDark,
-                themeIndex = tm?.getThemeIndex() ?: 2,
-            )
-        }
-        return classicContainerColor(colors).toArgb()
-    }
+    private fun resolveContainerBackgroundArgb(): Int = resolveComposeContainerBackgroundArgb(
+        context = this,
+        isMiuixStyle = isMiuixStyle,
+        isExpressiveStyle = isExpressiveStyle,
+        classicContainerColor = ::classicContainerColor,
+    )
 
     open fun classicContainerColor(colors: ClassicColors): Color =
         if (isExpressiveStyle) colors.windowBackground else colors.rowPrimary

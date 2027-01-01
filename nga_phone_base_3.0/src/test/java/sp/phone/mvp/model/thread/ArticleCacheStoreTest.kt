@@ -11,7 +11,14 @@ import sp.phone.mvp.model.entity.ThreadPageInfo
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipInputStream
@@ -260,5 +267,163 @@ class ArticleCacheStoreTest {
         assertEquals(7, restoredPaging.requestedPage)
         assertEquals(7, restoredPaging.effectivePage)
         assertEquals(ArticlePageBasis.REQUESTED, restoredPaging.pageBasis)
+    }
+
+    @Test fun concurrentReadsAndPagesOnSameEntryDoNotBlockEachOther() {
+        val store = ArticleCacheStore(temporary.root)
+        val entry = save(store, paging(page = 2), "page-2-body")
+        save(store, paging(page = 10), "page-10-body")
+        val workers = 4
+        val barrier = CyclicBarrier(workers)
+        val pool = Executors.newFixedThreadPool(workers)
+        val readLock = store.stripeLock(entry).readLock()
+        readLock.lock()
+        try {
+            val futures = (0 until workers).map {
+                pool.submit {
+                    val workerStore = ArticleCacheStore(temporary.root)
+                    barrier.await(5, TimeUnit.SECONDS)
+                    repeat(10) {
+                        assertEquals(listOf(2, 10), workerStore.pages(entry, "42"))
+                        assertEquals("page-2-body", workerStore.read(entry, 2, "42").raw)
+                        assertEquals("page-10-body", workerStore.read(entry, 10, "42").raw)
+                    }
+                }
+            }
+            futures.forEach { it.get(5, TimeUnit.SECONDS) }
+        } finally {
+            readLock.unlock()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun blockedWriteOnOneTopicDoesNotBlockReadPagesOrWriteOnDifferentStripe() {
+        val store = ArticleCacheStore(temporary.root)
+        val otherTid = tid + 1
+        val otherTopic = """{ "tid": $otherTid, "subject": "other topic" }"""
+        val otherPaging = ArticlePagingInfo(
+            ArticleQuery(otherTid, 0, 0, 0), ArticleSource.APP_API, otherTid, 2, 2, 10, 40, 400,
+            ArticlePageBasis.REQUESTED, false, owner = "42", generation = 7
+        )
+        val entryA = save(store, paging(page = 2), "initial-a")
+        val entryB = ArticleCacheEntry.forPaging(otherPaging)
+        store.write(ArticleCacheWrite(entryB, 2, otherTopic, "initial-b", otherPaging)) { "42" }
+        val otherOwnerEntry = save(store, paging(owner = "43"), "other-owner")
+
+        val enteredWriteLock = CountDownLatch(1)
+        val releaseWriteLock = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val blockedWriter = pool.submit {
+                ArticleCacheStore(temporary.root).write(
+                    ArticleCacheWrite(entryA, 2, topic, "updated-a", paging(page = 2))
+                ) {
+                    enteredWriteLock.countDown()
+                    assertTrue(releaseWriteLock.await(5, TimeUnit.SECONDS))
+                    "42"
+                }
+            }
+            assertTrue("Writer did not enter write lock", enteredWriteLock.await(5, TimeUnit.SECONDS))
+
+            val unrelatedOps = pool.submit {
+                val otherStore = ArticleCacheStore(temporary.root)
+                assertEquals("initial-b", otherStore.read(entryB, 2, "42").raw)
+                assertEquals(listOf(2), otherStore.pages(entryB, "42"))
+                otherStore.write(ArticleCacheWrite(entryB, 2, otherTopic, "updated-b", otherPaging)) { "42" }
+                assertEquals("updated-b", otherStore.read(entryB, 2, "42").raw)
+                assertEquals(listOf(otherOwnerEntry), otherStore.list("43").map { it.entry })
+            }
+            unrelatedOps.get(3, TimeUnit.SECONDS)
+
+            releaseWriteLock.countDown()
+            blockedWriter.get(5, TimeUnit.SECONDS)
+            assertEquals("updated-a", store.read(entryA, 2, "42").raw)
+        } finally {
+            releaseWriteLock.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun concurrentWriteReadListAndDeleteOnSameEntryStayConsistentWithoutOrphanTmpFiles() {
+        val store = ArticleCacheStore(temporary.root)
+        val entry = save(store, paging(page = 2), "payload-0")
+        val running = AtomicBoolean(true)
+        val start = CountDownLatch(1)
+        val failures = CopyOnWriteArrayList<Throwable>()
+        val payloadPattern = Regex("payload-\\d+")
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val writer = pool.submit {
+                val s = ArticleCacheStore(temporary.root)
+                start.await()
+                try {
+                    for (i in 1..60) {
+                        s.write(ArticleCacheWrite(entry, 2, topic, "payload-$i", paging(page = 2))) { "42" }
+                    }
+                } catch (t: Throwable) {
+                    failures.add(t)
+                } finally {
+                    running.set(false)
+                }
+            }
+            val reader = pool.submit {
+                val s = ArticleCacheStore(temporary.root)
+                start.await()
+                while (running.get()) {
+                    try {
+                        val stored = s.read(entry, 2, "42")
+                        if (!payloadPattern.matches(stored.raw)) {
+                            failures.add(AssertionError("Corrupted payload: ${stored.raw}"))
+                        }
+                    } catch (_: IOException) {
+                        // Expected when entry was concurrently deleted.
+                    } catch (t: Throwable) {
+                        failures.add(t)
+                    }
+                }
+            }
+            val lister = pool.submit {
+                val s = ArticleCacheStore(temporary.root)
+                start.await()
+                while (running.get()) {
+                    try {
+                        for (record in s.list("42")) {
+                            if (record.topicInfo != topic || record.pages.isEmpty()) {
+                                failures.add(AssertionError("Inconsistent record: ${record.entry}"))
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        failures.add(t)
+                    }
+                }
+            }
+            val deleter = pool.submit {
+                val s = ArticleCacheStore(temporary.root)
+                start.await()
+                while (running.get()) {
+                    try {
+                        s.delete(entry, "42")
+                    } catch (_: IOException) {
+                        // Expected when entry was already deleted or not yet recreated.
+                    } catch (t: Throwable) {
+                        failures.add(t)
+                    }
+                    Thread.yield()
+                }
+            }
+
+            start.countDown()
+            listOf(writer, reader, lister, deleter).forEach { it.get(15, TimeUnit.SECONDS) }
+            if (failures.isNotEmpty()) {
+                throw AssertionError("Concurrent cache errors: ${failures.size}", failures.first())
+            }
+            val tmpFiles = temporary.root.walkTopDown().filter { it.isFile && it.name.endsWith(".tmp") }.toList()
+            assertTrue("Orphaned tmp files found: $tmpFiles", tmpFiles.isEmpty())
+            store.write(ArticleCacheWrite(entry, 2, topic, "payload-final", paging(page = 2))) { "42" }
+            assertEquals("payload-final", store.read(entry, 2, "42").raw)
+        } finally {
+            running.set(false)
+            pool.shutdownNow()
+        }
     }
 }

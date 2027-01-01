@@ -326,4 +326,62 @@ class ReadThreadWireDecoderTest {
         val ignored = ReadThreadWireDecoder.decode(data(), ReadDecodeMode.SCOPED, setOf("__R[9]"))
         assertTrue(ignored is ReadThreadDecodeResult.Success)
     }
+
+    @Test fun multiHashAliasPrecedenceAndInvalidBeforeOverwriteFollowKeyOrder() {
+        for (mode in ReadDecodeMode.values()) {
+            val mutedSecond = success(data("""{"0":{"muted":false,"mMuted":true,"reputation":1.5,"mReputation":2.5,"postCount":"10","mPostCount":"20","memberGroup":"a","mMemberGroup":"b"}}"""), mode).row()
+            assertEquals(true, mutedSecond.muted.value)
+            assertEquals(2.5f, mutedSecond.reputation.value!!, 0f)
+            assertEquals("20", mutedSecond.postCount.value)
+            assertEquals("b", mutedSecond.memberGroup.value)
+
+            val mutedFirst = success(data("""{"0":{"mMuted":true,"muted":false,"mReputation":2.5,"reputation":1.5,"mPostCount":"20","postCount":"10","mMemberGroup":"b","memberGroup":"a"}}"""), mode).row()
+            assertEquals(false, mutedFirst.muted.value)
+            assertEquals(1.5f, mutedFirst.reputation.value!!, 0f)
+            assertEquals("10", mutedFirst.postCount.value)
+            assertEquals("a", mutedFirst.memberGroup.value)
+
+            for (row in listOf(
+                """{"muted":{},"mMuted":true}""",
+                """{"mMuted":{},"muted":true}""",
+                """{"reputation":"bad","mReputation":2.5}""",
+                """{"mReputation":"bad","reputation":2.5}""",
+            )) {
+                failure(data("""{"0":$row}"""), ReadShapeProblem.UNREADABLE_VALUE, mode)
+            }
+        }
+    }
+
+    @Test fun nonScalarSourceKeysAreExcludedFromScopedSourceWithoutMutatingRow() {
+        for (raw in listOf("{}", "[1,2]", "true")) {
+            val obj = data("""{"0":{"content":$raw,"subject":$raw,"alterinfo":$raw}}""")
+            val inputRow = obj.getJSONObject("__R").getJSONObject("0")
+            for (mode in ReadDecodeMode.values()) {
+                val row = success(obj, mode).row()
+                assertFalse(row.content.isSourceScalar)
+                assertFalse(row.subject.isSourceScalar)
+                assertFalse(row.alterInfo.isSourceScalar)
+                assertNull(row.scopedSource.content)
+                assertNull(row.scopedSource.subject)
+                assertNull(row.scopedSource.alterInfo)
+                assertTrue(inputRow.containsKey("content"))
+                assertTrue(inputRow.containsKey("subject"))
+                assertTrue(inputRow.containsKey("alterinfo"))
+            }
+
+            // Cased aliases survive in scopedSource regardless of order relative to invalid lowercase key.
+            for (json in listOf(
+                """{"0":{"Content":"alias-c","content":$raw,"Subject":"alias-s","subject":$raw,"Alterinfo":"alias-a","alterinfo":$raw}}""",
+                """{"0":{"content":$raw,"Content":"alias-c","subject":$raw,"Subject":"alias-s","alterinfo":$raw,"Alterinfo":"alias-a"}}""",
+            )) {
+                val aliased = data(json)
+                for (mode in ReadDecodeMode.values()) {
+                    val row = success(aliased, mode).row()
+                    assertEquals("alias-c", row.scopedSource.content)
+                    assertEquals("alias-s", row.scopedSource.subject)
+                    assertEquals("alias-a", row.scopedSource.alterInfo)
+                }
+            }
+        }
+    }
 }

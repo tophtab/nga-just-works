@@ -293,8 +293,11 @@ def migration_schema(api, state):
 def expected_additive_schema(before, statement):
     # This upgrade path deliberately cannot drop, rewrite or backfill live installation rows.
     clean = re.sub(r'(?m)^\s*--[^\n]*', '', statement).strip()
-    if not re.match(r'^ALTER\s+TABLE\s+installations\s+ADD\s+COLUMN\s+[a-z_]+\s+', clean, re.I):
-        raise ValueError('Only additive ALTER TABLE installations ADD COLUMN migrations are supported.')
+    if not re.match(
+            r'^(?:ALTER\s+TABLE\s+installations\s+ADD\s+COLUMN\s+[a-z_]+\s+'
+            r'|CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?[a-z_]+\s+ON\s+installations\s*\()',
+            clean, re.I):
+        raise ValueError('Only additive ALTER TABLE installations ADD COLUMN or CREATE INDEX migrations are supported.')
     with closing(sqlite3.connect(':memory:')) as connection:
         connection.row_factory = sqlite3.Row
         for kind in ('table', 'index'):

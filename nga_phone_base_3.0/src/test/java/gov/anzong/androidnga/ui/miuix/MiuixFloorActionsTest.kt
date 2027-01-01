@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.fragment.app.FragmentActivity
+import com.justwen.androidnga.ui.compose.classic.ClassicTheme
+import com.justwen.androidnga.ui.compose.expressive.ExpressiveTheme
 import com.justwen.androidnga.ui.compose.miuix.MiuixPage
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import gov.anzong.androidnga.R
@@ -22,7 +24,9 @@ import gov.anzong.androidnga.ui.reader.ArticleReaderCallbacks
 import gov.anzong.androidnga.ui.reader.ArticleReaderScreen
 import gov.anzong.androidnga.ui.reader.ArticleReaderUiState
 import gov.anzong.androidnga.ui.reader.BookmarkCommand
+import gov.anzong.androidnga.ui.reader.ClassicArticleFloorItem
 import gov.anzong.androidnga.ui.reader.ReaderBookmark
+import gov.anzong.androidnga.ui.reader.body.rememberClassicPostBodyTokens
 import gov.anzong.androidnga.ui.reader.body.rememberMiuixPostBodyTokens
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -268,6 +272,62 @@ class MiuixFloorActionsTest {
                 assertEquals(label, listOf(109 to (state > 0)), votes)
                 assertEquals("Keep the clickable owner through the transition", pressedNode.id, action(label).id)
                 votes.clear()
+            }
+        }
+    }
+
+    @Test fun classicAndExpressiveFloorsDeferOverflowActionsUntilMenuOpens() {
+        for (expressive in listOf(false, true)) {
+            ContextUtils.setApplication(RuntimeEnvironment.getApplication())
+            var reads = 0
+            var opens = 0
+            val sent = mutableListOf<Pair<Int, BookmarkCommand>>()
+            val bookmark = mutableStateOf(ReaderBookmark(pages = emptyMap()))
+            val callbacks = ArticleReaderCallbacks(
+                bookmarkState = { reads++; bookmark.value },
+                onOverflowOpen = { opens++ },
+                onBookmarkFloor = { floor, command -> sent += floor.pid to command },
+            )
+            val item = mutableStateOf(floor(109))
+            Robolectric.buildActivity(FragmentActivity::class.java).setup().use { owner ->
+                MiuixComposeTestWindow(owner.get()).use { window ->
+                    window.setContent {
+                        val content: @androidx.compose.runtime.Composable () -> Unit = {
+                            ClassicArticleFloorItem(
+                                index = 0, floor = item.value, tokens = rememberClassicPostBodyTokens(16f, false),
+                                showImages = false, showAvatars = false, showAttachments = false, showSignatures = false,
+                                useSolidBackground = false, isHighlighted = false, isCacheMode = false,
+                                isSingleReplyMode = false, isCurrentUser = false, callbacks = callbacks,
+                            )
+                        }
+                        if (expressive) ExpressiveTheme(previewDark = false) { content() }
+                        else ClassicTheme(darkTheme = false, previewIndex = 2) { content() }
+                    }
+                    window.drawFrames(20)
+                    item.value = floor(110)
+                    window.drawFrames(5)
+                    assertEquals("Closed classic/expressive menus must not read bookmark state", 0, reads)
+                    assertEquals(0, opens)
+
+                    assertTrue(window.action("更多").config[SemanticsActions.OnClick].action!!.invoke())
+                    window.drawDialogs(10)
+                    assertEquals(1, opens)
+                    assertTrue(reads > 0)
+                    val addLabel = window.decor.context.getString(R.string.reader_bookmark_add)
+                    assertTrue(dialogNodes().any { (_, n) ->
+                        n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == addLabel } == true
+                    })
+
+                    bookmark.value = ReaderBookmark(pages = mapOf(110 to 1))
+                    window.drawDialogs(10)
+                    val removeLabel = window.decor.context.getString(R.string.reader_bookmark_remove)
+                    val option = dialogNodes().map { it.second }.single { n ->
+                        n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == removeLabel } == true
+                    }
+                    assertTrue(option.config[SemanticsActions.OnClick].action!!.invoke())
+                    window.drawDialogs(10)
+                    assertEquals(listOf(110 to BookmarkCommand.Remove), sent)
+                }
             }
         }
     }

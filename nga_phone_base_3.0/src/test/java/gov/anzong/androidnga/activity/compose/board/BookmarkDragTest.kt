@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
@@ -496,5 +499,26 @@ class BookmarkDragTest {
             drag(3, 1, framesPerMove = 0)
             assertSaved(listOf(3, 1, 2, 4, 5, 6))
         }
+    }
+
+    @Test fun longPressDragStartPerformsLongPressHaptic() = withGrid {
+        val haptics = mutableListOf<HapticFeedbackType>()
+        val recorder = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                haptics += hapticFeedbackType
+            }
+        }
+        setContent {
+            NgaMiuixTheme {
+                CompositionLocalProvider(LocalHapticFeedback provides recorder) {
+                    ForumBoardBookmarkContent(false, vm, false)
+                }
+            }
+        }
+        drawFrames(18)
+        drag(1, 2, hold = false)
+        assertTrue(haptics.isEmpty())
+        drag(1, 2, hold = true)
+        assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
     }
 }

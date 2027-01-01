@@ -1,14 +1,18 @@
 package sp.phone.profile
 
 import com.alibaba.fastjson2.JSONObject
+import okhttp3.Authenticator
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import java.nio.charset.Charset
 import java.util.concurrent.CountDownLatch
@@ -34,6 +38,10 @@ class ProfileLocationParserAndTransportTest {
         assertEquals("https://nga.178.com", user!!.origin)
         assertEquals("ngaPassportUid=42; ngaPassportCid=abc-123_X", user.cookie)
 
+        val donews = ProfileSession.create("https://nga.donews.com/", "42", "x".repeat(512), "UA 1.0")
+        assertNotNull(donews)
+        assertEquals("https://nga.donews.com", donews!!.origin)
+
         listOf(
             ProfileSession.create("http://bbs.nga.cn", "42", "cid", "UA"),
             ProfileSession.create("https://evil.example", "42", "cid", "UA"),
@@ -42,6 +50,7 @@ class ProfileLocationParserAndTransportTest {
             ProfileSession.create("https://bbs.nga.cn?a=1", "42", "cid", "UA"),
             ProfileSession.create("https://bbs.nga.cn", "042", "cid", "UA"),
             ProfileSession.create("https://bbs.nga.cn", "42", "bad;cid", "UA"),
+            ProfileSession.create("https://bbs.nga.cn", "42", "x".repeat(513), "UA"),
             ProfileSession.create("https://bbs.nga.cn", "42", "cid", "UA\r\nEvil: 1"),
             ProfileSession.create("https://bbs.nga.cn", "42", null, "UA"),
         ).forEach { assertNull(it) }
@@ -116,10 +125,16 @@ class ProfileLocationParserAndTransportTest {
         assertEquals(now + AuthorLocationCache.RATE_LIMIT_MILLIS, ProfileLocationTransport.retryAt("5", now))
         assertEquals(now + AuthorLocationCache.RATE_LIMIT_MILLIS, ProfileLocationTransport.retryAt("invalid", now))
 
+        val baseClient = ProfileLocationTransport.newClient()
+        assertFalse(baseClient.followRedirects || baseClient.followSslRedirects || baseClient.retryOnConnectionFailure)
+        assertSame(CookieJar.NO_COOKIES, baseClient.cookieJar)
+        assertSame(Authenticator.NONE, baseClient.authenticator)
+        assertSame(Authenticator.NONE, baseClient.proxyAuthenticator)
+
         MockWebServer().use { server ->
             server.start()
             val baseUrl = server.url("/")
-            val rewriteClient = ProfileLocationTransport.newClient().newBuilder()
+            val rewriteClient = baseClient.newBuilder()
                 .addInterceptor { chain ->
                     val req = chain.request()
                     val redirected = req.url.newBuilder()

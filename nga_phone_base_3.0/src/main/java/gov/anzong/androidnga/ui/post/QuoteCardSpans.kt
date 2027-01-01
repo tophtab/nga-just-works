@@ -205,10 +205,13 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
         }
         previousPalette = palette
 
+        val index = if (palette != null) QuoteMarkIndex.build(marks) else null
         val metadataHeaders = HashSet<PostBody.Mark>()
         val standaloneHeaders = HashSet<PostBody.Mark>()
         val decorations = ArrayList<Decoration>()
-        if (palette != null) collectQuoteMetadata(body, marks, palette, metadataHeaders, standaloneHeaders, decorations)
+        if (palette != null && index != null) {
+            collectQuoteMetadata(body, marks, index, palette, metadataHeaders, standaloneHeaders, decorations)
+        }
         syncMetadataSpans(text, decorations)
 
         for (mark in marks) {
@@ -223,7 +226,7 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
                 }
                 if (mark.start == mark.end || suppressBold) continue
             }
-            val depth = if (card && mark.kind == "quote") quoteDepth(mark, marks) else 1
+            val depth = if (card && mark.kind == "quote") index?.quoteDepth(mark) ?: 1 else 1
             if (span == null) {
                 span = if (card && palette != null) {
                     QuoteCardSpan(
@@ -283,8 +286,8 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
     }
 
     private data class Target(val start: Int, val end: Int, val topic: Boolean, val linked: Boolean, val backedByTarget: Boolean)
-    private data class Decoration(val key: String, val start: Int, val end: Int, val span: Any)
-    private data class Palette(val fill: Int, val nested: Int, val author: Int, val link: Int, val chipLink: Int, val time: Int, val density: Float) {
+    internal data class Decoration(val key: String, val start: Int, val end: Int, val span: Any)
+    internal data class Palette(val fill: Int, val nested: Int, val author: Int, val link: Int, val chipLink: Int, val time: Int, val density: Float) {
         constructor(editor: EditText) : this(
             fill = ContextCompat.getColor(editor.context, R.color.miuix_quote),
             nested = ContextCompat.getColor(editor.context, R.color.miuix_quote_nested),
@@ -296,6 +299,127 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
         )
     }
 
+    internal class QuoteMarkIndex private constructor(
+        private val quoteDepths: IdentityHashMap<PostBody.Mark, Int>,
+        private val nearestQuotes: IdentityHashMap<PostBody.Mark, PostBody.Mark>,
+        private val targetsByQuote: IdentityHashMap<PostBody.Mark, List<PostBody.Mark>>,
+        private val unownedTargets: List<PostBody.Mark>,
+        private val uidByRange: HashMap<Long, PostBody.Mark>,
+    ) {
+        fun quoteDepth(quote: PostBody.Mark): Int = quoteDepths[quote] ?: 1
+
+        fun nearestQuote(child: PostBody.Mark): PostBody.Mark? = nearestQuotes[child]
+
+        fun targetsFor(owner: PostBody.Mark?): List<PostBody.Mark> =
+            if (owner == null) unownedTargets else targetsByQuote[owner] ?: emptyList()
+
+        fun firstUid(start: Int, end: Int): PostBody.Mark? = uidByRange[rangeKey(start, end)]
+
+        private class IndexedMark(val mark: PostBody.Mark, val index: Int)
+
+        companion object {
+            private fun rangeKey(start: Int, end: Int): Long =
+                (start.toLong() shl 32) or (end.toLong() and 0xFFFF_FFFFL)
+
+            fun build(marks: List<PostBody.Mark>): QuoteMarkIndex {
+                val quotes = ArrayList<IndexedMark>()
+                val children = ArrayList<IndexedMark>()
+                val uidByRange = HashMap<Long, PostBody.Mark>()
+                for (i in marks.indices) {
+                    val mark = marks[i]
+                    when (mark.kind) {
+                        "quote" -> quotes.add(IndexedMark(mark, i))
+                        "b", "pid", "tid" -> children.add(IndexedMark(mark, i))
+                        "uid" -> uidByRange.putIfAbsent(rangeKey(mark.start, mark.end), mark)
+                    }
+                }
+
+                val quoteDepths = IdentityHashMap<PostBody.Mark, Int>(quotes.size)
+                val nearestQuotes = IdentityHashMap<PostBody.Mark, PostBody.Mark>(children.size)
+                val targetsByQuote = IdentityHashMap<PostBody.Mark, List<PostBody.Mark>>()
+                val unownedTargets = ArrayList<PostBody.Mark>()
+
+                if (quotes.isEmpty()) {
+                    children.sortWith(compareBy<IndexedMark> { it.mark.start }.thenBy { it.index })
+                    for (entry in children) {
+                        val mark = entry.mark
+                        if (mark.kind == "pid" || mark.kind == "tid") {
+                            unownedTargets.add(mark)
+                        }
+                    }
+                    return QuoteMarkIndex(quoteDepths, nearestQuotes, targetsByQuote, unownedTargets, uidByRange)
+                }
+
+                quotes.sortWith(
+                    compareBy<IndexedMark> { it.mark.start }
+                        .thenByDescending { it.mark.end }
+                        .thenBy { it.index },
+                )
+                children.sortWith(
+                    compareBy<IndexedMark> { it.mark.start }
+                        .thenBy { it.index },
+                )
+
+                val stack = ArrayList<PostBody.Mark>()
+                val mutableTargetsByQuote = IdentityHashMap<PostBody.Mark, ArrayList<PostBody.Mark>>()
+                var qi = 0
+
+                fun pushQuote(quote: PostBody.Mark) {
+                    while (stack.isNotEmpty() && stack.last().end < quote.end) {
+                        stack.removeAt(stack.lastIndex)
+                    }
+                    quoteDepths[quote] = stack.size + 1
+                    stack.add(quote)
+                }
+
+                fun findEnclosingQuote(end: Int): PostBody.Mark? {
+                    var lo = 0
+                    var hi = stack.lastIndex
+                    var best = -1
+                    while (lo <= hi) {
+                        val mid = (lo + hi) ushr 1
+                        if (stack[mid].end >= end) {
+                            best = mid
+                            lo = mid + 1
+                        } else {
+                            hi = mid - 1
+                        }
+                    }
+                    return if (best >= 0) stack[best] else null
+                }
+
+                for (entry in children) {
+                    val child = entry.mark
+                    while (qi < quotes.size && quotes[qi].mark.start <= child.start) {
+                        pushQuote(quotes[qi++].mark)
+                    }
+                    while (stack.isNotEmpty() && stack.last().end < child.start) {
+                        stack.removeAt(stack.lastIndex)
+                    }
+                    val owner = findEnclosingQuote(child.end)
+                    if (owner != null) {
+                        nearestQuotes[child] = owner
+                    }
+                    if (child.kind == "pid" || child.kind == "tid") {
+                        if (owner != null) {
+                            mutableTargetsByQuote.getOrPut(owner) { ArrayList() }.add(child)
+                        } else {
+                            unownedTargets.add(child)
+                        }
+                    }
+                }
+                while (qi < quotes.size) {
+                    pushQuote(quotes[qi++].mark)
+                }
+
+                for ((quote, list) in mutableTargetsByQuote) {
+                    targetsByQuote[quote] = list
+                }
+                return QuoteMarkIndex(quoteDepths, nearestQuotes, targetsByQuote, unownedTargets, uidByRange)
+            }
+        }
+    }
+
     companion object {
         private val ATTRIBUTION = Pattern.compile(
             "(Post\\s*by|发表者|发布者|作者)\\s+([\\s\\S]*?)\\s*\\((\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?)\\)\\s*[:：]?\\s*\\z",
@@ -303,10 +427,13 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
         )
         private val REPLY_PREFIX = Pattern.compile("\\s*(?:(?:Reply(?:\\s+to)?|回复|回应)\\s*)?", Pattern.CASE_INSENSITIVE)
         private val RAW_TARGET = Pattern.compile("\\s*(?:(?:Reply\\s+to|回复|回应)\\s*)?(\\[(Reply|Topic|回复|主题)])\\s*", Pattern.CASE_INSENSITIVE)
+        private val ZERO_UID = Regex("0+")
+        private val ZERO_TARGET_ID = Regex("0+(?:,.*)?")
 
-        private fun collectQuoteMetadata(
+        internal fun collectQuoteMetadata(
             body: PostBody,
             marks: List<PostBody.Mark>,
+            index: QuoteMarkIndex,
             palette: Palette,
             metadataHeaders: MutableSet<PostBody.Mark>,
             standaloneHeaders: MutableSet<PostBody.Mark>,
@@ -316,11 +443,11 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
             val quotesWithHeader = HashSet<PostBody.Mark>()
             for (bold in marks) {
                 if (bold.kind != "b" || bold.start == bold.end) continue
-                val owner = nearestQuote(bold, marks)
+                val owner = index.nearestQuote(bold)
                 val begin = owner?.start ?: bold.start
                 val header = ATTRIBUTION.matcher(value).region(bold.start, bold.end)
                 if (!header.find() || header.end() != bold.end) {
-                    val bare = targetPrefix(value, begin, bold.end, owner, marks)
+                    val bare = targetPrefix(value, begin, bold.end, owner, index)
                     if (bare != null && bare.backedByTarget) {
                         metadataHeaders.add(bold)
                         if (owner == null) standaloneHeaders.add(bold) else quotesWithHeader.add(owner)
@@ -329,8 +456,8 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
                     }
                     continue
                 }
-                val target = targetPrefix(value, begin, header.start(1), owner, marks)
-                if (target == null && value.substring(begin, header.start(1)).trim().isNotEmpty()) continue
+                val target = targetPrefix(value, begin, header.start(1), owner, index)
+                if (target == null && !isWhitespaceOnly(value, begin, header.start(1))) continue
                 if (owner == null && target == null) continue
                 metadataHeaders.add(bold)
                 if (owner == null) standaloneHeaders.add(bold) else quotesWithHeader.add(owner)
@@ -339,12 +466,12 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
                 val authorStart = header.start(2)
                 val authorEnd = header.end(2)
                 if (authorEnd > authorStart) {
-                    var linked = true
-                    for (uid in marks) {
-                        if (uid.kind != "uid" || uid.start != authorStart || uid.end != authorEnd) continue
+                    val uid = index.firstUid(authorStart, authorEnd)
+                    val linked = if (uid == null) {
+                        true
+                    } else {
                         val id = argument(uid)
-                        linked = !id.startsWith("-") && !id.matches(Regex("0+"))
-                        break
+                        !id.startsWith("-") && !ZERO_UID.matches(id)
                     }
                     out.add(Decoration("author-$linked", authorStart, authorEnd, ForegroundColorSpan(if (linked) palette.link else palette.author)))
                     out.add(Decoration("author-bold", authorStart, authorEnd, StyleSpan(Typeface.BOLD)))
@@ -357,11 +484,8 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
             }
             for (quote in marks) {
                 if (quote.kind != "quote" || quote in quotesWithHeader) continue
-                for (candidate in marks) {
-                    if ((candidate.kind != "pid" && candidate.kind != "tid") ||
-                        !contains(quote, candidate) || nearestQuote(candidate, marks) != quote
-                    ) continue
-                    val target = targetPrefix(value, quote.start, candidate.end, quote, marks)
+                for (candidate in index.targetsFor(quote)) {
+                    val target = targetPrefix(value, quote.start, candidate.end, quote, index)
                     if (target != null && target.backedByTarget) {
                         addTarget(out, target, target.end, palette)
                         break
@@ -386,30 +510,33 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
             out.add(Decoration(key, start, end, QuoteMetadataChipSpan(label, color, Color.WHITE, 6f * palette.density, palette.density, 6f * palette.density)))
         }
 
-        private fun targetPrefix(value: String, begin: Int, end: Int, owner: PostBody.Mark?, marks: List<PostBody.Mark>): Target? {
-            for (candidate in marks) {
-                if ((candidate.kind != "pid" && candidate.kind != "tid") ||
-                    candidate.start < begin || candidate.end > end || candidate.start == candidate.end ||
-                    nearestQuote(candidate, marks) != owner
-                ) continue
-                val caption = value.substring(candidate.start, candidate.end).trim()
-                val topic = candidate.kind == "tid"
-                val matchesCaption = if (topic) caption.equals("Topic", true) || caption == "主题"
-                else caption.equals("Reply", true) || caption == "回复"
-                if (!matchesCaption) continue
-                if (!REPLY_PREFIX.matcher(value.substring(begin, candidate.start)).matches() ||
-                    value.substring(candidate.end, end).trim().isNotEmpty()
-                ) continue
-                val id = argument(candidate)
-                val start = firstNonSpace(value, begin, candidate.start)
-                return Target(start, candidate.end, topic, !id.startsWith("-") && !id.matches(Regex("0+(?:,.*)?")), true)
+        private fun targetPrefix(value: String, begin: Int, end: Int, owner: PostBody.Mark?, index: QuoteMarkIndex): Target? {
+            val targets = index.targetsFor(owner)
+            if (targets.isNotEmpty()) {
+                var i = firstTargetAtOrAfter(targets, begin)
+                while (i < targets.size) {
+                    val candidate = targets[i++]
+                    if (candidate.start >= end) break
+                    if (candidate.end > end || candidate.start == candidate.end) continue
+                    val caption = value.substring(candidate.start, candidate.end).trim()
+                    val topic = candidate.kind == "tid"
+                    val matchesCaption = if (topic) caption.equals("Topic", true) || caption == "主题"
+                    else caption.equals("Reply", true) || caption == "回复"
+                    if (!matchesCaption) continue
+                    if (!REPLY_PREFIX.matcher(value).region(begin, candidate.start).matches() ||
+                        !isWhitespaceOnly(value, candidate.end, end)
+                    ) continue
+                    val id = argument(candidate)
+                    val start = firstNonSpace(value, begin, candidate.start)
+                    return Target(start, candidate.end, topic, !id.startsWith("-") && !ZERO_TARGET_ID.matches(id), true)
+                }
             }
             val raw = RAW_TARGET.matcher(value).region(begin, end)
             if (raw.matches()) {
                 val kind = raw.group(2).orEmpty()
                 return Target(firstNonSpace(value, begin, raw.start(1)), raw.end(1), kind.equals("Topic", true) || kind == "主题", false, true)
             }
-            if (REPLY_PREFIX.matcher(value.substring(begin, end)).matches()) {
+            if (REPLY_PREFIX.matcher(value).region(begin, end).matches()) {
                 val start = firstNonSpace(value, begin, end)
                 var finish = end
                 while (finish > start && value[finish - 1].isWhitespace()) finish--
@@ -418,33 +545,31 @@ internal class PostFormatSpans(private val miuixQuoteCards: Boolean) {
             return null
         }
 
+        private fun firstTargetAtOrAfter(targets: List<PostBody.Mark>, begin: Int): Int {
+            var lo = 0
+            var hi = targets.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (targets[mid].start < begin) {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
+            }
+            return lo
+        }
+
+        private fun isWhitespaceOnly(value: String, start: Int, end: Int): Boolean {
+            for (i in start until end) {
+                if (!value[i].isWhitespace()) return false
+            }
+            return true
+        }
+
         private fun firstNonSpace(value: String, start: Int, end: Int): Int {
             var i = start
             while (i < end && value[i].isWhitespace()) i++
             return i
-        }
-
-        private fun nearestQuote(child: PostBody.Mark, marks: List<PostBody.Mark>): PostBody.Mark? {
-            var nearest: PostBody.Mark? = null
-            for (quote in marks) {
-                if (quote === child || quote.kind != "quote" || !contains(quote, child)) continue
-                if (nearest == null || quote.end - quote.start <= nearest.end - nearest.start) nearest = quote
-            }
-            return nearest
-        }
-
-        private fun contains(parent: PostBody.Mark, child: PostBody.Mark): Boolean =
-            parent.start <= child.start && parent.end >= child.end
-
-        private fun quoteDepth(quote: PostBody.Mark, marks: List<PostBody.Mark>): Int {
-            var depth = 1
-            var before = true
-            for (candidate in marks) {
-                if (candidate === quote) { before = false; continue }
-                if (candidate.kind != "quote" || !contains(candidate, quote)) continue
-                if (candidate.start < quote.start || candidate.end > quote.end || before) depth++
-            }
-            return depth
         }
 
         private fun makeSpan(mark: PostBody.Mark, accentColor: Int): Any? = when (mark.kind) {

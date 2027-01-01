@@ -1,12 +1,10 @@
 package sp.phone.ui.fragment
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -28,23 +26,18 @@ import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.activity.BaseActivity
 import gov.anzong.androidnga.activity.fragment.ForumWebFragment
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.DeviceUtils
-import gov.anzong.androidnga.base.util.ShareUtils
 import gov.anzong.androidnga.base.util.ToastUtils
-import gov.anzong.androidnga.core.ast.AttachmentItem
-import gov.anzong.androidnga.core.ast.LinkKind
-import gov.anzong.androidnga.gallery.ImageZoomActivity
 import gov.anzong.androidnga.ui.reader.ArticleFloorItem
 import gov.anzong.androidnga.ui.reader.BookmarkCommand
 import gov.anzong.androidnga.ui.reader.ArticlePageState
-import gov.anzong.androidnga.ui.reader.ArticleReaderCallbacks
 import gov.anzong.androidnga.ui.reader.ArticleReaderEvent
+import gov.anzong.androidnga.ui.reader.ArticleReaderHostActions
 import gov.anzong.androidnga.ui.reader.ArticleReaderViewModel
 import gov.anzong.androidnga.ui.reader.ReaderBookmark
+import gov.anzong.androidnga.ui.reader.applyDisplayPrefs
 import gov.anzong.androidnga.ui.reader.articleReaderComposeView
-import gov.anzong.androidnga.ui.reader.bodyFontSizeFromZoom
+import gov.anzong.androidnga.ui.reader.readReaderDisplayPrefs
 import kotlinx.coroutines.launch
-import sp.phone.ai.summary.FloorSummaryInput
 import sp.phone.common.PhoneConfiguration
 import sp.phone.common.UserManagerImpl
 import sp.phone.http.bean.ThreadData
@@ -55,22 +48,17 @@ import sp.phone.mvp.model.thread.ArticleRowPresentation
 import sp.phone.mvp.model.thread.ArticleSourceText
 import sp.phone.mvp.presenter.ArticlePageCache
 import sp.phone.mvp.viewmodel.ArticleShareViewModel
-import sp.phone.param.ArticleLinkParser
 import sp.phone.param.ArticleListParam
 import sp.phone.param.ParamKey
 import sp.phone.param.PostParam
 import sp.phone.theme.ThemeManager
 import sp.phone.ui.fragment.dialog.AiSummaryDialog
-import sp.phone.ui.fragment.dialog.AvatarDialogFragment
-import sp.phone.ui.fragment.dialog.BaseDialogFragment
 import sp.phone.ui.fragment.dialog.GotoDialogFragment
 import sp.phone.ui.fragment.dialog.PostCommentDialogFragment
-import sp.phone.ui.fragment.dialog.VoteDialogHost
 import sp.phone.util.ARouterUtils
 import sp.phone.util.ActivityUtils
 import sp.phone.util.FunctionUtils
 import sp.phone.util.StringUtils
-import java.net.URLDecoder
 
 internal fun Menu.bindReaderBookmark(bookmark: ReaderBookmark, label: (Int) -> String) {
     val saved = bookmark.command(0) == BookmarkCommand.Remove
@@ -111,8 +99,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         shareViewModel.initializeReader(requestParam)
         readerViewModel = ViewModelProvider(this)[ArticleReaderViewModel::class.java]
 
-        val prefs = readDisplayPrefs()
-        val isDark = ThemeManager.getInstance().isNightMode()
+        val prefs = readReaderDisplayPrefs(requireContext())
         if (readerViewModel.uiState.value.requestParam.readerGeneration == 0L) {
             readerViewModel.initialize(
                 param = requestParam,
@@ -122,23 +109,14 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
                 showAvatars = prefs.showAvatars,
                 showSignatures = prefs.showSignatures,
                 isMiuixStyle = isMiuixHost(activity),
-                isDark = isDark,
+                isDark = prefs.isDark,
                 webViewTextZoom = prefs.webViewTextZoom,
                 avatarSizePx = prefs.avatarSizePx,
                 emoticonSizePx = prefs.emoticonSizePx,
                 isSingleReplyMode = isSingleReplyMode,
             )
         } else {
-            readerViewModel.updateDisplayPrefs(
-                fontSizeSp = prefs.fontSizeSp,
-                showImages = prefs.showImages,
-                showAvatars = prefs.showAvatars,
-                showSignatures = prefs.showSignatures,
-                isDark = isDark,
-                webViewTextZoom = prefs.webViewTextZoom,
-                avatarSizePx = prefs.avatarSizePx,
-                emoticonSizePx = prefs.emoticonSizePx,
-            )
+            readerViewModel.applyDisplayPrefs(prefs)
         }
         if (!requestParam.loadCache) {
             val generation = readerViewModel.uiState.value.requestParam.readerGeneration
@@ -191,17 +169,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         super.onResume()
         shareViewModel.replyNavigation.onReaderResumed()
         readerViewModel.onReaderResumed()
-        val prefs = readDisplayPrefs()
-        readerViewModel.updateDisplayPrefs(
-            fontSizeSp = prefs.fontSizeSp,
-            showImages = prefs.showImages,
-            showAvatars = prefs.showAvatars,
-            showSignatures = prefs.showSignatures,
-            isDark = ThemeManager.getInstance().isNightMode(),
-            webViewTextZoom = prefs.webViewTextZoom,
-            avatarSizePx = prefs.avatarSizePx,
-            emoticonSizePx = prefs.emoticonSizePx,
-        )
+        readerViewModel.applyDisplayPrefs(readReaderDisplayPrefs(requireContext()))
     }
 
     override fun onPause() {
@@ -217,29 +185,6 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         super.onDestroyView()
     }
 
-    private data class DisplayPrefs(
-        val fontSizeSp: Float,
-        val webViewTextZoom: Int,
-        val avatarSizePx: Int,
-        val emoticonSizePx: Int,
-        val showImages: Boolean,
-        val showAvatars: Boolean,
-        val showSignatures: Boolean,
-    )
-
-    private fun readDisplayPrefs(): DisplayPrefs {
-        val config = PhoneConfiguration.getInstance()
-        return DisplayPrefs(
-            fontSizeSp = bodyFontSizeFromZoom(config.webViewTextZoom),
-            webViewTextZoom = config.webViewTextZoom,
-            avatarSizePx = config.avatarSize,
-            emoticonSizePx = config.emoticonSize,
-            showImages = config.isImageLoadEnabled(),
-            showAvatars = config.isAvatarLoadEnabled(DeviceUtils.isWifiConnected(requireContext())),
-            showSignatures = config.isShowSignature(),
-        )
-    }
-
     private fun handleReaderEvent(event: ArticleReaderEvent) {
         when (event) {
             is ArticleReaderEvent.ShowMessage -> ToastUtils.info(event.message)
@@ -253,18 +198,28 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         }
     }
 
-    private fun buildCallbacks() = ArticleReaderCallbacks(
+    private fun shareSubject(): String = readerViewModel.uiState.value.title.ifBlank {
+        requestParam.title.orEmpty().ifBlank { activity?.title?.toString().orEmpty() }
+    }
+
+    private fun buildCallbacks() = ArticleReaderHostActions.baseCallbacks(
+        contextProvider = ::getContext,
+        fragmentManagerProvider = { activity?.supportFragmentManager },
+        viewModel = readerViewModel,
+        fallbackTitleProvider = { requestParam.title.orEmpty() },
+        shareSubjectProvider = ::shareSubject,
+        currentTidProvider = ::currentTid,
         onBack = {
             val host = activity
             if (host is BaseActivity) host.navigateBackFromReaderToolbar() else host?.onBackPressedDispatcher?.onBackPressed()
         },
-        onTitleClick = {
+        onAiSummaryFloor = { floor ->
+            val ctx = context ?: return@baseCallbacks
             val title = readerViewModel.uiState.value.title.ifBlank { requestParam.title.orEmpty() }
-            if (title.isNotBlank()) FunctionUtils.copyToClipboard(context, title)
+            aiSummaryDialog = ArticleReaderHostActions.openFloorAiSummary(ctx, floor, title, aiSummaryDialog) { isAdded && isResumed }
         },
+    ).copy(
         onOverflowOpen = readerViewModel::prepareBookmark,
-        onPageSelected = { readerViewModel.selectPage(it) },
-        onRefreshPage = { readerViewModel.selectPage(it, forceRefresh = true) },
         onReplyTopic = ::replyTopic,
         onReplyFloor = ::replyFloor,
         onQuoteFloor = ::replyFloor,
@@ -272,64 +227,18 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
         onEditFloor = ::editFloor,
         onVoteFloor = { pid, up -> readerViewModel.voteFloor(pid, up) },
         onToggleOnlyAuthor = ::toggleOnlyAuthor,
-        onToggleBanAuthor = { readerViewModel.toggleBanUser(it) },
-        onAiSummaryFloor = ::openFloorAiSummary,
-        onOpenVoteDialog = { floor -> context?.let { VoteDialogHost.show(it, floor.row) } },
         onOpenWholeThread = ::openWholeThread,
-        onAuthorClick = ::openUserProfile,
-        onAvatarClick = ::openAvatarDialog,
-        onCopyFloorText = ::copyFloorText,
-        onShareFloor = ::shareFloor,
         onBookmarkFloor = ::bookmarkFloor,
         onReportFloor = ::reportFloor,
-        onLinkClick = ::handleLinkClick,
-        onImageClick = ::openImageViewer,
-        onQuoteJump = ::handleQuoteJump,
         onFloorQuoteJump = { source, pid, tid ->
-            if (!readerViewModel.jumpFromQuote(source, pid, tid)) handleQuoteJump(pid, tid)
+            if (!readerViewModel.jumpFromQuote(source, pid, tid)) {
+                context?.let { ArticleReaderHostActions.handleQuoteJump(it, readerViewModel, currentTid(), pid, tid) }
+            }
         },
         onReturnFromQuote = { readerViewModel.returnFromQuote() },
         onVoteSubmit = { _, _ -> openInAppBrowser() },
-        onAttachmentClick = ::handleAttachmentClick,
-        onAudioClick = { url, _ -> openExternalUrl(url) },
-        onVideoClick = { url, _ -> openExternalUrl(url) },
-        onAnchorConsumed = { readerViewModel.consumePendingAnchor(it) },
         onAnchorResolved = readerViewModel::completePendingAnchor,
     )
-
-    private fun openFloorAiSummary(floor: ArticleFloorItem) {
-        val ctx = context ?: return
-        val threadTitle = readerViewModel.uiState.value.title.ifBlank { requestParam.title.orEmpty() }
-        val input = try {
-            FloorSummaryInput.fromRow(threadTitle, floor.row)
-        } catch (e: IllegalArgumentException) {
-            ToastUtils.info(e.message ?: "无法总结当前楼层")
-            return
-        }
-        aiSummaryDialog?.dismiss()
-        aiSummaryDialog = AiSummaryDialog.showFloor(ctx, input) {
-            if (!isAdded || !isResumed) null else input.target
-        }
-    }
-
-    private fun openAvatarDialog(floor: ArticleFloorItem) {
-        if (floor.isAnonymous) {
-            ToastUtils.info("这白痴匿名了,神马都看不到")
-            return
-        }
-        if (!ArticleRowPresentation.hasUser(floor.row)) return
-        val url = floor.avatarUrl
-        val fm = activity?.supportFragmentManager
-        if (fm != null && !url.isNullOrBlank()) {
-            val bundle = Bundle().apply {
-                putString("name", floor.authorName)
-                putString("url", url)
-            }
-            BaseDialogFragment.show(fm, bundle, AvatarDialogFragment::class.java)
-        } else {
-            openUserProfile(floor.authorId, floor.authorName)
-        }
-    }
 
     fun replyTopic() = launchReply(currentTid(), readerViewModel.uiState.value.fid, 0, "reply", "")
 
@@ -408,44 +317,6 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
             .navigation(requireContext())
     }
 
-    private fun openUserProfile(uid: String?, username: String?) {
-        val ctx = context ?: return
-        val cleanUid = uid?.trim()?.takeIf { it.isNotEmpty() && it != "0" && it != "-1" }
-        val cleanName = username?.trim()?.takeIf(String::isNotEmpty)
-        when {
-            cleanUid != null -> AppRouter.build(ARouterConstants.ACTIVITY_PROFILE).withString("mode", "uid").withString("uid", cleanUid).navigation(ctx)
-            cleanName != null -> AppRouter.build(ARouterConstants.ACTIVITY_PROFILE).withString("mode", "username").withString("username", cleanName).navigation(ctx)
-            else -> ToastUtils.info("这白痴匿名了,神马都看不到")
-        }
-    }
-
-    private fun copyFloorText(floor: ArticleFloorItem) {
-        val plain = ArticleSourceText.editableContent(floor.row.content).trim()
-        if (plain.isNotEmpty()) FunctionUtils.copyToClipboard(context, plain) else ToastUtils.info("暂无可复制内容")
-    }
-
-    private fun shareLink(url: String, floorLabel: String = "") {
-        val ctx = context ?: return
-        val subject = readerViewModel.uiState.value.title.ifBlank {
-            requestParam.title.orEmpty().ifBlank { activity?.title?.toString().orEmpty() }
-        }
-        val body = buildString {
-            if (subject.isNotBlank()) {
-                append("《").append(subject).append("》")
-                if (floorLabel.isNotBlank()) append(" [").append(floorLabel).append("]")
-                append(" - 艾泽拉斯国家地理论坛，地址：")
-            }
-            append(url).append(" (分享自 NGA Just Works)")
-        }
-        ShareUtils.shareText(ctx, getString(R.string.share), body)
-    }
-
-    private fun shareFloor(floor: ArticleFloorItem) {
-        val host = Utils.getNGAHost().trimEnd('/')
-        val url = if (floor.pid > 0) "$host/read.php?pid=${floor.pid}" else "$host/read.php?tid=${floor.tid.takeIf { it > 0 } ?: currentTid()}"
-        shareLink(url, floor.floorLabel)
-    }
-
     private fun bookmarkFloor(floor: ArticleFloorItem, command: BookmarkCommand) {
         if (floor.tid > 0 && floor.tid != currentTid()) return
         val state = readerViewModel.uiState.value.bookmark
@@ -461,93 +332,6 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
     private fun reportFloor(floor: ArticleFloorItem) {
         val tid = floor.tid.takeIf { it > 0 } ?: currentTid()
         if (tid > 0) FunctionUtils.handleReport(floor.row, tid, parentFragmentManager) else ToastUtils.info("无法获取帖子信息")
-    }
-
-    private fun handleLinkClick(url: String, kind: LinkKind) {
-        val ctx = context ?: return
-        val normalized = normalizeUrl(url) ?: return
-        ArticleLinkParser.parse(normalized)?.let {
-            openArticle(ctx, it)
-            return
-        }
-        if (ArticleLinkParser.isThreadListUrl(normalized)) {
-            ctx.startActivity(Intent(ctx, PhoneConfiguration.getInstance().topicActivityClass).setData(Uri.parse(normalized)))
-            return
-        }
-        ArticleLinkParser.parseUserProfileQuery(normalized)?.let { (uid, username) ->
-            openUserProfile(uid, username)
-            return
-        }
-        if (kind == LinkKind.User) {
-            val uri = runCatching { Uri.parse(normalized) }.getOrNull()
-            val uid = uri?.getQueryParameter("uid")
-            val username = uri?.getQueryParameter("username")?.let { runCatching { URLDecoder.decode(it, "utf-8") }.getOrDefault(it) }
-            if (!uid.isNullOrBlank() || !username.isNullOrBlank()) { openUserProfile(uid, username); return }
-        }
-        if (ArticleLinkParser.isImageUrl(normalized)) {
-            val pageImages = (readerViewModel.uiState.value.let { it.pages[it.currentPage] } as? ArticlePageState.Content)
-                ?.floors?.flatMap { it.allImageUrls }?.distinct().orEmpty()
-            val gallery = if (normalized in pageImages) pageImages else listOf(normalized)
-            openImageViewer(normalized, gallery)
-            return
-        }
-        openExternalUrl(normalized)
-    }
-
-    private fun openArticle(ctx: Context, param: ArticleListParam) {
-        ctx.startActivity(Intent(ctx, PhoneConfiguration.getInstance().articleActivityClass).apply {
-            putExtra(ParamKey.KEY_PARAM, param)
-            putExtra("fromreplyactivity", 1)
-        })
-    }
-
-    private fun openImageViewer(fullUrl: String, allImages: List<String>) {
-        val ctx = context ?: return
-        if (fullUrl.isBlank()) return
-        ctx.startActivity(Intent(ctx, ImageZoomActivity::class.java).apply {
-            putExtra(ImageZoomActivity.KEY_GALLERY_URLS, allImages.ifEmpty { listOf(fullUrl) }.toTypedArray())
-            putExtra(ImageZoomActivity.KEY_GALLERY_CUR_URL, fullUrl)
-        })
-    }
-
-    private fun handleQuoteJump(pid: String?, tid: String?) {
-        val pidInt = pid?.trim()?.toIntOrNull() ?: 0
-        val tidInt = tid?.trim()?.toIntOrNull() ?: 0
-        if (pidInt <= 0 && tidInt <= 0) return
-        val currentTid = currentTid()
-        if (pidInt > 0 && (tidInt == 0 || tidInt == currentTid)) {
-            val loadedPage = readerViewModel.uiState.value.pages.entries.firstOrNull { (_, pageState) ->
-                pageState is ArticlePageState.Content && pageState.floors.any { it.pid == pidInt }
-            }?.key
-            if (loadedPage != null) {
-                readerViewModel.jumpToAnchor(loadedPage, pid = pidInt)
-                return
-            }
-        }
-        val ctx = context ?: return
-        openArticle(ctx, ArticleNavigation.fromQuote(tidInt, pidInt))
-    }
-
-    private fun handleAttachmentClick(attachment: AttachmentItem) {
-        val url = attachment.fullUrl.ifBlank { attachment.url }
-        if (url.isBlank()) return
-        if (attachment.isImage) openImageViewer(url, listOf(url)) else openExternalUrl(url)
-    }
-
-    private fun openExternalUrl(url: String) {
-        val ctx = context ?: return
-        val normalized = normalizeUrl(url) ?: return
-        try { FunctionUtils.openUrlByDefaultBrowser(ctx, normalized) } catch (_: ActivityNotFoundException) { ToastUtils.info("无法打开链接") }
-    }
-
-    private fun normalizeUrl(raw: String): String? {
-        val trimmed = raw.trim().ifEmpty { return null }
-        return when {
-            listOf("http://", "https://", "nga://", "market://").any { trimmed.startsWith(it, ignoreCase = true) } -> trimmed
-            trimmed.startsWith("//") -> "https:$trimmed"
-            trimmed.startsWith("/") -> Utils.getNGAHost().trimEnd('/') + trimmed
-            else -> "https://$trimmed"
-        }
     }
 
     protected fun currentTid(): Int = readerViewModel.uiState.value.tid.takeIf { it > 0 } ?: requestParam.tid
@@ -609,7 +393,7 @@ open class ArticleTabFragment : BaseFragment(), MiuixFragment {
                 }
                 R.id.menu_remove_bookmark -> readerViewModel.removeBookmark()
                 R.id.menu_goto_floor -> showGotoDialog()
-                R.id.menu_share -> shareLink(getCurrentUrl())
+                R.id.menu_share -> context?.let { ArticleReaderHostActions.shareLink(it, getCurrentUrl(), shareSubject()) }
                 R.id.menu_copy_url -> copyUrl()
                 R.id.menu_nightmode -> ThemeManager.getInstance().setNightMode(true)
                 R.id.menu_daymode -> ThemeManager.getInstance().setNightMode(false)

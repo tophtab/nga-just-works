@@ -58,11 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -502,6 +504,7 @@ internal fun ForumBoardBookmarkContent(
     val selectedId = if (miuix) groups.items.firstOrNull { it.id == selection }?.id ?: groups.firstId else null
     val gridState = key(selectedId) { rememberLazyGridState() }
     val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val dragEdge = 72.dp
     val edgeSize = with(LocalDensity.current) { dragEdge.toPx() }
     var lifted by remember { mutableStateOf<BookmarkDrag?>(null) }
@@ -696,6 +699,7 @@ internal fun ForumBoardBookmarkContent(
                                             forumBoardViewModel, currentSections, grab, rtl)
                                         suppressClickKey = stableKey
                                         notifyReordering(true)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     },
                                     onDragCancel = { finishDrag(commit = false) },
                                     onDragEnd = { finishDrag(commit = true) },

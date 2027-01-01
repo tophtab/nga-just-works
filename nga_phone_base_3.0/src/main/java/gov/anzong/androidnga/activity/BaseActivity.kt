@@ -16,15 +16,12 @@ import androidx.core.view.OneShotPreDrawListener
 import androidx.lifecycle.Lifecycle
 import com.justwen.androidnga.ui.attachClassicEdgeToEdgeInsets
 import com.justwen.androidnga.ui.buildToolbarTemplateView
-import com.justwen.androidnga.ui.compose.classic.EdgeSwipeBackHelper
+import com.justwen.androidnga.ui.compose.ActivityAppearanceShell
 import com.justwen.androidnga.ui.compose.expressive.expressiveViewShell
 import com.justwen.androidnga.ui.compose.miuix.MiuixChromeOwner
-import com.justwen.androidnga.ui.compose.miuix.MiuixChromeState
 import com.justwen.androidnga.ui.compose.miuix.MiuixTransitions
 import com.justwen.androidnga.ui.compose.miuix.NgaUiStyle
-import com.justwen.androidnga.ui.compose.miuix.PredictiveBack
 import com.justwen.androidnga.ui.compose.miuix.miuixViewShell
-import com.justwen.androidnga.ui.compose.miuix.recreateIfAppearanceChanged
 import com.justwen.androidnga.ui.configureNavigationBar
 import com.justwen.androidnga.ui.setupClassicToolbar
 import gov.anzong.androidnga.R
@@ -39,7 +36,11 @@ import sp.phone.theme.ThemeManager
 /**
  * Created by liuboyu on 16/6/28.
  */
-abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
+abstract class BaseActivity private constructor(
+    private val appearanceShell: ActivityAppearanceShell,
+) : AppCompatActivity(), MiuixChromeOwner by appearanceShell {
+
+    constructor() : this(ActivityAppearanceShell())
 
     protected lateinit var mConfig: PhoneConfiguration
 
@@ -47,33 +48,24 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     private var mComposeEnabled: Boolean = false
 
-    /** Title and options-menu state published to Miuix pages; unused by the classic UI. */
-    final override val miuixChrome: MiuixChromeState = MiuixChromeState()
-
-    /** Whether this Activity was created with the Miuix appearance. */
-    final override var isMiuixStyle: Boolean = false
-        private set
-
-    /** Whether this Activity was created with the Material 3 Expressive appearance. */
-    final override var isExpressiveStyle: Boolean = false
-        private set
-
     private var mNativeSplitTransition: Boolean = false
     private var mNotificationResumeGeneration: Int = 0
     private var mSwipeBackEnabled: Boolean = true
-    private var mEdgeSwipeBackHelper: EdgeSwipeBackHelper? = null
 
     protected open fun setSwipeBackEnable(enable: Boolean) {
         mSwipeBackEnabled = enable
         if (!enable) {
-            mEdgeSwipeBackHelper = null
+            appearanceShell.disableSwipeBack()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         mConfig = PhoneConfiguration.getInstance()
-        isMiuixStyle = ThemeManager.getInstance().isMiuixStyle()
-        isExpressiveStyle = ThemeManager.getInstance().isExpressiveStyle()
+        val themeManager = ThemeManager.getInstance()
+        appearanceShell.captureAppearance(
+            isMiuix = themeManager.isMiuixStyle(),
+            isExpressive = themeManager.isExpressiveStyle(),
+        )
         updateThemeUi()
         if (this is MainActivity) {
             theme.applyStyle(R.style.NgaOpaqueRootWindow, true)
@@ -87,26 +79,19 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
         }
         super.onCreate(savedInstanceState)
         // First back callback, so page-specific callbacks added later still run before it.
-        PredictiveBack.install(this)
-
-        mEdgeSwipeBackHelper = EdgeSwipeBackHelper.createIfEnabled(
+        appearanceShell.onCreateAfterSuper(
             activity = this,
-            isMiuixStyle = isMiuixStyle,
             nativeSplitTransition = mNativeSplitTransition,
             swipeBackEnabled = mSwipeBackEnabled,
             isRootActivity = this is MainActivity,
+            legacyOpenHandled = this is SettingsActivity &&
+                intent.getBooleanExtra(SettingsActivity.EXTRA_HOME_SLIDE, false),
         )
 
         if (mNativeSplitTransition && Build.VERSION.SDK_INT >= 30) {
             // A client theme alone does not update system_server's ActivityRecord.
             // Synchronize opacity, but leave all motion to native embedding alone.
             setTranslucent(false)
-        }
-        if (isMiuixStyle && !mNativeSplitTransition && this !is MainActivity) {
-            MiuixTransitions.apply(
-                this, opaqueWindow = mEdgeSwipeBackHelper == null,
-                legacyOpenHandled = this is SettingsActivity && intent.getBooleanExtra(SettingsActivity.EXTRA_HOME_SLIDE, false),
-            )
         }
 
         try {
@@ -119,7 +104,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        mEdgeSwipeBackHelper?.onPostCreate(ContextUtils.getColor(pageBackgroundColor()))
+        appearanceShell.onPostCreate { ContextUtils.getColor(pageBackgroundColor()) }
     }
 
     /** Only the reader toolbar uses this; system/gesture back keeps its existing owner. */
@@ -148,7 +133,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             window = window,
             backgroundColor = ContextUtils.getColor(pageBackgroundColor()),
             lightNavigationBars = !ThemeManager.getInstance().isNightMode(),
-            applyDecorBackground = mEdgeSwipeBackHelper == null,
+            applyDecorBackground = !appearanceShell.hasEdgeSwipeBack,
         )
     }
 
@@ -306,7 +291,7 @@ abstract class BaseActivity : AppCompatActivity(), MiuixChromeOwner {
             }
         }
         // 外观在别的页面被切换时，返回栈里的页面回到前台再按新外观重建。
-        if (!recreateIfAppearanceChanged() &&
+        if (!appearanceShell.onResume(this) &&
             !isFinishing &&
             !NgaUiStyle.appearanceExitInProgress &&
             isMiuixStyle &&
