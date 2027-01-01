@@ -19,11 +19,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.DialogFragment
 import com.justwen.androidnga.ui.compose.classic.ClassicDialogSurface
 import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
+import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
 import kotlinx.coroutines.launch
 import sp.phone.task.ReportTask
-import sp.phone.task.TaskCoroutineBridge
 
 /**
  * @author Justwen
@@ -124,7 +124,7 @@ class ReportDialogFragment : DialogFragment() {
             put("info", value.toString())
         }
         val task = ReportTask()
-        TaskCoroutineBridge.sharedScope.launch {
+        NgaClientApp.appScope.launch {
             task.pos(query, field)
                 .onSuccess { ToastUtils.success(it) }
                 .onFailure { ToastUtils.error(it.message) }

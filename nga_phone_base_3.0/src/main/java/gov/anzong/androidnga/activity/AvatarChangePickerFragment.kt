@@ -10,15 +10,19 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.Utils
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sp.phone.common.ProfileActionOwner
 import sp.phone.common.UserManagerImpl
 import sp.phone.task.AvatarFileUploadTask
-import sp.phone.task.TaskCoroutineBridge
 
 /** Headless, transient picker owner. No Fragment/URI/request is persisted or automatically replayed. */
 class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUploaded {
@@ -161,40 +165,39 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
         val reader = AvatarImageInput.Reader()
         imageReader = reader
         main.postDelayed(prepareTimeout, PREPARE_TIMEOUT_MS)
-        preparationJob = TaskCoroutineBridge.runAsync<Unit?>(
-            work = {
-                var image: AvatarImageInput.Prepared? = null
-                try {
-                    image = AvatarImageInput.prepare(context, uri, { mayContinue() }, reader)
-                } catch (_: IOException) {
-                } catch (_: RuntimeException) {
-                } catch (_: OutOfMemoryError) {
+        preparationJob = lifecycleScope.launch {
+            var preparedImage: AvatarImageInput.Prepared? = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        AvatarImageInput.prepare(context, uri, { mayContinue() }, reader)
+                            .also { preparedImage = it }
+                    } catch (_: IOException) {
+                        null
+                    } catch (_: RuntimeException) {
+                        null
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
                 }
-                val result = image
-                main.post {
-                    main.removeCallbacks(prepareTimeout)
-                    imageReader = null
-                    if (!session.isActive()) {
-                        result?.release()
-                        return@post
-                    }
-                    if (!mayContinue()) {
-                        result?.release()
-                        fail(R.string.avatar_change_account_changed)
-                        return@post
-                    }
-                    if (result == null || !session.previewReady()) {
-                        result?.release()
-                        fail(R.string.avatar_change_image_failed)
-                        return@post
-                    }
-                    prepared = result
-                    showPreview()
+                main.removeCallbacks(prepareTimeout)
+                imageReader = null
+                if (!session.isActive()) return@launch
+                if (!mayContinue()) {
+                    fail(R.string.avatar_change_account_changed)
+                    return@launch
                 }
-                null
-            },
-            onResult = {},
-        )
+                if (result == null || !session.previewReady()) {
+                    fail(R.string.avatar_change_image_failed)
+                    return@launch
+                }
+                prepared = result
+                preparedImage = null
+                showPreview()
+            } finally {
+                preparedImage?.release()
+            }
+        }
     }
 
     override fun onResume() {
@@ -293,11 +296,12 @@ class AvatarChangePickerFragment : Fragment(), AvatarFileUploadTask.onFileUpload
         )
         post = request
         try {
-            postJob = TaskCoroutineBridge.runAsync(
-                work = { request.doInBackground() },
-                onResult = { result -> request.onPostExecute(result) },
-                onError = { request.onPostExecute(false) },
-            )
+            postJob = lifecycleScope.launch {
+                val result = suspendRunCatching {
+                    withContext(Dispatchers.IO) { request.doInBackground() }
+                }.getOrElse { false }
+                request.onPostExecute(result)
+            }
         } catch (_: RuntimeException) {
             fail(R.string.avatar_change_apply_failed)
         }
