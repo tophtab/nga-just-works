@@ -6,13 +6,20 @@ import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * @author yangyihang
  */
 object ThreadUtils {
 
-    private val sHandler = Handler(Looper.getMainLooper())
+    private const val SUB_THREAD_POOL_SIZE = 3
+    private const val SUB_THREAD_KEEP_ALIVE_SECONDS = 60L
+    private const val SUB_THREAD_NAME_PREFIX = "nga-subthread-"
+
+    private val sHandler: Handler by lazy {
+        Handler(Looper.getMainLooper())
+    }
 
     @Volatile
     private var sThreadPoolExecutor: ThreadPoolExecutor? = null
@@ -45,19 +52,32 @@ object ThreadUtils {
         sHandler.removeCallbacks(runnable)
     }
 
-    fun postOnSubThread(runnable: Runnable) {
-        var executor = sThreadPoolExecutor
-        if (executor == null) {
-            executor = ThreadPoolExecutor(
-                0,
-                3,
-                60,
-                TimeUnit.SECONDS,
-                LinkedBlockingDeque(),
-                ThreadFactory { r -> Thread(r) }
-            )
-            sThreadPoolExecutor = executor
+    internal fun getSubThreadExecutor(): ThreadPoolExecutor {
+        sThreadPoolExecutor?.let { return it }
+        return synchronized(this) {
+            sThreadPoolExecutor ?: createSubThreadExecutor().also {
+                sThreadPoolExecutor = it
+            }
         }
-        executor.execute(runnable)
+    }
+
+    private fun createSubThreadExecutor(): ThreadPoolExecutor {
+        val threadNumber = AtomicInteger(1)
+        return ThreadPoolExecutor(
+            SUB_THREAD_POOL_SIZE,
+            SUB_THREAD_POOL_SIZE,
+            SUB_THREAD_KEEP_ALIVE_SECONDS,
+            TimeUnit.SECONDS,
+            LinkedBlockingDeque(),
+            ThreadFactory { r ->
+                Thread(r, "$SUB_THREAD_NAME_PREFIX${threadNumber.getAndIncrement()}")
+            }
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
+    }
+
+    fun postOnSubThread(runnable: Runnable) {
+        getSubThreadExecutor().execute(runnable)
     }
 }

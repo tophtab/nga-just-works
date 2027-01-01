@@ -7,12 +7,13 @@ import java.util.concurrent.Executor
  * Owns one summary request. Public actions run on the UI executor; all callbacks are marshalled
  * onto that same executor. Generation and owner checks also cover callbacks after cancellation.
  */
-class SummaryController(
+class SummaryController @JvmOverloads constructor(
     private val configs: ConfigSource,
     private val model: Model,
     private val executor: Executor,
     private val currentTarget: () -> String?,
     private val listener: Listener,
+    private val configExecutor: Executor? = null,
 ) {
 
     fun interface Cancelable {
@@ -104,14 +105,28 @@ class SummaryController(
         if (!isCurrent(request)) {
             return
         }
-        val config = loadConfig(request)
-        if (config == null || !isCurrent(request)) {
-            return
+        if (configExecutor == null) {
+            val config = loadConfig(request)
+            if (config == null || !isCurrent(request)) {
+                return
+            }
+            publish(State(Status.LOADING, "", "", ""))
+            if (!isCurrent(request)) {
+                return
+            }
+            beginInput(request, config, source)
+        } else {
+            publish(State(Status.LOADING, "", "", ""))
+            if (!isCurrent(request)) {
+                return
+            }
+            loadConfigAsync(request) { config ->
+                beginInput(request, config, source)
+            }
         }
-        publish(State(Status.LOADING, "", "", ""))
-        if (!isCurrent(request)) {
-            return
-        }
+    }
+
+    private fun beginInput(request: Pending, config: AiConfig, source: InputSource) {
         try {
             val input = source.load(
                 config,
@@ -145,10 +160,17 @@ class SummaryController(
             return
         }
         request.inputDelivered = true
-        val config = loadConfig(request)
-        if (config == null || !isCurrent(request)) {
-            return
+        loadConfigAsync(request) { config ->
+            beginSummarize(request, initialConfig, config, prompt)
         }
+    }
+
+    private fun beginSummarize(
+        request: Pending,
+        initialConfig: AiConfig,
+        config: AiConfig,
+        prompt: String?,
+    ) {
         if (!sameConfig(initialConfig, config)) {
             fail(request, "AI 配置已变化，请重新发起总结")
             return
@@ -230,6 +252,46 @@ class SummaryController(
             publish(currentSnapshot)
         } else {
             finish(activeRequest, currentSnapshot)
+        }
+    }
+
+    private fun loadConfigAsync(request: Pending, onLoaded: (AiConfig) -> Unit) {
+        val bgExecutor = configExecutor
+        if (bgExecutor == null) {
+            val config = loadConfig(request)
+            if (config != null && isCurrent(request)) {
+                onLoaded(config)
+            }
+            return
+        }
+        try {
+            bgExecutor.execute {
+                val result = try {
+                    Result.success(configs.load())
+                } catch (e: Exception) {
+                    Result.failure<AiConfig?>(e)
+                }
+                executor.execute {
+                    if (!isCurrent(request)) {
+                        return@execute
+                    }
+                    result.fold(
+                        onSuccess = { config ->
+                            if (config == null) {
+                                cancel()
+                                listener.onConfigurationRequired()
+                            } else if (isCurrent(request)) {
+                                onLoaded(config)
+                            }
+                        },
+                        onFailure = {
+                            fail(request, "无法读取 AI 配置，请在 AI 设置中重新保存")
+                        },
+                    )
+                }
+            }
+        } catch (_: RuntimeException) {
+            fail(request, "无法读取 AI 配置，请在 AI 设置中重新保存")
         }
     }
 

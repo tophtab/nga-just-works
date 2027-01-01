@@ -15,9 +15,7 @@ import gov.anzong.androidnga.base.util.PreferenceUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.miuix.MiuixSizeOption
 import gov.anzong.androidnga.ui.settings.DarkModeOption
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import sp.phone.ai.AiConfig
 import sp.phone.ai.AiConfigStore
 import sp.phone.ai.AiProfilePrompt
@@ -146,11 +144,9 @@ internal class WelcomeFlow(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val candidate = AiConfig(endpoint, secret, model)
-                withContext(Dispatchers.IO) {
-                    val store = AiConfigStore(getApplication<Application>())
-                    val prompt = store.load()?.profilePrompt ?: AiProfilePrompt.DEFAULT
-                    store.save(AiConfig(candidate.endpoint, candidate.apiKey, candidate.model, prompt))
-                }
+                val store = AiConfigStore(getApplication<Application>())
+                val prompt = store.loadAsync()?.profilePrompt ?: AiProfilePrompt.DEFAULT
+                store.saveAsync(AiConfig(candidate.endpoint, candidate.apiKey, candidate.model, prompt))
                 draft.save()
                 finish()
             } catch (invalid: IllegalArgumentException) {

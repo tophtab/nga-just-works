@@ -2,12 +2,14 @@ package gov.anzong.androidnga.activity.compose
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.justwen.androidnga.base.router.AppRouter
 import gov.anzong.androidnga.arouter.ARouterConstants
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import sp.phone.param.ParamKey
 import sp.phone.task.SearchBoardTask
 
@@ -136,8 +138,9 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
     private fun queryBoard(text: String) {
         val ticket = ++generation
         status.value = BoardStatus.LOADING
-        boardRequest = SearchBoardTask.executeSearch(text) { result ->
-            if (ticket != generation) return@executeSearch
+        boardRequest = viewModelScope.launch {
+            val result = SearchBoardTask.search(text)
+            if (ticket != generation) return@launch
             generation++
             boardRequest = null
             when (result.status) {
@@ -145,7 +148,7 @@ class SearchViewModel(private val saved: SavedStateHandle) : ViewModel() {
                 SearchBoardTask.Status.FAILURE -> status.value = BoardStatus.FAILURE
                 SearchBoardTask.Status.FOUND -> {
                     status.value = BoardStatus.IDLE
-                    val board = result.board ?: return@executeSearch
+                    val board = result.board ?: return@launch
                     AppRouter.build(ARouterConstants.ACTIVITY_TOPIC_LIST)
                         .withInt(ParamKey.KEY_FID, board.fid)
                         .withString(ParamKey.BOARD_HEAD, board.head)

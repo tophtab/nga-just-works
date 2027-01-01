@@ -1,6 +1,5 @@
 package gov.anzong.androidnga.common.util
 
-import android.content.Context
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.common.R
@@ -10,18 +9,16 @@ import gov.anzong.androidnga.common.R
  */
 object ForumUtils {
 
-    @Suppress("DEPRECATION")
     fun getAvailableDomain(): String {
         val context = ContextUtils.getContext()
-        val sp = context.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        val sp = ContextUtils.getDefaultSharedPreferences(context)
         val index = (sp.getString(PreferenceKey.KEY_NGA_DOMAIN, "1") ?: "1").toInt()
         return context.resources.getStringArray(R.array.nga_domain)[index]
     }
 
-    @Suppress("DEPRECATION")
     fun getAvailableDomainNoHttp(): String {
         val context = ContextUtils.getContext()
-        val sp = context.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
+        val sp = ContextUtils.getDefaultSharedPreferences(context)
         val index = (sp.getString(PreferenceKey.KEY_NGA_DOMAIN, "1") ?: "1").toInt()
         return context.resources.getStringArray(R.array.nga_domain_no_http)[index]
     }

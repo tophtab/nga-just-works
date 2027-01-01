@@ -1,7 +1,6 @@
 package sp.phone.ui.fragment.dialog
 
 import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +28,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,12 +44,12 @@ import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.verticalScroll
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
-import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogButtons
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost as activityIsMiuixHost
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -126,13 +124,8 @@ object MiuixInputDialogHost {
     }
 
     private fun createView(fragment: DialogFragment, content: @Composable () -> Unit): ComposeView =
-        ComposeView(fragment.requireContext()).apply {
-            id = View.generateViewId()
-            // Keep drafts transient and owned by the Fragment state, not an extra saved view tree.
-            isSaveEnabled = false
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setViewTreeNavigationEventDispatcherOwner(fragment.requireActivity())
-            setContent { NgaMiuixTheme(content = content) }
+        MiuixDecorOverlayHost.createComposeView(fragment.requireActivity(), fragment.requireContext()) {
+            NgaMiuixTheme(content = content)
         }
 
     /** Call after Fragment.onStart: view lifecycle owners now exist, unlike inside onCreateView. */
@@ -142,16 +135,11 @@ object MiuixInputDialogHost {
             return
         }
         val view = fragment.view ?: return
-        if (view.parent != null) return
-        val activity = fragment.requireActivity()
-        activity.initializeViewTreeOwners()
-        val decor = activity.window.decorView as ViewGroup
-        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        MiuixDecorOverlayHost.attach(fragment.requireActivity(), view)
     }
 
     fun detach(view: View?) {
-        (view?.parent as? ViewGroup)?.removeView(view)
-        (view as? ComposeView)?.disposeComposition()
+        MiuixDecorOverlayHost.detach(view)
     }
 }
 

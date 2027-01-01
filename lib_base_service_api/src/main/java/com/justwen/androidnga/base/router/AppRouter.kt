@@ -57,7 +57,11 @@ object AppRouter {
         build(path).navigation(context)
     }
 
-    internal fun dispatch(request: RouteRequest, context: Context?, requestCode: Int?) {
+    internal fun dispatch(
+        request: RouteRequest,
+        context: Context?,
+        launch: ((Intent) -> Unit)? = null,
+    ) {
         for (interceptor in interceptors) {
             if (!interceptor.shouldContinue(request, context)) {
                 return
@@ -67,12 +71,12 @@ object AppRouter {
         val effectiveContext = context ?: appContext ?: return
         val intent = Intent(effectiveContext, targetClass).apply {
             putExtras(request.extras)
-            if (effectiveContext !is Activity) {
+            if (launch == null && effectiveContext !is Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        if (requestCode != null && effectiveContext is Activity) {
-            effectiveContext.startActivityForResult(intent, requestCode)
+        if (launch != null) {
+            launch(intent)
         } else {
             effectiveContext.startActivity(intent)
         }
@@ -104,14 +108,14 @@ class RouteRequest internal constructor(val path: String) {
     }
 
     fun navigation() {
-        AppRouter.dispatch(this, null, null)
+        AppRouter.dispatch(this, null)
     }
 
     fun navigation(context: Context?) {
-        AppRouter.dispatch(this, context, null)
+        AppRouter.dispatch(this, context)
     }
 
-    fun navigation(activity: Activity?, requestCode: Int) {
-        AppRouter.dispatch(this, activity, requestCode)
+    fun navigation(context: Context?, launch: (Intent) -> Unit) {
+        AppRouter.dispatch(this, context, launch)
     }
 }

@@ -1,7 +1,6 @@
 package sp.phone.ui.fragment.dialog
 
 import android.content.Context
-import android.content.ContextWrapper
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,11 +41,12 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import com.justwen.androidnga.ui.compose.miuix.miuixRowClip
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
+import gov.anzong.androidnga.ui.miuix.fragmentActivity
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -145,23 +144,17 @@ class MiuixLegacyDialogSurface internal constructor(
         // Like the platform ProgressDialog/AlertDialog, keep the transient task surface across pause.
         override fun onDestroy(owner: LifecycleOwner) { dismissNow() }
     }
-    val view: ComposeView = ComposeView(activity).apply {
-        id = View.generateViewId()
-        isSaveEnabled = false
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setViewTreeNavigationEventDispatcherOwner(activity)
-        setContent {
-            NgaMiuixTheme {
-                MiuixLegacyDialogSheet(
-                    title = title, message = message, content = content, choices = choices,
-                    selectedIndex = selectedIndex, positiveText = positiveText, negativeText = negativeText,
-                    state = state, progressEnabled = progressEnabled, horizontal = horizontal,
-                    onConfirm = { state.confirm(onConfirm) },
-                    onCancel = { state.cancel(onCancel) },
-                    onSelect = { index -> state.confirm(Runnable { onSelect?.invoke(index) }) },
-                    onDismissFinished = { finishDismiss() },
-                )
-            }
+    val view: ComposeView = MiuixDecorOverlayHost.createComposeView(activity) {
+        NgaMiuixTheme {
+            MiuixLegacyDialogSheet(
+                title = title, message = message, content = content, choices = choices,
+                selectedIndex = selectedIndex, positiveText = positiveText, negativeText = negativeText,
+                state = state, progressEnabled = progressEnabled, horizontal = horizontal,
+                onConfirm = { state.confirm(onConfirm) },
+                onCancel = { state.cancel(onCancel) },
+                onSelect = { index -> state.confirm(Runnable { onSelect?.invoke(index) }) },
+                onDismissFinished = { finishDismiss() },
+            )
         }
     }
 
@@ -172,10 +165,7 @@ class MiuixLegacyDialogSurface internal constructor(
     fun attachFragmentView() {
         if (view.parent != null) return
         if (!state.show || activity.isFinishing || activity.isDestroyed) { dismissNow(); return }
-        activity.initializeViewTreeOwners()
-        val decor = activity.window.decorView as? ViewGroup ?: run { dismissNow(); return }
-        parent = decor
-        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        parent = MiuixDecorOverlayHost.attach(activity, view) ?: run { dismissNow(); return }
         if (observeActivity) activity.lifecycle.addObserver(lifecycleObserver)
     }
 
@@ -199,16 +189,9 @@ class MiuixLegacyDialogSurface internal constructor(
 
     private fun detach() {
         activity.lifecycle.removeObserver(lifecycleObserver)
-        view.disposeComposition()
-        if (view.parent === parent) parent?.removeView(view)
+        MiuixDecorOverlayHost.detach(view, parent)
         parent = null
     }
-}
-
-private fun Context.fragmentActivity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.takeUnless { it === this }?.fragmentActivity()
-    else -> null
 }
 
 @Composable

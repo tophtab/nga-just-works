@@ -2,9 +2,11 @@ package sp.phone.mvp.model.convert
 
 import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONArray
+import com.alibaba.fastjson2.JSONFactory
 import com.alibaba.fastjson2.JSONObject
 import com.alibaba.fastjson2.JSONReader
 import com.alibaba.fastjson2.JSONWriter
+import com.alibaba.fastjson2.util.Fnv
 import sp.phone.http.bean.ThreadRowInfo
 import gov.anzong.androidnga.common.util.NgaImageHost
 import org.junit.Assert.*
@@ -105,5 +107,190 @@ class ReadThreadFallbackParityTest {
                 assertTrue(actual.getJSONObject(name).getJSONArray("renders").isEmpty())
             } else assertEquals(name, expected[name], actual[name])
         }
+    }
+
+    @Test fun normalRowsSkipEmptyFallbackStorageAndStillTraverseComments() {
+        val data = JSON.parseObject(
+            """{"__R__ROWS":2,"__R":{
+                "0":{"pid":10,"tid":1,"fid":2,"lou":0,"author":"alice","authorid":7,"subject":"hello","content":"body","postdate":"2026-01-01","alterinfo":"","from_client":"8 iOS",
+                    "comment":{
+                        "0":{"pid":11,"content":"plain comment","author":"bob"},
+                        "1":{"pid":12,"content":"hot comment","hotReplies":["101"]}
+                    }},
+                "1":{"pid":13,"content":"invalid parent","isInBlackList":{"bad":1},
+                    "comment":{"0":{"pid":14,"hotReplies":["202"]}}}
+            }}"""
+        )
+        for (strict in listOf(false, true)) {
+            val fallbacks = ReadThreadBeanFallbacks.decode(data, strict)
+            assertFalse("strict=$strict", fallbacks.hasRow("__R[0]"))
+            assertFalse("strict=$strict", fallbacks.hasRow("__R[0].comment[0]"))
+            assertNull("strict=$strict", fallbacks.row("__R[0]").hotReplies)
+            assertFalse("strict=$strict", fallbacks.row("__R[0]").isInBlackList)
+            assertTrue("strict=$strict", fallbacks.hasRow("__R[0].comment[1]"))
+            assertEquals("strict=$strict", listOf("101"), fallbacks.row("__R[0].comment[1]").hotReplies)
+            assertTrue("strict=$strict", "__R[1]" in fallbacks.invalidRows)
+            assertFalse("strict=$strict", fallbacks.hasRow("__R[1]"))
+            assertTrue("strict=$strict", fallbacks.hasRow("__R[1].comment[0]"))
+            assertEquals("strict=$strict", listOf("202"), fallbacks.row("__R[1].comment[0]").hotReplies)
+        }
+    }
+
+    @Test fun aliasConflictsAndSmartMatchVariantsPreserveBothModes() {
+        val smartMatchData = JSON.parseObject(
+            """{"__R__ROWS":1,"__R":{"0":{
+                "pid":1,"HOT_REPLIES":["9"],"from-client-model":"iPhone",
+                "IS-IN-BLACK-LIST":true,"__comments":[{"pid":2}]
+            }}}"""
+        )
+        for (strict in listOf(false, true)) {
+            val row = ReadThreadBeanFallbacks.decode(smartMatchData, strict).row("__R[0]")
+            assertEquals("strict=$strict", listOf("9"), row.hotReplies)
+            assertEquals("strict=$strict", "iPhone", row.fromClientModel)
+            assertTrue("strict=$strict", row.isInBlackList)
+            assertEquals("strict=$strict", 1, row.comments?.size)
+        }
+
+        val validConflicts = listOf(
+            JSON.parseObject("""{"pid":1,"isInBlackList":false,"IsInBlackList":true}"""),
+            JSON.parseObject("""{"pid":1,"isInBlackList":false,"_IsInBlackList":true}"""),
+            JSON.parseObject("""{"pid":1,"formattedHtmlData":"first","mFormattedHtmlData":"second"}"""),
+        )
+        for (rowJson in validConflicts) {
+            val data = JSONObject().apply {
+                put("__R__ROWS", 1)
+                put("__R", JSONObject().apply { put("0", rowJson) })
+            }
+            for (strict in listOf(false, true)) {
+                val expected = legacyDecode(data, strict).first.getValue("__R[0]")
+                val actual = ReadThreadBeanFallbacks.decode(data, strict)
+                assertTrue("strict=$strict", actual.invalidRows.isEmpty())
+                val decoded = actual.row("__R[0]")
+                assertEquals("strict=$strict", expected.isInBlackList, decoded.isInBlackList)
+                assertEquals("strict=$strict", expected.formattedHtmlData, decoded.formattedHtmlData)
+            }
+        }
+
+        val invalidAliasRows = listOf(
+            JSON.parseObject("""{"pid":1,"isInBlackList":{"bad":1},"IsInBlackList":true}"""),
+            JSON.parseObject("""{"pid":1,"IsInBlackList":true,"isInBlackList":{"bad":1}}"""),
+        )
+        for (rowJson in invalidAliasRows) {
+            val data = JSONObject().apply {
+                put("__R__ROWS", 1)
+                put("__R", JSONObject().apply { put("0", rowJson) })
+            }
+            for (strict in listOf(false, true)) {
+                val actual = ReadThreadBeanFallbacks.decode(data, strict)
+                assertEquals("strict=$strict $rowJson", setOf("__R[0]"), actual.invalidRows)
+            }
+        }
+    }
+
+    @Test fun typicalMultiFloorPayloadFastPathOutperformsBaseline() {
+        val table = JSONObject()
+        for (floor in 0 until 20) {
+            val comments = JSONObject()
+            for (c in 0 until 3) {
+                comments[c.toString()] = JSONObject().apply {
+                    put("pid", floor * 100 + c + 1)
+                    put("tid", 1000)
+                    put("fid", 7)
+                    put("author", "commenter_$c")
+                    put("authorid", 1000 + c)
+                    put("content", "nested reply body $floor-$c")
+                    put("postdate", "2026-01-01 12:00")
+                    put("from_client", "8 iOS")
+                }
+            }
+            table[floor.toString()] = JSONObject().apply {
+                put("pid", floor * 100)
+                put("tid", 1000)
+                put("fid", 7)
+                put("lou", floor)
+                put("author", "user_$floor")
+                put("authorid", 500 + floor)
+                put("subject", "topic $floor")
+                put("content", "post body content $floor")
+                put("postdate", "2026-01-01 12:00")
+                put("alterinfo", "")
+                put("from_client", "8 iOS")
+                put("score", floor)
+                put("level", "member")
+                put("vote", "0")
+                put("signature", "sig")
+                put("comment", comments)
+            }
+        }
+        val payload = JSONObject().apply {
+            put("__R__ROWS", 20)
+            put("__R", table)
+        }
+
+        val baselineCheck = legacyDecode(payload, true)
+        val optimizedCheck = ReadThreadBeanFallbacks.decode(payload, true)
+        assertEquals(baselineCheck.second, optimizedCheck.invalidRows)
+        assertFalse(optimizedCheck.hasRow("__R[0]"))
+
+        repeat(40) {
+            legacyDecode(payload, true)
+            ReadThreadBeanFallbacks.decode(payload, true)
+        }
+        val iterations = 200
+        val baselineStart = System.nanoTime()
+        repeat(iterations) { legacyDecode(payload, true) }
+        val baselineNs = System.nanoTime() - baselineStart
+
+        val optimizedStart = System.nanoTime()
+        repeat(iterations) { ReadThreadBeanFallbacks.decode(payload, true) }
+        val optimizedNs = System.nanoTime() - optimizedStart
+
+        assertTrue(
+            "Expected optimized fast path (${optimizedNs / 1_000_000.0}ms) to beat baseline (${baselineNs / 1_000_000.0}ms)",
+            optimizedNs < baselineNs,
+        )
+    }
+
+    private fun legacyDecode(data: JSONObject, strict: Boolean): Pair<Map<String, ThreadRowInfo>, Set<String>> {
+        val legacyFields = setOf(
+            "comments", "hotReplies", "isInBlackList", "_IsInBlackList", "_isInBlackList",
+            "formattedHtmlData", "mFormattedHtmlData", "imageUrls", "mImageUrlList", "presentation",
+            "fromClientModel", "from_client_model",
+        )
+        val rows = linkedMapOf<String, ThreadRowInfo>()
+        val invalid = linkedSetOf<String>()
+        val reader = JSONFactory.getDefaultObjectReaderProvider().getObjectReader(ThreadRowInfo::class.java)
+        fun visit(table: JSONObject, count: Int, parent: String) {
+            val indices = table.keys.mapNotNull { key ->
+                key.toIntOrNull()?.takeIf { it >= 0 && it < count && it.toString() == key }
+            }.sorted()
+            for (index in indices) {
+                val source = table[index.toString()] as? JSONObject ?: continue
+                val path = "$parent[$index]"
+                val ordered = if (strict) JSONObject(HashMap(source)) else source
+                val selected = JSONObject()
+                try {
+                    for (name in ordered.keys) {
+                        val field = reader.getFieldReader(name)
+                            ?: reader.getFieldReaderLCase(Fnv.hashCode64LCase(name))
+                        if (field != null && field.fieldName in legacyFields) {
+                            if (selected.containsKey(field.fieldName)) {
+                                selected.toJavaObject(ThreadRowInfo::class.java, JSONReader.Feature.SupportSmartMatch)
+                            }
+                            selected[field.fieldName] = ordered[name]
+                        }
+                    }
+                    rows[path] = selected.toJavaObject(ThreadRowInfo::class.java, JSONReader.Feature.SupportSmartMatch)
+                } catch (_: RuntimeException) {
+                    invalid.add(path)
+                }
+                val comments = source["comment"] as? JSONObject
+                if (comments != null) visit(comments, comments.size, "$path.comment")
+            }
+        }
+        val table = data["__R"] as? JSONObject
+        val count = try { data.getInteger("__R__ROWS") } catch (_: RuntimeException) { null }
+        if (table != null && count != null) visit(table, count, "__R")
+        return rows to invalid
     }
 }

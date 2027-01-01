@@ -7,7 +7,6 @@ import sp.phone.common.User
 import android.app.Application
 import android.graphics.Insets
 import android.os.SystemClock
-import android.preference.PreferenceManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -29,6 +28,7 @@ import com.justwen.androidnga.base.router.ServiceRegistry
 import com.justwen.androidnga.base.service.api.IThemeManagerService
 import com.justwen.androidnga.ui.compose.miuix.MiuixControls
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.common.PreferenceKey
 import gov.anzong.androidnga.ui.miuix.MiuixComposeTestWindow
 import org.junit.Assert.assertEquals
@@ -112,9 +112,8 @@ class MiuixPostEditorTest {
         assertEquals(32f, toolbarOffset(), 0.5f)
     }
 
-    @Suppress("DEPRECATION")
     @Test fun attachmentPickerOnGreyTracksGlassAndRejectsUploadsWhileBusy() = withEditor {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val prefs = ContextUtils.getDefaultSharedPreferences(view.context.applicationContext)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val previous = prefs.getString(key, null)
         state = state.copy(activePanel = PostEditorPanel.Attachment)
@@ -223,9 +222,8 @@ class MiuixPostEditorTest {
         assertEquals(PostEditorPanel.Category, state.activePanel)
     }
 
-    @Suppress("DEPRECATION")
     @Test fun greyToolbarSwitchesAllFivePillsWithoutChangingTheTouchSlots() = withEditor {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val prefs = ContextUtils.getDefaultSharedPreferences(view.context.applicationContext)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val previous = prefs.getString(key, null)
         val labels = listOf(R.string.miuix_post_editor_category, R.string.editor_format_text, R.string.anony,
@@ -252,9 +250,8 @@ class MiuixPostEditorTest {
         }
     }
 
-    @Suppress("DEPRECATION") // The editor observes the application's default preferences.
     @Test fun onlyTheTopBarSendChangesWithGlassForPostsAndReplies() = withEditor {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val prefs = ContextUtils.getDefaultSharedPreferences(view.context.applicationContext)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val previous = prefs.getString(key, null)
         fun pixels(glass: Boolean): IntArray {
@@ -351,7 +348,7 @@ class MiuixPostEditorTest {
     }
 
     @Test fun accountStaysLeftOfSendIncludingWhileSendingAndWhenTheFabMoves() = withEditor {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val prefs = ContextUtils.getDefaultSharedPreferences(view.context.applicationContext)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val previous = prefs.getString(key, null)
         try {
@@ -500,9 +497,8 @@ class MiuixPostEditorTest {
         fun clickCategory() = click(label(R.string.miuix_post_editor_category))
     }
 
-    @Suppress("DEPRECATION")
     @Test fun nightSendStaysLegibleAndDimsWhileUploading() = withEditor(Appearance.Miuix, night = true) {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context.applicationContext)
+        val prefs = ContextUtils.getDefaultSharedPreferences(view.context.applicationContext)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val previous = prefs.getString(key, null)
         fun contrast(label: String): Double {

@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,10 +52,10 @@ import com.justwen.androidnga.ui.compose.miuix.MiuixControlTextButton
 import com.justwen.androidnga.ui.compose.miuix.MiuixDialogTitle
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 import sp.phone.theme.ThemeManager
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -107,21 +106,13 @@ class AvatarChangePreviewSurface(
     }
 
     private fun showMiuix() {
-        val decor = activity.window.decorView as? ViewGroup ?: error("No preview host")
-        activity.initializeViewTreeOwners()
-        val host = ComposeView(activity).apply {
-            id = View.generateViewId()
-            isSaveEnabled = false
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setViewTreeNavigationEventDispatcherOwner(activity)
-            setContent {
-                NgaMiuixTheme {
-                    AvatarChangePreviewSheet(image, shown, busyMessage, ::confirm, ::cancel, ::close)
-                }
+        val host = MiuixDecorOverlayHost.createComposeView(activity) {
+            NgaMiuixTheme {
+                AvatarChangePreviewSheet(image, shown, busyMessage, ::confirm, ::cancel, ::close)
             }
         }
         compose = host
-        decor.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        MiuixDecorOverlayHost.attach(activity, host) ?: error("No preview host")
     }
 
     private fun showClassic() {
@@ -211,10 +202,7 @@ class AvatarChangePreviewSurface(
         native = null
         nativeConfirm = null
         nativeStatus = null
-        compose?.let { view ->
-            view.disposeComposition()
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
+        MiuixDecorOverlayHost.detach(compose)
         compose = null
     }
 }

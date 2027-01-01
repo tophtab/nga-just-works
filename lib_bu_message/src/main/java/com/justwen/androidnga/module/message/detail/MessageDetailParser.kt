@@ -1,13 +1,12 @@
 package com.justwen.androidnga.module.message.detail
 
-import com.alibaba.fastjson2.JSON
 import com.alibaba.fastjson2.JSONObject
-import com.justwen.androidnga.base.network.ApiError
 import com.justwen.androidnga.base.network.ApiResult
 import com.justwen.androidnga.base.network.BusinessException
 import com.justwen.androidnga.core.data.MessageArticlePageInfo
 import com.justwen.androidnga.core.data.MessageDetailInfo
 import com.justwen.androidnga.module.message.LegacyMessageJson
+import com.justwen.androidnga.module.message.MessageJsonSupport
 import gov.anzong.androidnga.base.util.StringUtils
 import gov.anzong.androidnga.common.util.NgaImageHost
 import java.util.regex.Pattern
@@ -21,8 +20,8 @@ import java.util.regex.Pattern
  */
 internal object MessageDetailParser {
 
-    private const val RELOGIN_MESSAGE = "请重新登录"
     private const val NETWORK_ERROR_MESSAGE = "网络错误"
+    private const val ROW_PREFIX = "message detail row "
 
     private const val INVALID_PAGE_START = "\"__P\":{\"aid\":"
     private const val INVALID_PAGE_END = "\"this_visit_rows\":"
@@ -36,23 +35,13 @@ internal object MessageDetailParser {
         if (raw == null) {
             return ApiResult.failure(BusinessException(message = NETWORK_ERROR_MESSAGE))
         }
-        val json = prepare(raw)
-        val root = try {
-            JSON.parseObject(json)
-        } catch (e: Exception) {
-            return ApiResult.failure(e)
-        } ?: return ApiResult.failure(ApiError.Unexpected(IllegalStateException("empty payload")))
-
-        val data = root.get("data") as? JSONObject
-            ?: return rejection(root.get("error") as? JSONObject)
-
-        val pageObject = data.get("0") as? JSONObject
-            ?: return ApiResult.failure(BusinessException(message = RELOGIN_MESSAGE))
-
-        val entries = try {
-            convertRows(pageObject, page)
-        } catch (error: MalformedMessageRowException) {
-            return ApiResult.failure(ApiError.JsonParse(error.message, error))
+        val pageObject = when (val result = MessageJsonSupport.parsePageObject(prepare(raw))) {
+            is ApiResult.Success -> result.data
+            is ApiResult.Failure -> return result
+        }
+        val entries = when (val result = MessageJsonSupport.parseRows { convertRows(pageObject, page) }) {
+            is ApiResult.Success -> result.data
+            is ApiResult.Failure -> return result
         }
 
         val info = MessageDetailInfo()
@@ -82,45 +71,22 @@ internal object MessageDetailParser {
         return if (start != -1 && end > start) json.substring(0, start) + json.substring(end) else json
     }
 
-    private fun rejection(error: JSONObject?): ApiResult<Nothing> {
-        val message = error?.getString("0")?.takeIf { it.isNotEmpty() } ?: RELOGIN_MESSAGE
-        return ApiResult.failure(BusinessException(message = message))
-    }
-
-    private class MalformedMessageRowException(key: String) :
-        IllegalArgumentException("message detail row $key is not an object")
-
-    private fun rowOrNull(rows: JSONObject, key: String): JSONObject? {
-        if (!rows.containsKey(key)) return null
-        val value = rows.get(key)
-        return value as? JSONObject ?: throw MalformedMessageRowException(key)
-    }
-
     /** Message rows start at `allmsgs."0"` and run while the next numeric key exists. */
     private fun convertRows(pageObject: JSONObject, page: Int): List<MessageArticlePageInfo> {
-        val hasRows = pageObject.containsKey("allmsgs")
-        val rows = pageObject.get("allmsgs") as? JSONObject
+        val rows = MessageJsonSupport.objectOrNull(pageObject, "allmsgs", ROW_PREFIX)
+            ?: return emptyList()
         val userInfoMap = pageObject.get("userInfo") as? JSONObject
-        val result = ArrayList<MessageArticlePageInfo>()
-        if (hasRows && rows == null) {
-            throw MalformedMessageRowException("allmsgs")
+        return MessageJsonSupport.mapSequentialRows(rows, ROW_PREFIX) { index, row ->
+            MessageArticlePageInfo().apply {
+                content = row.getString("content")
+                lou = 20 * (page - 1) + index + 1
+                subject = row.getString("subject")
+                time = MessageJsonSupport.formatMessageTime(row.getIntValue("time"))
+                from = row.getString("from")
+                fillUserInfo(this, userInfoMap)
+                formatContent(this)
+            }
         }
-        var row = rows?.let { rowOrNull(it, "0") }
-        var index = 1
-        while (row != null) {
-            val entry = MessageArticlePageInfo()
-            entry.content = row.getString("content")
-            entry.lou = 20 * (page - 1) + index
-            entry.subject = row.getString("subject")
-            entry.time = formatTime(row.getIntValue("time"))
-            entry.from = row.getString("from")
-            fillUserInfo(entry, userInfoMap)
-            formatContent(entry)
-            result.add(entry)
-            row = rows?.let { rowOrNull(it, index.toString()) }
-            index++
-        }
-        return result
     }
 
     private fun fillUserInfo(row: MessageArticlePageInfo, userInfoMap: JSONObject?) {
@@ -188,7 +154,4 @@ internal object MessageDetailParser {
         val title = first.subject
         return if (!StringUtils.isEmpty(title)) title else ""
     }
-
-    private fun formatTime(seconds: Int): String =
-        if (seconds > 0) StringUtils.timeStamp2Date1(seconds.toString()) else ""
 }

@@ -55,8 +55,7 @@ class MiuixButtonSurfaceTest {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
         // Match rememberMiuixPreference's current application, not a previously cached test context.
-        @Suppress("DEPRECATION")
-        val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        val prefs = ContextUtils.getDefaultSharedPreferences(app)
         val key = PreferenceKey.KEY_MIUIX_CONTROL_STYLE
         val saved = prefs.getString(key, null)
         val history = SearchModel()

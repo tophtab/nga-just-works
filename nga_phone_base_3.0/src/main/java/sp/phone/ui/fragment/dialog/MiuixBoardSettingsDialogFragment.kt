@@ -4,14 +4,12 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
-import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
 import com.justwen.androidnga.ui.compose.miuix.isMiuixHost
 import gov.anzong.androidnga.R
+import gov.anzong.androidnga.ui.miuix.MiuixDecorOverlayHost
 
 /** The Fragment is an attached owner only; WindowDialog owns the sole floating window. */
 class MiuixBoardSettingsDialogFragment : DialogFragment() {
@@ -41,19 +39,15 @@ class MiuixBoardSettingsDialogFragment : DialogFragment() {
             requestDismiss()
             return View(requireContext())
         }
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setViewTreeNavigationEventDispatcherOwner(requireActivity())
-            setContent {
-                NgaMiuixTheme {
-                    MiuixBoardSettingsSheet(
-                        actionKey = actionKey,
-                        state = state,
-                        onConfirm = ::confirm,
-                        onDismiss = ::requestDismiss,
-                        onDismissFinished = ::finishDismiss,
-                    )
-                }
+        return MiuixDecorOverlayHost.createComposeView(requireActivity(), requireContext()) {
+            NgaMiuixTheme {
+                MiuixBoardSettingsSheet(
+                    actionKey = actionKey,
+                    state = state,
+                    onConfirm = ::confirm,
+                    onDismiss = ::requestDismiss,
+                    onDismissFinished = ::finishDismiss,
+                )
             }
         }
     }
@@ -64,16 +58,8 @@ class MiuixBoardSettingsDialogFragment : DialogFragment() {
             finishDismiss()
             return
         }
-        val host = requireView()
-        if (host.parent == null) {
-            // Fragment view lifecycle owners exist now; never attach in onCreateView.
-            requireActivity().initializeViewTreeOwners()
-            val decor = requireActivity().window.decorView as ViewGroup
-            hostParent = decor
-            decor.addView(host, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-            ))
-        }
+        // Fragment view lifecycle owners exist now; never attach in onCreateView.
+        hostParent = MiuixDecorOverlayHost.attach(requireActivity(), requireView())
     }
 
     private fun confirm() {
@@ -122,8 +108,7 @@ class MiuixBoardSettingsDialogFragment : DialogFragment() {
     }
 
     override fun onDestroyView() {
-        val host = view
-        if (host != null && host.parent === hostParent) hostParent?.removeView(host)
+        MiuixDecorOverlayHost.detach(view, hostParent)
         hostParent = null
         super.onDestroyView()
     }
