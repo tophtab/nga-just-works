@@ -14,6 +14,8 @@ import okio.BufferedSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -99,6 +101,46 @@ class NgaTransportPrimitivesTest {
         assertNull(r503.header("Retry-After"))
         val r429 = interceptor.intercept(stubChain(req, 429, "60"))
         assertEquals("60", r429.header("Retry-After"))
+    }
+
+    @Test
+    fun isolatedClientsShareConnectionPoolAndDispatcherWithoutCrossPollution() {
+        val plain1 = NgaTransportPrimitives.newIsolatedClient()
+        val plain2 = NgaTransportPrimitives.newIsolatedClient()
+        assertSame(plain1, plain2)
+
+        val customTimeouts = NgaTransportPrimitives.newIsolatedClient(
+            connectTimeoutSeconds = 7,
+            readTimeoutSeconds = 13,
+            callTimeoutSeconds = 21,
+        )
+        val stripping = NgaTransportPrimitives.newIsolatedClient(
+            readTimeoutSeconds = 19,
+            strip503RetryAfter = true,
+        )
+
+        assertNotSame(plain1, customTimeouts)
+        assertNotSame(plain1, stripping)
+        assertNotSame(customTimeouts, stripping)
+
+        assertSame(plain1.connectionPool(), customTimeouts.connectionPool())
+        assertSame(plain1.dispatcher(), customTimeouts.dispatcher())
+        assertSame(plain1.connectionPool(), stripping.connectionPool())
+        assertSame(plain1.dispatcher(), stripping.dispatcher())
+
+        assertNotEquals(7_000, plain1.connectTimeoutMillis())
+        assertNotEquals(13_000, plain1.readTimeoutMillis())
+        assertNotEquals(21_000, plain1.callTimeoutMillis())
+        assertEquals(7_000, customTimeouts.connectTimeoutMillis())
+        assertEquals(13_000, customTimeouts.readTimeoutMillis())
+        assertEquals(21_000, customTimeouts.callTimeoutMillis())
+        assertEquals(plain1.connectTimeoutMillis(), stripping.connectTimeoutMillis())
+        assertEquals(19_000, stripping.readTimeoutMillis())
+
+        assertTrue(plain1.interceptors().isEmpty() && plain1.networkInterceptors().isEmpty())
+        assertTrue(customTimeouts.interceptors().isEmpty() && customTimeouts.networkInterceptors().isEmpty())
+        assertTrue(stripping.interceptors().isEmpty())
+        assertEquals(1, stripping.networkInterceptors().size)
     }
 
     @Test

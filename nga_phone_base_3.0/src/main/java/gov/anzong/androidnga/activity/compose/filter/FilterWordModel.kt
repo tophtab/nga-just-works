@@ -2,7 +2,6 @@ package gov.anzong.androidnga.activity.compose.filter
 
 import com.alibaba.fastjson2.JSON
 import com.justwen.androidnga.base.network.retrofit.RetrofitHelper
-import com.justwen.androidnga.base.network.retrofit.RetrofitServiceKt
 import com.justwent.androidnga.bu.UserManager
 import gov.anzong.androidnga.Utils
 import gov.anzong.androidnga.base.logger.Logger
@@ -55,8 +54,7 @@ class FilterWordModel {
         filterWordList: List<String>
     ): Result<String?> {
         UserManager.getActiveUser()?.let {
-            val service =
-                RetrofitHelper.getInstance().createRetrofit().create(RetrofitServiceKt::class.java)
+            val service = RetrofitHelper.getInstance().serviceKt
             val params = HashMap<String, String>()
             params["__lib"] = "ucp"
             params["__act"] = "set_block_word"
@@ -106,9 +104,7 @@ class FilterWordModel {
 
     suspend fun requestRemoteFilterList(): Result<Pair<List<String>, List<String>>> {
         UserManager.getActiveUser()?.let {
-            val service =
-                RetrofitHelper.getInstance().createRetrofit()
-                    .create(RetrofitServiceKt::class.java)
+            val service = RetrofitHelper.getInstance().serviceKt
             val params = HashMap<String, String>()
             params["__lib"] = "ucp"
             params["__act"] = "get_block_word"

@@ -1,6 +1,7 @@
 package sp.phone.ai
 
 import com.alibaba.fastjson2.JSON
+import com.justwen.androidnga.base.network.retrofit.NgaTransportPrimitives
 import okhttp3.Authenticator
 import okhttp3.CookieJar
 import okhttp3.mockwebserver.MockResponse
@@ -9,6 +10,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -187,6 +191,51 @@ class AiClientAndParserTest {
         assertEquals(AiError.ADDRESS, customErr)
         assertEquals("/proxy/models", server.takeRequest().path)
         assertTrue(server.takeRequest(100, TimeUnit.MILLISECONDS) == null)
+    }
+
+    @Test
+    fun multipleAiSummaryClientsSharePoolAndDispatcherAndReuseConnections() {
+        val first = AiSummaryClient()
+        val second = AiSummaryClient()
+        val t1 = first.transportForTest()
+        val t2 = second.transportForTest()
+        val s1 = first.summaryTransportForTest()
+        val s2 = second.summaryTransportForTest()
+
+        assertSame(t1.connectionPool, t2.connectionPool)
+        assertSame(t1.dispatcher, t2.dispatcher)
+        assertSame(t1.connectionPool, s1.connectionPool)
+        assertSame(t1.dispatcher, s2.dispatcher)
+
+        for (transport in listOf(t1, t2, s1, s2)) {
+            assertSame(CookieJar.NO_COOKIES, transport.cookieJar)
+            assertSame(Authenticator.NONE, transport.authenticator)
+            assertSame(Authenticator.NONE, transport.proxyAuthenticator)
+            assertFalse(transport.followRedirects)
+            assertFalse(transport.followSslRedirects)
+            assertFalse(transport.retryOnConnectionFailure)
+            assertNull(transport.cache)
+        }
+
+        val ngaIsolated = NgaTransportPrimitives.newIsolatedClient()
+        assertNotSame(t1.connectionPool, ngaIsolated.connectionPool)
+        assertNotSame(t1.dispatcher, ngaIsolated.dispatcher)
+
+        val cfg = AiConfig(server.url("/v1/chat/completions").toString(), "sk-secret", "gpt-4o")
+        val c1 = AiSummaryClient(server.url("/v1/chat/completions"), 5_000L)
+        val c2 = AiSummaryClient(server.url("/v1/chat/completions"), 5_000L)
+        repeat(2) {
+            server.enqueue(
+                MockResponse()
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"choices":[{"message":{"content":"ok"}}]}"""),
+            )
+        }
+
+        assertEquals("ok", awaitSummary { cb -> c1.testConnection(cfg, cb) }.first)
+        assertEquals("ok", awaitSummary { cb -> c2.testConnection(cfg, cb) }.first)
+        assertEquals(0, server.takeRequest().sequenceNumber)
+        assertEquals(1, server.takeRequest().sequenceNumber)
     }
 
     private fun awaitSummary(call: (AiSummaryClient.Callback) -> okhttp3.Call): Triple<String?, AiError?, List<Pair<String, String>>> {

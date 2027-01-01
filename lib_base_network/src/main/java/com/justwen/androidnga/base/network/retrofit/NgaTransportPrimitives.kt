@@ -90,9 +90,20 @@ object NgaTransportPrimitives {
         return "ngaPassportUid=$validUid; ngaPassportCid=$cid"
     }
 
+    private val sharedIsolatedBaseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .authenticator(Authenticator.NONE)
+            .proxyAuthenticator(Authenticator.NONE)
+            .build()
+    }
+
     /**
-     * Builds an isolated [OkHttpClient] with redirects, SSL redirects, connection failure retries,
-     * cookies, and host/proxy authenticators disabled.
+     * Returns an isolated [OkHttpClient] with redirects, SSL redirects, connection failure retries,
+     * cookies, and host/proxy authenticators disabled, sharing the isolated connection pool and dispatcher.
      */
     fun newIsolatedClient(
         connectTimeoutSeconds: Long? = null,
@@ -100,26 +111,30 @@ object NgaTransportPrimitives {
         callTimeoutSeconds: Long? = null,
         cache: Cache? = null,
         strip503RetryAfter: Boolean = false,
-    ): OkHttpClient = OkHttpClient.Builder().apply {
-        followRedirects(false)
-        followSslRedirects(false)
-        retryOnConnectionFailure(false)
-        cookieJar(CookieJar.NO_COOKIES)
-        authenticator(Authenticator.NONE)
-        proxyAuthenticator(Authenticator.NONE)
-        cache(cache)
-        connectTimeoutSeconds?.let { connectTimeout(it, TimeUnit.SECONDS) }
-        readTimeoutSeconds?.let { readTimeout(it, TimeUnit.SECONDS) }
-        callTimeoutSeconds?.let { callTimeout(it, TimeUnit.SECONDS) }
-        if (strip503RetryAfter) {
-            addNetworkInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                // OkHttp retries 503 + Retry-After: 0 even when retryOnConnectionFailure is false.
-                // Remove only its 503 follow-up hint; preserve status/body and all 429 metadata.
-                if (response.code() == 503) response.newBuilder().removeHeader("Retry-After").build() else response
-            }
+    ): OkHttpClient {
+        if (connectTimeoutSeconds == null &&
+            readTimeoutSeconds == null &&
+            callTimeoutSeconds == null &&
+            cache == null &&
+            !strip503RetryAfter
+        ) {
+            return sharedIsolatedBaseClient
         }
-    }.build()
+        return sharedIsolatedBaseClient.newBuilder().apply {
+            cache?.let { cache(it) }
+            connectTimeoutSeconds?.let { connectTimeout(it, TimeUnit.SECONDS) }
+            readTimeoutSeconds?.let { readTimeout(it, TimeUnit.SECONDS) }
+            callTimeoutSeconds?.let { callTimeout(it, TimeUnit.SECONDS) }
+            if (strip503RetryAfter) {
+                addNetworkInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    // OkHttp retries 503 + Retry-After: 0 even when retryOnConnectionFailure is false.
+                    // Remove only its 503 follow-up hint; preserve status/body and all 429 metadata.
+                    if (response.code() == 503) response.newBuilder().removeHeader("Retry-After").build() else response
+                }
+            }
+        }.build()
+    }
 
     /**
      * Reads at most [maxBytes] from [body], returning `null` if the declared length or

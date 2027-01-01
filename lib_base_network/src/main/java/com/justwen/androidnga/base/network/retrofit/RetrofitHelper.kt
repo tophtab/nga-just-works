@@ -21,23 +21,33 @@ import java.net.URLDecoder
 /**
  * Created by Justwen on 2017/10/10.
  */
-class RetrofitHelper private constructor() {
+class RetrofitHelper internal constructor(
+    initialBaseUrl: String,
+    initialUserAgent: String? = "",
+) {
+
+    private val baseClient: OkHttpClient = buildBaseClient()
 
     private var mRetrofit: Retrofit
 
-    private var mBaseUrl: String
+    private var mBaseUrl: String = initialBaseUrl
 
-    var userAgent: String? = ""
+    var userAgent: String? = initialUserAgent
 
     fun interface CookieProvider {
         fun getCookie(): String?
     }
 
     init {
+        mRetrofit = createRetrofit()
+    }
+
+    private constructor() : this(
+        initialBaseUrl = ForumUtils.getAvailableDomain(),
+        initialUserAgent = null,
+    ) {
         val context = ContextUtils.getContext()
         val sp = context.getSharedPreferences(PreferenceKey.PERFERENCE, Context.MODE_PRIVATE)
-        mBaseUrl = ForumUtils.getAvailableDomain()
-        mRetrofit = createRetrofit()
 
         sp.registerOnSharedPreferenceChangeListener { _, key ->
             if (PreferenceKey.KEY_NGA_DOMAIN == key) {
@@ -61,15 +71,17 @@ class RetrofitHelper private constructor() {
     fun createRetrofit(builder: OkHttpClient.Builder?): Retrofit = createRetrofit(mBaseUrl, builder)
 
     fun createRetrofit(baseUrl: String, builder: OkHttpClient.Builder?): Retrofit {
-        val clientBuilder = builder ?: createOkHttpClientBuilder()
+        val client = builder?.build() ?: baseClient
         return Retrofit.Builder()
             .baseUrl(baseUrl)
             .addConverterFactory(JsonStringConvertFactory.create())
-            .client(clientBuilder.build())
+            .client(client)
             .build()
     }
 
-    fun createOkHttpClientBuilder(): OkHttpClient.Builder {
+    fun createOkHttpClientBuilder(): OkHttpClient.Builder = baseClient.newBuilder()
+
+    private fun buildBaseClient(): OkHttpClient {
         val builder = OkHttpClient.Builder()
         builder.addInterceptor { chain ->
             val original = chain.request()
@@ -114,7 +126,7 @@ class RetrofitHelper private constructor() {
             chain.proceed(request)
         }
         builder.addNetworkInterceptor(cdnCookieInterceptor())
-        return builder
+        return builder.build()
     }
 
     fun getService(service: Class<*>): Any = mRetrofit.create(service)
