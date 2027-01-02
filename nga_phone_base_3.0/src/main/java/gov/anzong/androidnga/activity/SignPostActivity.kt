@@ -47,41 +47,24 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import com.justwen.androidnga.ui.compose.classic.ClassicSystemBarsEffect
 import com.justwen.androidnga.ui.compose.classic.ClassicTheme
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBar
 import com.justwen.androidnga.ui.compose.classic.ClassicTopAppBarTitle
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
-import com.justwen.androidnga.ui.compose.miuix.MiuixCardHorizontalMargin
-import com.justwen.androidnga.ui.compose.miuix.MiuixControlIconButton as MiuixIconButton
-import com.justwen.androidnga.ui.compose.miuix.MiuixNavIcon
-import com.justwen.androidnga.ui.compose.miuix.MiuixPage
-import com.justwen.androidnga.ui.compose.miuix.NgaMiuixTheme
-import androidx.lifecycle.lifecycleScope
 import gov.anzong.androidnga.R
 import gov.anzong.androidnga.base.util.ToastUtils
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import sp.phone.common.UserManagerImpl
 import sp.phone.param.SignPostParam
 import sp.phone.task.SignPostTask
 import sp.phone.util.FunctionUtils
-import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
-import com.justwen.androidnga.ui.compose.miuix.NgaSymbolIcons
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** Classic and Expressive retain their full-page editor and Activity result. */
 class SignPostActivity : BaseActivity() {
-
-    private lateinit var mPostParam: SignPostParam
-
-    private val postTask = SignPostTask()
-
-    private var postJob: Job? = null
-
     private var signText by mutableStateOf(TextFieldValue())
-
-    private var isPosting by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setToolbarEnabled(true)
@@ -99,64 +82,26 @@ class SignPostActivity : BaseActivity() {
                 selEnd.coerceIn(0, initialText.length),
             ),
         )
-        mPostParam = SignPostParam().apply {
-            uid = UserManagerImpl.getInstance().userId
-        }
+        val uid = UserManagerImpl.getInstance().userId
+        val submission = SignatureSubmission()
         setTitle("更改签名")
-
         setContent {
-            if (isMiuixPage()) {
-                NgaMiuixTheme {
-                    MiuixSignPostScreen(
-                        value = signText,
-                        onValueChange = { signText = it },
-                        isPosting = isPosting,
-                        onBack = { onBackPressedDispatcher.onBackPressed() },
-                        onSend = ::postSign,
-                    )
-                }
-            } else {
-                ClassicTheme {
-                    ClassicSignPostScreen(
-                        value = signText,
-                        onValueChange = { signText = it },
-                        isPosting = isPosting,
-                        onBack = { onBackPressedDispatcher.onBackPressed() },
-                        onSend = ::postSign,
-                    )
-                }
-            }
-        }
-    }
-
-    private fun postSign() {
-        val bodyText = signText.text
-        if (bodyText.isEmpty()) {
-            ToastUtils.info("请输入内容")
-        } else if (postJob?.isActive == true) {
-            ToastUtils.info(R.string.avoidWindfury)
-        } else {
-            mPostParam.sign = FunctionUtils.ColorTxtCheck(bodyText)
-            isPosting = true
-            postJob = lifecycleScope.launch {
-                try {
-                    postTask.execute(mPostParam)
-                        .onSuccess { data ->
-                            isPosting = false
-                            ToastUtils.info(data)
-                            val resultIntent = Intent().apply {
-                                putExtra("sign", mPostParam.sign)
-                            }
-                            setResult(Activity.RESULT_OK, resultIntent)
-                            finish()
+            ClassicTheme {
+                ClassicSignPostScreen(
+                    value = signText,
+                    onValueChange = { signText = it },
+                    isPosting = submission.posting,
+                    onBack = { onBackPressedDispatcher.onBackPressed() },
+                    onSend = {
+                        submission.send(lifecycleScope, uid, signText.text) { sign, result ->
+                            if (result.isSuccess) {
+                                ToastUtils.info(result.getOrThrow())
+                                setResult(Activity.RESULT_OK, Intent().putExtra("sign", sign))
+                                finish()
+                            } else ToastUtils.info(result.exceptionOrNull()?.message ?: "修改失败")
                         }
-                        .onFailure { error ->
-                            isPosting = false
-                            ToastUtils.info(error.message ?: "修改失败")
-                        }
-                } finally {
-                    isPosting = false
-                }
+                    },
+                )
             }
         }
     }
@@ -168,15 +113,6 @@ class SignPostActivity : BaseActivity() {
         outState.putInt(STATE_SEL_END, signText.selection.end)
     }
 
-    override fun onDestroy() {
-        postJob?.cancel()
-        postJob = null
-        isPosting = false
-        super.onDestroy()
-    }
-
-    override fun isMiuixPage(): Boolean = isMiuixStyle
-
     private companion object {
         const val STATE_SIGN_TEXT = "sign_post_text"
         const val STATE_SEL_START = "sign_post_sel_start"
@@ -184,72 +120,25 @@ class SignPostActivity : BaseActivity() {
     }
 }
 
-@Composable
-private fun MiuixSignPostScreen(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    isPosting: Boolean,
-    onBack: () -> Unit,
-    onSend: () -> Unit,
-) {
-    MiuixPage(
-        title = "更改签名",
-        largeTitle = false,
-        navIcon = MiuixNavIcon.Back,
-        onNavigationClick = onBack,
-        actions = {
-            MiuixIconButton(
-                onClick = onSend,
-                enabled = !isPosting,
-                minWidth = 44.dp,
-                minHeight = 44.dp,
-            ) {
-                MiuixIcon(
-                    imageVector = NgaSymbolIcons.Send,
-                    contentDescription = stringResource(R.string.commit),
-                    tint = if (isPosting) {
-                        MiuixTheme.colorScheme.disabledOnSecondaryVariant
-                    } else {
-                        MiuixTheme.colorScheme.onBackground
-                    },
-                )
-            }
-        },
-    ) { page ->
-        val focusRequester = remember { FocusRequester() }
-        val keyboard = LocalSoftwareKeyboardController.current
-        LaunchedEffect(Unit) {
-            withFrameNanos { }
-            focusRequester.requestFocus()
-            keyboard?.show()
+internal class SignatureSubmission(private val task: SignPostTask = SignPostTask()) {
+    var posting by mutableStateOf(false)
+        private set
+
+    fun send(scope: CoroutineScope, uid: String, text: String, complete: (String, Result<String>) -> Unit) {
+        if (posting) return
+        if (text.isEmpty()) {
+            ToastUtils.info("请输入内容")
+            return
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = page.padding.calculateTopPadding())
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = MiuixCardHorizontalMargin, vertical = 12.dp),
-        ) {
-            @Suppress("DEPRECATION")
-            MiuixTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .focusRequester(focusRequester),
-                label = stringResource(R.string.changesignhint),
-                useLabelAsPlaceholder = true,
-                cornerRadius = 16.dp,
-                enabled = !isPosting,
-                singleLine = false,
-                maxLines = Int.MAX_VALUE,
-                minLines = 6,
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.Default,
-                ),
-            )
+        val sign = FunctionUtils.ColorTxtCheck(text)
+        val param = SignPostParam().also { it.uid = uid; it.sign = sign }
+        posting = true
+        scope.launch {
+            try {
+                complete(sign, task.execute(param))
+            } finally {
+                posting = false
+            }
         }
     }
 }

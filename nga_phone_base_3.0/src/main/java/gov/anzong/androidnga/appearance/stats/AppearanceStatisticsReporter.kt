@@ -90,6 +90,8 @@ class AppearanceStatisticsReporter internal constructor(
             PreferenceKey.KEY_GITHUB_AUTO_CHECK_UPDATES)
         private var instance: AppearanceStatisticsReporter? = null
         fun install(application: Application) {
+            // Test APKs can share the release version and package name.
+            if (BuildConfig.BUILD_TYPE != "release" || BuildConfig.DEBUG) return
             if (instance == null) instance = AppearanceStatisticsReporter(application)
         }
 

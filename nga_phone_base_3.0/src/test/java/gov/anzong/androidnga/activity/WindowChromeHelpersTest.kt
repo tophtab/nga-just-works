@@ -18,19 +18,28 @@ import com.justwen.androidnga.ui.attachClassicEdgeToEdgeInsets
 import com.justwen.androidnga.ui.buildToolbarTemplateView
 import com.justwen.androidnga.ui.configureNavigationBar
 import com.justwen.androidnga.ui.setupClassicToolbar
+import gov.anzong.androidnga.NgaClientApp
 import gov.anzong.androidnga.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class WindowChromeHelpersTest {
+
+    // Check before resuming a host: even a single frame can enqueue a real install report.
+    @Before
+    fun keepProductionServicesOutOfWindowTests() {
+        assertFalse(RuntimeEnvironment.getApplication() is NgaClientApp)
+    }
 
     class NoActionBarHostActivity : AppCompatActivity() {
         override fun onCreate(savedInstanceState: Bundle?) {

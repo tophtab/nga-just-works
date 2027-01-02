@@ -209,22 +209,24 @@ class MiuixMyProfileLoaderAndFenceTest {
 
         // Signature & avatar tickets survive legitimate stop and are one-shot.
         val sigTicket = requireNotNull(fence.beginEdit(requireNotNull(fence.capture()), Action.SIGNATURE))
+        assertTrue(fence.canSubmitSignature(sigTicket))
         fence.setHost(true, false)
-        assertTrue(fence.acceptsResult(sigTicket, -1, true))
-        assertFalse(fence.acceptsResult(sigTicket, -1, true))
+        assertFalse(fence.canSubmitSignature(sigTicket))
+        assertTrue(fence.acceptEdit(sigTicket, Action.SIGNATURE))
+        assertFalse(fence.acceptEdit(sigTicket, Action.SIGNATURE))
 
         fence.setHost(true, true)
         val avatarTicket = requireNotNull(fence.beginEdit(requireNotNull(fence.capture()), Action.AVATAR))
         fence.setHost(true, false)
-        assertFalse(fence.acceptsResult(avatarTicket, -1, true))
-        assertTrue(fence.acceptsAvatarCompletion(avatarTicket))
-        assertFalse(fence.acceptsAvatarCompletion(avatarTicket))
+        assertFalse(fence.acceptEdit(avatarTicket, Action.SIGNATURE))
+        assertTrue(fence.acceptEdit(avatarTicket, Action.AVATAR))
+        assertFalse(fence.acceptEdit(avatarTicket, Action.AVATAR))
 
         // Credential rotation & dispose reject captured tickets/closures.
         fence.setHost(true, true)
         val ticketBeforeRotate = requireNotNull(fence.beginEdit(requireNotNull(fence.capture()), Action.AVATAR))
         owner = MiuixMyProfileOwner.create("101", "A", null, "rotated")
-        assertFalse(fence.acceptsAvatarCompletion(ticketBeforeRotate))
+        assertFalse(fence.acceptEdit(ticketBeforeRotate, Action.AVATAR))
         fence.dispose()
         assertNull(fence.capture())
     }

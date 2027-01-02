@@ -2,8 +2,6 @@ package gov.anzong.androidnga.activity.compose.drawer
 
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -119,16 +117,9 @@ internal fun MiuixMyProfileScreen(
             MiuixMyProfileCancel { handler.removeCallbacks(runnable) }
         }.also { if (!isOther) it.setActive(effectiveActive) }
     }
-    val signTicket = remember(lifecycleOwner) { arrayOfNulls<MiuixMyProfileActionFence.EditTicket>(1) }
-    val signLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val ticket = signTicket[0]
-        signTicket[0] = null
-        if (ticket != null && fence.acceptsResult(ticket, result.resultCode, result.data?.getStringExtra("sign") != null)) {
-            fence.revoke()
-            showMiuixProfileFeedback("签名已提交，正在重新读取资料。")
-            session.refreshAfterEdit()
-        }
-    }
+    val state by stateHolder
+    val editor = rememberSignatureEditor(state)
+    val currentEditor by rememberUpdatedState(editor)
     val actions = remember(activity, lifecycleOwner, session, fence, isOther) {
         MiuixMyProfileActions(
             activity = activity,
@@ -136,18 +127,14 @@ internal fun MiuixMyProfileScreen(
             session = session,
             onEntriesChanged = { inlineEntries = it },
             onFeedback = ::showMiuixProfileFeedback,
-            launchSignature = { ticket, intent ->
-                if (!isOther) {
-                    signTicket[0] = ticket
-                    signLauncher.launch(intent)
-                }
-            },
+            editSignature = { ticket -> currentEditor.open(ticket, state.details?.signature.orEmpty()) },
         )
     }
 
     SideEffect {
         fence.onRevoked = actions::revoke
         fence.setHost(effectiveActive, started.value)
+        if (!effectiveActive) editor.clear() else if (started.value) editor.restoreTicket(fence)
         session.setActive(effectiveActive)
     }
     MiuixProfileActionEffects(
@@ -202,11 +189,24 @@ internal fun MiuixMyProfileScreen(
             accountSubscription.close()
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             session.dispose()
-            signTicket[0] = null
         }
     }
 
-    val state by stateHolder
+    editor.ticket?.takeIf { effectiveActive && it.lease.ownerKey === state.ownerKey }?.let { ticket ->
+        MiuixSignatureEditSheet(
+            editor = editor,
+            uid = ticket.lease.owner.uid,
+            canSubmit = { fence.canSubmitSignature(ticket) },
+            onSaved = {
+                if (fence.acceptEdit(ticket, Action.SIGNATURE)) {
+                    fence.revoke()
+                    showMiuixProfileFeedback("签名已提交，正在重新读取资料。")
+                    session.refreshAfterEdit()
+                }
+            },
+            onDismissFinished = { if (editor.ticket === ticket && !editor.show) editor.clear() },
+        )
+    }
     val isSelfDetail = !isOther && onBack != null
     val refresh = inlineEntries.firstOrNull { it.action == Action.REFRESH }
     val renderBody: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, padding ->
