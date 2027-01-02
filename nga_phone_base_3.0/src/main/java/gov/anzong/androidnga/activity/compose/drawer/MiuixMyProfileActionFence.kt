@@ -100,29 +100,24 @@ internal class MiuixMyProfileActionFence(
         current(lease)?.takeIf { action in selection(it) && action in listOf(Action.SIGNATURE, Action.AVATAR) }
             ?.let { EditTicket(lease, action, ++editGeneration) }
 
-    /** Avatar flow has no Activity result; its one-shot callback is scoped to the original editor owner. */
-    fun acceptsAvatarCompletion(ticket: EditTicket): Boolean {
+    /** A stop/start invalidates taps, not a pending submission for the same login. */
+    private fun ownsEdit(ticket: EditTicket, action: Action): Boolean {
         val state = readState()
         val lease = ticket.lease
-        val accepted = !disposed && active && lease.fence === this &&
-            ticket.action == Action.AVATAR && ticket.editGeneration == editGeneration &&
+        return !disposed && active && lease.fence === this &&
+            ticket.action == action && ticket.editGeneration == editGeneration &&
             state.target == null && (state.details == null || state.details.uid == lease.owner.uid) &&
             state.ownerKey === lease.ownerKey && lease.owner.sameSession(state.owner) &&
             lease.owner.sameSession(readOwner())
-        if (accepted) editGeneration++ // Consume before invoking client code, including duplicate deliveries.
-        return accepted
     }
 
-    /** A signature editor legitimately stops its host. Accept only its exact owner and result. */
-    fun acceptsResult(ticket: EditTicket, resultCode: Int, hasPayload: Boolean): Boolean {
-        val state = readState()
-        val lease = ticket.lease
-        val accepted = !disposed && active && lease.fence === this &&
-            ticket.action == Action.SIGNATURE && ticket.editGeneration == editGeneration &&
-            state.ownerKey === lease.ownerKey && lease.owner.sameSession(state.owner) &&
-            lease.owner.sameSession(readOwner()) && resultCode == -1 && hasPayload
-        if (accepted) editGeneration++ // Consume once, including duplicate ActivityResult deliveries.
-        return accepted
+    fun canSubmitSignature(ticket: EditTicket) = started && ownsEdit(ticket, Action.SIGNATURE) &&
+        Action.SIGNATURE in selection(readState())
+
+    fun acceptEdit(ticket: EditTicket, action: Action): Boolean {
+        if (!ownsEdit(ticket, action)) return false
+        editGeneration++ // Consume before invoking client code, including duplicate deliveries.
+        return true
     }
 
     fun dispose() {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -98,10 +99,15 @@ internal fun WelcomeAppearance(draft: WelcomeDraft, dark: Boolean) {
                         checked = draft.glass,
                         onCheckedChange = { draft.glass = it },
                     )
-                    Image(painterResource(if (dark) R.drawable.welcome_night_glass else R.drawable.welcome_day_glass),
-                        stringResource(R.string.welcome_glass_example), contentScale = ContentScale.Crop,
+                    val example = painterResource(if (dark) R.drawable.welcome_night_glass else R.drawable.welcome_day_glass)
+                    Image(
+                        painter = example,
+                        contentDescription = stringResource(R.string.welcome_glass_example),
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                            .height(108.dp).clip(RoundedCornerShape(14.dp)))
+                            .aspectRatio(example.intrinsicSize.width / example.intrinsicSize.height)
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
                 }
             }
         } else {

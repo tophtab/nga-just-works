@@ -19,7 +19,6 @@ import gov.anzong.androidnga.activity.TopicListActivity
 import gov.anzong.androidnga.activity.compose.board.ForumBoardViewModel
 import gov.anzong.androidnga.activity.compose.board.boardId
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.base.util.ToastUtils
 import gov.anzong.androidnga.ui.topic.TopicListUiState
 import sp.phone.common.UserManagerImpl
@@ -331,7 +330,7 @@ open class TopicListFragment :
                         ARouterUtils.build(ARouterConstants.ACTIVITY_TOPIC_CONTENT)
                             .withInt(ParamKey.KEY_TID, tid)
                             .withString(ParamKey.KEY_TITLE, "${param.title} - 版头")
-                            .navigation(ContextUtils.getContext())
+                            .navigation(aliveActivity() ?: return true)
                     }
                 }
                 else -> return false

@@ -117,13 +117,15 @@ object TabletSplit {
      * hold the old configuration at that point.
      */
     fun apply(context: Context, configuration: Configuration) {
-        val active = isEnabled() &&
-            canSplit(configuration.screenWidthDp, configuration.screenHeightDp)
+        val active = isEnabled() && canSplit(configuration.screenWidthDp, configuration.screenHeightDp)
+        applyRules(context.applicationContext, configuration, active)
+    }
+
+    private fun applyRules(app: Context, configuration: Configuration, active: Boolean) {
         if (!active && (lastAppliedSignature == null || lastAppliedSignature == "off")) {
             lastAppliedSignature = "off"
             return
         }
-        val app = context.applicationContext
         if (SplitController.getInstance(app).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) {
             return
         }
@@ -177,17 +179,31 @@ object TabletSplit {
         val target = intent.component ?: return
         if (target.packageName != source.packageName) return
         intent.putExtra(EXPECTED_NATIVE_TRANSITION, matchesTransitionPair(source.javaClass.name, target.className))
+        if (source !is TopicListActivity || target.className != ArticleListActivity::class.java.name ||
+            !isEnabled() || !ActivityEmbeddingController.getInstance(source).isActivityEmbedded(source)
+        ) return
+
+        // A configuration callback can report only the board pane and retire the rules. Restore
+        // them before launch: Jetpack checks the parent task bounds, not this half-width pane.
+        if (lastAppliedSignature?.startsWith("on:") != true) {
+            applyRules(source.applicationContext, source.resources.configuration, active = true)
+        }
+        // clearTop replaces the secondary container. If the system reuses it instead, deliver
+        // the next selection to ArticleListActivity.onNewIntent without clearing the board.
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
     /** Embedding owns secondary-page bounds/motion; do not also animate the whole window. */
     fun ownsPageTransition(activity: Activity): Boolean {
-        if (!isEnabled() || lastAppliedSignature?.startsWith("on:") != true) return false
-        if (SplitController.getInstance(activity).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) return false
         val secondary = activity is TopicListActivity || activity is ArticleListActivity ||
             activity is PostActivity || activity is ProfileActivity
-        if (!secondary) return false
+        if (!secondary || !isEnabled()) return false
+        if (SplitController.getInstance(activity).splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) return false
+        // An existing pane still belongs to the system even if its narrow configuration disabled new splits.
         if (ActivityEmbeddingController.getInstance(activity).isActivityEmbedded(activity)) return true
-        if (!activity.intent.getBooleanExtra(EXPECTED_NATIVE_TRANSITION, false)) return false
+        if (lastAppliedSignature?.startsWith("on:") != true ||
+            !activity.intent.getBooleanExtra(EXPECTED_NATIVE_TRANSITION, false)
+        ) return false
         val bounds = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity).bounds
         val density = activity.resources.displayMetrics.density
         return canSplit((bounds.width() / density).toInt(), (bounds.height() / density).toInt())
@@ -262,6 +278,7 @@ object TabletSplit {
         return SplitPairRule.Builder(setOf(filter))
             .setDefaultSplitAttributes(attributes)
             .setMinWidthDp(MIN_WIDTH_DP)
+            .setMinHeightDp(MIN_SMALLEST_WIDTH_DP)
             .setMinSmallestWidthDp(MIN_SMALLEST_WIDTH_DP)
             .setMaxAspectRatioInPortrait(EmbeddingAspectRatio.ALWAYS_DISALLOW)
             .setMaxAspectRatioInLandscape(EmbeddingAspectRatio.ALWAYS_ALLOW)

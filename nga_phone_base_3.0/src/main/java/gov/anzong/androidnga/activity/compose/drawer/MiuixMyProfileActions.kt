@@ -30,7 +30,7 @@ internal class MiuixMyProfileActions(
     private val session: MiuixMyProfileSession,
     private var onEntriesChanged: (List<MiuixDrawerEntry>) -> Unit,
     private var onFeedback: (String?) -> Unit,
-    private var launchSignature: (MiuixMyProfileActionFence.EditTicket, Intent) -> Unit,
+    private var editSignature: (MiuixMyProfileActionFence.EditTicket) -> Unit,
 ) {
     private val activity = WeakReference(activity)
     private var dialog: AiSummaryDialog? = null
@@ -63,7 +63,7 @@ internal class MiuixMyProfileActions(
         revoke()
         clearPublishedEntries()
         activity.clear()
-        launchSignature = { _, _ -> }
+        editSignature = {}
         onEntriesChanged = {}
         onFeedback = {}
     }
@@ -203,20 +203,13 @@ internal class MiuixMyProfileActions(
                     if (host() != null && fence.current(lease)?.details?.uid == uid) "profile:$uid" else null
                 }
             }
-            Action.SIGNATURE -> if (details != null) withHost {
-                val ticket = fence.beginEdit(lease, action) ?: return@withHost
-                val intent = Intent().apply {
-                    putExtra("prefix", details.signature)
-                    setClass(this@withHost, PhoneConfiguration.getInstance().signPostActivityClass)
-                }
-                launchSignature(ticket, intent)
-            }
+            Action.SIGNATURE -> fence.beginEdit(lease, action)?.let(editSignature)
             Action.AVATAR -> withHost {
                 val hostActivity = this as? FragmentActivity ?: return@withHost
                 val ticket = fence.beginEdit(lease, action) ?: return@withHost
                 AvatarChangeFlow.start(hostActivity) {
                     (host() as? FragmentActivity)?.runOnUiThread {
-                        if (host() != null && fence.acceptsAvatarCompletion(ticket)) {
+                        if (host() != null && fence.acceptEdit(ticket, Action.AVATAR)) {
                             fence.revoke()
                             session.refreshAfterEdit()
                         }
