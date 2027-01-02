@@ -44,7 +44,8 @@ import gov.anzong.androidnga.activity.compose.SearchViewModel
 import gov.anzong.androidnga.activity.compose.SearchViewModel.Companion.SEARCH_MODE_BOARD
 import gov.anzong.androidnga.activity.compose.SearchViewModel.Companion.SEARCH_MODE_TOPIC
 import gov.anzong.androidnga.activity.compose.filter.FilterWordViewModel
-import gov.anzong.androidnga.activity.compose.filter.MiuixFilterWordPage
+import gov.anzong.androidnga.activity.compose.filter.FilterRulesPage
+import gov.anzong.androidnga.activity.compose.filter.FilterStoreEngine
 import gov.anzong.androidnga.base.util.ContextUtils
 import gov.anzong.androidnga.update.GithubReleaseParser
 import gov.anzong.androidnga.update.GithubReleaseParserTest
@@ -164,26 +165,28 @@ class MiuixBottomDialogTest {
         val app = RuntimeEnvironment.getApplication()
         ContextUtils.setApplication(app)
         for (glass in listOf(true, false)) {
-            val vm = FilterWordViewModel()
-            vm.filterStateList.first().filterData.value = emptyList()
             val submissions = mutableListOf<String>()
-            vm.filterStateList.first().addAction = { submissions += it }
+            val vm = FilterWordViewModel(FilterStoreEngine(onWordsChanged = { _, words ->
+                submissions += words.single().keyword.orEmpty()
+            }))
             withDialog({
                 NgaMiuixTheme(glassControls = glass) {
                     // A modal can be launched below an inset consumer without a resized root.
                     MiuixPage(title = "屏蔽规则", largeTitle = false,
                         modifier = Modifier.consumeWindowInsets(ComposeInsets.ime)) { page ->
-                        MiuixFilterWordPage(page, vm)
+                        FilterRulesPage(vm, page)
                     }
                 }
             }) {
+                clickText(app.getString(R.string.filter_words, 0))
+                drawDialogs()
                 val add = dialogNodes().single { (_, n) ->
-                    n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("新增") == true &&
+                    n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(app.getString(R.string.filter_add)) == true &&
                         n.config.getOrNull(SemanticsActions.OnClick) != null
                 }.second
                 assertTrue(add.config[SemanticsActions.OnClick].action!!.invoke())
                 drawDialogs()
-                val label = app.getString(R.string.ok)
+                val label = app.getString(R.string.filter_save)
                 val root = dialogNodes().single { (_, n) -> n.config.getOrNull(SemanticsActions.SetText) != null }.first.rootView
                 val field = { dialogNodes().single { (_, n) -> n.config.getOrNull(SemanticsActions.SetText) != null }.second }
                 assertTrue(field().config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("多久时间")))
@@ -209,14 +212,13 @@ class MiuixBottomDialogTest {
     @Test @Config(qualifiers = "w411dp-h891dp-mdpi")
     fun emptyFilterTipsUseTheSameLeadingInsetAsPopulatedRules() {
         ContextUtils.setApplication(RuntimeEnvironment.getApplication())
-        val vm = FilterWordViewModel()
-        val state = vm.filterStateList.first()
-        state.filterData.value = emptyList()
+        val vm = FilterWordViewModel(FilterStoreEngine())
+        val hint = RuntimeEnvironment.getApplication().getString(R.string.filter_local_users)
         withDialog({
-            NgaMiuixTheme { MiuixPage(title = "屏蔽规则", largeTitle = false) { MiuixFilterWordPage(it, vm) } }
+            NgaMiuixTheme { MiuixPage(title = "屏蔽规则", largeTitle = false) { FilterRulesPage(vm, it) } }
         }) {
             val tips = dialogNodes().first { (_, n) -> n.config.getOrNull(SemanticsProperties.Text)
-                ?.any { it.text == state.tips } == true && n.boundsInWindow.width > 0 }.second.boundsInWindow
+                ?.any { it.text == hint } == true && n.boundsInWindow.width > 0 }.second.boundsInWindow
             assertEquals("Empty rules should use Miuix supporting text", 28f, tips.left, 1f)
             assertTrue("The empty-state note belongs below the tabs", tips.center.y < decor.height / 3f)
         }

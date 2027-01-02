@@ -1,207 +1,242 @@
 package gov.anzong.androidnga.activity.compose.filter
 
 import android.os.Bundle
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import com.justwen.androidnga.ui.compose.BaseComposeFragment
-import com.justwen.androidnga.ui.compose.classic.ClassicAlertDialog
-import com.justwen.androidnga.ui.compose.classic.ClassicDialogBodyText
-import com.justwen.androidnga.ui.compose.classic.ClassicDimens
-import com.justwen.androidnga.ui.compose.classic.ClassicDivider
-import com.justwen.androidnga.ui.compose.classic.ClassicOutlinedTextField
-import com.justwen.androidnga.ui.compose.classic.ClassicTextStyles
 import com.justwen.androidnga.ui.compose.classic.LocalClassicColors
+import com.justwen.androidnga.ui.compose.miuix.BoardTabBlurSurface
 import com.justwen.androidnga.ui.compose.miuix.MiuixPageContent
+import com.justwen.androidnga.ui.compose.miuix.miuixListPadding
+import com.justwen.androidnga.ui.compose.miuix.rememberMiuixChromeSurface
+import com.justwen.androidnga.ui.compose.widget.PagerInteractionState
 import com.justwen.androidnga.ui.compose.widget.TabLayoutWithPager
-import sp.phone.common.User
+import gov.anzong.androidnga.R
 
 class FilterWordFragment : BaseComposeFragment() {
-
     override val useMiuixLargeTitle = false
-
-    private val viewModel: FilterWordViewModel by lazy {
-        ViewModelProvider(this)[FilterWordViewModel::class.java]
-    }
+    private val model by lazy { ViewModelProvider(this)[FilterWordViewModel::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        requireActivity().title = "屏蔽规则"
-        viewModel.requestFilterList()
         super.onCreate(savedInstanceState)
+        requireActivity().setTitle(R.string.filter_page)
     }
 
-    @Composable
-    override fun ContentView() {
-        val tabs = viewModel.filterStateList.map { it.title }
-        TabLayoutWithPager(tabs = tabs, initialPage = 0, fixed = true) {
-            FilterView(viewModel.filterStateList[it])
-        }
+    override fun onResume() {
+        super.onResume()
+        model.refreshLocal()
     }
 
-    @Composable
-    override fun MiuixContentView(page: MiuixPageContent) {
-        MiuixFilterWordPage(page, viewModel)
+    override fun getTopAppBarData() = super.getTopAppBarData().apply {
+        navigationIconAction = { requireActivity().onBackPressedDispatcher.onBackPressed() }
     }
 
-    @Preview
-    @Composable
-    fun FilterView(filterState: FilterState<*> = FilterState<String>(title = "屏蔽词")) {
-        val colors = LocalClassicColors.current
-        val userFilters = filterState.filterData.collectAsState()
-        var showAddDialog by remember { mutableStateOf(false) }
-        var addDraft by remember { mutableStateOf("") }
-        var deleteTarget by remember { mutableStateOf<Pair<String, Any>?>(null) }
+    @Composable override fun ContentView() = FilterRulesPage(model)
+    @Composable override fun MiuixContentView(page: MiuixPageContent) = FilterRulesPage(model, page)
+}
 
-        if (showAddDialog) {
-            ClassicAlertDialog(
-                onDismissRequest = { showAddDialog = false },
-                title = "新增屏蔽项",
-                confirmText = "确定",
-                onConfirm = {
-                    filterState.addAction?.invoke(addDraft)
-                    addDraft = ""
-                    showAddDialog = false
-                },
-                dismissText = "取消",
-                onDismiss = {
-                    addDraft = ""
-                    showAddDialog = false
-                },
-            ) {
-                ClassicOutlinedTextField(
-                    value = addDraft,
-                    onValueChange = { addDraft = it },
-                    placeholder = "如果是用户名，请输入\"用户ID/用户名\"，如果是关键词，请直接输入关键词",
-                    textStyle = ClassicTextStyles.meta,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        deleteTarget?.let { (label, target) ->
-            ClassicAlertDialog(
-                onDismissRequest = { deleteTarget = null },
-                title = "删除屏蔽项",
-                confirmText = "确定",
-                onConfirm = {
-                    filterState.removeAction?.invoke(target)
-                    deleteTarget = null
-                },
-                dismissText = "取消",
-                onDismiss = { deleteTarget = null },
-            ) {
-                ClassicDialogBodyText(
-                    text = "确定要删除屏蔽项 “$label” 吗？",
-                    style = ClassicTextStyles.body,
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.windowBackground)
-                .padding(ClassicDimens.spaceLG),
-        ) {
-            if (filterState.addAction != null) {
-                Row(
-                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable {
-                                addDraft = ""
-                                showAddDialog = true
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "新增",
-                                tint = colors.accent,
-                            )
-                            Text(text = "新增", style = ClassicTextStyles.subtitle, color = colors.accent)
-                        }
-                    }
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(text = "长按子项可删除", style = ClassicTextStyles.subtitle, color = colors.textSecondary)
-                    }
-                }
-            }
-            if (!filterState.tips.isNullOrEmpty()) {
-                Text(
-                    text = filterState.tips!!,
-                    color = colors.textSecondary,
-                    style = ClassicTextStyles.meta,
-                    modifier = Modifier.padding(bottom = ClassicDimens.spaceMD),
-                )
-            }
-            LazyColumn {
-                val items = userFilters.value
-                items(items.size) { index ->
-                    if (index > 0) ClassicDivider(horizontalInset = 0.dp)
-                    val item = items[index]!!
-                    FilterItemView(
-                        filterState = filterState,
-                        data = item,
-                        onRequestDelete = { label -> deleteTarget = label to item },
-                    )
-                }
+@Composable
+internal fun FilterRulesPage(model: FilterWordViewModel, page: MiuixPageContent? = null) {
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val focus = LocalFocusManager.current
+    val scopes = listOf(stringResource(R.string.filter_local), stringResource(R.string.filter_website))
+    val keys = listOf("local", "website")
+    val content: @Composable (Int, Dp) -> Unit = { index, top ->
+        Box(Modifier.fillMaxSize().padding(top = top), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                if (index == 0) RulePane(model, page, model.local, active = selected == 0)
+                else if (selected == 1) WebsitePane(model, page)
             }
         }
     }
-
-    @OptIn(ExperimentalFoundationApi::class)
-    @Composable
-    fun FilterItemView(
-        filterState: FilterState<*>,
-        data: Any,
-        onRequestDelete: (String) -> Unit,
-    ) {
-        val colors = LocalClassicColors.current
-        val dataStr = when (data) {
-            is User -> data.userId + "/" + data.nickName
-            is FilterKeyword -> data.keyword.orEmpty()
-            else -> data.toString()
+    val select: (PagerInteractionState?) -> Unit = { interaction ->
+        if (interaction != null && selected != interaction.settledPage) {
+            focus.clearFocus()
+            selected = interaction.settledPage
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onLongClick = if (filterState.removeAction != null) ({ onRequestDelete(dataStr) }) else null,
-                    onClick = { filterState.showAction?.invoke(data) },
-                )
-                .padding(vertical = ClassicDimens.spaceMD),
-        ) {
-            Text(
-                text = dataStr,
-                style = ClassicTextStyles.itemTitle,
-                color = colors.textPrimary,
+    }
+    if (page == null) {
+        Box(Modifier.fillMaxSize().background(LocalClassicColors.current.windowBackground)) {
+            TabLayoutWithPager(tabs = scopes, tabKeys = keys, initialPage = selected, fixed = true,
+                onPagerInteractionChanged = select) { content(it, 0.dp) }
+        }
+    } else {
+        val surface = rememberMiuixChromeSurface()
+        BoardTabBlurSurface(surface) {
+            TabLayoutWithPager(
+                tabs = scopes, tabKeys = keys, initialPage = selected,
+                pagerModifier = Modifier.fillMaxSize().then(surface.contentModifier),
+                overlayTabs = true, tabsTopPadding = page.padding.calculateTopPadding(),
+                onPagerInteractionChanged = select, overlayPageContent = content,
             )
         }
+    }
+}
+
+/** Fetch only on the website tab. Even a late response belongs to its original account subtree. */
+@Composable
+private fun WebsitePane(model: FilterWordViewModel, page: MiuixPageContent?) {
+    val account by model.accounts().collectAsState()
+    val uid = account.activeUser?.userId
+    if (uid.isNullOrBlank()) {
+        RuleMessage(stringResource(R.string.filter_login))
+        return
+    }
+    key(uid, account.version) {
+        // Remember the chosen list and its scroll position across refresh, never across accounts.
+        val pane = rememberSaveableStateHolder()
+        var attempt by remember { mutableIntStateOf(0) }
+        var result by remember(attempt) { mutableStateOf<Result<RuleBook>?>(null) }
+        LaunchedEffect(attempt) { result = model.website() }
+        val book = result?.getOrNull()
+        when {
+            result == null -> RuleMessage(stringResource(R.string.filter_loading), loading = true)
+            book == null -> RuleMessage(stringResource(R.string.filter_failed), retry = { attempt++ })
+            else -> pane.SaveableStateProvider("website") {
+                RulePane(model, page, book, active = true, refresh = { attempt++ })
+            }
+        }
+    }
+}
+
+@Composable
+private fun RulePane(
+    model: FilterWordViewModel,
+    page: MiuixPageContent?,
+    book: RuleBook,
+    active: Boolean,
+    refresh: (() -> Unit)? = null,
+) {
+    val local = refresh == null
+    val focus = LocalFocusManager.current
+    var users by rememberSaveable { mutableStateOf(true) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selection by remember { mutableStateOf<Set<String>?>(null) }
+    var dialog by rememberSaveable(stateSaver = FilterDialogSessionState.Saver) {
+        mutableStateOf<FilterDialogSessionState?>(null)
+    }
+    val entries = if (users) book.users else book.words
+    val shown = remember(entries, query) {
+        val term = query.trim()
+        if (term.isEmpty()) entries else entries.filter { it.matches(term) }
+    }
+    val selected = remember(selection, shown) { selection?.intersect(shown.mapTo(hashSetOf()) { it.id }) }
+    val bottom = if (page == null) 0.dp else miuixListPadding(page.padding, 0.dp).calculateBottomPadding()
+    val userList = rememberLazyListState()
+    val wordList = rememberLazyListState()
+    val list = if (users) userList else wordList
+    fun closeSearch() { focus.clearFocus(); searching = false; query = "" }
+    fun edit(value: String?) {
+        if (active && local && dialog == null) {
+            focus.clearFocus()
+            dialog = FilterDialogSessionState(users, original = value)
+        }
+    }
+    fun select(id: String) {
+        focus.clearFocus()
+        val ids = selection.orEmpty()
+        selection = if (id in ids) ids - id else ids + id
+    }
+    fun remove(items: List<RuleEntry>) {
+        if (active && local && dialog == null && items.isNotEmpty()) {
+            focus.clearFocus()
+            dialog = FilterDialogSessionState(users, removal = items)
+        }
+    }
+    LaunchedEffect(active) { if (!active) { selection = null; closeSearch() } }
+    BackHandler(enabled = active && dialog == null && (selection != null || searching)) {
+        if (selection != null) selection = null else closeSearch()
+    }
+    Box(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize()) {
+            when {
+                selected != null -> SelectionBar(selected.size, shown.size,
+                    onCancel = { selection = null },
+                    onSelectAll = { selection = if (selected.size == shown.size) emptySet() else shown.mapTo(hashSetOf()) { it.id } },
+                    onRemove = { remove(shown.filter { it.id in selected }) },
+                )
+                searching -> RuleSearch(users, query, onQuery = { query = it; list.requestScrollToItem(0) }, onClose = ::closeSearch)
+                else -> RuleToolbar(
+                    users = users, book = book, onKind = { users = it },
+                    onSearch = { searching = true }, onManage = { selection = emptySet() }, refresh = refresh,
+                )
+            }
+            val note = when {
+                !local -> R.string.filter_site_tip
+                users -> R.string.filter_local_users
+                else -> R.string.filter_local_words
+            }
+            if (!searching && selected == null) RuleNote(stringResource(note))
+            if (shown.isEmpty()) {
+                val title = when {
+                    query.isNotBlank() -> R.string.filter_empty_search
+                    !local -> if (users) R.string.filter_empty_site_users else R.string.filter_empty_site_words
+                    users -> R.string.filter_empty_users
+                    else -> R.string.filter_empty_words
+                }
+                RuleMessage(stringResource(title), help = if (!local || searching) null else
+                    stringResource(if (users) R.string.filter_empty_help_users else R.string.filter_empty_help_words))
+            } else {
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxSize().then(page?.scrollModifier ?: Modifier),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = bottom + if (local && !searching) 100.dp else 24.dp),
+                ) {
+                    itemsIndexed(shown, key = { _, rule -> "$users:${rule.id}" }) { index, entry ->
+                        RuleRow(entry, index, shown.size, local, selected?.contains(entry.id),
+                            onSelect = { select(entry.id) }, onRemove = { remove(listOf(entry)) },
+                            onOpen = when {
+                                users -> ({ model.openProfile(entry) })
+                                local -> ({ edit(entry.text) })
+                                else -> null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (local && !searching && selected == null) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 24.dp)) {
+                RuleAddButton(users) { edit(null) }
+            }
+        }
+    }
+    dialog?.let { session ->
+        RuleDialog(session, model, onSaved = {
+            selection = null
+            if (session.removal.isEmpty() && session.original == null) {
+                closeSearch()
+                list.requestScrollToItem(0)
+            }
+        }, onClosed = { if (dialog === session) dialog = null })
     }
 }

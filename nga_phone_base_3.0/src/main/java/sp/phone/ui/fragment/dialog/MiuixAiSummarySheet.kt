@@ -33,7 +33,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import gov.anzong.androidnga.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -70,7 +71,14 @@ internal fun MiuixAiSummarySheet(
                     val result = state.result
                     if (state.loading) {
                         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 24.dp)
+                            val blue = MiuixTheme.colorScheme.primary
+                            CircularProgressIndicator(
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                    foregroundColor = blue, backgroundColor = blue.copy(alpha = 0.16f),
+                                ),
+                                size = 24.dp,
+                                strokeWidth = 3.dp,
+                            )
                             Spacer(Modifier.width(12.dp))
                             Text(stringResource(R.string.ai_summary_loading), modifier = Modifier.weight(1f),
                                 style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

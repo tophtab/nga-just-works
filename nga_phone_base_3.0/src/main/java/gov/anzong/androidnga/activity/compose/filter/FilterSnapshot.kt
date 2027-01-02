@@ -238,71 +238,51 @@ class FilterStoreEngine(
         return true
     }
 
-    fun removeFilterUser(user: User) {
-        var version = 0L
-        var usersToPersist: List<User>? = null
-        synchronized(writeLock) {
-            val current = snapshot
-            if (user.userId !in current.blockedUserIds) {
-                return
-            }
-            val updatedUsers = ArrayList<User>(current.users.size).apply {
-                addAll(current.users)
-            }
-            if (!updatedUsers.remove(user)) {
-                return
-            }
-            val next = current.withUsers(updatedUsers)
-            snapshot = next
-            version = ++userPersistVersion
-            usersToPersist = next.users
-        }
-        usersToPersist?.let { onUsersChanged?.invoke(version, it) }
-    }
+    fun removeFilterUser(user: User) = removeFilterUser(user.userId)
 
-    fun removeFilterUser(uid: String) {
-        removeFilterUser(User(uid, ""))
+    fun removeFilterUser(uid: String) = removeUsers(setOf(uid))
+
+    internal fun removeUsers(ids: Set<String>) {
+        val (version, users) = synchronized(writeLock) {
+            val current = snapshot
+            val remaining = current.users.filterNot { it.userId in ids }
+            if (remaining.size == current.users.size) return
+            snapshot = current.withUsers(remaining)
+            ++userPersistVersion to snapshot.users
+        }
+        onUsersChanged?.invoke(version, users)
     }
 
     fun addFilterWord(word: String) {
-        val filterWord = FilterKeyword(word)
-        var version = 0L
-        var wordsToPersist: List<FilterKeyword>? = null
-        synchronized(writeLock) {
-            val current = snapshot
-            if (current.words.contains(filterWord)) {
-                return
-            }
-            val updatedWords = ArrayList<FilterKeyword>(current.words.size + 1).apply {
-                addAll(current.words)
-                add(filterWord)
-            }
-            val next = current.withWords(updatedWords, onInvalidRegex)
-            snapshot = next
-            version = ++wordPersistVersion
-            wordsToPersist = next.words
-        }
-        wordsToPersist?.let { onWordsChanged?.invoke(version, it) }
+        saveWord(word, previous = null)
     }
 
-    fun removeFilterWord(word: String) {
-        val filterWord = FilterKeyword(word)
-        var version = 0L
-        var wordsToPersist: List<FilterKeyword>? = null
-        synchronized(writeLock) {
-            val current = snapshot
-            val updatedWords = ArrayList<FilterKeyword>(current.words.size).apply {
-                addAll(current.words)
-            }
-            if (!updatedWords.remove(filterWord)) {
-                return
-            }
-            val next = current.withWords(updatedWords, onInvalidRegex)
-            snapshot = next
-            version = ++wordPersistVersion
-            wordsToPersist = next.words
+    internal fun saveWord(word: String, previous: String?): Boolean = changeWords { words ->
+        if (words.any { it.keyword == word }) return@changeWords null
+        if (previous == null) return@changeWords words + FilterKeyword(word)
+        val index = words.indexOfFirst { it.keyword == previous }
+        if (index < 0) return@changeWords null
+        words.toMutableList().apply {
+            this[index] = FilterKeyword(word).also { it.isEnabled = words[index].isEnabled }
         }
-        wordsToPersist?.let { onWordsChanged?.invoke(version, it) }
+    }
+
+    fun removeFilterWord(word: String) = removeWords(setOf(word))
+
+    internal fun removeWords(values: Set<String>) {
+        changeWords { words -> words.filterNot { it.keyword in values }.takeIf { it.size != words.size } }
+    }
+
+    // A selection or an in-place edit publishes one complete index and one persistence job.
+    private inline fun changeWords(change: (List<FilterKeyword>) -> List<FilterKeyword>?): Boolean {
+        val (version, words) = synchronized(writeLock) {
+            val current = snapshot
+            val updated = change(current.words) ?: return false
+            snapshot = current.withWords(updated, onInvalidRegex)
+            ++wordPersistVersion to snapshot.words
+        }
+        onWordsChanged?.invoke(version, words)
+        return true
     }
 }
 

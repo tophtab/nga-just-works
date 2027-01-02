@@ -1,203 +1,103 @@
 package gov.anzong.androidnga.activity.compose.filter
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.justwen.androidnga.base.router.AppRouter
+import com.justwent.androidnga.bu.UserManager
+import gov.anzong.androidnga.R
 import gov.anzong.androidnga.arouter.ARouterConstants
-import gov.anzong.androidnga.base.util.ToastUtils
+import gov.anzong.androidnga.common.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import okhttp3.internal.toImmutableList
-import sp.phone.common.User
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import sp.phone.common.BlacklistPolicy
+import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
 
-class FilterState<T>(
-    var title: String,
-    var tips: String? = null,
-    var addAction: ((String) -> Unit)? = null,
-    var removeAction: ((Any) -> Unit)? = null,
-    var showAction: ((Any) -> Unit)? = null,
-    val filterData: MutableStateFlow<List<T>> = MutableStateFlow(emptyList())
-)
+/** A null UID denotes a keyword; the website also returns names without a UID. */
+internal data class RuleEntry(val text: String, val uid: String? = null, val id: String = uid ?: text) {
+    fun matches(query: String): Boolean = text.contains(query, ignoreCase = true) || uid?.contains(query) == true
+}
 
-class FilterWordViewModel : ViewModel() {
+internal data class RuleBook(val users: List<RuleEntry>, val words: List<RuleEntry>) {
+    companion object {
+        fun local(snapshot: FilterSnapshot) = RuleBook(
+            snapshot.users.map { RuleEntry(it.nickName.orEmpty(), it.userId) }.distinctBy { it.id }.asReversed(),
+            snapshot.words.mapNotNull { it.keyword?.let(::RuleEntry) }.distinct().asReversed(),
+        )
 
-    private val filterWordModel = FilterWordModel()
-
-    val filterStateList: List<FilterState<Any>>
-
-    init {
-        filterStateList = listOf(
-            FilterState<User>("本地用户屏蔽").apply {
-                tips = "对当前设备所有用户生效，不影响其他设备"
-                filterData.value = FilterManager.userFilterList.toImmutableList()
-                removeAction = { removeLocalFilterUser(it as User) }
-                addAction = { addLocalFilterUser(it) }
-                showAction = { showUserProfile(it as User) }
-            },
-            FilterState<FilterKeyword>("本地关键词屏蔽").apply {
-                tips = "对当前设备所有用户生效，不影响其他设备，支持正则表达式"
-                filterData.value = FilterManager.wordFilterList.toImmutableList()
-                removeAction = { removeLocalFilterWord(it.toString()) }
-                addAction = { addLocalFilterWord(it) }
-            },
-            FilterState<String>("官方用户屏蔽").apply {
-                tips =
-                    "在当前设备和其他设备生效，仅影响当前用户，和官网屏蔽规则保持一致，如需修改，请前往NGA官网\"我的\"->\"屏蔽帖子\"操作"
-    //                removeAction = { removeFilterUser(it.toString()) }
-    //                addAction = {
-    //                    addFilterUser(it)
-    //                }
-                showAction = {
-                    val data = it.toString().split("/")
-                    showUserProfile(User(data[0], data[1]))
-                }
-            },
-            FilterState<String>("官方关键词屏蔽").apply {
-                tips =
-                    "在当前设备和其他设备生效，仅影响当前用户，和官网屏蔽规则保持一致，如需修改，请前往NGA官网\"我的\"->\"屏蔽帖子\"操作"
-    //                removeAction = { removeFilterWord(it.toString()) }
-    //                addAction = {
-    //                    addFilterWord(it)
-    //                }
-            }
-        ).toImmutableList() as List<FilterState<Any>>
-
+        fun website(users: List<String>, words: List<String>) = RuleBook(
+            users.map { raw ->
+                val uid = raw.substringBefore('/')
+                if (BlacklistPolicy.canAdd(uid, null)) RuleEntry(raw.substringAfter('/', ""), uid)
+                else RuleEntry(raw, uid = "", id = "name:$raw")
+            }.distinctBy { it.id },
+            words.distinct().map(::RuleEntry),
+        )
     }
+}
 
-    fun requestFilterList() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val job = async {
-                    return@async filterWordModel.requestRemoteFilterList()
-                }
-                val result = job.await()
-                result.getOrNull()?.let {
-                    (filterStateList[2] as FilterState<String>).filterData.value = it.first
-                    (filterStateList[3] as FilterState<String>).filterData.value = it.second
-                }
-                result.exceptionOrNull()?.let {
-                    ToastUtils.error(it.message)
-                }
-            } catch (e: Exception) {
-                ToastUtils.error(e.message)
-            }
+internal class FilterWordViewModel(
+    private val store: FilterStoreEngine = FilterManager.engine,
+    val accounts: () -> StateFlow<UserManager.AccountState> = { UserManager.accountState },
+    private val request: suspend () -> Result<Pair<List<String>, List<String>>> = FilterWordModel()::requestRemoteFilterList,
+) : ViewModel() {
+    var local by mutableStateOf(RuleBook.local(store.currentSnapshot))
+        private set
+
+    // Other screens can unblock a user while the public profile is open.
+    fun refreshLocal() { local = RuleBook.local(store.currentSnapshot) }
+
+    suspend fun website(): Result<RuleBook> = withContext(Dispatchers.IO) {
+        suspendRunCatching {
+            val (users, words) = request().getOrThrow()
+            RuleBook.website(users, words)
         }
     }
 
-    private fun updateFilterList(
-        filterUserList: List<String>,
-        filterWordList: List<String>
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val job = async {
-                    return@async filterWordModel.updateRemoteFilterList(
-                        filterUserList,
-                        filterWordList
-                    )
-                }
-                val result = job.await()
-                result.getOrNull()?.let {
-                    (filterStateList[2] as FilterState<String>).filterData.value = filterUserList
-                    (filterStateList[3] as FilterState<String>).filterData.value = filterWordList
-                    ToastUtils.success(it)
-                }
-                result.exceptionOrNull()?.let {
-                    ToastUtils.error(it.message)
-                }
-            } catch (e: Exception) {
-                ToastUtils.error(e.message)
-            }
-        }
-    }
-
-    private fun showUserProfile(user: User) {
-        AppRouter
-            .build(ARouterConstants.ACTIVITY_PROFILE)
-            .withString("mode", "username")
-            .withString("username", user.mNickName)
+    fun openProfile(user: RuleEntry) {
+        val byId = BlacklistPolicy.canAdd(user.uid, null)
+        val mode = if (byId) "uid" else "username"
+        AppRouter.build(ARouterConstants.ACTIVITY_PROFILE)
+            .withString("mode", mode)
+            .withString(mode, if (byId) user.uid else user.text)
             .navigation()
     }
 
+    /** A failed save returns a field error and leaves the editor open. */
+    fun saveUser(input: String, nickname: String): Int? {
+        val uid = input.trim()
+        val name = nickname.trim()
+        if (!BlacklistPolicy.canAdd(uid, null)) return R.string.filter_bad_uid
+        if (name.isEmpty()) return R.string.filter_bad_name
+        if (store.filterUserById(uid)) return R.string.filter_user_exists
+        if (!store.addFilterUser(name, uid)) return R.string.filter_self
+        refreshLocal()
+        return null
+    }
 
-    private fun addFilterUser(data: String) {
-        try {
-            data.split("/")[0]
-            data.split("/")[1]
-        } catch (e: Exception) {
-            ToastUtils.error("用户ID/用户名格式错误，请重新输入")
-            return
+    fun saveWord(input: String, previous: String?): Int? {
+        if (input.isBlank()) return R.string.filter_blank_word
+        if (input == previous) return null
+        if (FilterSnapshot.containsRegexMetaChar(input)) {
+            try {
+                Pattern.compile(input)
+            } catch (_: PatternSyntaxException) {
+                return R.string.filter_bad_regex
+            }
         }
-
-        val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
-        val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
-        if (filterUserData.contains(data)) {
-            return
+        if (!store.saveWord(input, previous)) {
+            refreshLocal()
+            return if (local.words.any { it.text == input }) R.string.filter_word_exists else R.string.filter_word_missing
         }
-        filterUserData.add(data)
-        updateFilterList(filterUserData, filterWordData)
+        refreshLocal()
+        return null
     }
 
-    private fun addFilterWord(data: String) {
-        val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
-        val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
-        if (filterWordData.contains(data)) {
-            return
-        }
-        filterWordData.add(data)
-        updateFilterList(filterUserData, filterWordData)
+    fun remove(users: Boolean, selected: Set<String>) {
+        if (users) store.removeUsers(selected) else store.removeWords(selected)
+        refreshLocal()
     }
-
-    private fun removeFilterWord(data: String) {
-        val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
-        val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
-        filterWordData.remove(data)
-        updateFilterList(filterUserData, filterWordData)
-    }
-
-    private fun removeFilterUser(data: String) {
-        val filterUserData =
-            (filterStateList[2] as FilterState<String>).filterData.value.toMutableList()
-        val filterWordData =
-            (filterStateList[3] as FilterState<String>).filterData.value.toMutableList()
-        filterUserData.remove(data)
-        updateFilterList(filterUserData, filterWordData)
-    }
-
-    private fun addLocalFilterUser(data: String) {
-        try {
-            val uid = data.split("/")[0]
-            val name = data.split("/")[1]
-            FilterManager.addFilterUser(name, uid)
-            // 临时方案
-            filterStateList[0].filterData.value = FilterManager.userFilterList.toImmutableList()
-        } catch (e: Exception) {
-            ToastUtils.error("用户ID/用户名格式错误，请重新输入")
-        }
-    }
-
-    private fun removeLocalFilterUser(user: User) {
-        FilterManager.removeFilterUser(user)
-        // 临时方案
-        filterStateList[0].filterData.value = FilterManager.userFilterList.toImmutableList()
-    }
-
-    private fun addLocalFilterWord(word: String) {
-        FilterManager.addFilterWord(word)
-        filterStateList[1].filterData.value = FilterManager.wordFilterList.toImmutableList()
-    }
-
-    private fun removeLocalFilterWord(word: String) {
-        FilterManager.removeFilterWord(word)
-        filterStateList[1].filterData.value = FilterManager.wordFilterList.toImmutableList()
-    }
-
 }

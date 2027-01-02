@@ -28,7 +28,7 @@ object FilterManager {
         saveWordsJson = { json -> filterDataStore.putData(FILTER_WORD_KEY, json) },
     )
 
-    private val engine: FilterStoreEngine = FilterStoreEngine(
+    internal val engine = FilterStoreEngine(
         initialUsers = loadInitialUsers(),
         initialWords = loadInitialWords(),
         activeUserIdProvider = { UserManager.getActiveUser()?.userId },
